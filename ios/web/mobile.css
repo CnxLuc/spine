@@ -163,8 +163,9 @@ body.spine {
   opacity: 0.8;
 }
 
-/* Lists as cards slide edge to edge. */
+/* Lists as cards slide edge to edge, each as tall as its own text. */
 .doc .carousel-track {
+  align-items: flex-start;
   margin-inline: calc(-1 * var(--gutter));
   padding-inline: var(--gutter);
   scroll-padding-inline: var(--gutter);
@@ -176,6 +177,32 @@ body.spine {
 }
 .carousel-nav {
   display: none;
+}
+/* What the cards hold, and where you are in them, since swiping is the
+   only way through. */
+.carousel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.carousel-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.carousel-count {
+  flex: none;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 /* The sentence above a list ends in a choice that flows with its words: the
@@ -275,6 +302,7 @@ body.demo .kicker {
 
 /* Footnote numbers are for tapping: their note opens in a sheet. */
 .doc sup.fn {
+  white-space: nowrap;
   padding: 0 0.12em;
   margin-left: 0.05em;
   color: var(--accent);

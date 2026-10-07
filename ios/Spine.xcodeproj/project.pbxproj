@@ -49,7 +49,6 @@
 		F391B6D875C1221945AA746C /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7533E64B2A2988C8B9C46DB9 /* LibraryView.swift */; };
 		F6968724345AA1B282A60B3D /* LensBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92397E71DFDA4A4D3778688C /* LensBar.swift */; };
 		F7EC3036F3C4623FCCFABDAE /* ReaderStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90A8D43334E83A2A71970345 /* ReaderStatus.swift */; };
-		FA2BBB719F9AB838A1CC5BEC /* Web in Resources */ = {isa = PBXBuildFile; fileRef = CEE9AACA3AC686990FC218E5 /* Web */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -129,7 +128,6 @@
 		C6292DD95C90FC3E0DFB0BB1 /* SpineApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpineApp.swift; sourceTree = "<group>"; };
 		C65DE7D8BB4B68B66087856D /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		CCBEEB732D18E28F400F8244 /* ReaderUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderUITests.swift; sourceTree = "<group>"; };
-		CEE9AACA3AC686990FC218E5 /* Web */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Web; path = Spine/Web; sourceTree = SOURCE_ROOT; };
 		D8BB25F59A2BBE71CB8E0965 /* ReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderView.swift; sourceTree = "<group>"; };
 		DD45138EE46285861DE5DC9D /* Fetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fetcher.swift; sourceTree = "<group>"; };
 		E906C01A8A2787E7212E047D /* Spine.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Spine.entitlements; sourceTree = "<group>"; };
@@ -279,7 +277,6 @@
 				0117CD0057ED9EB8EB352F20 /* Assets.xcassets */,
 				841BE534DC4D85B46879C797 /* Info.plist */,
 				E906C01A8A2787E7212E047D /* Spine.entitlements */,
-				CEE9AACA3AC686990FC218E5 /* Web */,
 			);
 			path = Spine;
 			sourceTree = "<group>";
@@ -368,6 +365,7 @@
 			buildPhases = (
 				BBB8FA55C4F6958601C5E7B0 /* Build the reader */,
 				CE5DC876FAFDF6BC2D81469A /* Sources */,
+				0550BA41EB607B310BC4B721 /* Copy the reader into the app */,
 				E742BD8F44FB8A9C4A4AAA7D /* Resources */,
 				FD45057EA1FE76A60E723875 /* Embed Foundation Extensions */,
 			);
@@ -484,13 +482,31 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A7861ABE8E867A0772BACAF /* Assets.xcassets in Resources */,
-				FA2BBB719F9AB838A1CC5BEC /* Web in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		0550BA41EB607B310BC4B721 /* Copy the reader into the app */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy the reader into the app";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/zsh;
+			shellScript = "# Copied here, not as a resource, so the app always gets the reader\n# this build just made rather than the one before it.\nrsync -a --delete \"$SRCROOT/Spine/Web/\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Web/\"\n";
+		};
 		BBB8FA55C4F6958601C5E7B0 /* Build the reader */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;

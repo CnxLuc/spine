@@ -353,7 +353,10 @@ export class MobileReader {
 
   dispatchMarks() {
     cancelAnimationFrame(this.marksFrame);
-    this.marksFrame = requestAnimationFrame(() => this.article?.root.dispatchEvent(new CustomEvent('spine:marks')));
+    this.marksFrame = requestAnimationFrame(() => {
+      this.article?.root.dispatchEvent(new CustomEvent('spine:marks'));
+      if (this.cards) this.countCards();
+    });
   }
 
   streamKeys(ids) {
@@ -466,6 +469,43 @@ export class MobileReader {
     }
     if (this.settings.cards && Object.keys(this.lists.carousels).length) {
       this.cards = new Cards(this.article, this.lists.carousels);
+      this.countCards();
+    }
+  }
+
+  // Above each row of cards, what they hold and "2 of 6", kept in step as
+  // you swipe. Rows are made again when marks change, so this runs again then.
+  countCards() {
+    for (const row of this.article.root.querySelectorAll('.carousel')) {
+      if (row.querySelector('.carousel-head')) continue;
+      const track = row.querySelector('.carousel-track');
+      const cards = [...track.children];
+      if (cards.length < 2) continue;
+      const head = document.createElement('div');
+      head.className = 'carousel-head';
+      head.setAttribute('aria-hidden', 'true');
+      const label = document.createElement('span');
+      label.className = 'carousel-label';
+      label.textContent = row.getAttribute('aria-label') ?? '';
+      const count = document.createElement('span');
+      count.className = 'carousel-count';
+      head.append(label, count);
+      const update = () => {
+        const left = track.getBoundingClientRect().left;
+        let at = 0;
+        let best = Infinity;
+        cards.forEach((card, index) => {
+          const distance = Math.abs(card.getBoundingClientRect().left - left - 22);
+          if (distance < best) {
+            best = distance;
+            at = index;
+          }
+        });
+        count.textContent = `${at + 1} of ${cards.length}`;
+      };
+      track.addEventListener('scroll', update, { passive: true });
+      row.prepend(head);
+      update();
     }
   }
 

@@ -41,9 +41,6 @@ targets:
         excludes:
           - Web
           - Web/**
-      - path: Spine/Web
-        type: folder
-        buildPhase: resources
       - path: Shared
     info:
       path: Spine/Info.plist
@@ -94,6 +91,14 @@ targets:
             exit 1
           fi
           cd "$SRCROOT/.." && "$NODE" ios/web/build.mjs
+    postCompileScripts:
+      - name: Copy the reader into the app
+        basedOnDependencyAnalysis: false
+        shell: /bin/zsh
+        script: |
+          # Copied here, not as a resource, so the app always gets the reader
+          # this build just made rather than the one before it.
+          rsync -a --delete "$SRCROOT/Spine/Web/" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Web/"
     dependencies:
       - target: SpineShare
     settings:
