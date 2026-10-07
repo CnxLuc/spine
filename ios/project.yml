@@ -72,8 +72,6 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
           NSAllowsArbitraryLoadsInWebContent: true
-        UIBackgroundModes:
-          - fetch
     entitlements:
       path: Spine/Spine.entitlements
       properties:

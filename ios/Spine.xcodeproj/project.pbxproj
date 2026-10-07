@@ -39,6 +39,7 @@
 		B937C0AC60E0CE8215F6ACAF /* SpineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECA1D47CD53C03ACB4B1072A /* SpineTests.swift */; };
 		B9DEA2BCBD3A1EA530E695D6 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C65DE7D8BB4B68B66087856D /* ShareViewController.swift */; };
 		BE866308A0175E3F007ABE8A /* ChatGPTWelcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41B3583DF793CD8E84BDA7CD /* ChatGPTWelcome.swift */; };
+		C0C3764B75ACADEEEB506E9F /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE203F20A150B9FB24456021 /* Shortcuts.swift */; };
 		C3AA5F72978CCFC3FAE26ADF /* ArticleRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB498E679B90A5EF36BB2E41 /* ArticleRow.swift */; };
 		CB478F829CA7955E093D14BD /* ReaderController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00EAA64F19A75B99548DE7D0 /* ReaderController.swift */; };
 		CE0BE8707B01E3297AF19A21 /* Newsreader.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A0556D650190A6956F16A701 /* Newsreader.ttf */; };
@@ -136,6 +137,7 @@
 		F3382DE4AF6446B6D63613FF /* ChatGPTAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTAccount.swift; sourceTree = "<group>"; };
 		F687366F535C661616E6DE39 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		FB498E679B90A5EF36BB2E41 /* ArticleRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArticleRow.swift; sourceTree = "<group>"; };
+		FE203F20A150B9FB24456021 /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
 		FF49D6B867443127D5637CE0 /* SpineShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SpineShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -311,6 +313,7 @@
 		A45104B8DCB90AD169AC0780 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				FE203F20A150B9FB24456021 /* Shortcuts.swift */,
 				C6292DD95C90FC3E0DFB0BB1 /* SpineApp.swift */,
 			);
 			path = App;
@@ -568,6 +571,7 @@
 				F7EC3036F3C4623FCCFABDAE /* ReaderStatus.swift in Sources */,
 				29B2FFF12B663C580E749AB8 /* ReaderView.swift in Sources */,
 				A584721DDF021D2521E47C26 /* SettingsView.swift in Sources */,
+				C0C3764B75ACADEEEB506E9F /* Shortcuts.swift in Sources */,
 				15E28725BF3630949882E60E /* SpineApp.swift in Sources */,
 				E40587CBB59555FBA6AC8B20 /* Theme.swift in Sources */,
 				2257B27A2CAB720D76261221 /* Typography.swift in Sources */,

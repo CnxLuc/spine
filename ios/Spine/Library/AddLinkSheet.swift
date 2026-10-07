@@ -94,7 +94,7 @@ struct AddLinkSheet: View {
 }
 
 /// Finding a web address in whatever was shared or pasted.
-enum Links {
+nonisolated enum Links {
     static func first(in text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host() != nil {
