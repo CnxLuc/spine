@@ -314,12 +314,14 @@ struct ReaderView: View {
             }
             .padding(32)
         } else {
-            VStack(spacing: 16) {
-                ProgressView().tint(palette.ink3)
+            VStack(spacing: 18) {
+                SpineMark()
+                    .frame(width: 52, height: 52)
                 Text(record?.state == .finding ? "Finding the article…" : "Opening…")
                     .font(.serif(17, relativeTo: .body))
                     .foregroundStyle(palette.ink2)
             }
+            .transition(.opacity)
         }
     }
 
