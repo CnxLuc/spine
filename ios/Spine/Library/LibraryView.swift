@@ -55,10 +55,9 @@ struct LibraryView: View {
                 .listRowBackground(Color.clear)
 
             if let current {
-                ContinueCard(record: current)
+                Button { open(current.id) } label: { ContinueCard(record: current) }
+                    .buttonStyle(CardPress())
                     .matchedTransitionSource(id: current.id, in: zoom)
-                    .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .onTapGesture { open(current.id) }
                     .contextMenu { menu(current) }
                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 18, trailing: 16))
                     .listRowSeparator(.hidden)
@@ -129,10 +128,9 @@ struct LibraryView: View {
     }
 
     private func row(_ record: ArticleRecord) -> some View {
-        ArticleRow(record: record)
+        Button { open(record.id) } label: { ArticleRow(record: record) }
+            .buttonStyle(RowPress())
             .matchedTransitionSource(id: record.id, in: zoom)
-            .contentShape(Rectangle())
-            .onTapGesture { open(record.id) }
             .contextMenu { menu(record) }
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button(role: .destructive) { library.remove(record.id) } label: { Label("Delete", systemImage: "trash") }
@@ -228,6 +226,32 @@ private struct ContinueCard: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Continues where you left off")
+    }
+}
+
+/// A row that darkens a touch under the finger.
+private struct RowPress: ButtonStyle {
+    @Environment(\.palette) private var palette
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(palette.chip)
+                    .padding(.horizontal, -12)
+                    .opacity(configuration.isPressed ? 1 : 0)
+            }
+            .animation(.easeOut(duration: configuration.isPressed ? 0.05 : 0.25), value: configuration.isPressed)
+    }
+}
+
+/// A card that gives a little under the finger.
+private struct CardPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.spring(duration: 0.3, bounce: 0.3), value: configuration.isPressed)
     }
 }
 

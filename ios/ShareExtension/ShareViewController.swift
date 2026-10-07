@@ -26,6 +26,7 @@ final class ShareViewController: UIViewController {
         Task { await receive() }
     }
 
+
     private func receive() async {
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         let providers = items.flatMap { $0.attachments ?? [] }
@@ -69,7 +70,12 @@ final class ShareViewController: UIViewController {
     }
 
     private func finish() {
-        extensionContext?.completeRequest(returningItems: nil)
+        guard !model.closing else { return }
+        withAnimation(.easeIn(duration: 0.22)) { model.closing = true }
+        Task {
+            try? await Task.sleep(for: .milliseconds(240))
+            extensionContext?.completeRequest(returningItems: nil)
+        }
     }
 
     private static func link(in text: String) -> URL? {
@@ -87,14 +93,16 @@ final class ShareModel {
     }
 
     var state: State = .saving
+    var closing = false
 }
 
 private struct ShareCard: View {
     let model: ShareModel
     let onClose: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @State private var shown = false
 
-    // The reader's paper, or Dusk, as the app would show.
+    // The reader's paper, or Dusk, as the app would show it.
     private var dark: Bool {
         switch AppGroup.defaults.string(forKey: "theme") ?? "auto" {
         case "dusk", "night": true
@@ -102,55 +110,85 @@ private struct ShareCard: View {
         default: scheme == .dark
         }
     }
-    private var paper: Color { dark ? Color(red: 0.188, green: 0.184, blue: 0.173) : Color(red: 0.992, green: 0.988, blue: 0.976) }
+    private var paper: Color { dark ? Color(red: 0.122, green: 0.118, blue: 0.114) : Color(red: 0.941, green: 0.933, blue: 0.902) }
     private var ink: Color { dark ? Color(red: 0.937, green: 0.929, blue: 0.898) : Color(red: 0.122, green: 0.118, blue: 0.114) }
     private var ink2: Color { dark ? Color(red: 0.69, green: 0.682, blue: 0.647) : Color(red: 0.369, green: 0.365, blue: 0.349) }
+    private var ink3: Color { dark ? Color(red: 0.502, green: 0.494, blue: 0.467) : Color(red: 0.545, green: 0.537, blue: 0.51) }
     private var accent: Color { dark ? Color(red: 0.678, green: 0.839, blue: 0.91) : Color(red: 0.18, green: 0.388, blue: 0.478) }
 
     var body: some View {
-        VStack {
-            Spacer()
-            HStack(alignment: .center, spacing: 14) {
+        ZStack {
+            paper.ignoresSafeArea()
+            VStack(spacing: 0) {
+                Spacer()
                 ZStack {
-                    Circle().fill(accent.opacity(0.14)).frame(width: 46, height: 46)
+                    Circle().fill(accent.opacity(0.13)).frame(width: 78, height: 78)
                     switch model.state {
                     case .saving:
-                        ProgressView().tint(accent)
+                        ProgressView().tint(accent).controlSize(.large)
                     case .saved:
                         Image(systemName: "checkmark")
-                            .font(.system(size: 19, weight: .bold))
+                            .font(.system(size: 30, weight: .bold))
                             .foregroundStyle(accent)
-                            .transition(.scale.combined(with: .opacity))
+                            .transition(.scale(scale: 0.4).combined(with: .opacity))
                     case .failed:
                         Image(systemName: "exclamationmark")
-                            .font(.system(size: 19, weight: .bold))
+                            .font(.system(size: 30, weight: .bold))
                             .foregroundStyle(accent)
                     }
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    switch model.state {
-                    case .saving:
-                        Text("Saving to Spine…").font(.system(size: 16, weight: .semibold)).foregroundStyle(ink)
-                    case .saved(let title, let site):
-                        Text("Saved to Spine").font(.system(size: 16, weight: .semibold)).foregroundStyle(ink)
-                        Text(title).font(.system(size: 14)).foregroundStyle(ink2).lineLimit(2)
-                        if title != site { Text(site).font(.system(size: 12.5)).foregroundStyle(ink2.opacity(0.8)) }
-                    case .failed(let message):
-                        Text("Not saved").font(.system(size: 16, weight: .semibold)).foregroundStyle(ink)
-                        Text(message).font(.system(size: 14)).foregroundStyle(ink2)
+                .scaleEffect(shown ? 1 : 0.8)
+                .padding(.bottom, 26)
+                switch model.state {
+                case .saving:
+                    title("Saving to Spine…")
+                case .saved(let article, let site):
+                    title("Saved to Spine")
+                    Text(article)
+                        .font(.custom("Newsreader16pt-Regular", size: 20, relativeTo: .title3))
+                        .foregroundStyle(ink2)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .padding(.top, 10)
+                    if article != site {
+                        Text(site).font(.system(size: 14)).foregroundStyle(ink3).padding(.top, 6)
                     }
+                case .failed(let message):
+                    title("Not saved")
+                    Text(message).font(.system(size: 15)).foregroundStyle(ink2).multilineTextAlignment(.center).padding(.top, 10)
                 }
-                Spacer(minLength: 0)
+                Spacer()
+                Text("It’s in your library, ready when you open Spine.")
+                    .font(.system(size: 14))
+                    .foregroundStyle(ink3)
+                    .multilineTextAlignment(.center)
+                    .opacity(stateKey == "saved" ? 1 : 0)
+                    .padding(.bottom, 18)
+                Button(action: onClose) {
+                    Text("Done")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 52)
+                        .foregroundStyle(paper)
+                        .background(ink, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
-            .padding(20)
-            .background(paper, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .shadow(color: .black.opacity(0.18), radius: 30, y: 12)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 24)
-            .animation(.spring(duration: 0.45, bounce: 0.3), value: stateKey)
+            .padding(.horizontal, 30)
+            .padding(.bottom, 20)
+            .opacity(model.closing ? 0 : 1)
+            .animation(.spring(duration: 0.45, bounce: 0.35), value: stateKey)
         }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onClose)
+        .onAppear {
+            withAnimation(.spring(duration: 0.5, bounce: 0.4)) { shown = true }
+        }
+    }
+
+    private func title(_ text: String) -> some View {
+        Text(text)
+            .font(.custom("NewsreaderRoman-SemiBold", size: 30, relativeTo: .title))
+            .foregroundStyle(ink)
+            .multilineTextAlignment(.center)
     }
 
     private var stateKey: String {

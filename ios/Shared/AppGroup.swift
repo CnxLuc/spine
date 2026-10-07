@@ -3,7 +3,8 @@ import Foundation
 /// The container Spine and its share extension both use: the library, the
 /// articles shared from other apps, and the reader's settings.
 nonisolated enum AppGroup {
-    static let id = "group.com.cnxluc.spine"
+    /// From Info.plist, where the build writes it, so another build can use its own.
+    static let id = Bundle.main.object(forInfoDictionaryKey: "SpineAppGroup") as? String ?? "group.com.cnxluc.spine"
 
     static var container: URL {
         if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) {

@@ -17,6 +17,7 @@ struct ReaderView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
+    @Environment(\.openArticle) private var openArticle
 
     @State private var controller = ReaderPool.take()
     @State private var sheet: ReaderSheet?
@@ -125,6 +126,16 @@ struct ReaderView: View {
         // The reader counts the piece itself, without its notes and references.
         if let words, words != record.words { library.update(record.id) { $0.words = words } }
         withAnimation(.easeOut(duration: 0.3)) { shown = true }
+        #if DEBUG
+        if let ratio = UserDefaults.standard.object(forKey: "SpineScroll") as? String, let value = Double(ratio) {
+            try? await Task.sleep(for: .milliseconds(600))
+            await controller.command("scrollRatio", ["ratio": value])
+        }
+        if let name = UserDefaults.standard.string(forKey: "SpineSheet"), let opened = ReaderSheet(rawValue: name) {
+            try? await Task.sleep(for: .milliseconds(900))
+            sheet = opened
+        }
+        #endif
     }
 
     /// Room for the chrome at the top and the lenses at the bottom. Taken from
@@ -227,6 +238,11 @@ struct ReaderView: View {
                 }
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
+            if shown, controller.meter.finished, let next = upNext, !controller.ai.working {
+                UpNext(record: next) { openArticle(next.id) }
+                    .padding(.horizontal, 16)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
             if shown {
                 ReaderStatus(
                     ai: controller.ai,
@@ -253,6 +269,11 @@ struct ReaderView: View {
         }
         .padding(.bottom, max(8, proxy.safeAreaInsets.bottom > 0 ? 2 : 12))
         .animation(.spring(duration: 0.4, bounce: 0.12), value: controller.ai)
+    }
+
+    /// What to read after this: the newest piece not read yet.
+    private var upNext: ArticleRecord? {
+        library.reading.first { $0.id != id && $0.state == .ready }
     }
 
     @ViewBuilder
@@ -374,6 +395,40 @@ private struct ContentsLoader: View {
     var body: some View {
         ContentsSheet(title: title, sections: sections ?? controller.sections, onJump: onJump, onTop: onTop)
             .task { sections = await controller.contents() }
+    }
+}
+
+/// At the end of a piece: the next one, a tap away.
+private struct UpNext: View {
+    let record: ArticleRecord
+    let action: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Finished · Up next").kicker()
+                    Text(record.title)
+                        .font(.serif(17, weight: .semibold, relativeTo: .headline))
+                        .foregroundStyle(palette.ink)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(palette.bg)
+                    .frame(width: 34, height: 34)
+                    .background(palette.ink, in: Circle())
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, 10)
+            .padding(.vertical, 10)
+            .frame(maxWidth: 440)
+            .glassEffect(.regular, in: .capsule)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("Up next: \(record.title)")
     }
 }
 

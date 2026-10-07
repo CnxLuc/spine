@@ -43,6 +43,8 @@ const commands = {
   export: ({ kind }) => reader.exportText(kind),
   capabilities: () => reader.capabilities(),
   save: () => reader.savePositionNow(),
+  // For screenshots: somewhere down the page, as a share of its height.
+  scrollRatio: ({ ratio }) => window.scrollTo(0, (document.scrollingElement.scrollHeight - innerHeight) * ratio),
   demo: ({ settings }) => startDemo(reader, settings),
   demoLens: ({ lens }) => demoLens(reader, lens),
 };

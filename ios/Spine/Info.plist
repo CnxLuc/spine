@@ -22,7 +22,7 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.cnxluc.spine</string>
+			<string>$(SPINE_ID)</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>spine</string>
@@ -46,6 +46,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>SpineAppGroup</key>
+	<string>group.$(SPINE_ID)</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Web/fonts/Newsreader.ttf</string>
@@ -68,8 +70,6 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 </dict>
 </plist>

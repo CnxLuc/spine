@@ -29,6 +29,9 @@ settings:
     ENABLE_PREVIEWS: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     GENERATE_INFOPLIST_FILE: NO
+    # Every identifier Spine uses grows from this, so a build can use another
+    # if this one is taken: SPINE_ID=com.example.spine on the command line.
+    SPINE_ID: com.cnxluc.spine
 targets:
   Spine:
     type: application
@@ -56,13 +59,12 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
         UIAppFonts:
           - Web/fonts/Newsreader.ttf
           - Web/fonts/Newsreader-Italic.ttf
+        SpineAppGroup: group.$(SPINE_ID)
         CFBundleURLTypes:
-          - CFBundleURLName: com.cnxluc.spine
+          - CFBundleURLName: $(SPINE_ID)
             CFBundleURLSchemes:
               - spine
         LSApplicationQueriesSchemes:
@@ -76,9 +78,9 @@ targets:
       path: Spine/Spine.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.cnxluc.spine
+          - group.$(SPINE_ID)
         keychain-access-groups:
-          - $(AppIdentifierPrefix)com.cnxluc.spine.shared
+          - $(AppIdentifierPrefix)$(SPINE_ID).shared
     preBuildScripts:
       - name: Build the reader
         basedOnDependencyAnalysis: false
@@ -98,7 +100,7 @@ targets:
       - target: SpineShare
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.cnxluc.spine
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPINE_ID)
         PRODUCT_NAME: Spine
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -109,10 +111,15 @@ targets:
     sources:
       - path: ShareExtension
       - path: Shared
+      - path: ../static/fonts/Newsreader.ttf
+        buildPhase: resources
     info:
       path: ShareExtension/Info.plist
       properties:
         CFBundleDisplayName: Spine
+        SpineAppGroup: group.$(SPINE_ID)
+        UIAppFonts:
+          - Newsreader.ttf
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -128,12 +135,12 @@ targets:
       path: ShareExtension/SpineShare.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.cnxluc.spine
+          - group.$(SPINE_ID)
         keychain-access-groups:
-          - $(AppIdentifierPrefix)com.cnxluc.spine.shared
+          - $(AppIdentifierPrefix)$(SPINE_ID).shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.cnxluc.spine.share
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPINE_ID).share
         PRODUCT_NAME: SpineShare
         SKIP_INSTALL: YES
   SpineTests:
@@ -145,7 +152,7 @@ targets:
       - target: Spine
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.cnxluc.spine.tests
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPINE_ID).tests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/Spine.app/Spine
@@ -159,7 +166,7 @@ targets:
       - target: Spine
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.cnxluc.spine.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPINE_ID).uitests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         TEST_TARGET_NAME: Spine

@@ -907,7 +907,9 @@ function tidy(blocks, meta) {
     // Only small pictures and no words: an avatar or an icon.
     if (!text && block.querySelector('img') && !block.querySelector('img:not(.inline-img), video')) return false;
     if (block.querySelector('img, video')) return true;
-    return Boolean(text) && !(wordCount(text) <= 4 && (JUNK.test(text.replace(/[.:!…]+$/, '')) || READ_TIME.test(text)));
+    // Debris can carry a symbol in front, like "▼ Read more…".
+    const words = text.replace(/^[^\p{L}\p{N}]+/u, '').replace(/[.:!…]+$/, '');
+    return Boolean(text) && !(wordCount(text) <= 4 && (JUNK.test(words) || READ_TIME.test(text)));
   });
   // Some sites set the title as an image at the top, like Paul Graham's essays.
   const slug = text => squash(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');

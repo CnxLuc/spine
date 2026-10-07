@@ -66,10 +66,12 @@ final class SpineTests: XCTestCase {
         guard bytes.removeFirst() == 0x30 else { return nil }
         _ = length()
         guard bytes.removeFirst() == 0x02 else { return nil }
-        let modulus = Data(bytes.prefix(length()))
-        bytes = bytes.dropFirst(modulus.count)
+        let modulusLength = length()
+        let modulus = Data(bytes.prefix(modulusLength))
+        bytes = bytes.dropFirst(modulusLength)
         guard bytes.removeFirst() == 0x02 else { return nil }
-        let exponent = Data(bytes.prefix(length()))
+        let exponentLength = length()
+        let exponent = Data(bytes.prefix(exponentLength))
         return (modulus, exponent)
     }
 }

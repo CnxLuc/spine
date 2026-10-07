@@ -25,18 +25,8 @@ struct ArticleRow: View {
             }
             Spacer(minLength: 0)
             if let image = record.image, record.state == .ready {
-                AsyncImage(url: image, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-                    if let picture = phase.image {
-                        picture.resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        palette.chip
-                    }
-                }
-                .frame(width: 70, height: 70)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.ink.opacity(0.06), lineWidth: 0.5))
-                .padding(.top, 22)
-                .accessibilityHidden(true)
+                Thumbnail(url: image)
+                    .padding(.top, 22)
             }
         }
         .padding(.vertical, 16)
@@ -89,5 +79,28 @@ struct ArticleRow: View {
                 }
             }
         }
+    }
+}
+
+/// The article's picture, or nothing if it won't load.
+private struct Thumbnail: View {
+    let url: URL
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
+            switch phase {
+            case .success(let picture):
+                picture.resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: 70, height: 70)
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.ink.opacity(0.06), lineWidth: 0.5))
+            case .failure:
+                EmptyView()
+            default:
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.chip).frame(width: 70, height: 70)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

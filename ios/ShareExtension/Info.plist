@@ -41,5 +41,11 @@
 		<key>NSExtensionPrincipalClass</key>
 		<string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
 	</dict>
+	<key>SpineAppGroup</key>
+	<string>group.$(SPINE_ID)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Newsreader.ttf</string>
+	</array>
 </dict>
 </plist>

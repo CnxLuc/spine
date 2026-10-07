@@ -219,9 +219,6 @@ final class ReaderController: NSObject {
     }
 
     func setChrome(hidden: Bool) {
-        #if DEBUG
-        if UserDefaults.standard.bool(forKey: "SpineKeepChrome") { return }
-        #endif
         guard hidden != chromeHidden else { return }
         withAnimation(.spring(duration: 0.38, bounce: 0.05)) { chromeHidden = hidden }
     }

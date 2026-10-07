@@ -34,6 +34,25 @@ struct ReaderStatus: View {
                     Text(ai.supercut.map { "Ready · the supercut takes \($0) min" } ?? "Ready")
                 }
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
+            case "error" where ai.code == "limit":
+                // OpenAI's usage-limit card: ChatGPT named, Manage usage first.
+                card {
+                    HStack(spacing: 8) {
+                        Image("ChatGPTLogo").resizable().frame(width: 18, height: 18).foregroundStyle(palette.ink)
+                        Text("Usage limit reached")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                    }
+                    Text("Review your plan, or Spine’s own limit, in your ChatGPT settings.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(palette.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        Link(destination: ChatGPTAccount.manageUsage) { pill("Manage usage", primary: true) }
+                        Button { onRead(false) } label: { pill("Try again", primary: false) }
+                            .buttonStyle(PressStyle())
+                    }
+                }
             case "error":
                 card {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -48,12 +67,7 @@ struct ReaderStatus: View {
                         if ai.code == "chatgpt-signin" {
                             ContinueWithChatGPT(busy: signingIn, action: onSignIn)
                         } else {
-                            if ai.code == "limit" {
-                                Link(destination: ChatGPTAccount.manageUsage) {
-                                    pill("Manage usage", primary: true)
-                                }
-                            }
-                            Button { onRead(false) } label: { pill("Try again", primary: ai.code != "limit") }
+                            Button { onRead(false) } label: { pill("Try again", primary: true) }
                                 .buttonStyle(PressStyle())
                         }
                     }

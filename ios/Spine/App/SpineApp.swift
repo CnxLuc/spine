@@ -41,15 +41,15 @@ struct RootView: View {
         NavigationStack(path: $path) {
             LibraryView(path: $path, zoom: zoom)
                 .navigationDestination(for: String.self) { id in
-                    if Debug.plainTransition {
-                        ReaderView(id: id)
-                    } else {
-                        ReaderView(id: id)
-                            .navigationTransition(.zoom(sourceID: id, in: zoom))
-                    }
+                    ReaderView(id: id)
+                        .navigationTransition(.zoom(sourceID: id, in: zoom))
                 }
         }
         .environment(\.palette, palette)
+        .environment(\.openArticle) { id in
+            // Straight from one article to the next, without the library in between.
+            path = [id]
+        }
         .tint(palette.ink)
         .preferredColorScheme(settings.theme == .auto ? nil : palette.colorScheme)
         .fullScreenCover(isPresented: Binding(get: { !onboarded }, set: { onboarded = !$0 })) {
@@ -83,6 +83,18 @@ struct RootView: View {
     }
 }
 
+private struct OpenArticleKey: EnvironmentKey {
+    static let defaultValue: (String) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    /// Opens an article in the reader, in place of whatever is open.
+    var openArticle: (String) -> Void {
+        get { self[OpenArticleKey.self] }
+        set { self[OpenArticleKey.self] = newValue }
+    }
+}
+
 /// Launch options for testing in the simulator, in debug builds only:
 ///
 ///   -SpineReset YES            start from nothing
@@ -112,14 +124,6 @@ enum Debug {
         if let address = defaults.string(forKey: "SpineAdd"), let url = URL(string: address) {
             Library.shared.add(url: url)
         }
-        #endif
-    }
-
-    static var plainTransition: Bool {
-        #if DEBUG
-        UserDefaults.standard.bool(forKey: "SpinePlainTransition")
-        #else
-        false
         #endif
     }
 
