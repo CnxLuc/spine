@@ -34,11 +34,13 @@ team=${TEAM:-}
 if [[ -z $team ]]; then
   defaults export com.apple.dt.Xcode "$work/xcode.plist" 2>/dev/null || true
   if [[ -f $work/xcode.plist ]]; then
-    plutil -convert json -o "$work/xcode.json" "$work/xcode.plist" 2>/dev/null || true
-    team=$(python3 - "$work/xcode.json" <<'EOF'
-import json, sys
+    # Xcode's settings hold dates and data, which JSON can't, so read the
+    # plist as it is.
+    team=$(python3 - "$work/xcode.plist" <<'EOF'
+import plistlib, sys
 try:
-    data = json.load(open(sys.argv[1]))
+    with open(sys.argv[1], 'rb') as file:
+        data = plistlib.load(file)
 except Exception:
     sys.exit()
 teams = []
@@ -51,7 +53,7 @@ EOF
 )
   fi
 fi
-[[ -z $team ]] && fail "Xcode has no Apple Account. Add yours in Xcode > Settings > Accounts, then run this again."
+[[ -z $team ]] && fail "Xcode has no team for your Apple Account yet. Add the account in Xcode > Settings > Accounts, open ios/Spine.xcodeproj and choose your team under Signing & Capabilities once, then run this again."
 [[ $team == *" "* ]] && fail "Xcode knows several teams ($team). Choose one: TEAM=<one of them> $0"
 say "Signing with team $team"
 
@@ -88,13 +90,16 @@ xcodebuild \
   DEVELOPMENT_TEAM="$team" \
   SPINE_ID="$spine_id" \
   build 2>&1 | tee "$work/build.log" | grep -E "error:|warning: .*(provision|sign)|BUILD (SUCCEEDED|FAILED)" || true
+mkdir -p "$ios/build/device" && cp "$work/build.log" "$ios/build/device/last-build.log"
 grep -q "BUILD SUCCEEDED" "$work/build.log" || {
+  if grep -q "doesn't match the entitlements file's value for the com.apple.security.application-groups" "$work/build.log"; then
+    fail "Apple hasn't registered Spine's App Group for your team yet. In Xcode, open ios/Spine.xcodeproj; for the Spine and SpineShare targets, under Signing & Capabilities, choose your team and tick group.$spine_id under App Groups. Then run this again."
+  fi
   if grep -qiE "not available|already in use|cannot be registered|failed to register" "$work/build.log"; then
     fail "Apple won't give out the identifier $spine_id. Run again with your own, for example: SPINE_ID=com.${USER}.spine $0"
   fi
   fail "The build failed. The log is in $ios/build/device/last-build.log"
 }
-cp "$work/build.log" "$ios/build/device/last-build.log"
 
 app="$ios/build/device/Build/Products/Release-iphoneos/Spine.app"
 say "Copying Spine to the iPhone"

@@ -11,3 +11,5 @@ test/probe.mjs
 native/work/
 ios/Spine/Web/
 ios/build/
+ios/Spine.xcodeproj/project.xcworkspace/xcuserdata/
+ios/Spine.xcodeproj/xcuserdata/
