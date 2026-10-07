@@ -10,8 +10,9 @@ You need a Mac with Xcode 26 or later, Node 22 or later, and an iPhone with iOS 
 2. In Xcode, open Settings, then Accounts, and add your Apple Account.
 3. Plug in your iPhone, unlock it and tap Trust.
 4. On the iPhone, open Settings, then Privacy & Security, turn on Developer Mode and let the phone restart.
-5. Run `ios/tools/install-on-iphone.sh` from the root of the repository.
-6. The first time Spine opens, the iPhone asks you to trust its developer. Open Settings, then General, then VPN & Device Management, choose your Apple Account and select Trust.
+5. The first time only, register Spine's App Group, which only Xcode's window can do for a free account. Open `ios/Spine.xcodeproj`, select the Spine target, then Signing & Capabilities. Choose your team and tick `group.com.cnxluc.spine` under App Groups.
+6. Run `ios/tools/install-on-iphone.sh` from the root of the repository.
+7. The first time Spine opens, the iPhone asks you to trust its developer. Open Settings, then General, then VPN & Device Management, choose your Apple Account and select Trust.
 
 With a free Apple Account, iOS keeps the app for 7 days. Run the script again to renew it. If Apple says the app's identifier is taken, run it with your own: `SPINE_ID=com.yourname.spine ios/tools/install-on-iphone.sh`.
 
