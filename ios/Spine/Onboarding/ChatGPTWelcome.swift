@@ -46,7 +46,7 @@ struct ChatGPTWelcomeView: View {
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
                     .foregroundStyle(palette.bg)
-                    .background(palette.ink, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(palette.ink, in: Capsule())
             }
             .buttonStyle(PressStyle())
             Link("Manage usage", destination: ChatGPTAccount.manageUsage)

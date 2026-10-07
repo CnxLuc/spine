@@ -36,6 +36,18 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     /// About how long the whole piece takes, at an unhurried pace.
     var minutes: Int? { words.map { max(1, Int((Double($0) / 238).rounded())) } }
 
+    /// Who to name above the title: the publication, or for a personal site
+    /// or a platform like Medium, the person who wrote it.
+    var source: String {
+        let platforms = ["medium", "substack", "mirror", "ghost", "wordpress", "blogspot", "tumblr", "github", "notion", "linkedin", "x", "twitter", "paragraph"]
+        let name = site.lowercased()
+        let isDomain = name.contains(".") && !name.contains(" ")
+        let host = host.lowercased()
+        let isPlatform = platforms.contains(name) || platforms.contains { host == "\($0).com" || host.hasSuffix(".\($0).com") }
+        if isDomain || isPlatform, let byline, !byline.isEmpty, byline.count <= 40 { return byline }
+        return site
+    }
+
     var isFinished: Bool { finishedAt != nil }
     var inProgress: Bool { !isFinished && progress > 0.03 && progress < 0.97 }
 

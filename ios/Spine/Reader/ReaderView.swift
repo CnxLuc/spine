@@ -44,6 +44,7 @@ struct ReaderView: View {
                 }
             }
             .overlay(alignment: .top) { topShade(proxy) }
+            .overlay(alignment: .bottom) { bottomShade(proxy) }
             .overlay(alignment: .bottom) { bottom(proxy) }
             .onChange(of: proxy.size) {
                 insets = Self.chromeInsets()
@@ -139,6 +140,10 @@ struct ReaderView: View {
         )
         // The reader counts the piece itself, without its notes and references.
         if let words, words != record.words { library.update(record.id) { $0.words = words } }
+        if let next = upNext {
+            controller.send("upNext", ["title": next.title, "source": next.source, "minutes": next.minutes ?? 0])
+            controller.onNext = { openArticle(next.id) }
+        }
         withAnimation(.easeOut(duration: 0.3)) { shown = true }
         #if DEBUG
         if let ratio = UserDefaults.standard.object(forKey: "SpineScroll") as? String, let value = Double(ratio) {
@@ -155,14 +160,17 @@ struct ReaderView: View {
     /// Room for the chrome at the top and the lenses at the bottom. Taken from
     /// the window, not this view, so it stays put while the bars come and go.
     private static func chromeInsets() -> EdgeInsets {
+        let safe = windowSafeArea()
+        return EdgeInsets(top: max(safe.top, 20) + 44 + 4, leading: 0, bottom: safe.bottom + 74, trailing: 0)
+    }
+
+    /// The window's safe area, which doesn't change as the bars come and go.
+    private static func windowSafeArea() -> UIEdgeInsets {
         let window = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap(\.windows)
             .first(where: \.isKeyWindow)
-        let safe = window?.safeAreaInsets ?? UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
-        let landscape = (window?.bounds.width ?? 0) > (window?.bounds.height ?? 1)
-        let bar: CGFloat = landscape ? 32 : 44
-        return EdgeInsets(top: max(safe.top, 20) + bar + 4, leading: 0, bottom: safe.bottom + 74, trailing: 0)
+        return window?.safeAreaInsets ?? UIEdgeInsets(top: 59, left: 0, bottom: 34, right: 0)
     }
 
     // MARK: Chrome
@@ -170,27 +178,21 @@ struct ReaderView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
+            // How long is left, once the title has scrolled away. A tap shows
+            // the contents.
             Button { sheet = .contents } label: {
-                VStack(spacing: 1) {
-                    Text(record?.title ?? "")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(palette.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.78)
-                        .truncationMode(.tail)
-                    Text(controller.meter.finished ? "Finished" : "\(controller.meter.left) min left")
-                        .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(palette.ink3)
-                        .contentTransition(.numericText())
-                }
-                .frame(maxWidth: .infinity)
-                .opacity(controller.pastTitle ? 1 : 0)
-                .offset(y: controller.pastTitle ? 0 : 6)
+                Text(controller.meter.finished ? "Finished" : "\(controller.meter.left) min left")
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(palette.ink2)
+                    .contentTransition(.numericText())
+                    .padding(.horizontal, 10)
+                    .frame(minHeight: 32)
+                    .opacity(controller.pastTitle ? 1 : 0)
+                    .offset(y: controller.pastTitle ? 0 : 6)
             }
             .buttonStyle(.plain)
             .disabled(!controller.pastTitle)
-            .accessibilityLabel("Contents")
-            .accessibilityHint("Shows every section and how far through it you are")
+            .accessibilityLabel(controller.meter.finished ? "Finished. Contents" : "\(controller.meter.left) minutes left. Contents")
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button { sheet = .appearance } label: {
@@ -231,17 +233,39 @@ struct ReaderView: View {
         .accessibilityLabel("More")
     }
 
-    /// A soft fade at the top, so text never runs straight into the status bar.
+    /// Paper behind the top controls, then a short fade, so text never runs
+    /// under the buttons or the status bar.
     private func topShade(_ proxy: GeometryProxy) -> some View {
-        LinearGradient(
-            stops: [.init(color: palette.bg, location: 0), .init(color: palette.bg.opacity(0.85), location: 0.45), .init(color: palette.bg.opacity(0), location: 1)],
+        let solid = Self.windowSafeArea().top + (controller.chromeHidden ? 0 : 46)
+        let fade: CGFloat = controller.chromeHidden ? 14 : 22
+        return LinearGradient(
+            stops: [
+                .init(color: palette.bg, location: 0),
+                .init(color: palette.bg, location: solid / (solid + fade)),
+                .init(color: palette.bg.opacity(0), location: 1),
+            ],
             startPoint: .top,
             endPoint: .bottom
         )
-        .frame(height: proxy.safeAreaInsets.top + (controller.chromeHidden ? 8 : 58))
+        .frame(height: solid + fade)
         .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
         .opacity(shown ? 1 : 0)
+        .animation(.spring(duration: 0.38, bounce: 0.05), value: controller.chromeHidden)
+    }
+
+    /// A soft fade under the lenses, so they sit on paper, not on a line of text.
+    private func bottomShade(_ proxy: GeometryProxy) -> some View {
+        LinearGradient(
+            stops: [.init(color: palette.bg.opacity(0), location: 0), .init(color: palette.bg.opacity(0.94), location: 0.62), .init(color: palette.bg, location: 1)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: Self.windowSafeArea().bottom + 96)
+        .ignoresSafeArea(edges: .bottom)
+        .allowsHitTesting(false)
+        .opacity(shown && !controller.chromeHidden ? 1 : 0)
+        .animation(.easeInOut(duration: 0.3), value: controller.chromeHidden)
     }
 
     private func bottom(_ proxy: GeometryProxy) -> some View {
@@ -255,11 +279,6 @@ struct ReaderView: View {
             }
             // Everything below steps aside with the chrome while you read down.
             VStack(spacing: 10) {
-                if shown, controller.meter.finished, let next = upNext, !controller.ai.working {
-                    UpNext(record: next) { openArticle(next.id) }
-                        .padding(.horizontal, 16)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
                 if shown {
                     ReaderStatus(
                         ai: controller.ai,
@@ -342,7 +361,7 @@ struct ReaderView: View {
                 onStop: { controller.send("stop") },
                 onToggleAll: { self.sheet = nil; controller.send("toggleAll") }
             )
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.fraction(0.64), .large])
             .presentationDragIndicator(.visible)
         case .contents:
             ContentsLoader(controller: controller, title: record?.title ?? "") { index in
@@ -414,40 +433,6 @@ private struct ContentsLoader: View {
     var body: some View {
         ContentsSheet(title: title, sections: sections ?? controller.sections, onJump: onJump, onTop: onTop)
             .task { sections = await controller.contents() }
-    }
-}
-
-/// At the end of a piece: the next one, a tap away.
-private struct UpNext: View {
-    let record: ArticleRecord
-    let action: () -> Void
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Finished · Up next").kicker()
-                    Text(record.title)
-                        .font(.serif(17, weight: .semibold, relativeTo: .headline))
-                        .foregroundStyle(palette.ink)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(palette.bg)
-                    .frame(width: 34, height: 34)
-                    .background(palette.ink, in: Circle())
-            }
-            .padding(.leading, 18)
-            .padding(.trailing, 10)
-            .padding(.vertical, 10)
-            .frame(maxWidth: 440)
-            .glassEffect(.regular, in: .capsule)
-        }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel("Up next: \(record.title)")
     }
 }
 

@@ -294,3 +294,55 @@ body.demo .kicker {
 .doc sup.fn {
   position: relative;
 }
+
+/* A section note says what a tap opens. */
+.callout-pill.callout-read {
+  padding: 0.42em 0.8em 0.36em;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+/* The next piece, after this one's credits. */
+.doc-foot .up-next {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  margin: 2.4em 0 0;
+  padding: 18px 20px 19px;
+  border-radius: 18px;
+  background: var(--note);
+  box-shadow:
+    0 1px 2px var(--shadow-soft),
+    0 0 0 1px color-mix(in srgb, var(--line) 55%, transparent);
+  text-align: left;
+  transition: transform 0.18s var(--ease);
+}
+.doc-foot .up-next:active {
+  transform: scale(0.985);
+}
+.up-next-label {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.up-next-title {
+  font-family: var(--font-text);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.up-next-meta {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--ink-3);
+}

@@ -114,6 +114,8 @@ final class ReaderController: NSObject {
     @ObservationIgnored private var lastOffset: CGFloat = 0
     @ObservationIgnored private var travel: CGFloat = 0
     @ObservationIgnored private var toastTask: Task<Void, Never>?
+    /// What a tap on Up next at the end of the page does.
+    @ObservationIgnored var onNext: (() -> Void)?
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -363,6 +365,9 @@ final class ReaderController: NSObject {
             Haptics.tap("light")
         case "tap":
             setChrome(hidden: !chromeHidden)
+        case "next":
+            Haptics.tap("light")
+            onNext?()
         case "ask":
             guard let id = (body["id"] as? NSNumber)?.intValue, let kind = body["kind"] as? String, let user = body["user"] as? String else { return }
             ask(id: id, kind: kind, user: user)

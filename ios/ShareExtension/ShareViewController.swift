@@ -170,7 +170,7 @@ private struct ShareCard: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
                         .foregroundStyle(paper)
-                        .background(ink, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        .background(ink, in: Capsule())
                 }
                 .buttonStyle(.plain)
             }

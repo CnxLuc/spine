@@ -6,6 +6,8 @@ import SwiftUI
 struct LensBar: View {
     let lens: Lens
     let info: [Lens: LensInfo]
+    /// Names only, without times, for the demo on the first screen.
+    var compact = false
     let onSelect: (Lens) -> Void
     let onUnavailable: (Lens) -> Void
     let onXray: (Bool) -> Void
@@ -21,7 +23,7 @@ struct LensBar: View {
             }
         }
         .padding(4)
-        .glassEffect(.regular, in: .capsule)
+        .glassEffect(.regular.tint(palette.bg.opacity(0.45)), in: .capsule)
         .shadow(color: palette.shadow.opacity(0.5), radius: 18, y: 8)
         .sensoryFeedback(.selection, trigger: lens)
     }
@@ -32,22 +34,27 @@ struct LensBar: View {
         return VStack(spacing: 1) {
             Text(item.label)
                 .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(details.unavailable ? palette.ink4 : (selected ? palette.ink : palette.ink2))
-            ZStack {
+                .foregroundStyle(details.unavailable ? palette.ink3 : (selected ? palette.ink : palette.ink2))
+            if !compact { ZStack {
                 if details.waiting {
                     Shimmer()
                         .frame(width: 26, height: 3)
-                } else {
-                    Text(details.minutes.map { "\($0) min" } ?? "—")
+                } else if let minutes = details.minutes {
+                    Text("\(minutes) min")
                         .font(.system(size: 11, weight: .medium).monospacedDigit())
-                        .foregroundStyle(details.unavailable ? palette.ink4 : (selected ? palette.accent : palette.ink3))
+                        .foregroundStyle(selected ? palette.accent : palette.ink3)
                         .contentTransition(.numericText())
+                } else {
+                    // Waiting for ChatGPT's notes, which the spark stands for.
+                    Image(systemName: details.empty ? "minus" : "sparkle")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(palette.ink4)
                 }
             }
-            .frame(height: 14)
+            .frame(height: 14) }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 46)
+        .frame(height: compact ? 38 : 46)
         .background {
             if selected {
                 Capsule()

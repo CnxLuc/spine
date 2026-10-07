@@ -37,7 +37,7 @@ struct ReaderStatus: View {
                     Text(ai.supercut.map { "Ready · the supercut takes \($0) min" } ?? "Ready")
                 }
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
-            case "error" where ai.code == "limit":
+            case "error" where ai.code == "limit" && dismissedFor != "limit":
                 // OpenAI's usage-limit card: ChatGPT named, Manage usage first.
                 card {
                     HStack(spacing: 8) {
@@ -46,17 +46,19 @@ struct ReaderStatus: View {
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(palette.ink)
                     }
-                    Text("Review your plan, or Spine’s own limit, in your ChatGPT settings.")
+                    Text("You’ve reached your ChatGPT limit for now. Read still works, and Spine can read this later.")
                         .font(.system(size: 14))
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
                         Link(destination: ChatGPTAccount.manageUsage) { pill("Manage usage", primary: true) }
-                        Button { onRead(false) } label: { pill("Try again", primary: false) }
+                        Button {
+                            withAnimation(.spring(duration: 0.35)) { dismissedFor = "limit" }
+                        } label: { pill("OK", primary: false) }
                             .buttonStyle(PressStyle())
                     }
                 }
-            case "error":
+            case "error" where ai.code != "limit":
                 card {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "exclamationmark.circle")
@@ -67,9 +69,15 @@ struct ReaderStatus: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     HStack(spacing: 10) {
-                        if ai.code == "chatgpt-signin" {
+                        switch ai.code {
+                        case "chatgpt-signin":
                             ContinueWithChatGPT(busy: signingIn, action: onSignIn)
-                        } else {
+                        case "chatgpt-plan":
+                            // Trying again can't help: the plan itself can't be used here.
+                            Link(destination: URL(string: "https://chatgpt.com/pricing")!) { pill("See ChatGPT plans", primary: true) }
+                        case "too-long":
+                            EmptyView()
+                        default:
                             Button { onRead(false) } label: { pill("Try again", primary: true) }
                                 .buttonStyle(PressStyle())
                         }
@@ -163,7 +171,7 @@ struct ReaderStatus: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) { content() }
             .padding(18)
-            .frame(maxWidth: 440)
+            .frame(maxWidth: 440, alignment: .leading)
             .background(palette.raised, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(palette.line.opacity(0.8), lineWidth: 0.5))
             .shadow(color: palette.shadow, radius: 30, y: 14)

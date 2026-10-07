@@ -234,7 +234,7 @@ private struct ContinueCard: View {
                 }
                 HStack(spacing: 6) {
                     Favicon(url: record.favicon, site: record.site, size: 15)
-                    Text(record.site)
+                    Text(record.source)
                         .font(.system(size: 13))
                         .foregroundStyle(palette.ink3)
                         .lineLimit(1)
@@ -293,7 +293,8 @@ struct ProgressBar: View {
     }
 }
 
-/// A site's icon, or its first letter when it has none.
+/// A site's icon on a small white tile, or its first letter, so every row's
+/// icon is the same size and shape.
 struct Favicon: View {
     let url: URL?
     let site: String
@@ -301,19 +302,23 @@ struct Favicon: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        AsyncImage(url: url) { phase in
-            if let image = phase.image {
-                image.resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-            } else {
-                Text(String(site.prefix(1)).uppercased())
-                    .font(.system(size: size * 0.62, weight: .bold))
-                    .foregroundStyle(palette.ink2)
-                    .frame(width: size, height: size)
-                    .background(palette.chip2)
+        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+            .fill(Color.white)
+            .overlay {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                            .padding(size * 0.1)
+                    } else {
+                        Text(String(site.prefix(1)).uppercased())
+                            .font(.system(size: size * 0.6, weight: .bold))
+                            .foregroundStyle(Color(hex: 0x5e5d59))
+                    }
+                }
             }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
-        .accessibilityHidden(true)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).strokeBorder(Color.black.opacity(0.1), lineWidth: 0.5))
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }

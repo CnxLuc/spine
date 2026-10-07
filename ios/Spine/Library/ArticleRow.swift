@@ -11,7 +11,7 @@ struct ArticleRow: View {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 7) {
                     Favicon(url: record.favicon, site: record.site, size: 15)
-                    Text(record.site)
+                    Text(record.source)
                         .kicker()
                         .lineLimit(1)
                     // Never opened, like an unread letter.

@@ -19,9 +19,6 @@ struct NotesSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 state
-                if account.signedIn {
-                    plan
-                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Reading ideas").kicker().padding(.bottom, 8)
                     IdeaToggle(title: "Accent the key sentences", detail: "While you skim, they turn the accent colour", isOn: $settings.emphasis)
@@ -32,6 +29,20 @@ struct NotesSheet: View {
                     Divider().overlay(palette.line.opacity(0.6))
                     IdeaToggle(title: "Lists as cards", detail: "Chunky lists become cards you slide through", isOn: $settings.cards)
                 }
+                if account.signedIn {
+                    plan
+                }
+                if ai.state == "ready" {
+                    // Reading again uses the plan, so it's offered, not pressed on the reader.
+                    Button { onRead(true) } label: {
+                        Label("Ask ChatGPT to read again", systemImage: "arrow.clockwise")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(palette.ink2)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                    }
+                    .buttonStyle(PressStyle())
+                }
                 if lens == .supercut || lens == .outline {
                     Button(action: onToggleAll) {
                         Label(lens == .supercut ? "Open or fold every pill" : "Open or fold every section", systemImage: "arrow.up.and.down.text.horizontal")
@@ -39,7 +50,7 @@ struct NotesSheet: View {
                             .foregroundStyle(palette.ink)
                             .frame(maxWidth: .infinity)
                             .frame(height: 46)
-                            .background(palette.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .background(palette.chip, in: Capsule())
                     }
                     .buttonStyle(PressStyle())
                 }
@@ -87,6 +98,12 @@ struct NotesSheet: View {
             ContinueWithChatGPT(busy: account.signingIn, action: onSignIn)
         case "error" where ai.code == "chatgpt-signin":
             ContinueWithChatGPT(busy: account.signingIn, action: onSignIn)
+        case "error" where ai.code == "limit":
+            Link(destination: ChatGPTAccount.manageUsage) { label("Manage usage", primary: true) }
+        case "error" where ai.code == "chatgpt-plan":
+            Link(destination: URL(string: "https://chatgpt.com/pricing")!) { label("See ChatGPT plans", primary: true) }
+        case "error" where ai.code == "too-long":
+            EmptyView()
         case "error":
             button("Try again", primary: true) { onRead(false) }
         case "consent", "paused":
@@ -94,7 +111,7 @@ struct NotesSheet: View {
         case "short":
             button("Read it anyway", primary: true) { onRead(true) }
         case "ready":
-            button("Read again", primary: false) { onRead(true) }
+            EmptyView()
         default:
             if account.signedIn { button("Read with ChatGPT", primary: true) { onRead(false) } }
         }
@@ -161,12 +178,13 @@ struct NotesSheet: View {
         case "reading", "bridging":
             return "Key sentences light up as they’re chosen. You can keep reading."
         case "ready":
-            let when = ai.at.map { $0.formatted(.dateTime.day().month(.abbreviated)) }
+            let when = ai.at.map { $0.formatted(.dateTime.day().month(.wide)) }
             // Notes can also come from the browser extension, written by Claude.
-            let byClaude = ai.model?.hasPrefix("claude") ?? false
-            let model = byClaude ? Self.claudeName(ai.model!) : ai.model
-            let parts = [model, when, byClaude ? nil : "on your ChatGPT plan"].compactMap { $0 }
-            return parts.joined(separator: " · ")
+            if let model = ai.model, model.hasPrefix("claude") {
+                return when.map { "Read by \(Self.claudeName(model)) on \($0)" } ?? "Read by \(Self.claudeName(model))"
+            }
+            return when.map { "Read on \($0)" } ?? "Read by ChatGPT"
+
         case "error":
             return ai.message ?? "Something went wrong."
         case "no-key":
@@ -192,15 +210,17 @@ struct NotesSheet: View {
     }
 
     private func button(_ title: String, primary: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 15.5, weight: .semibold))
-                .frame(maxWidth: .infinity)
-                .frame(height: 48)
-                .foregroundStyle(primary ? palette.bg : palette.ink)
-                .background(primary ? palette.ink : palette.chip2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(PressStyle())
+        Button(action: action) { label(title, primary: primary) }
+            .buttonStyle(PressStyle())
+    }
+
+    private func label(_ title: String, primary: Bool) -> some View {
+        Text(title)
+            .font(.system(size: 15.5, weight: .semibold))
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .foregroundStyle(primary ? palette.bg : palette.ink)
+            .background(primary ? palette.ink : palette.chip2, in: Capsule())
     }
 }
 

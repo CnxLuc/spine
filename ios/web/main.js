@@ -44,6 +44,7 @@ const commands = {
   capabilities: () => reader.capabilities(),
   save: () => reader.savePositionNow(),
   regroupPick: ({ list, index }) => reader.pickGrouping(list, index),
+  upNext: next => reader.setUpNext(next),
   // For screenshots: somewhere down the page, as a share of its height.
   scrollRatio: ({ ratio }) => window.scrollTo(0, (document.scrollingElement.scrollHeight - innerHeight) * ratio),
   demo: ({ settings }) => startDemo(reader, settings),

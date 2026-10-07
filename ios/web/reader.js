@@ -67,6 +67,17 @@ class TouchOutline extends Outline {
     native.post('haptic', { style: 'soft' });
   }
 
+  // A finger needs to know what the note opens: the section, and how long it is.
+  set(index, summary) {
+    super.set(index, summary);
+    const section = this.article.sections[index];
+    const pill = section?.callout.querySelector('.callout-pill');
+    if (!pill || !summary) return;
+    const length = section.words ? ` · ${minutes(section.words)} min` : '';
+    pill.textContent = `Read the section${length}`;
+    pill.classList.add('callout-read');
+  }
+
   fold(section) {
     section.el.classList.remove('open');
     section.callout.setAttribute('aria-expanded', 'false');
@@ -407,7 +418,6 @@ export class MobileReader {
         if (this.chaptered) notes.chapters.forEach((chapter, index) => this.applySection(index, chapter.summary));
       }
       for (const [index, summary] of Object.entries(notes.sections ?? {})) this.applySection(Number(index), summary);
-      this.addGistTime();
       this.postSections();
     }
     this.dispatchMarks();
@@ -430,7 +440,6 @@ export class MobileReader {
       }
     } else applyBridges(this.runs, this.bridges, { on: this.settings.bridges });
     this.dispatchMarks();
-    this.addGistTime();
     this.updateDock();
   }
 
@@ -573,22 +582,6 @@ export class MobileReader {
       native.post('lenses', { lens: this.lens, lenses });
     }
     this.updateMeter();
-  }
-
-  addGistTime() {
-    const byline = this.article?.root.querySelector('.doc-byline');
-    if (!byline) return;
-    byline.querySelector('.gist-time')?.previousElementSibling?.remove();
-    byline.querySelector('.gist-time')?.remove();
-    const cut = this.lensMinutes('supercut');
-    if (!cut) return;
-    const sep = document.createElement('span');
-    sep.className = 'sep';
-    sep.textContent = '·';
-    const gist = document.createElement('span');
-    gist.className = 'gist-time';
-    gist.textContent = `${cut} min supercut`;
-    byline.append(sep, gist);
   }
 
   updateMeter() {
@@ -926,6 +919,27 @@ export class MobileReader {
     );
   }
 
+  // The next piece in the library, at the very end of this one.
+  setUpNext(next) {
+    this.article?.root.querySelector('.up-next')?.remove();
+    if (!this.article || !next?.title) return;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'up-next';
+    const label = document.createElement('span');
+    label.className = 'up-next-label';
+    label.textContent = 'Up next';
+    const title = document.createElement('span');
+    title.className = 'up-next-title';
+    title.textContent = next.title;
+    const meta = document.createElement('span');
+    meta.className = 'up-next-meta';
+    meta.textContent = [next.source, next.minutes ? `${next.minutes} min` : ''].filter(Boolean).join(' · ');
+    card.append(label, title, meta);
+    card.addEventListener('click', () => native.post('next'));
+    this.article.root.querySelector('.doc-foot')?.append(card);
+  }
+
   /* Taking the reading with you */
 
   exportText(kind) {
@@ -967,6 +981,8 @@ export function extract({ html, url, force = false }) {
   }
   const found = extractArticle(doc, { url, force });
   if (!found) return null;
+  // A site's own "not found" page isn't an article, whatever text it carries.
+  if (/^(page not found|not found|404\b|error 404|page cannot be found|this page (doesn.t|does not) exist)/i.test(found.meta.title)) return null;
   const meta = found.meta;
   const rebuilt = found.blocks.map(block => block.outerHTML).join('');
   // Laid out once, as the reader will, to count the words the reader counts
