@@ -6,9 +6,5 @@
 	<array>
 		<string>group.$(SPINE_ID)</string>
 	</array>
-	<key>keychain-access-groups</key>
-	<array>
-		<string>$(AppIdentifierPrefix)$(SPINE_ID).shared</string>
-	</array>
 </dict>
 </plist>

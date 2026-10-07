@@ -74,8 +74,6 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.$(SPINE_ID)
-        keychain-access-groups:
-          - $(AppIdentifierPrefix)$(SPINE_ID).shared
     preBuildScripts:
       - name: Build the reader
         basedOnDependencyAnalysis: false
@@ -139,8 +137,6 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.$(SPINE_ID)
-        keychain-access-groups:
-          - $(AppIdentifierPrefix)$(SPINE_ID).shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(SPINE_ID).share

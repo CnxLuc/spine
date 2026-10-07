@@ -15,6 +15,12 @@ You need a Mac with Xcode 26 or later, Node 22 or later, and an iPhone with iOS 
 
 With a free Apple Account, iOS keeps the app for 7 days. Run the script again to renew it. If Apple says the app's identifier is taken, run it with your own: `SPINE_ID=com.yourname.spine ios/tools/install-on-iphone.sh`.
 
+If the script cannot find your account, use Xcode instead:
+
+1. Open `ios/Spine.xcodeproj`.
+2. Select the Spine project, then the Spine target, then Signing & Capabilities, and choose your team. Do the same for the SpineShare target.
+3. Choose your iPhone at the top of the window and select Run.
+
 ## Send Spine an article
 
 In Safari or any other app, tap Share, then Spine. From Safari, Spine gets the page as you see it, so articles you can only read signed in come through whole. You can also paste a link in the app.
