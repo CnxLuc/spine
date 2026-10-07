@@ -475,8 +475,15 @@ enum IDToken {
         let (data, _) = try await URLSession.shared.data(from: jwksURL)
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let keys = json["keys"] as? [[String: Any]],
-              let jwk = keys.first(where: { $0["kid"] as? String == kid }),
-              let n = (jwk["n"] as? String).flatMap(Data.init(base64URL:)),
+              let jwk = keys.first(where: { $0["kid"] as? String == kid }) else {
+            throw SignInError.failed("Spine couldn’t check ChatGPT’s sign-in. Try again.")
+        }
+        try check(signature: signature, signed: signed, jwk: jwk)
+    }
+
+    /// An RS256 signature, checked against one of OpenAI's published keys.
+    static func check(signature: String, signed: String, jwk: [String: Any]) throws {
+        guard let n = (jwk["n"] as? String).flatMap(Data.init(base64URL:)),
               let e = (jwk["e"] as? String).flatMap(Data.init(base64URL:)),
               let signatureData = Data(base64URL: signature) else {
             throw SignInError.failed("Spine couldn’t check ChatGPT’s sign-in. Try again.")

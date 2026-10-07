@@ -53,6 +53,20 @@ final class SpineTests: XCTestCase {
         XCTAssertEqual(DER.sequence([DER.integer(modulus), DER.integer(exponent)]), der)
     }
 
+    /// A signed ID token checks out against its key, and a changed one doesn't.
+    func testIDTokenSignaturesAreChecked() throws {
+        let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits as String: 2048]
+        var error: Unmanaged<CFError>?
+        let privateKey = try XCTUnwrap(SecKeyCreateRandomKey(attributes as CFDictionary, &error))
+        let der = try XCTUnwrap(SecKeyCopyExternalRepresentation(try XCTUnwrap(SecKeyCopyPublicKey(privateKey)), &error) as Data?)
+        let (modulus, exponent) = try XCTUnwrap(Self.split(der))
+        let jwk: [String: Any] = ["kty": "RSA", "alg": "RS256", "kid": "k1", "n": modulus.base64URL, "e": exponent.base64URL]
+        let signed = "\(Data(#"{"alg":"RS256","kid":"k1"}"#.utf8).base64URL).\(Data(#"{"iss":"https://auth.openai.com"}"#.utf8).base64URL)"
+        let signature = try XCTUnwrap(SecKeyCreateSignature(privateKey, .rsaSignatureMessagePKCS1v15SHA256, Data(signed.utf8) as CFData, &error) as Data?)
+        XCTAssertNoThrow(try IDToken.check(signature: signature.base64URL, signed: signed, jwk: jwk))
+        XCTAssertThrowsError(try IDToken.check(signature: signature.base64URL, signed: signed + "x", jwk: jwk))
+    }
+
     /// The modulus and exponent of a PKCS #1 RSA public key.
     private static func split(_ der: Data) -> (Data, Data)? {
         var bytes = [UInt8](der)[...]

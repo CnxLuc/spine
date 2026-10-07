@@ -21,6 +21,29 @@ struct LibraryView: View {
             }
         }
         .background(palette.bg.ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+            if let removed = library.removed {
+                HStack(spacing: 14) {
+                    Text("Deleted “\(removed.title)”")
+                        .font(.system(size: 14, weight: .medium))
+                        .lineLimit(1)
+                    Button("Undo") {
+                        withAnimation(.spring(duration: 0.35)) { library.undoRemove() }
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .underline()
+                }
+                .foregroundStyle(palette.bg)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(palette.ink, in: Capsule())
+                .shadow(color: palette.shadow, radius: 16, y: 8)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+        .animation(.spring(duration: 0.35), value: library.removed?.id)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button { settingsShown = true } label: { Image(systemName: "gearshape") }

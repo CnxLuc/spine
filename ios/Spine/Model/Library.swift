@@ -151,10 +151,36 @@ final class Library {
         saveSoon()
     }
 
+    /// The article removed last, which can still come back for a few seconds.
+    private(set) var removed: ArticleRecord?
+    @ObservationIgnored private var purge: Task<Void, Never>?
+
     func remove(_ id: String) {
+        guard let record = record(id) else { return }
+        finishRemoving()
         articles.removeAll { $0.id == id }
-        try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true))
+        removed = record
         saveSoon()
+        purge = Task {
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            finishRemoving()
+        }
+    }
+
+    func undoRemove() {
+        purge?.cancel()
+        guard let record = removed else { return }
+        removed = nil
+        articles.append(record)
+        saveSoon()
+    }
+
+    private func finishRemoving() {
+        purge?.cancel()
+        guard let record = removed else { return }
+        removed = nil
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(record.id, isDirectory: true))
     }
 
     func setFinished(_ id: String, _ finished: Bool) {
