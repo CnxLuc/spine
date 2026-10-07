@@ -1,0 +1,102 @@
+import Foundation
+import CryptoKit
+
+/// One article in the library: where it came from, what it is, and how far
+/// along the reader is. The article itself (its rebuilt text) and its notes
+/// live in files beside it.
+struct ArticleRecord: Codable, Identifiable, Hashable {
+    enum State: String, Codable {
+        /// Waiting to be fetched, or being fetched and read for its article.
+        case finding
+        case ready
+        case failed
+    }
+
+    var id: String
+    var url: URL
+    var title: String
+    var site: String
+    var host: String
+    var byline: String?
+    var published: String?
+    var excerpt: String?
+    var favicon: URL?
+    var image: URL?
+    var words: Int?
+    var addedAt: Date
+    var openedAt: Date?
+    var finishedAt: Date?
+    var progress: Double = 0
+    var supercutMinutes: Int?
+    var outlineMinutes: Int?
+    var hasNotes: Bool = false
+    var state: State = .finding
+    var failure: String?
+
+    /// About how long the whole piece takes, at an unhurried pace.
+    var minutes: Int? { words.map { max(1, Int((Double($0) / 238).rounded())) } }
+
+    var isFinished: Bool { finishedAt != nil }
+    var inProgress: Bool { !isFinished && progress > 0.03 && progress < 0.97 }
+
+    var minutesLeft: Int? {
+        guard let minutes else { return nil }
+        return max(1, Int((Double(minutes) * (1 - progress)).rounded()))
+    }
+
+    static func id(for url: URL) -> String {
+        let digest = SHA256.hash(data: Data(Canonical.url(url).absoluteString.utf8))
+        return digest.prefix(10).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func placeholder(for url: URL, title: String?) -> ArticleRecord {
+        let host = url.host()?.replacingOccurrences(of: "www.", with: "") ?? url.absoluteString
+        return ArticleRecord(
+            id: id(for: url),
+            url: url,
+            title: title?.isEmpty == false ? title! : host,
+            site: host,
+            host: host,
+            addedAt: Date()
+        )
+    }
+}
+
+/// The address an article is known by: without its fragment or the tracking
+/// parameters that differ between shares, as the extension does
+/// (canonicalUrl in src/content/text.js).
+enum Canonical {
+    private static let tracking = try! NSRegularExpression(
+        pattern: "^(utm_\\w+|fbclid|gclid|dclid|mc_cid|mc_eid|ref|ref_src|ref_url|s|igshid|si|smid|cmpid|_hsenc|_hsmi|mkt_tok|source)$",
+        options: [.caseInsensitive]
+    )
+
+    static func url(_ url: URL) -> URL {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        parts.fragment = nil
+        if let items = parts.queryItems {
+            let kept = items
+                .filter { item in
+                    let range = NSRange(item.name.startIndex..., in: item.name)
+                    return tracking.firstMatch(in: item.name, range: range) == nil
+                }
+                .sorted { $0.name < $1.name }
+            parts.queryItems = kept.isEmpty ? nil : kept
+        }
+        return parts.url ?? url
+    }
+}
+
+/// The article as the reader rebuilt it: its blocks of HTML from an allowlist,
+/// and what the header shows. Kept as the JSON the reader made.
+struct ArticleContent {
+    var json: [String: Any]
+
+    var meta: [String: Any] { json["meta"] as? [String: Any] ?? [:] }
+    var words: Int { json["words"] as? Int ?? 0 }
+
+    func string(_ key: String) -> String? {
+        guard let value = meta[key] as? String, !value.isEmpty else { return nil }
+        return value
+    }
+}

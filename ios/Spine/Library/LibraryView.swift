@@ -1,0 +1,272 @@
+import SwiftUI
+
+/// The articles you've saved, on the same paper as the page: the one you're in
+/// the middle of first, then everything waiting, then what you've finished.
+struct LibraryView: View {
+    @Binding var path: [String]
+    let zoom: Namespace.ID
+
+    @Environment(Library.self) private var library
+    @Environment(\.palette) private var palette
+    @State private var adding = false
+    @State private var settingsShown = false
+    @State private var showFinished = false
+
+    var body: some View {
+        Group {
+            if library.articles.isEmpty {
+                EmptyLibrary(onAdd: { adding = true }, onPaste: add)
+            } else {
+                list
+            }
+        }
+        .background(palette.bg.ignoresSafeArea())
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { settingsShown = true } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("Settings")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { adding = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add a link")
+            }
+        }
+        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        .sheet(isPresented: $adding) {
+            AddLinkSheet { url in add(url) }
+                .environment(\.palette, palette)
+                .preferredColorScheme(palette.colorScheme)
+        }
+        .sheet(isPresented: $settingsShown) {
+            SettingsView()
+                .environment(\.palette, palette)
+                .preferredColorScheme(palette.colorScheme)
+        }
+    }
+
+    private var list: some View {
+        let current = library.current
+        let waiting = library.reading.filter { $0.id != current?.id }
+        let finished = library.finished
+        return List {
+            header
+                .listRowInsets(EdgeInsets(top: 4, leading: 22, bottom: 10, trailing: 22))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+
+            if let current {
+                ContinueCard(record: current)
+                    .matchedTransitionSource(id: current.id, in: zoom)
+                    .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .onTapGesture { open(current.id) }
+                    .contextMenu { menu(current) }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 18, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
+
+            if !waiting.isEmpty {
+                sectionTitle(current == nil ? "To read" : "Up next")
+                ForEach(waiting) { record in row(record) }
+            }
+
+            if !finished.isEmpty {
+                Button {
+                    withAnimation(.spring(duration: 0.35)) { showFinished.toggle() }
+                } label: {
+                    HStack {
+                        Text("Finished · \(finished.count)").kicker()
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(palette.ink3)
+                            .rotationEffect(.degrees(showFinished ? 0 : -90))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets(top: 26, leading: 22, bottom: 6, trailing: 22))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                if showFinished {
+                    ForEach(finished) { record in row(record) }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .animation(.spring(duration: 0.4), value: library.articles)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Spine")
+                .font(.serif(38, weight: .semibold, relativeTo: .largeTitle))
+                .foregroundStyle(palette.ink)
+            Text(summary)
+                .font(.system(size: 14))
+                .foregroundStyle(palette.ink3)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var summary: String {
+        let waiting = library.reading.count
+        let started = library.reading.filter(\.inProgress).count
+        if waiting == 0 { return "All read. Share an article to Spine to add it." }
+        let left = waiting == 1 ? "1 piece to read" : "\(waiting) pieces to read"
+        return started > 0 ? "\(left) · \(started) under way" : left
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .kicker()
+            .listRowInsets(EdgeInsets(top: 8, leading: 22, bottom: 2, trailing: 22))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+
+    private func row(_ record: ArticleRecord) -> some View {
+        ArticleRow(record: record)
+            .matchedTransitionSource(id: record.id, in: zoom)
+            .contentShape(Rectangle())
+            .onTapGesture { open(record.id) }
+            .contextMenu { menu(record) }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive) { library.remove(record.id) } label: { Label("Delete", systemImage: "trash") }
+            }
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                Button { library.setFinished(record.id, !record.isFinished) } label: {
+                    Label(record.isFinished ? "Not finished" : "Finished", systemImage: record.isFinished ? "arrow.uturn.backward" : "checkmark")
+                }
+                .tint(palette.accent)
+            }
+            .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 22))
+            .listRowSeparatorTint(palette.line)
+            .listRowBackground(palette.bg)
+    }
+
+    @ViewBuilder
+    private func menu(_ record: ArticleRecord) -> some View {
+        Button { open(record.id) } label: { Label("Read", systemImage: "book") }
+        ShareLink(item: record.url) { Label("Share link", systemImage: "square.and.arrow.up") }
+        Button { UIPasteboard.general.url = record.url } label: { Label("Copy link", systemImage: "link") }
+        Button { library.setFinished(record.id, !record.isFinished) } label: {
+            Label(record.isFinished ? "Mark as not finished" : "Mark as finished", systemImage: record.isFinished ? "arrow.uturn.backward" : "checkmark")
+        }
+        if record.state == .failed {
+            Button { library.find(record.id) } label: { Label("Try again", systemImage: "arrow.clockwise") }
+        }
+        Divider()
+        Button(role: .destructive) { library.remove(record.id) } label: { Label("Delete", systemImage: "trash") }
+    }
+
+    private func open(_ id: String) {
+        Haptics.tap("light")
+        path.append(id)
+    }
+
+    private func add(_ url: URL) {
+        let record = library.add(url: url)
+        adding = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            open(record.id)
+        }
+    }
+}
+
+/// The piece you're in the middle of, to pick up again.
+private struct ContinueCard: View {
+    let record: ArticleRecord
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let image = record.image {
+                AsyncImage(url: image, transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
+                    if let picture = phase.image {
+                        picture.resizable().aspectRatio(contentMode: .fill)
+                    } else {
+                        palette.chip
+                    }
+                }
+                .frame(height: 150)
+                .frame(maxWidth: .infinity)
+                .clipped()
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Continue reading").kicker()
+                Text(record.title)
+                    .font(.serif(24, weight: .semibold, relativeTo: .title2))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                HStack(spacing: 10) {
+                    ProgressBar(value: record.progress)
+                    Text(record.minutesLeft.map { "\($0) min left" } ?? "\(Int(record.progress * 100))%")
+                        .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(palette.ink2)
+                        .fixedSize()
+                }
+                HStack(spacing: 6) {
+                    Favicon(url: record.favicon, site: record.site, size: 15)
+                    Text(record.site)
+                        .font(.system(size: 13))
+                        .foregroundStyle(palette.ink3)
+                        .lineLimit(1)
+                }
+            }
+            .padding(18)
+        }
+        .background(palette.raised, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(palette.line.opacity(0.7), lineWidth: 0.5))
+        .shadow(color: palette.softShadow, radius: 18, y: 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Continues where you left off")
+    }
+}
+
+struct ProgressBar: View {
+    let value: Double
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        GeometryReader { proxy in
+            Capsule().fill(palette.chip2)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(palette.accent).frame(width: max(4, proxy.size.width * min(1, value)))
+                }
+        }
+        .frame(height: 4)
+    }
+}
+
+/// A site's icon, or its first letter when it has none.
+struct Favicon: View {
+    let url: URL?
+    let site: String
+    var size: CGFloat = 16
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        AsyncImage(url: url) { phase in
+            if let image = phase.image {
+                image.resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+            } else {
+                Text(String(site.prefix(1)).uppercased())
+                    .font(.system(size: size * 0.62, weight: .bold))
+                    .foregroundStyle(palette.ink2)
+                    .frame(width: size, height: size)
+                    .background(palette.chip2)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}

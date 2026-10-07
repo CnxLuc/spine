@@ -9,3 +9,5 @@ test/.profile/
 test/out/
 test/probe.mjs
 native/work/
+ios/Spine/Web/
+ios/build/

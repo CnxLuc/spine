@@ -1,0 +1,158 @@
+import SwiftUI
+
+/// Who reads, how, and what leaves the phone.
+struct SettingsView: View {
+    @Environment(ReaderSettings.self) private var settings
+    @Environment(ChatGPTAccount.self) private var account
+    @Environment(\.palette) private var palette
+    @Environment(\.dismiss) private var dismiss
+    @State private var signInError: String?
+    @State private var confirmSignOut = false
+    @AppStorage("consent", store: AppGroup.defaults) private var consent = false
+
+    var body: some View {
+        @Bindable var settings = settings
+        NavigationStack {
+            Form {
+                Section {
+                    if account.signedIn {
+                        HStack(spacing: 12) {
+                            Image("ChatGPTLogo").resizable().frame(width: 22, height: 22).foregroundStyle(palette.ink)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(account.name.isEmpty ? "ChatGPT" : account.name)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(palette.ink)
+                                if !account.email.isEmpty {
+                                    Text(account.email).font(.system(size: 14)).foregroundStyle(palette.ink2)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        HStack {
+                            Text("Using ChatGPT plan").foregroundStyle(palette.ink)
+                            Spacer()
+                            Link("Manage usage", destination: ChatGPTAccount.manageUsage)
+                                .foregroundStyle(palette.accent)
+                        }
+                        if !account.models.isEmpty {
+                            Picker("Model", selection: Binding(
+                                get: { account.chosenModel ?? account.models.first?.slug ?? "" },
+                                set: { account.chosenModel = $0 }
+                            )) {
+                                ForEach(account.models) { model in Text(model.name).tag(model.slug) }
+                            }
+                            .foregroundStyle(palette.ink)
+                        }
+                        Button("Sign out of ChatGPT", role: .destructive) { confirmSignOut = true }
+                    } else {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Use your ChatGPT plan")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(palette.ink)
+                            Text("ChatGPT picks the sentences that carry each piece, folds the rest and writes a note for each section. Reading uses your ChatGPT Plus or Pro plan, with nothing extra to pay.")
+                                .font(.system(size: 14.5))
+                                .foregroundStyle(palette.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            ContinueWithChatGPT(busy: account.signingIn) { signIn() }
+                        }
+                        .padding(.vertical, 6)
+                    }
+                } header: {
+                    Text("Who reads")
+                } footer: {
+                    Text("Spine sends the text of the articles you open to ChatGPT, and nothing else. Your sign-in stays in this phone’s Keychain.")
+                }
+
+                Section("Reading") {
+                    Toggle("Read with ChatGPT when I open an article", isOn: $settings.autoRead)
+                    Toggle("Send articles to ChatGPT", isOn: $consent)
+                    Picker("Start in", selection: $settings.lens) {
+                        ForEach(Lens.allCases) { lens in Text(lens.label).tag(lens) }
+                    }
+                    Stepper(value: $settings.minWords, in: 0...3000, step: 100) {
+                        HStack {
+                            Text("Skip pieces under")
+                            Spacer()
+                            Text(settings.minWords == 0 ? "Never skip" : "\(settings.minWords) words")
+                                .foregroundStyle(palette.ink2)
+                                .monospacedDigit()
+                        }
+                    }
+                }
+
+                Section("Reading ideas") {
+                    Toggle("Accent the key sentences", isOn: $settings.emphasis)
+                    Toggle("Bridges in folded text", isOn: $settings.bridges)
+                    Toggle("Group lists other ways", isOn: $settings.regroup)
+                    Toggle("Lists as cards", isOn: $settings.cards)
+                }
+
+                Section("Appearance") {
+                    Picker("Theme", selection: $settings.theme) {
+                        ForEach(ThemeChoice.allCases) { theme in Text(theme.label).tag(theme) }
+                    }
+                    Picker("Font", selection: $settings.font) {
+                        ForEach(ReaderFont.allCases) { font in Text(font.label).tag(font) }
+                    }
+                    Stepper(value: $settings.size, in: ReaderSettings.sizes) {
+                        HStack {
+                            Text("Text size")
+                            Spacer()
+                            Text("\(settings.size)").foregroundStyle(palette.ink2).monospacedDigit()
+                        }
+                    }
+                    Picker("Spacing", selection: $settings.leading) {
+                        ForEach(Leading.allCases) { leading in Text(leading.label).tag(leading) }
+                    }
+                }
+
+                Section {
+                    Text("The reading ideas come from Tareq Ismail’s Reading Long Form, episode 2 of Interfaces that think. Spine takes them from one essay to any article.")
+                        .font(.system(size: 14.5))
+                        .foregroundStyle(palette.ink2)
+                    Link("Interfaces that think", destination: URL(string: "https://tareqistyping.com/interfaces-that-think/")!)
+                    Link("Spine’s website", destination: URL(string: "https://cnxluc.github.io/spine/")!)
+                    Link("Privacy", destination: URL(string: "https://cnxluc.github.io/spine/privacy.html")!)
+                    Link("Source code", destination: URL(string: "https://github.com/CnxLuc/spine")!)
+                } header: {
+                    Text("About")
+                } footer: {
+                    Text("Spine \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""). Set in Newsreader (SIL Open Font License). Articles found with Mozilla’s Readability.")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(palette.bg.ignoresSafeArea())
+            .tint(palette.accent)
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .confirmationDialog("Sign out of ChatGPT?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+                Button("Sign out", role: .destructive) { Task { await account.signOut() } }
+            } message: {
+                Text("Notes Spine already saved stay. New articles won’t be read until you sign in again.")
+            }
+            .alert("Couldn’t sign in", isPresented: Binding(get: { signInError != nil }, set: { if !$0 { signInError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(signInError ?? "")
+            }
+        }
+    }
+
+    private func signIn() {
+        Task {
+            do {
+                consent = true
+                try await account.signIn()
+                ChatGPTWelcome.shared.showIfFirst()
+            } catch SignInError.cancelled {
+            } catch {
+                signInError = error.localizedDescription
+            }
+        }
+    }
+}

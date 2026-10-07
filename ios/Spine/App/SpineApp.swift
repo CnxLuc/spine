@@ -1,0 +1,135 @@
+import SwiftUI
+
+@main
+struct SpineApp: App {
+    @Environment(\.scenePhase) private var phase
+
+    init() {
+        Debug.prepare()
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(Library.shared)
+                .environment(ReaderSettings.shared)
+                .environment(ChatGPTAccount.shared)
+                .environment(ChatGPTWelcome.shared)
+        }
+        .onChange(of: phase) {
+            switch phase {
+            case .active: Library.shared.importInbox()
+            case .background: Library.shared.saveNow()
+            default: break
+            }
+        }
+    }
+}
+
+struct RootView: View {
+    @Environment(Library.self) private var library
+    @Environment(ReaderSettings.self) private var settings
+    @Environment(ChatGPTWelcome.self) private var welcome
+    @Environment(\.colorScheme) private var scheme
+    @State private var path: [String] = []
+    @Namespace private var zoom
+    @AppStorage("onboarded", store: AppGroup.defaults) private var onboarded = false
+
+    var body: some View {
+        @Bindable var welcome = welcome
+        let palette = settings.palette(scheme)
+        NavigationStack(path: $path) {
+            LibraryView(path: $path, zoom: zoom)
+                .navigationDestination(for: String.self) { id in
+                    if Debug.plainTransition {
+                        ReaderView(id: id)
+                    } else {
+                        ReaderView(id: id)
+                            .navigationTransition(.zoom(sourceID: id, in: zoom))
+                    }
+                }
+        }
+        .environment(\.palette, palette)
+        .tint(palette.ink)
+        .preferredColorScheme(settings.theme == .auto ? nil : palette.colorScheme)
+        .fullScreenCover(isPresented: Binding(get: { !onboarded }, set: { onboarded = !$0 })) {
+            OnboardingView { onboarded = true }
+                .environment(\.palette, palette)
+        }
+        .sheet(isPresented: $welcome.isPresented) {
+            ChatGPTWelcomeView()
+                .environment(\.palette, palette)
+                .preferredColorScheme(palette.colorScheme)
+        }
+        .onOpenURL { url in handle(url) }
+        .task {
+            // A reader kept warm, once there's a window to put it in.
+            ReaderPool.prewarm()
+            library.importInbox()
+            if let id = Debug.openOnLaunch(library) { path = [id] }
+        }
+    }
+
+    /// spine://open?url=… adds an article and opens it, for Shortcuts and links.
+    private func handle(_ url: URL) {
+        guard url.scheme == "spine" else { return }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if let address = items.first(where: { $0.name == "url" })?.value, let target = Links.first(in: address) {
+            let record = library.add(url: target)
+            path = [record.id]
+        } else {
+            library.importInbox()
+        }
+    }
+}
+
+/// Launch options for testing in the simulator, in debug builds only:
+///
+///   -SpineReset YES            start from nothing
+///   -SpineOnboarded YES        skip the first-run screens
+///   -SpineAdd <url>            add an article
+///   -SpineOpen first|<id>      open an article straight away
+///   -SpineLens <lens>          start in a lens
+///   -SpineTheme <theme>        use a theme
+enum Debug {
+    static func prepare() {
+        #if DEBUG
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "SpineReset") {
+            Library.shared.erase()
+            Keychain.delete("record")
+            for key in ["onboarded", "consent", "chatgptWelcomed", "onboardLater"] { AppGroup.defaults.removeObject(forKey: key) }
+        }
+        if let onboarded = defaults.object(forKey: "SpineOnboarded") as? String {
+            AppGroup.defaults.set(onboarded == "YES" || onboarded == "1", forKey: "onboarded")
+        }
+        if let consent = defaults.object(forKey: "SpineConsent") as? String {
+            AppGroup.defaults.set(consent == "YES" || consent == "1", forKey: "consent")
+        }
+        if let lens = defaults.string(forKey: "SpineLens").flatMap(Lens.init(rawValue:)) { ReaderSettings.shared.lens = lens }
+        if let theme = defaults.string(forKey: "SpineTheme").flatMap(ThemeChoice.init(rawValue:)) { ReaderSettings.shared.theme = theme }
+        if let size = defaults.object(forKey: "SpineSize") as? String, let value = Int(size) { ReaderSettings.shared.size = value }
+        if let address = defaults.string(forKey: "SpineAdd"), let url = URL(string: address) {
+            Library.shared.add(url: url)
+        }
+        #endif
+    }
+
+    static var plainTransition: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "SpinePlainTransition")
+        #else
+        false
+        #endif
+    }
+
+    static func openOnLaunch(_ library: Library) -> String? {
+        #if DEBUG
+        guard let target = UserDefaults.standard.string(forKey: "SpineOpen") else { return nil }
+        if target == "first" { return library.reading.first?.id ?? library.articles.first?.id }
+        return library.record(target)?.id
+        #else
+        return nil
+        #endif
+    }
+}

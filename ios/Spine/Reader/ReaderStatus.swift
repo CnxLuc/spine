@@ -1,0 +1,183 @@
+import SwiftUI
+
+/// What ChatGPT is doing with this article, just above the lenses: a quiet
+/// line while it reads, a card when it needs the reader.
+struct ReaderStatus: View {
+    let ai: AIStatus
+    let signingIn: Bool
+    let onSignIn: () -> Void
+    let onRead: (_ force: Bool) -> Void
+    let onLater: () -> Void
+
+    @Environment(\.palette) private var palette
+    @State private var readyShown = false
+    @State private var dismissedFor: String?
+
+    var body: some View {
+        Group {
+            switch ai.state {
+            case "reading":
+                line {
+                    Spark(animating: true)
+                    Text((ai.progress ?? 0) > 0.86 ? "Writing section notes" : "ChatGPT is reading")
+                    ProgressMeter(progress: max(0.04, ai.progress ?? 0))
+                }
+            case "bridging":
+                line {
+                    Spark(animating: true)
+                    Text("Writing bridges for the folds")
+                    ProgressMeter(progress: 0.9 + 0.1 * (ai.progress ?? 0))
+                }
+            case "ready" where readyShown:
+                line {
+                    Spark(animating: false)
+                    Text(ai.supercut.map { "Ready · the supercut takes \($0) min" } ?? "Ready")
+                }
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            case "error":
+                card {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "exclamationmark.circle")
+                            .foregroundStyle(palette.accent)
+                        Text(ai.message ?? "ChatGPT couldn’t read this piece.")
+                            .font(.system(size: 14.5))
+                            .foregroundStyle(palette.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 10) {
+                        if ai.code == "chatgpt-signin" {
+                            ContinueWithChatGPT(busy: signingIn, action: onSignIn)
+                        } else {
+                            if ai.code == "limit" {
+                                Link(destination: ChatGPTAccount.manageUsage) {
+                                    pill("Manage usage", primary: true)
+                                }
+                            }
+                            Button { onRead(false) } label: { pill("Try again", primary: ai.code != "limit") }
+                                .buttonStyle(PressStyle())
+                        }
+                    }
+                }
+            case "no-key" where dismissedFor != "no-key":
+                card {
+                    HStack(spacing: 8) {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(palette.accent)
+                        Text("Let ChatGPT read this with you")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                    }
+                    Text("Spine picks out the sentences that carry the piece and folds the rest, on your ChatGPT plan. It sends ChatGPT the text of the articles you open, and nothing else.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(palette.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ContinueWithChatGPT(busy: signingIn, action: onSignIn)
+                        .padding(.top, 2)
+                    Button("Not now") {
+                        withAnimation(.spring(duration: 0.35)) { dismissedFor = "no-key" }
+                        onLater()
+                    }
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(palette.ink2)
+                    .frame(maxWidth: .infinity)
+                }
+            case "consent" where dismissedFor != "consent":
+                card {
+                    Text("Read with ChatGPT?")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                    Text("Spine sends the text of each article you open to ChatGPT, on your ChatGPT plan.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(palette.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        Button { onRead(false) } label: { pill("Read with ChatGPT", primary: true) }
+                            .buttonStyle(PressStyle())
+                        Button {
+                            withAnimation(.spring(duration: 0.35)) { dismissedFor = "consent" }
+                        } label: { pill("Not now", primary: false) }
+                            .buttonStyle(PressStyle())
+                    }
+                }
+            case "short" where dismissedFor != "short":
+                line {
+                    Text("A short piece")
+                    Button("Read it anyway") { onRead(true) }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                }
+            default:
+                EmptyView()
+            }
+        }
+        .onChange(of: ai) { old, new in
+            guard new.state == "ready", !new.cached, old.state != "ready" else { return }
+            withAnimation(.spring(duration: 0.4)) { readyShown = true }
+            Task {
+                try? await Task.sleep(for: .seconds(3.6))
+                withAnimation(.easeOut(duration: 0.4)) { readyShown = false }
+            }
+        }
+    }
+
+    private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 8) { content() }
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(palette.ink2)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .glassEffect(.regular, in: .capsule)
+            .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))
+    }
+
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) { content() }
+            .padding(18)
+            .frame(maxWidth: 440)
+            .background(palette.raised, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(palette.line.opacity(0.8), lineWidth: 0.5))
+            .shadow(color: palette.shadow, radius: 30, y: 14)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+    }
+
+    private func pill(_ title: String, primary: Bool) -> some View {
+        Text(title)
+            .font(.system(size: 14.5, weight: .semibold))
+            .padding(.horizontal, 16)
+            .frame(height: 40)
+            .foregroundStyle(primary ? palette.bg : palette.ink)
+            .background(primary ? palette.ink : palette.chip2, in: Capsule())
+    }
+}
+
+/// The spark that stands for ChatGPT's notes, twinkling while it reads.
+struct Spark: View {
+    let animating: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Image(systemName: "sparkle")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(palette.accent)
+            .symbolEffect(.pulse, options: .repeating, isActive: animating)
+    }
+}
+
+/// A hairline that fills as ChatGPT reads.
+struct ProgressMeter: View {
+    let progress: Double
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Capsule()
+            .fill(palette.chip2)
+            .frame(width: 56, height: 3)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(palette.accent)
+                    .frame(width: 56 * min(1, max(0, progress)), height: 3)
+                    .animation(.easeOut(duration: 0.4), value: progress)
+            }
+    }
+}

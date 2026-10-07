@@ -1,0 +1,908 @@
+// The reader on the phone: the extension's reading engine (sections, numbered
+// sentences, folds, section notes, lists) laid out in a web view, with touch in
+// place of hover and keys. The app draws the chrome around it (the lens bar,
+// the top buttons, the sheets) and this tells it what it needs to know.
+//
+// The page itself scrolls, so scrolling feels like any other iPhone app.
+import { buildArticle } from '../../src/content/article.js';
+import { extractArticle } from '../../src/content/extract.js';
+import { applyBridges, applyRuns, clearRuns, computeRuns, setBridge, supercutWords } from '../../src/content/supercut.js';
+import { Outline, applyChapters } from '../../src/content/outline.js';
+import { Cards, Regroup } from '../../src/content/lists.js';
+import { minutes, squash } from '../../src/content/text.js';
+import * as exporter from '../../src/content/exporter.js';
+import { Analysis } from './analysis.js';
+import * as native from './native.js';
+
+export const LENSES = ['read', 'skim', 'supercut', 'outline'];
+const STOPPED = ['no-key', 'consent', 'confirm', 'error', 'short', 'paused'];
+const REST_MS = 150;
+// On a phone you scroll a little all the time while you read. Skimming starts
+// once one movement carries you past most of a screen, as a fling does.
+const SKIM_AFTER = 0.6;
+const sameSet = (a, b) => a.size === b.size && [...a].every(value => b.has(value));
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+export const DEFAULTS = {
+  theme: 'paper',
+  font: 'newsreader',
+  size: 19,
+  width: 'medium',
+  leading: 'normal',
+  lens: 'skim',
+  emphasis: true,
+  bridges: true,
+  regroup: true,
+  cards: false,
+  autoRead: true,
+  minWords: 500,
+};
+
+// What a tap can land on that does something of its own.
+const INTERACTIVE = 'a, button, input, select, textarea, [role="button"], .pill, .regroup, .carousel, figure img, .sec-fold';
+
+// The outline, with a section opening smoothly instead of at once, and folding
+// again from its heading.
+class TouchOutline extends Outline {
+  open(section) {
+    const body = section.body;
+    const from = body.getBoundingClientRect().height;
+    super.open(section);
+    if (reduceMotion.matches) return;
+    const to = body.scrollHeight;
+    if (to - from < 40) return;
+    body.style.maxHeight = `${from}px`;
+    body.style.overflow = 'hidden';
+    body.getBoundingClientRect();
+    body.style.transition = 'max-height 0.5s cubic-bezier(0.2, 0.8, 0.2, 1)';
+    body.style.maxHeight = `${to}px`;
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      for (const name of ['max-height', 'overflow', 'transition']) body.style.removeProperty(name);
+    };
+    body.addEventListener('transitionend', done, { once: true });
+    setTimeout(done, 700);
+    native.post('haptic', { style: 'soft' });
+  }
+
+  fold(section) {
+    section.el.classList.remove('open');
+    section.callout.setAttribute('aria-expanded', 'false');
+    this.place();
+    native.post('haptic', { style: 'soft' });
+  }
+}
+
+export class MobileReader {
+  constructor() {
+    this.root = document.body;
+    this.scroller = document.querySelector('.scroller');
+    this.settings = { ...DEFAULTS };
+    this.access = { ready: false, consent: false };
+    this.insets = { top: 0, bottom: 0 };
+    this.lens = 'read';
+    this.restY = 0;
+    this.quietUntil = 0;
+    this.reset();
+    window.addEventListener('scroll', () => this.onScroll(), { passive: true });
+    document.addEventListener('click', event => this.onClick(event));
+    window.addEventListener('resize', () => {
+      this.outline?.place();
+      this.onFrame();
+    });
+  }
+
+  // Outline asks its layer for these.
+  get shadow() {
+    return document;
+  }
+
+  reset() {
+    this.article = null;
+    this.keys = new Set();
+    this.runKeys = null;
+    this.runFolds = null;
+    this.runs = [];
+    this.bridges = {};
+    this.lists = null;
+    this.notes = null;
+    this.chaptered = false;
+    this.savedNotes = null;
+    this.ai = { state: 'idle' };
+    this.xray = false;
+    this.wantedLens = null;
+    this.pastTitle = false;
+    this.meter = '';
+    this.section = null;
+  }
+
+  /* Opening and closing an article */
+
+  open({ content, notes = null, position = null, settings = {}, access = {}, insets }) {
+    this.close();
+    this.reset();
+    Object.assign(this.settings, settings);
+    Object.assign(this.access, access);
+    if (insets) this.setInsets(insets);
+    this.savedNotes = notes;
+    this.applyAppearance();
+
+    const template = document.createElement('template');
+    template.innerHTML = content.html;
+    const article = buildArticle({ meta: { ...content.meta }, blocks: [...template.content.children], words: content.words });
+    this.article = article;
+    this.scroller.replaceChildren(article.root);
+    this.titleEl = article.root.querySelector('.doc-title');
+    this.watchImages(article);
+
+    this.outline = new TouchOutline(article, this);
+    this.setLens(this.settings.lens, { anchor: false, remember: false });
+    this.updateDock();
+    this.postSections();
+    this.quiet();
+    window.scrollTo(0, 0);
+    this.restY = 0;
+    this.restorePosition(position);
+    requestAnimationFrame(() => this.root.classList.add('shown'));
+
+    this.analysis = new Analysis(this);
+    if (this.settings.autoRead || notes?.notes) this.analysis.start();
+    else this.setAI('paused');
+    return { words: article.words, minutes: minutes(article.words), sections: article.sections.length };
+  }
+
+  close() {
+    if (!this.article) return;
+    this.savePositionNow();
+    this.analysis?.cancel();
+    this.outline?.stop();
+    this.regroup?.stop();
+    this.cards?.stop();
+    this.regroup = null;
+    this.cards = null;
+    this.root.classList.remove('has-keys', 'fades', 'skimming', 'emphasis', 'live', 'shown');
+    this.scroller.replaceChildren();
+    this.article = null;
+  }
+
+  // Images: wide ones run the full width of the phone; broken ones go away.
+  watchImages(article) {
+    const measure = () => article.root.querySelector('.doc-body')?.clientWidth ?? 360;
+    for (const img of article.root.querySelectorAll('figure img')) {
+      const settle = () => {
+        img.dataset.loaded = '';
+        const figure = img.closest('figure');
+        if (!figure || figure.classList.contains('gallery') || figure.classList.contains('embed')) return;
+        const declared = Number(img.getAttribute('width')) || Infinity;
+        const wide =
+          img.naturalWidth >= measure() * 1.25 &&
+          declared >= measure() &&
+          img.naturalHeight >= 160 &&
+          img.naturalWidth / img.naturalHeight >= 1.2;
+        figure.classList.toggle('wide', wide);
+      };
+      if (img.complete && img.naturalWidth) settle();
+      else img.addEventListener('load', settle, { once: true });
+      img.addEventListener(
+        'error',
+        () => {
+          const figure = img.closest('figure');
+          if (figure?.querySelectorAll('img').length <= 1) figure.hidden = true;
+          else img.hidden = true;
+        },
+        { once: true },
+      );
+    }
+  }
+
+  /* Appearance */
+
+  setInsets({ top = 0, bottom = 0 }) {
+    this.insets = { top, bottom };
+    this.root.style.setProperty('--top-inset', `${top}px`);
+    this.root.style.setProperty('--bottom-inset', `${bottom}px`);
+  }
+
+  applyAppearance() {
+    const { theme, font, size, width, leading } = this.settings;
+    this.root.classList.add('restyling');
+    this.root.dataset.theme = theme;
+    this.root.dataset.font = font;
+    this.root.dataset.width = width;
+    this.root.dataset.leading = leading;
+    this.root.style.setProperty('--size', `${size}px`);
+    const em = { narrow: 29, medium: 33, wide: 38 }[width] ?? 33;
+    const scale = { charter: 0.94, sans: 0.9 }[font] ?? 1;
+    this.root.style.setProperty('--measure-px', `${Math.round(em * size * scale)}px`);
+    requestAnimationFrame(() => requestAnimationFrame(() => this.root.classList.remove('restyling')));
+    this.outline?.place();
+  }
+
+  setAppearance(changes) {
+    const anchor = this.article ? this.captureAnchor() : null;
+    Object.assign(this.settings, changes);
+    this.applyAppearance();
+    if (anchor) requestAnimationFrame(() => this.restoreAnchor(anchor));
+  }
+
+  setIdeas(changes) {
+    const before = { ...this.settings };
+    Object.assign(this.settings, changes);
+    if (before.emphasis !== this.settings.emphasis) this.updateSkim();
+    if (before.bridges !== this.settings.bridges) {
+      applyBridges(this.runs, this.bridges, { on: this.settings.bridges });
+      this.dispatchMarks();
+      this.updateDock();
+    }
+    if (before.regroup !== this.settings.regroup || before.cards !== this.settings.cards) this.startLists();
+  }
+
+  /* Lenses */
+
+  setLens(lens, { anchor = true, remember = true } = {}) {
+    if (!LENSES.includes(lens)) lens = 'skim';
+    if (remember) this.wantedLens = null;
+    const keep = anchor && this.article ? this.captureAnchor() : null;
+    this.closeRuns();
+    this.lens = lens;
+    this.root.dataset.lens = lens;
+    if (lens === 'outline') this.outline?.foldAll();
+    this.updateSkim();
+    if (keep) this.restoreAnchor(keep);
+    if (remember) {
+      this.settings.lens = lens;
+      native.post('setting', { name: 'lens', value: lens });
+    }
+    this.updateDock();
+  }
+
+  updateSkim() {
+    const hasKeys = this.keys.size > 0;
+    const lensFades = this.lens === 'skim' || this.lens === 'outline';
+    const fades = hasKeys && (lensFades || this.xray);
+    const wasFading = this.root.classList.contains('fades');
+    this.root.classList.toggle('has-keys', hasKeys);
+    this.root.classList.toggle('fades', fades);
+    // WebKit leaves a fade that was waiting to come back stuck halfway when
+    // the fades stop altogether, as when you leave Skim; finish it by hand.
+    if (wasFading && !fades) {
+      for (const animation of document.getAnimations()) {
+        if (animation.transitionProperty === 'color') animation.cancel();
+      }
+    }
+    this.root.classList.toggle('skimming', Boolean(fades && ((lensFades && this.scrolling) || this.xray)));
+    this.root.classList.toggle('emphasis', Boolean(this.settings.emphasis && (lensFades || this.xray)));
+  }
+
+  // Holding the Skim button shows the key sentences without scrolling.
+  setXray(on) {
+    const next = Boolean(on) && this.keys.size > 0 && this.lens !== 'supercut';
+    if (this.xray === next) return;
+    this.xray = next;
+    this.updateSkim();
+  }
+
+  // The sentence at the top of the screen, so changing how much shows never
+  // loses your place.
+  captureAnchor() {
+    const docBox = this.article?.root.querySelector('.doc-body')?.getBoundingClientRect();
+    if (!docBox) return null;
+    const x = docBox.left + Math.min(40, docBox.width / 3);
+    for (let y = this.insets.top + 24; y < innerHeight * 0.6; y += 18) {
+      const hit = document.elementFromPoint(x, y);
+      const target = hit?.closest?.('.s, .pill, .callout, figure, h2, h3, h4, .tb, pre');
+      if (!target || !this.article.root.contains(target)) continue;
+      const sentence = target.closest('.s')?.dataset.s ?? target.querySelector?.('.s')?.dataset.s;
+      return { sentence, element: target, offset: target.getBoundingClientRect().top };
+    }
+    return null;
+  }
+
+  restoreAnchor(anchor) {
+    let target = null;
+    const visible = element => element && element.getClientRects().length > 0;
+    if (anchor.sentence) {
+      const n = Number(anchor.sentence);
+      for (const span of this.article.root.querySelectorAll(`.s[data-s="${n}"]`)) {
+        if (visible(span)) {
+          target = span;
+          break;
+        }
+      }
+      if (!target) {
+        const sentence = this.article.byId.get(`s${n}`);
+        const run = sentence?.frags[0]?.dataset.run;
+        if (run) target = [...this.article.root.querySelectorAll(`.pill[data-run="${run}"]`)].find(visible);
+        for (let k = n - 1; !target && k >= 1 && k > n - 400; k--) {
+          target = [...this.article.root.querySelectorAll(`.s[data-s="${k}"]`)].find(visible) ?? null;
+        }
+        if (!target && sentence) {
+          const section = this.article.sections.find(s => s.index === sentence.sec);
+          target = section && (visible(section.callout) ? section.callout : (section.headingEl ?? section.el));
+        }
+      }
+    } else if (visible(anchor.element)) target = anchor.element;
+    if (!target) return;
+    const now = target.getBoundingClientRect().top;
+    this.quiet();
+    window.scrollBy({ top: now - anchor.offset, behavior: 'instant' });
+  }
+
+  // Scrolling the reader does itself doesn't count as skimming.
+  quiet(ms = 160) {
+    this.quietUntil = performance.now() + ms;
+  }
+
+  /* Notes */
+
+  dispatchMarks() {
+    cancelAnimationFrame(this.marksFrame);
+    this.marksFrame = requestAnimationFrame(() => this.article?.root.dispatchEvent(new CustomEvent('spine:marks')));
+  }
+
+  streamKeys(ids) {
+    if (!this.article) return;
+    this.root.classList.add('live');
+    const fresh = [];
+    for (const id of ids) {
+      if (this.keys.has(id)) continue;
+      const sentence = this.article.byId.get(id);
+      if (!sentence) continue;
+      this.keys.add(id);
+      for (const frag of sentence.frags) {
+        frag.classList.add('k', 'fresh');
+        fresh.push(frag);
+      }
+    }
+    setTimeout(() => fresh.forEach(frag => frag.classList.remove('fresh')), 1700);
+    this.resumeLens();
+    this.updateSkim();
+    this.dispatchMarks();
+    this.updateDock();
+  }
+
+  setKeys(keys) {
+    this.keys = new Set(keys);
+    for (const sentence of this.article.sentences) {
+      const key = this.keys.has(sentence.id);
+      for (const frag of sentence.frags) frag.classList.toggle('k', key);
+    }
+    this.resumeLens();
+    this.updateSkim();
+  }
+
+  resumeLens() {
+    if (!this.wantedLens || !this.keys.size || this.lens !== 'read') return;
+    const lens = this.wantedLens;
+    this.wantedLens = null;
+    this.setLens(lens, { remember: false });
+  }
+
+  applyNotes(notes, { settled = false, partial = false } = {}) {
+    if (!this.article) return;
+    const keys = new Set(notes.keySentences ?? []);
+    if (keys.size || !partial) this.setKeys(keys);
+    if (settled && notes.collapseFolds) {
+      const folds = new Set(notes.collapseFolds);
+      if (!this.runKeys || !sameSet(keys, this.runKeys) || !sameSet(folds, this.runFolds)) {
+        const anchor = this.lens === 'supercut' ? this.captureAnchor() : null;
+        clearRuns(this.runs, this.article.root);
+        this.runs = computeRuns(this.article, keys, folds);
+        applyRuns(this.runs);
+        applyBridges(this.runs, this.bridges, { on: this.settings.bridges });
+        this.runKeys = keys;
+        this.runFolds = folds;
+        if (anchor) this.restoreAnchor(anchor);
+      }
+    }
+    if (!partial) {
+      this.notes = notes;
+      if (notes.chapters?.length && !this.chaptered) {
+        this.chaptered = applyChapters(this.article, notes.chapters);
+        if (this.chaptered) notes.chapters.forEach((chapter, index) => this.applySection(index, chapter.summary));
+      }
+      for (const [index, summary] of Object.entries(notes.sections ?? {})) this.applySection(Number(index), summary);
+      this.addGistTime();
+      this.postSections();
+    }
+    this.dispatchMarks();
+    this.updateDock();
+  }
+
+  applySection(index, summary) {
+    this.outline.set(index, summary);
+    if (this.lens === 'outline') this.outline.place();
+    this.updateDock();
+    this.postSectionsSoon();
+  }
+
+  applyBridges(bridges, { fresh = false } = {}) {
+    this.bridges = { ...this.bridges, ...bridges };
+    if (fresh) {
+      // Only the bridges that just arrived fade in.
+      for (const run of this.runs) {
+        if (run.pill && bridges[run.key]) setBridge(run.pill, this.settings.bridges ? bridges[run.key] : null, true);
+      }
+    } else applyBridges(this.runs, this.bridges, { on: this.settings.bridges });
+    this.dispatchMarks();
+    this.addGistTime();
+    this.updateDock();
+  }
+
+  applyLists(lists) {
+    this.lists = lists;
+    this.startLists();
+  }
+
+  startLists() {
+    this.regroup?.stop();
+    this.cards?.stop();
+    this.regroup = null;
+    this.cards = null;
+    if (!this.lists || !this.article) return;
+    if (this.settings.regroup && Object.keys(this.lists.groupings).length) {
+      this.regroup = new Regroup(this.article, this.lists.groupings);
+    }
+    if (this.settings.cards && Object.keys(this.lists.carousels).length) {
+      this.cards = new Cards(this.article, this.lists.carousels);
+    }
+  }
+
+  saveNotes(saved) {
+    this.savedNotes = saved;
+    native.post('notes', { notes: saved, supercut: this.lensMinutes('supercut'), outline: this.lensMinutes('outline') });
+  }
+
+  setAI(state, detail = {}) {
+    this.ai = { state, ...detail };
+    this.root.dataset.ai = state;
+    if (state === 'ready' || state === 'error') this.root.classList.remove('live');
+    // Without notes, the lenses that need them show the text as written; the
+    // chosen lens comes back as soon as notes arrive.
+    if (STOPPED.includes(state) && !this.keys.size && this.lens !== 'read') {
+      this.wantedLens = this.lens;
+      this.setLens('read', { remember: false, anchor: false });
+    }
+    native.post('ai', {
+      state,
+      progress: detail.progress ?? null,
+      phase: detail.phase ?? null,
+      message: detail.message ?? null,
+      code: detail.code ?? null,
+      model: detail.model ?? null,
+      at: detail.at ?? null,
+      cached: Boolean(detail.cached),
+      supercut: this.lensMinutes('supercut'),
+      words: this.article?.words ?? 0,
+    });
+    if (state === 'ready' && !detail.cached) native.post('haptic', { style: 'success' });
+    this.updateDock();
+  }
+
+  // Reading again, from the reader's own choice.
+  read(force = true) {
+    if (!this.article) return;
+    this.analysis?.cancel();
+    if (force) {
+      clearRuns(this.runs, this.article.root);
+      this.runs = [];
+      this.runKeys = null;
+      this.bridges = {};
+      this.setKeys([]);
+      this.outline.summaries.clear();
+      for (const section of this.article.sections) section.el.classList.remove('foldable', 'open');
+      this.savedNotes = null;
+    }
+    this.analysis = new Analysis(this);
+    this.analysis.start({ force, approved: true });
+  }
+
+  stop() {
+    this.analysis?.cancel();
+    this.setAI('paused');
+  }
+
+  // The app signed in, or the reader agreed: read now if it was waiting for that.
+  setAccess(access) {
+    Object.assign(this.access, access);
+    if (!this.article) return;
+    if (['no-key', 'consent'].includes(this.ai.state) && this.access.ready && this.access.consent) this.read(false);
+  }
+
+  toast(message, options = {}) {
+    native.post('toast', { message, ...options });
+  }
+
+  /* What the app's chrome shows */
+
+  lensMinutes(lens) {
+    const article = this.article;
+    if (!article) return null;
+    if (lens === 'read') return minutes(article.words);
+    if (lens === 'skim') {
+      if (!this.keys.size) return null;
+      const words = article.sentences.reduce(
+        (sum, sentence) => sum + (this.keys.has(sentence.id) || sentence.lead ? sentence.words : 0),
+        0,
+      );
+      return minutes(words);
+    }
+    if (lens === 'supercut') {
+      if (!this.runKeys) return null;
+      return minutes(supercutWords(article, this.runs, this.bridges, this.settings.bridges));
+    }
+    if (lens === 'outline') {
+      if (!this.outline?.summaries.size) return null;
+      return minutes(this.outline.words());
+    }
+    return null;
+  }
+
+  updateDock() {
+    if (!this.article) return;
+    const state = this.ai.state;
+    const working = state === 'reading' || state === 'bridging';
+    const stopped = STOPPED.includes(state);
+    const lenses = {};
+    for (const lens of LENSES) {
+      const time = this.lensMinutes(lens);
+      const ready = time !== null;
+      const outlineEmpty = lens === 'outline' && state === 'ready' && !ready;
+      lenses[lens] = {
+        minutes: time,
+        waiting: !ready && working,
+        unavailable: lens !== 'read' && !ready && (stopped || outlineEmpty),
+        empty: outlineEmpty,
+      };
+    }
+    const signature = JSON.stringify([this.lens, lenses]);
+    if (signature !== this.dockSignature) {
+      this.dockSignature = signature;
+      native.post('lenses', { lens: this.lens, lenses });
+    }
+    this.updateMeter();
+  }
+
+  addGistTime() {
+    const byline = this.article?.root.querySelector('.doc-byline');
+    if (!byline) return;
+    byline.querySelector('.gist-time')?.previousElementSibling?.remove();
+    byline.querySelector('.gist-time')?.remove();
+    const cut = this.lensMinutes('supercut');
+    if (!cut) return;
+    const sep = document.createElement('span');
+    sep.className = 'sep';
+    sep.textContent = '·';
+    const gist = document.createElement('span');
+    gist.className = 'gist-time';
+    gist.textContent = `${cut} min supercut`;
+    byline.append(sep, gist);
+  }
+
+  updateMeter() {
+    if (!this.article) return;
+    const scroller = document.scrollingElement;
+    const max = scroller.scrollHeight - innerHeight;
+    const fraction = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
+    const total = this.lensMinutes(this.lens) ?? this.lensMinutes('read');
+    const left = Math.max(0, Math.round(total * (1 - fraction)));
+    const finished = fraction > 0.985;
+    const meter = `${Math.round(fraction * 100)}|${left}|${finished}`;
+    if (meter === this.meter) return;
+    this.meter = meter;
+    native.post('meter', { fraction, left, finished });
+  }
+
+  // The sections, for the contents sheet.
+  contents() {
+    if (!this.article) return [];
+    const mark = scrollY + innerHeight * 0.3;
+    let current = null;
+    const entries = [];
+    for (const section of this.article.sections) {
+      if (!section.headingEl) continue;
+      const top = section.el.getBoundingClientRect().top + scrollY;
+      const height = Math.max(1, section.el.offsetHeight);
+      const done = Math.min(1, Math.max(0, (mark - top) / height));
+      if (top <= mark) current = section.index;
+      entries.push({
+        index: section.index,
+        heading: squash(section.heading),
+        synthetic: Boolean(section.synthetic),
+        back: Boolean(section.back),
+        summary: this.outline?.summaries.get(section.index) ?? null,
+        minutes: section.words ? minutes(section.words) : null,
+        done,
+      });
+    }
+    return entries.map(entry => ({ ...entry, current: entry.index === current }));
+  }
+
+  postSections() {
+    clearTimeout(this.sectionsTimer);
+    if (this.article) native.post('sections', { sections: this.contents() });
+  }
+
+  postSectionsSoon() {
+    clearTimeout(this.sectionsTimer);
+    this.sectionsTimer = setTimeout(() => this.postSections(), 400);
+  }
+
+  updateSection() {
+    const current = this.contents().find(entry => entry.current)?.index ?? null;
+    if (current === this.section) return;
+    this.section = current;
+    native.post('section', { index: current });
+  }
+
+  jump(index) {
+    const section = this.article?.sections.find(s => s.index === index);
+    const target = section?.headingEl ?? section?.el;
+    if (!target) return;
+    const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 16;
+    this.quiet(900);
+    window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+  }
+
+  scrollToTop() {
+    this.quiet(900);
+    window.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+  }
+
+  /* Scrolling */
+
+  onScroll() {
+    const quiet = performance.now() < this.quietUntil;
+    if (quiet) this.restY = scrollY;
+    if (!this.scrolling && !quiet && Math.abs(scrollY - this.restY) > innerHeight * SKIM_AFTER) {
+      this.scrolling = true;
+      this.updateSkim();
+    }
+    clearTimeout(this.restTimer);
+    this.restTimer = setTimeout(() => {
+      this.restY = scrollY;
+      if (this.scrolling) {
+        this.scrolling = false;
+        this.updateSkim();
+      }
+      this.savePositionSoon();
+      this.updateSection();
+    }, REST_MS);
+    if (!this.frame) {
+      this.frame = requestAnimationFrame(() => {
+        this.frame = 0;
+        this.onFrame();
+      });
+    }
+  }
+
+  onFrame() {
+    if (!this.article) return;
+    if (this.titleEl) {
+      const past = this.titleEl.getBoundingClientRect().bottom < this.insets.top + 4;
+      if (past !== this.pastTitle) {
+        this.pastTitle = past;
+        native.post('title', { past });
+      }
+    }
+    this.updateMeter();
+  }
+
+  topSentence() {
+    const anchor = this.captureAnchor();
+    return anchor?.sentence ? Number(anchor.sentence) : null;
+  }
+
+  savePositionSoon() {
+    clearTimeout(this.positionTimer);
+    this.positionTimer = setTimeout(() => this.savePositionNow(), 700);
+  }
+
+  savePositionNow() {
+    clearTimeout(this.positionTimer);
+    if (!this.article) return;
+    const max = document.scrollingElement.scrollHeight - innerHeight;
+    const ratio = max > 0 ? Math.min(1, scrollY / max) : 0;
+    native.post('position', { n: this.topSentence(), ratio });
+  }
+
+  restorePosition(saved) {
+    if (!saved || saved.ratio < 0.03 || saved.ratio > 0.97) return;
+    requestAnimationFrame(() => {
+      const target =
+        saved.n && [...this.article.root.querySelectorAll(`.s[data-s="${saved.n}"]`)].find(span => span.getClientRects().length);
+      this.quiet(400);
+      if (target) window.scrollTo(0, Math.max(0, target.getBoundingClientRect().top + scrollY - this.insets.top - 40));
+      else window.scrollTo(0, saved.ratio * (document.scrollingElement.scrollHeight - innerHeight));
+      this.toast('Picked up where you left off', { action: 'top', label: 'Start over' });
+    });
+  }
+
+  /* Taps */
+
+  closeRuns() {
+    if (!this.article) return;
+    for (const element of this.article.root.querySelectorAll('.h.open, .hb.open, .pill.open')) element.classList.remove('open');
+    for (const pill of this.article.root.querySelectorAll('.pill')) pill.setAttribute('aria-expanded', 'false');
+  }
+
+  // A tap on a pill opens the text it holds, in place; a tap on that text
+  // folds it again. Any number can be open at once.
+  toggleRun(run, open) {
+    const all = [...this.article.root.querySelectorAll(`[data-run="${run}"]`)];
+    const pills = all.filter(element => element.classList.contains('pill'));
+    const opening = open ?? !pills.some(pill => pill.classList.contains('open'));
+    for (const element of all) element.classList.toggle('open', opening);
+    for (const pill of pills) pill.setAttribute('aria-expanded', String(opening));
+    native.post('haptic', { style: opening ? 'light' : 'soft' });
+  }
+
+  toggleAll() {
+    if (!this.article) return null;
+    if (this.lens === 'supercut') {
+      const parts = [...this.article.root.querySelectorAll('.h, .hb')];
+      const opening = parts.some(part => !part.classList.contains('open'));
+      for (const element of this.article.root.querySelectorAll('.h, .hb, .pill')) element.classList.toggle('open', opening);
+      return opening;
+    }
+    if (this.lens === 'outline') {
+      const foldable = this.article.sections.filter(s => this.outline.summaries.has(s.index));
+      const allOpen = foldable.every(s => s.el.classList.contains('open'));
+      if (allOpen) this.outline.foldAll();
+      else this.outline.openAll();
+      return !allOpen;
+    }
+    return null;
+  }
+
+  onClick(event) {
+    if (!this.article) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+
+    const link = target.closest('a[href]');
+    if (link) {
+      event.preventDefault();
+      const jump = link.dataset.jump;
+      if (jump) {
+        this.jumpTo(jump, link);
+        return;
+      }
+      native.post('link', { href: link.href });
+      return;
+    }
+
+    if (this.lens === 'supercut') {
+      const pill = target.closest('.pill');
+      if (pill) {
+        event.preventDefault();
+        this.toggleRun(pill.dataset.run);
+        return;
+      }
+      const part = target.closest('.h.open, .hb.open');
+      if (part) {
+        this.toggleRun(part.dataset.run, false);
+        return;
+      }
+    }
+
+    // In the outline, a section's heading folds it or opens it.
+    if (this.lens === 'outline') {
+      const title = target.closest('.sec.foldable > .sec-title');
+      const section = title && this.article.sections.find(s => s.headingEl === title);
+      if (section) {
+        if (section.el.classList.contains('open')) this.outline.fold(section);
+        else this.outline.open(section);
+        return;
+      }
+    }
+
+    const img = target.closest('figure img');
+    if (img) {
+      const rect = img.getBoundingClientRect();
+      native.post('image', {
+        src: img.dataset.full || img.currentSrc || img.src,
+        preview: img.currentSrc || img.src,
+        alt: img.alt,
+        caption: squash(img.closest('figure')?.querySelector('figcaption')?.textContent ?? ''),
+        rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+      });
+      return;
+    }
+
+    if (event.defaultPrevented || target.closest(INTERACTIVE)) return;
+    if (!getSelection()?.isCollapsed) return;
+    native.post('tap', { y: event.clientY });
+  }
+
+  // A link to somewhere in the article: a footnote shows in a sheet, so you
+  // keep your place; anything else scrolls there.
+  jumpTo(anchor, link) {
+    const escaped = CSS.escape(anchor);
+    const target = this.article.root.querySelector(`[data-anchor="${escaped}"], #${escaped}`);
+    if (!target) return;
+    const note = target.closest('li') ?? target.closest('p');
+    const inBack = target.closest('.back-matter') || link.closest('sup.fn');
+    if (note && inBack && squash(note.textContent).length > 0) {
+      native.post('footnote', {
+        anchor,
+        label: squash(link.textContent).replace(/^\[|\]$/g, ''),
+        text: squash(note.textContent.replace(/↩︎?|↑/g, '')),
+      });
+      return;
+    }
+    const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 24;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    target.animate(
+      [{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' }, { backgroundColor: 'transparent' }],
+      { duration: 1600, easing: 'ease-out' },
+    );
+  }
+
+  // Scrolls to a footnote the sheet showed.
+  showAnchor(anchor) {
+    const escaped = CSS.escape(anchor);
+    const target = this.article?.root.querySelector(`[data-anchor="${escaped}"], #${escaped}`);
+    const block = target?.closest('li, p') ?? target;
+    if (!block) return;
+    const section = block.closest('.back-matter');
+    if (section && this.lens === 'outline') section.classList.add('open');
+    const top = block.getBoundingClientRect().top + scrollY - this.insets.top - 24;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    block.animate(
+      [{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' }, { backgroundColor: 'transparent' }],
+      { duration: 1600, easing: 'ease-out' },
+    );
+  }
+
+  /* Taking the reading with you */
+
+  exportText(kind) {
+    const article = this.article;
+    if (!article) return '';
+    const head = exporter.header(article.meta);
+    const supercut = () => exporter.supercutMarkdown(article, this.runs, this.bridges, this.settings.bridges);
+    const outline = () => exporter.outlineMarkdown(article, this.outline.summaries);
+    if (kind === 'supercut') return this.runKeys ? `${head}\n\n${supercut()}` : '';
+    if (kind === 'outline') return this.outline.summaries.size ? `${head}\n\n${outline()}` : '';
+    if (kind === 'obsidian') {
+      return exporter.obsidianNote(article, {
+        outline: this.outline.summaries.size ? outline() : '',
+        supercut: this.runKeys ? supercut() : '',
+      });
+    }
+    return `${head}\n\n${exporter.articleMarkdown(article)}`;
+  }
+
+  capabilities() {
+    return {
+      supercut: Boolean(this.runKeys),
+      outline: Boolean(this.outline?.summaries.size),
+    };
+  }
+}
+
+// Finding the article in a page's HTML, for the app's library. Runs in its own
+// web view, away from the reader.
+export function extract({ html, url, force = false }) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  // Relative addresses resolve against the article, not this page.
+  let base = doc.querySelector('base[href]');
+  if (base) base.href = new URL(base.getAttribute('href'), url).href;
+  else {
+    base = doc.createElement('base');
+    base.href = url;
+    doc.head.prepend(base);
+  }
+  const found = extractArticle(doc, { url, force });
+  if (!found) return null;
+  const meta = found.meta;
+  return {
+    meta,
+    html: found.blocks.map(block => block.outerHTML).join(''),
+    words: found.words,
+    minutes: minutes(found.words),
+  };
+}

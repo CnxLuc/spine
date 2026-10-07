@@ -1,0 +1,259 @@
+import Foundation
+import Observation
+import OSLog
+
+let log = Logger(subsystem: "com.cnxluc.spine", category: "app")
+
+/// Every article the reader has saved, newest activity first. Each one has a
+/// folder in the app group:
+///
+///   Articles/index.json            the records the list shows
+///   Articles/<id>/article.json     the article as the reader rebuilt it
+///   Articles/<id>/page.html        the page it came from, when shared from Safari
+///   Articles/<id>/notes.json       ChatGPT's notes, in the extension's shape
+///   Articles/<id>/position.json    where the reader left off
+@Observable
+final class Library {
+    static let shared = Library()
+
+    private(set) var articles: [ArticleRecord] = []
+    /// Articles being fetched and read for their article right now.
+    private(set) var working: Set<String> = []
+
+    private let folder = AppGroup.library
+    private var saveTask: Task<Void, Never>?
+
+    private init() {
+        load()
+    }
+
+    // MARK: Lists
+
+    var reading: [ArticleRecord] { sorted.filter { !$0.isFinished } }
+    var finished: [ArticleRecord] { sorted.filter(\.isFinished).sorted { ($0.finishedAt ?? .distantPast) > ($1.finishedAt ?? .distantPast) } }
+
+    /// The piece to pick up again: the one opened most recently that's partly read.
+    var current: ArticleRecord? {
+        articles
+            .filter { $0.inProgress && $0.state == .ready }
+            .max { ($0.openedAt ?? .distantPast) < ($1.openedAt ?? .distantPast) }
+    }
+
+    private var sorted: [ArticleRecord] {
+        articles.sorted { activity($0) > activity($1) }
+    }
+
+    private func activity(_ record: ArticleRecord) -> Date {
+        max(record.addedAt, record.openedAt ?? .distantPast)
+    }
+
+    func record(_ id: String) -> ArticleRecord? {
+        articles.first { $0.id == id }
+    }
+
+    // MARK: Adding
+
+    /// Adds an article, or brings it back to the top if it's already here, and
+    /// starts finding its article. page is the HTML as shared from Safari.
+    @discardableResult
+    func add(url: URL, title: String? = nil, page: String? = nil) -> ArticleRecord {
+        let id = ArticleRecord.id(for: url)
+        if let page { try? write(Data(page.utf8), id, "page.html") }
+        if let index = articles.firstIndex(where: { $0.id == id }) {
+            articles[index].addedAt = Date()
+            if articles[index].state == .failed { articles[index].state = .finding }
+            let record = articles[index]
+            saveSoon()
+            if record.state != .ready || page != nil { find(id) }
+            return record
+        }
+        let record = ArticleRecord.placeholder(for: url, title: title)
+        articles.append(record)
+        saveSoon()
+        find(id)
+        return record
+    }
+
+    /// Picks up what the share extension saved.
+    func importInbox() {
+        for item in Inbox.waiting() {
+            add(url: item.url, title: item.title, page: Inbox.page(for: item))
+            Inbox.remove(item)
+        }
+    }
+
+    /// Fetches the page (unless Safari sent it), finds the article in it, and
+    /// fills in the record.
+    func find(_ id: String) {
+        guard !working.contains(id), let record = record(id) else { return }
+        working.insert(id)
+        update(id) { $0.state = .finding; $0.failure = nil }
+        Task {
+            defer { working.remove(id) }
+            do {
+                let shared = read(id, "page.html").map { String(decoding: $0, as: UTF8.self) }
+                var content: ArticleContent?
+                if let shared {
+                    content = try await Extractor.shared.extract(html: shared, url: record.url)
+                }
+                if content == nil {
+                    var address = record.url
+                    do {
+                        let page = try await Fetcher.page(for: record.url)
+                        address = page.url
+                        content = try await Extractor.shared.extract(html: page.html, url: page.url)
+                    } catch let error as FetchError {
+                        throw error
+                    } catch {
+                        // Some sites only answer a browser: the renderer below is one.
+                        log.notice("Fetching failed, rendering instead: \(error.localizedDescription, privacy: .public)")
+                    }
+                    // Pages that build their article with scripts: let them run.
+                    if content == nil, let rendered = try? await Renderer.shared.render(address) {
+                        content = try await Extractor.shared.extract(html: rendered, url: address)
+                    }
+                }
+                guard let content else {
+                    update(id) {
+                        $0.state = .failed
+                        $0.failure = "Spine couldn’t find an article on this page."
+                    }
+                    return
+                }
+                try write(JSONSerialization.data(withJSONObject: content.json), id, "article.json")
+                update(id) { record in
+                    record.title = content.string("title") ?? record.title
+                    record.site = content.string("siteName") ?? record.site
+                    record.host = content.string("host") ?? record.host
+                    record.byline = content.string("byline")
+                    record.published = content.string("published")
+                    record.excerpt = content.string("dek") ?? content.string("excerpt")
+                    record.favicon = content.string("favicon").flatMap(URL.init(string:))
+                    record.image = content.string("image").flatMap(URL.init(string:))
+                    record.words = content.words
+                    record.state = .ready
+                }
+            } catch {
+                log.error("Finding \(record.url.absoluteString, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                update(id) {
+                    $0.state = .failed
+                    $0.failure = (error as? LocalizedError)?.errorDescription ?? "Spine couldn’t open this page. Check your connection and try again."
+                }
+            }
+        }
+    }
+
+    // MARK: Changing
+
+    func update(_ id: String, _ change: (inout ArticleRecord) -> Void) {
+        guard let index = articles.firstIndex(where: { $0.id == id }) else { return }
+        change(&articles[index])
+        saveSoon()
+    }
+
+    func remove(_ id: String) {
+        articles.removeAll { $0.id == id }
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true))
+        saveSoon()
+    }
+
+    func setFinished(_ id: String, _ finished: Bool) {
+        update(id) {
+            $0.finishedAt = finished ? Date() : nil
+            if !finished && $0.progress > 0.97 { $0.progress = 0 }
+        }
+    }
+
+    func opened(_ id: String) {
+        update(id) { $0.openedAt = Date() }
+    }
+
+    // MARK: Files
+
+    func content(_ id: String) -> ArticleContent? {
+        guard let data = read(id, "article.json"),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return ArticleContent(json: json)
+    }
+
+    /// The saved notes, in the shape the reader writes them.
+    func notes(_ id: String) -> Any? {
+        read(id, "notes.json").flatMap { try? JSONSerialization.jsonObject(with: $0) }
+    }
+
+    func saveNotes(_ id: String, _ notes: Any, supercut: Int?, outline: Int?) {
+        guard JSONSerialization.isValidJSONObject(notes),
+              let data = try? JSONSerialization.data(withJSONObject: notes) else { return }
+        try? write(data, id, "notes.json")
+        update(id) {
+            $0.hasNotes = true
+            $0.supercutMinutes = supercut
+            $0.outlineMinutes = outline
+        }
+    }
+
+    func position(_ id: String) -> [String: Any]? {
+        read(id, "position.json").flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+
+    func savePosition(_ id: String, n: Int?, ratio: Double) {
+        var position: [String: Any] = ["ratio": ratio, "at": Date().timeIntervalSince1970]
+        if let n { position["n"] = n }
+        if let data = try? JSONSerialization.data(withJSONObject: position) { try? write(data, id, "position.json") }
+        update(id) { record in
+            record.progress = ratio
+            if ratio > 0.985 && record.finishedAt == nil { record.finishedAt = Date() }
+        }
+    }
+
+    private func read(_ id: String, _ name: String) -> Data? {
+        try? Data(contentsOf: folder.appendingPathComponent(id, isDirectory: true).appendingPathComponent(name))
+    }
+
+    private func write(_ data: Data, _ id: String, _ name: String) throws {
+        let directory = folder.appendingPathComponent(id, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: directory.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    // MARK: The index
+
+    private var indexURL: URL { folder.appendingPathComponent("index.json") }
+
+    private func load() {
+        guard let data = try? Data(contentsOf: indexURL) else { return }
+        do {
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            articles = try decoder.decode([ArticleRecord].self, from: data)
+        } catch {
+            log.error("The library index couldn’t be read: \(error.localizedDescription, privacy: .public)")
+        }
+        // Anything left half-found when the app last closed is found again.
+        for record in articles where record.state == .finding { find(record.id) }
+    }
+
+    private func saveSoon() {
+        saveTask?.cancel()
+        saveTask = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            saveNow()
+        }
+    }
+
+    func saveNow() {
+        saveTask?.cancel()
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(articles) else { return }
+        try? data.write(to: indexURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// Clears everything, for a fresh start in tests.
+    func erase() {
+        articles = []
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+}
