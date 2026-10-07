@@ -81,9 +81,16 @@ body.spine {
 .doc-body li {
   -webkit-hyphens: auto;
   hyphens: auto;
-  -webkit-hyphenate-limit-before: 3;
+  -webkit-hyphenate-limit-before: 4;
   -webkit-hyphenate-limit-after: 3;
-  -webkit-hyphenate-limit-lines: 2;
+  -webkit-hyphenate-limit-lines: 1;
+}
+/* Cards and notes are short and narrow; breaking their words reads badly. */
+.doc-body .carousel-card,
+.doc-body .carousel-card *,
+.callout-text {
+  -webkit-hyphens: manual;
+  hyphens: manual;
 }
 
 /* Pictures that are wider than the column run the full width of the phone. */
@@ -171,29 +178,47 @@ body.spine {
   display: none;
 }
 
-/* The sentence above a list ends in a choice that wraps like the words
-   around it, and its menu fits the screen. */
-.regroup-end {
+/* The sentence above a list ends in a choice that flows with its words: the
+   button steps aside so its words wrap like the rest of the line. A tap opens
+   the app's own sheet of groupings, so the dropdown never shows. */
+.regroup-end,
+.regroup-picker {
+  display: inline;
   white-space: normal;
 }
 .regroup-trigger {
-  display: inline;
+  display: contents;
   white-space: normal;
-  padding: 0.14em 0.42em 0.08em 0.48em;
+}
+.regroup-trigger > span {
+  padding: 0.14em 0.42em 0.08em 0.5em;
+  border-radius: 0.45em;
+  background: var(--chip);
+  color: var(--ink);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: pointer;
 }
-.regroup-trigger svg {
+.regroup-trigger > span::after {
+  content: '';
   display: inline-block;
-  margin-left: 0.25em;
-  vertical-align: 0.02em;
+  width: 0.36em;
+  height: 0.36em;
+  margin: 0 0.1em 0 0.42em;
+  border-right: 0.1em solid var(--ink-2);
+  border-bottom: 0.1em solid var(--ink-2);
+  transform: translateY(-0.2em) rotate(45deg);
+}
+.regroup-trigger > svg {
+  display: none;
+}
+.regroup-trigger:active > span {
+  background: var(--chip-2);
 }
 .regroup-menu {
-  max-width: calc(100vw - 2 * var(--gutter));
-}
-.regroup-option {
-  padding: 0.3em 0.6em 0.22em;
-  white-space: normal;
+  display: none !important;
 }
 
 /* A pointer's hover doesn't exist here; iOS would leave it stuck after a tap. */
@@ -204,15 +229,12 @@ body.spine {
   .sec-fold:hover .callout-pill {
     background: var(--chip);
   }
-  .regroup-trigger:hover {
+  .regroup-trigger:hover > span {
     background: var(--chip);
   }
   .doc a:hover {
     text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
   }
-}
-.regroup-trigger:active {
-  background: var(--chip-2);
 }
 
 .doc-foot {
@@ -249,4 +271,26 @@ body.demo .kicker .favicon {
 }
 body.demo .kicker {
   margin-bottom: 10px;
+}
+
+/* Footnote numbers are for tapping: their note opens in a sheet. */
+.doc sup.fn {
+  padding: 0 0.12em;
+  margin-left: 0.05em;
+  color: var(--accent);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 0.62em;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.doc sup.fn::before {
+  content: '';
+  position: absolute;
+  margin: -0.9em -0.8em;
+  width: 2.2em;
+  height: 2.6em;
+}
+.doc sup.fn {
+  position: relative;
 }

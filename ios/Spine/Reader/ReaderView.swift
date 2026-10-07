@@ -66,11 +66,23 @@ struct ReaderView: View {
         .sheet(item: $controller.footnote) { note in
             FootnoteSheet(note: note) {
                 controller.footnote = nil
-                controller.send("anchor", ["anchor": note.anchor])
+                var args: [String: Any] = ["anchor": note.anchor]
+                if let number = note.number { args["number"] = number }
+                controller.send("anchor", args)
             }
             .environment(\.palette, palette)
             .presentationDetents([.fraction(0.32), .medium, .large])
             .presentationBackground(palette.raised)
+            .preferredColorScheme(palette.colorScheme)
+        }
+        .sheet(item: $controller.regroup) { choice in
+            RegroupSheet(choice: choice) { index in
+                controller.regroup = nil
+                controller.send("regroupPick", ["list": choice.list, "index": index])
+            }
+            .environment(\.palette, palette)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
             .preferredColorScheme(palette.colorScheme)
         }
         .fullScreenCover(item: $controller.image) { item in
@@ -159,16 +171,17 @@ struct ReaderView: View {
             Button { sheet = .contents } label: {
                 VStack(spacing: 1) {
                     Text(record?.title ?? "")
-                        .font(.system(size: 14.5, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(palette.ink)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.82)
+                        .minimumScaleFactor(0.78)
+                        .truncationMode(.tail)
                     Text(controller.meter.finished ? "Finished" : "\(controller.meter.left) min left")
                         .font(.system(size: 11.5, weight: .medium).monospacedDigit())
                         .foregroundStyle(palette.ink3)
                         .contentTransition(.numericText())
                 }
-                .frame(maxWidth: 220)
+                .frame(maxWidth: .infinity)
                 .opacity(controller.pastTitle ? 1 : 0)
                 .offset(y: controller.pastTitle ? 0 : 6)
             }
@@ -238,34 +251,36 @@ struct ReaderView: View {
                 }
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            if shown, controller.meter.finished, let next = upNext, !controller.ai.working {
-                UpNext(record: next) { openArticle(next.id) }
+            // Everything below steps aside with the chrome while you read down.
+            VStack(spacing: 10) {
+                if shown, controller.meter.finished, let next = upNext, !controller.ai.working {
+                    UpNext(record: next) { openArticle(next.id) }
+                        .padding(.horizontal, 16)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+                if shown {
+                    ReaderStatus(
+                        ai: controller.ai,
+                        signingIn: account.signingIn,
+                        quiet: onboardLater,
+                        onSignIn: signIn,
+                        onRead: { force in controller.send("read", ["force": force]) },
+                        onLater: { onboardLater = true }
+                    )
                     .padding(.horizontal, 16)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    LensBar(
+                        lens: controller.lens,
+                        info: controller.lenses,
+                        onSelect: { lens in controller.setLens(lens) },
+                        onUnavailable: { _ in sheet = .notes },
+                        onXray: { on in controller.send("xray", ["on": on]) }
+                    )
+                    .frame(maxWidth: 420)
+                    .padding(.horizontal, 14)
+                }
             }
-            if shown {
-                ReaderStatus(
-                    ai: controller.ai,
-                    signingIn: account.signingIn,
-                    onSignIn: signIn,
-                    onRead: { force in controller.send("read", ["force": force]) },
-                    onLater: { onboardLater = true }
-                )
-                .padding(.horizontal, 16)
-            }
-            if shown {
-                LensBar(
-                    lens: controller.lens,
-                    info: controller.lenses,
-                    onSelect: { lens in controller.setLens(lens) },
-                    onUnavailable: { _ in sheet = .notes },
-                    onXray: { on in controller.send("xray", ["on": on]) }
-                )
-                .frame(maxWidth: 420)
-                .padding(.horizontal, 14)
-                .offset(y: controller.chromeHidden ? 140 : 0)
-                .opacity(controller.chromeHidden ? 0 : 1)
-            }
+            .offset(y: controller.chromeHidden ? 220 : 0)
+            .opacity(controller.chromeHidden ? 0 : 1)
         }
         .padding(.bottom, max(8, proxy.safeAreaInsets.bottom > 0 ? 2 : 12))
         .animation(.spring(duration: 0.4, bounce: 0.12), value: controller.ai)

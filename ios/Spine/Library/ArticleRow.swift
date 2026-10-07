@@ -16,18 +16,23 @@ struct ArticleRow: View {
                         .lineLimit(1)
                 }
                 Text(record.title)
-                    .font(.serif(19.5, weight: .semibold, relativeTo: .headline))
+                    .font(.serif(20, weight: .semibold, relativeTo: .headline))
                     .foregroundStyle(record.isFinished ? palette.ink2 : palette.ink)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                if let summary = record.excerpt, record.state == .ready {
+                    Text(summary)
+                        .font(.serif(16, relativeTo: .subheadline))
+                        .foregroundStyle(palette.ink2)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .padding(.top, -3)
+                }
                 details
+                    .padding(.top, 1)
             }
             Spacer(minLength: 0)
-            if let image = record.image, record.state == .ready {
-                Thumbnail(url: image)
-                    .padding(.top, 22)
-            }
         }
         .padding(.vertical, 16)
         .accessibilityElement(children: .combine)
@@ -79,28 +84,5 @@ struct ArticleRow: View {
                 }
             }
         }
-    }
-}
-
-/// The article's picture, or nothing if it won't load.
-private struct Thumbnail: View {
-    let url: URL
-    @Environment(\.palette) private var palette
-
-    var body: some View {
-        AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-            switch phase {
-            case .success(let picture):
-                picture.resizable().aspectRatio(contentMode: .fill)
-                    .frame(width: 70, height: 70)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.ink.opacity(0.06), lineWidth: 0.5))
-            case .failure:
-                EmptyView()
-            default:
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.chip).frame(width: 70, height: 70)
-            }
-        }
-        .accessibilityHidden(true)
     }
 }

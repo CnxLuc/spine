@@ -38,11 +38,12 @@ const commands = {
   contents: () => reader.contents(),
   jump: ({ index }) => reader.jump(index),
   top: () => reader.scrollToTop(),
-  anchor: ({ anchor }) => reader.showAnchor(anchor),
+  anchor: ({ anchor, number }) => reader.showAnchor(anchor, number),
   toggleAll: () => reader.toggleAll(),
   export: ({ kind }) => reader.exportText(kind),
   capabilities: () => reader.capabilities(),
   save: () => reader.savePositionNow(),
+  regroupPick: ({ list, index }) => reader.pickGrouping(list, index),
   // For screenshots: somewhere down the page, as a share of its height.
   scrollRatio: ({ ratio }) => window.scrollTo(0, (document.scrollingElement.scrollHeight - innerHeight) * ratio),
   demo: ({ settings }) => startDemo(reader, settings),

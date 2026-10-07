@@ -127,7 +127,7 @@ final class Library {
                     record.host = content.string("host") ?? record.host
                     record.byline = content.string("byline")
                     record.published = content.string("published")
-                    record.excerpt = content.string("dek") ?? content.string("excerpt")
+                    record.excerpt = content.string("summary")
                     record.favicon = content.string("favicon").flatMap(URL.init(string:))
                     record.image = content.string("image").flatMap(URL.init(string:))
                     record.words = content.words

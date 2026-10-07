@@ -1005,6 +1005,11 @@ function lift(blocks, meta) {
       at++;
       continue;
     }
+    // A line with no words at all, like "--", is a divider, not a subtitle.
+    if (text && !/\p{L}{2}/u.test(text)) {
+      at++;
+      continue;
+    }
     if (!text || wordCount(text) > 18 || /[.!?…]$/.test(text)) break;
     if (MONTHS.test(text) && /\d/.test(text) && wordCount(text) <= 5) {
       if (!meta.published) meta.published = text;

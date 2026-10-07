@@ -58,9 +58,26 @@ struct ImageItem: Identifiable {
     let rect: CGRect
 }
 
+/// The groupings a list can show in, as the reader offers them.
+struct RegroupChoice: Identifiable {
+    struct Option: Identifiable {
+        let index: Int
+        let name: String
+        let about: String
+        let checked: Bool
+        var id: Int { index }
+    }
+
+    let id = UUID()
+    let list: Int
+    let sentence: String
+    let options: [Option]
+}
+
 struct Footnote: Identifiable {
     let id = UUID()
     let anchor: String
+    var number: Int?
     let label: String
     let text: String
 }
@@ -87,6 +104,7 @@ final class ReaderController: NSObject {
     var toast: Toast?
     var image: ImageItem?
     var footnote: Footnote?
+    var regroup: RegroupChoice?
     var link: URL?
 
     @ObservationIgnored private var readyWaiters: [CheckedContinuation<Void, Never>] = []
@@ -331,8 +349,19 @@ final class ReaderController: NSObject {
                 alt: body["alt"] as? String ?? "",
                 rect: CGRect(x: number("x"), y: number("y"), width: number("width"), height: number("height"))
             )
+        case "regroup":
+            let options = (body["options"] as? [[String: Any]] ?? []).enumerated().map { index, option in
+                RegroupChoice.Option(index: index, name: option["name"] as? String ?? "", about: option["about"] as? String ?? "", checked: option["checked"] as? Bool ?? false)
+            }
+            regroup = RegroupChoice(list: (body["list"] as? NSNumber)?.intValue ?? 0, sentence: body["sentence"] as? String ?? "", options: options)
         case "footnote":
-            footnote = Footnote(anchor: body["anchor"] as? String ?? "", label: body["label"] as? String ?? "", text: body["text"] as? String ?? "")
+            footnote = Footnote(
+                anchor: body["anchor"] as? String ?? "",
+                number: (body["number"] as? NSNumber)?.intValue,
+                label: body["label"] as? String ?? "",
+                text: body["text"] as? String ?? ""
+            )
+            Haptics.tap("light")
         case "tap":
             setChrome(hidden: !chromeHidden)
         case "ask":

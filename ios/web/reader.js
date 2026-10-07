@@ -39,7 +39,7 @@ export const DEFAULTS = {
 };
 
 // What a tap can land on that does something of its own.
-const INTERACTIVE = 'a, button, input, select, textarea, [role="button"], .pill, .regroup, .carousel, figure img, .sec-fold';
+const INTERACTIVE = 'a, button, input, select, textarea, [role="button"], .pill, .regroup, .carousel, figure img, .sec-fold, sup.fn';
 
 // The outline, with a section opening smoothly instead of at once, and folding
 // again from its heading.
@@ -88,6 +88,9 @@ export class MobileReader {
     this.reset();
     window.addEventListener('scroll', () => this.onScroll(), { passive: true });
     document.addEventListener('click', event => this.onClick(event));
+    // The choice above a list opens the app's own sheet, before the list's
+    // dropdown hears the tap.
+    document.addEventListener('click', event => this.onRegroupTap(event), true);
     window.addEventListener('resize', () => {
       this.outline?.place();
       this.onFrame();
@@ -444,6 +447,13 @@ export class MobileReader {
     if (!this.lists || !this.article) return;
     if (this.settings.regroup && Object.keys(this.lists.groupings).length) {
       this.regroup = new Regroup(this.article, this.lists.groupings);
+      // The button steps aside on a phone (display: contents), so its words
+      // carry its role for VoiceOver.
+      for (const { control } of this.regroup.found) {
+        const words = control.line.querySelector('.regroup-trigger > span');
+        words?.setAttribute('role', 'button');
+        words?.setAttribute('aria-label', `${squash(control.line.textContent)} Choose another grouping`);
+      }
     }
     if (this.settings.cards && Object.keys(this.lists.carousels).length) {
       this.cards = new Cards(this.article, this.lists.carousels);
@@ -799,6 +809,22 @@ export class MobileReader {
       }
     }
 
+    // A footnote number with no link: its note is that item in the notes at the end.
+    const marker = target.closest('sup.fn');
+    if (marker && !marker.querySelector('a')) {
+      const number = parseInt(squash(marker.textContent).replace(/\D/g, ''), 10);
+      const note = Number.isFinite(number) && this.footnoteItem(number);
+      if (note) {
+        native.post('footnote', {
+          anchor: '',
+          number,
+          label: String(number),
+          text: squash(note.textContent.replace(/↩︎?|↑/g, '')),
+        });
+        return;
+      }
+    }
+
     const img = target.closest('figure img');
     if (img) {
       const rect = img.getBoundingClientRect();
@@ -815,6 +841,32 @@ export class MobileReader {
     if (event.defaultPrevented || target.closest(INTERACTIVE)) return;
     if (!getSelection()?.isCollapsed) return;
     native.post('tap', { y: event.clientY });
+  }
+
+  onRegroupTap(event) {
+    const trigger = event.target instanceof Element && event.target.closest('.regroup-trigger');
+    if (!trigger || !this.regroup) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const found = this.regroup.found.find(entry => entry.control.line.contains(trigger));
+    if (!found) return;
+    const options = [...found.control.line.querySelectorAll('.regroup-option')].map(option => ({
+      name: squash(option.textContent),
+      about: option.title ?? '',
+      checked: option.getAttribute('aria-checked') === 'true',
+    }));
+    native.post('haptic', { style: 'light' });
+    native.post('regroup', { list: found.index, sentence: found.notes.sentence, options });
+  }
+
+  // The grouping chosen in the app's sheet.
+  pickGrouping(list, index) {
+    const found = this.regroup?.found.find(entry => entry.index === list);
+    const option = found?.control.line.querySelectorAll('.regroup-option')[index];
+    if (!option) return;
+    const anchor = this.captureAnchor();
+    option.click();
+    if (anchor) requestAnimationFrame(() => this.restoreAnchor(anchor));
   }
 
   // A link to somewhere in the article: a footnote shows in a sheet, so you
@@ -841,12 +893,29 @@ export class MobileReader {
     );
   }
 
+  // The nth note in the notes at the end of the piece.
+  footnoteItem(number) {
+    for (const section of this.article.sections.filter(s => s.back)) {
+      const items = [...section.body.querySelectorAll(':scope > ol > li, :scope > ul > li')];
+      if (items[number - 1]) return items[number - 1];
+    }
+    return null;
+  }
+
   // Scrolls to a footnote the sheet showed.
-  showAnchor(anchor) {
+  showAnchor(anchor, number) {
+    if (!anchor && number) {
+      const item = this.footnoteItem(number);
+      if (item) return this.showBlock(item);
+      return;
+    }
     const escaped = CSS.escape(anchor);
     const target = this.article?.root.querySelector(`[data-anchor="${escaped}"], #${escaped}`);
     const block = target?.closest('li, p') ?? target;
-    if (!block) return;
+    if (block) this.showBlock(block);
+  }
+
+  showBlock(block) {
     const section = block.closest('.back-matter');
     if (section && this.lens === 'outline') section.classList.add('open');
     const top = block.getBoundingClientRect().top + scrollY - this.insets.top - 24;
@@ -899,10 +968,15 @@ export function extract({ html, url, force = false }) {
   const found = extractArticle(doc, { url, force });
   if (!found) return null;
   const meta = found.meta;
+  const rebuilt = found.blocks.map(block => block.outerHTML).join('');
+  // Laid out once, as the reader will, to count the words the reader counts
+  // and to find the line under the title.
+  const article = buildArticle({ meta: { ...meta }, blocks: found.blocks, words: found.words });
+  const dek = article.root.querySelector('.doc-dek')?.textContent ?? '';
   return {
-    meta,
-    html: found.blocks.map(block => block.outerHTML).join(''),
-    words: found.words,
-    minutes: minutes(found.words),
+    meta: { ...meta, summary: squash(dek) },
+    html: rebuilt,
+    words: article.words,
+    minutes: minutes(article.words),
   };
 }

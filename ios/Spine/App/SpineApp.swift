@@ -99,7 +99,7 @@ extension EnvironmentValues {
 ///
 ///   -SpineReset YES            start from nothing
 ///   -SpineOnboarded YES        skip the first-run screens
-///   -SpineAdd <url>            add an article
+///   -SpineAdd "<url> <url>"    add articles
 ///   -SpineOpen first|<id>      open an article straight away
 ///   -SpineLens <lens>          start in a lens
 ///   -SpineTheme <theme>        use a theme
@@ -121,8 +121,9 @@ enum Debug {
         if let lens = defaults.string(forKey: "SpineLens").flatMap(Lens.init(rawValue:)) { ReaderSettings.shared.lens = lens }
         if let theme = defaults.string(forKey: "SpineTheme").flatMap(ThemeChoice.init(rawValue:)) { ReaderSettings.shared.theme = theme }
         if let size = defaults.object(forKey: "SpineSize") as? String, let value = Int(size) { ReaderSettings.shared.size = value }
-        if let address = defaults.string(forKey: "SpineAdd"), let url = URL(string: address) {
-            Library.shared.add(url: url)
+        // Several addresses, separated by spaces, oldest first.
+        for address in (defaults.string(forKey: "SpineAdd") ?? "").split(separator: " ") {
+            if let url = URL(string: String(address)) { Library.shared.add(url: url) }
         }
         #endif
     }

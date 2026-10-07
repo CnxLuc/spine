@@ -80,6 +80,7 @@ struct ContentsSheet: View {
                         .font(.serif(15.5, relativeTo: .subheadline))
                         .foregroundStyle(palette.ink2)
                         .lineSpacing(2)
+                        .lineLimit(section.current ? nil : 4)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -124,6 +125,67 @@ struct FootnoteSheet: View {
             .padding(.top, 30)
             .padding(.bottom, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+}
+
+/// Another way to read a list: the order the author chose, and the others
+/// ChatGPT found, each with a line on what it shows.
+struct RegroupSheet: View {
+    let choice: RegroupChoice
+    let onPick: (Int) -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Group this list").kicker()
+                    Text("\(choice.sentence)…")
+                        .font(.serif(23, weight: .semibold, relativeTo: .title2))
+                        .foregroundStyle(palette.ink)
+                }
+                VStack(spacing: 8) {
+                    ForEach(choice.options) { option in
+                        Button {
+                            Haptics.selection()
+                            onPick(option.index)
+                        } label: {
+                            HStack(alignment: .top, spacing: 14) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(option.name)
+                                        .font(.serif(18.5, weight: option.checked ? .semibold : .regular, relativeTo: .body))
+                                        .foregroundStyle(palette.ink)
+                                        .multilineTextAlignment(.leading)
+                                    if !option.about.isEmpty {
+                                        Text(option.about)
+                                            .font(.system(size: 14))
+                                            .foregroundStyle(palette.ink2)
+                                            .multilineTextAlignment(.leading)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                                Spacer(minLength: 8)
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(palette.accent)
+                                    .opacity(option.checked ? 1 : 0)
+                                    .padding(.top, 3)
+                            }
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(option.checked ? palette.chip2 : palette.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityAddTraits(option.checked ? [.isButton, .isSelected] : .isButton)
+                    }
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.top, 28)
+            .padding(.bottom, 24)
         }
         .scrollBounceBehavior(.basedOnSize)
     }

@@ -69,6 +69,17 @@ struct ImageViewer: View {
     }
 }
 
+/// Tells its owner each time it lays out, so the picture can be fitted once
+/// the screen has a size.
+private final class LayoutScrollView: UIScrollView {
+    var onLayout: ((UIScrollView) -> Void)?
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayout?(self)
+    }
+}
+
 private struct ZoomableImage: UIViewRepresentable {
     let image: UIImage
     @Binding var pull: CGFloat
@@ -77,7 +88,8 @@ private struct ZoomableImage: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> UIScrollView {
-        let scrollView = UIScrollView()
+        let scrollView = LayoutScrollView()
+        scrollView.onLayout = { [weak coordinator = context.coordinator] view in coordinator?.layout(view) }
         scrollView.delegate = context.coordinator
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 4

@@ -5,6 +5,8 @@ import SwiftUI
 struct ReaderStatus: View {
     let ai: AIStatus
     let signingIn: Bool
+    /// The reader said not now once: ask with a quiet line, not the card.
+    var quiet = false
     let onSignIn: () -> Void
     let onRead: (_ force: Bool) -> Void
     let onLater: () -> Void
@@ -12,6 +14,7 @@ struct ReaderStatus: View {
     @Environment(\.palette) private var palette
     @State private var readyShown = false
     @State private var dismissedFor: String?
+    @State private var quietShown = true
 
     var body: some View {
         Group {
@@ -72,7 +75,19 @@ struct ReaderStatus: View {
                         }
                     }
                 }
-            case "no-key" where dismissedFor != "no-key":
+            case "no-key" where quiet && quietShown:
+                line {
+                    Spark(animating: false)
+                    Text("Let ChatGPT read this")
+                    Button("Sign in", action: onSignIn)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(palette.ink)
+                }
+                .task {
+                    try? await Task.sleep(for: .seconds(8))
+                    withAnimation(.easeOut(duration: 0.4)) { quietShown = false }
+                }
+            case "no-key" where !quiet && dismissedFor != "no-key":
                 card {
                     HStack(spacing: 8) {
                         Image(systemName: "sparkles")
