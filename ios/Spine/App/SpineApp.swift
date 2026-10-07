@@ -41,7 +41,10 @@ struct RootView: View {
         NavigationStack(path: $path) {
             LibraryView(path: $path, zoom: zoom)
                 .navigationDestination(for: String.self) { id in
+                    // One reader per article: going straight to the next one
+                    // makes a new reader rather than reusing this one.
                     ReaderView(id: id)
+                        .id(id)
                         .navigationTransition(.zoom(sourceID: id, in: zoom))
                 }
         }

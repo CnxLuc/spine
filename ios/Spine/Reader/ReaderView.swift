@@ -283,7 +283,8 @@ struct ReaderView: View {
                     ReaderStatus(
                         ai: controller.ai,
                         signingIn: account.signingIn,
-                        quiet: onboardLater,
+                        // At the end of a piece, the next one matters more than the card.
+                        quiet: onboardLater || controller.meter.fraction > 0.9,
                         onSignIn: signIn,
                         onRead: { force in controller.send("read", ["force": force]) },
                         onLater: { onboardLater = true }
