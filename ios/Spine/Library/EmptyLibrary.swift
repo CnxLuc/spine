@@ -7,6 +7,7 @@ struct EmptyLibrary: View {
     let onPaste: (URL) -> Void
 
     @Environment(\.palette) private var palette
+    @State private var clipboard = Clipboard()
 
     var body: some View {
         ScrollView {
@@ -42,12 +43,14 @@ struct EmptyLibrary: View {
                 .padding(.bottom, 26)
 
                 HStack(spacing: 12) {
-                    PasteButton(payloadType: URL.self) { urls in
-                        if let url = urls.first { onPaste(url) }
+                    if clipboard.hasLink {
+                        PasteButton(payloadType: URL.self) { urls in
+                            if let url = urls.first { onPaste(url) }
+                        }
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.large)
+                        .tint(palette.ink)
                     }
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.large)
-                    .tint(palette.ink)
                     Button(action: onAdd) {
                         Text("Type a link")
                             .font(.system(size: 16, weight: .medium))
@@ -66,6 +69,27 @@ struct EmptyLibrary: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
+    }
+}
+
+/// Whether the clipboard holds a link, without reading it (which would make
+/// iOS ask for permission). The paste button only shows when it would work.
+@Observable
+final class Clipboard {
+    var hasLink = UIPasteboard.general.hasURLs || UIPasteboard.general.hasStrings
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+
+    init() {
+        let center = NotificationCenter.default
+        for name in [UIPasteboard.changedNotification, UIApplication.didBecomeActiveNotification] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.check() }
+            })
+        }
+    }
+
+    func check() {
+        hasLink = UIPasteboard.general.hasURLs || UIPasteboard.general.hasStrings
     }
 }
 

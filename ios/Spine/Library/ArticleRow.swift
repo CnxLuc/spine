@@ -14,6 +14,13 @@ struct ArticleRow: View {
                     Text(record.site)
                         .kicker()
                         .lineLimit(1)
+                    // Never opened, like an unread letter.
+                    if record.openedAt == nil, record.state == .ready {
+                        Circle()
+                            .fill(palette.accent)
+                            .frame(width: 6, height: 6)
+                            .accessibilityLabel("New")
+                    }
                 }
                 Text(record.title)
                     .font(.serif(20, weight: .semibold, relativeTo: .headline))
@@ -21,7 +28,7 @@ struct ArticleRow: View {
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                if let summary = record.excerpt, record.state == .ready {
+                if let summary = record.excerpt, record.state == .ready, summary.contains(where: \.isLetter) {
                     Text(summary)
                         .font(.serif(16, relativeTo: .subheadline))
                         .foregroundStyle(palette.ink2)

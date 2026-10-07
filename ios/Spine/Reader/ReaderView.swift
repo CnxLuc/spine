@@ -110,6 +110,8 @@ struct ReaderView: View {
             if phase != .active { controller.send("save") }
         }
         .onDisappear {
+            // A picture or a link opened over the page isn't leaving it.
+            guard controller.image == nil, controller.link == nil else { return }
             let controller = controller
             Task { await controller.close() }
         }

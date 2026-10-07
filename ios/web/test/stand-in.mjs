@@ -5,7 +5,7 @@
 // (--notes=file.json, saved by Spine), it replays them; otherwise it makes up
 // plain ones: every third sentence key, and a note for each section.
 //
-//   node ios/web/test/stand-in.mjs [--port=8765] [--notes=file.json ...] [--fast] [--limit]
+//   node ios/web/test/stand-in.mjs [--port=8765] [--notes=file.json ...] [--fast] [--limit] [--expires=60]
 //
 // Then launch the app with:
 //   -SpineOpenAIIssuer http://127.0.0.1:8765 -SpineOpenAIAPI http://127.0.0.1:8765/v1
@@ -18,6 +18,8 @@ const flag = (key, fallback) => args.find(arg => arg.startsWith(`--${key}=`))?.s
 const port = Number(flag('port', 8765));
 const fast = args.includes('--fast');
 const limit = args.includes('--limit');
+// Seconds an access token lasts, to try renewals.
+const expires = Number(flag('expires', 3600));
 const CLIENT = 'oaiapp_standin';
 const SCOPE = 'chatgpt.tokens.use.direct email offline_access openid profile resource.invoke';
 const issuer = `http://127.0.0.1:${port}`;
@@ -150,7 +152,7 @@ const server = createServer(async (request, response) => {
       refresh_token: `rt-${serial}`,
       id_token: `${base64url('{"alg":"none"}')}.${base64url(JSON.stringify(claims))}.sig`,
       token_type: 'Bearer',
-      expires_in: 3600,
+      expires_in: expires,
       scope: SCOPE,
     });
   }

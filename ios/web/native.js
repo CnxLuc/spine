@@ -1,6 +1,6 @@
 // The bridge between the reader and the app around it. The reader posts what
-// happens (a lens changed, a note arrived, a link was tapped); the app answers
-// requests and streams ChatGPT's replies back through spineNative.deliver.
+// happens (a lens changed, a note arrived, a link was tapped); the app streams
+// ChatGPT's replies back through spineNative.deliver.
 // Sign-ins and tokens stay in the app: the reader only ever sees text.
 
 const handlers = () => window.webkit?.messageHandlers ?? {};
@@ -10,18 +10,6 @@ export function post(type, detail = {}) {
     handlers().spine?.postMessage({ type, ...detail });
   } catch (error) {
     console.warn('Spine bridge', type, error);
-  }
-}
-
-// A question the app answers, like the saved notes for this article.
-export async function request(type, detail = {}) {
-  const reply = handlers().spineReply;
-  if (!reply) return null;
-  try {
-    return await reply.postMessage({ type, ...detail });
-  } catch (error) {
-    console.warn('Spine bridge', type, error);
-    return null;
   }
 }
 

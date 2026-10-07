@@ -134,7 +134,6 @@ final class ReaderController: NSObject {
         self.webView = webView
         super.init()
         configuration.userContentController.add(MessageProxy(self), name: "spine")
-        configuration.userContentController.addScriptMessageHandler(ReplyProxy(self), contentWorld: .page, name: "spineReply")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.loadFileURL(WebBundle.page, allowingReadAccessTo: WebBundle.folder)
@@ -378,10 +377,6 @@ final class ReaderController: NSObject {
         }
     }
 
-    fileprivate func reply(_ body: [String: Any]) async -> Any? {
-        nil
-    }
-
     private static func section(_ entry: [String: Any]) -> SectionEntry? {
         guard let index = (entry["index"] as? NSNumber)?.intValue else { return nil }
         return SectionEntry(
@@ -480,26 +475,6 @@ private final class MessageProxy: NSObject, WKScriptMessageHandler {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
         controller?.receive(body)
-    }
-}
-
-private final class ReplyProxy: NSObject, WKScriptMessageHandlerWithReply {
-    weak var controller: ReaderController?
-
-    init(_ controller: ReaderController) {
-        self.controller = controller
-    }
-
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
-                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
-        guard let body = message.body as? [String: Any] else {
-            replyHandler(nil, nil)
-            return
-        }
-        Task {
-            let value = await controller?.reply(body)
-            replyHandler(value, nil)
-        }
     }
 }
 

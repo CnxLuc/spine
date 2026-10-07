@@ -118,6 +118,11 @@ export class Analysis {
     }
   }
 
+  saveSoFar() {
+    if (this.cancelled || !this.saved.notes) return;
+    this.reader.saveNotes({ ...this.saved, createdAt: Date.now(), billing: 'plan', engine: 'chatgpt', cost: 0 });
+  }
+
   ask(kind, payload, onText) {
     return native.ask(kind, userFor(kind, payload), onText, this.controller.signal);
   }
@@ -166,6 +171,9 @@ export class Analysis {
     this.saved.model = reply.model;
     reader.applyNotes(notes, { settled: true });
     this.notesDone = true;
+    // A phone gets interrupted: keep the notes now, so they survive even if
+    // the bridges never arrive. The bridges still missing are asked for again.
+    this.saveSoFar();
     if (!bridges && reader.runs.length) bridges = this.bridges();
     if (bridges) {
       reader.setAI('bridging', { progress: this.bridgeProgress ?? 0 });
@@ -227,6 +235,7 @@ export class Analysis {
       const lists = checkLists(reply.json, this.shape, new Set(Object.keys(ICONS)));
       this.saved.lists = lists;
       this.reader.applyLists(lists);
+      if (this.saved.notes) this.saveSoFar();
     } catch (error) {
       if (error.code === 'aborted') throw error;
       console.warn('Spine lists', error);

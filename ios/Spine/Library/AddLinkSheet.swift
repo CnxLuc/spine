@@ -8,6 +8,7 @@ struct AddLinkSheet: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    @State private var clipboard = Clipboard()
     @FocusState private var focused: Bool
 
     private var url: URL? { Links.first(in: text) }
@@ -45,14 +46,16 @@ struct AddLinkSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
 
                 HStack(spacing: 12) {
-                    PasteButton(payloadType: URL.self) { urls in
-                        guard let first = urls.first else { return }
-                        text = first.absoluteString
-                        submit()
+                    if clipboard.hasLink {
+                        PasteButton(payloadType: URL.self) { urls in
+                            guard let first = urls.first else { return }
+                            text = first.absoluteString
+                            submit()
+                        }
+                        .buttonBorderShape(.capsule)
+                        .labelStyle(.titleAndIcon)
+                        .tint(palette.ink)
                     }
-                    .buttonBorderShape(.capsule)
-                    .labelStyle(.titleAndIcon)
-                    .tint(palette.ink)
                     Spacer()
                     Button(action: submit) {
                         Text("Add")
