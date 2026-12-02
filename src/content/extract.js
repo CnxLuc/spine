@@ -1050,8 +1050,9 @@ function lift(blocks, meta) {
       at++;
       continue;
     }
-    // A line with no words at all, like "--", is a divider, not a subtitle.
-    if (text && !/\p{L}{2}/u.test(text)) {
+    // A line with no words at all, like "--", is a divider, not a subtitle. A
+    // date in figures, like 2024-03-12, still goes in the header below.
+    if (text && !/\p{L}{2}/u.test(text) && !MONTHS.test(text)) {
       at++;
       continue;
     }
