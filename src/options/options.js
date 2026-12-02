@@ -4,10 +4,55 @@ import { DEFAULTS, giveConsent, hasConsent, withdrawConsent } from '../content/s
 import { DEFAULT_MODEL, MODELS } from '../shared/prompts.js';
 import { money } from '../shared/pricing.js';
 import { CHATGPT_LOGO } from '../shared/brands.js';
+import { WINDOWS_COMMAND } from '../shared/commands.js';
+import { encodeHandoff } from '../shared/handoff.js';
+import { SHARE_SERVER } from '../shares.js';
 
 const $ = id => document.getElementById(id);
 
-const local = await chrome.storage.local.get(['apiKey', 'model', 'baseURL', 'engine']);
+// Spine for iPhone: a ChatGPT sign-in made here for the phone, copied as one
+// line to paste there. The phone's tokens stay in this page until copied.
+let phoneSession = null;
+const phoneStatus = (text, tone = '') => {
+  $('phone-status').className = `result ${tone}`.trim();
+  $('phone-status').textContent = text;
+};
+const phoneKey = async () => (await chrome.storage.local.get('shareKey')).shareKey?.trim() ?? '';
+$('phone-sign-in').insertAdjacentHTML('afterbegin', CHATGPT_LOGO);
+$('phone-sign-in').addEventListener('click', async () => {
+  if (!(await phoneKey())) {
+    phoneStatus('Add your share key under Advanced first. Spine for iPhone uses it to fetch articles.', 'fail');
+    return;
+  }
+  phoneSession = null;
+  $('phone-copy').hidden = true;
+  phoneStatus('Finish signing in in the window that opened.');
+  const reply = await chrome.runtime.sendMessage({ type: 'spine:phone-sign-in' });
+  if (!reply?.started) phoneStatus(reply?.message ?? 'Spine couldn’t open the ChatGPT sign-in.', 'fail');
+});
+chrome.runtime.onMessage.addListener(message => {
+  if (message?.type !== 'spine:phone-connected') return;
+  if (!message.ok) {
+    phoneStatus(message.message, 'fail');
+    return;
+  }
+  phoneSession = message.session;
+  phoneStatus(`Signed in for your iPhone${phoneSession.email ? ` as ${phoneSession.email}` : ''}. Now copy it.`, 'ok');
+  $('phone-copy').hidden = false;
+});
+$('phone-copy').addEventListener('click', async () => {
+  if (!phoneSession) return;
+  const { shareServer = '' } = await chrome.storage.local.get('shareServer');
+  const text = encodeHandoff({ server: shareServer.trim() || SHARE_SERVER, key: await phoneKey(), chatgpt: phoneSession });
+  try {
+    await navigator.clipboard.writeText(text);
+    phoneStatus('Copied. On your iPhone, open Spine and select Paste from your Mac.', 'ok');
+  } catch {
+    phoneStatus('Spine couldn’t copy it. Select Copy for your iPhone again.', 'fail');
+  }
+});
+
+const local = await chrome.storage.local.get(['apiKey', 'model', 'baseURL', 'engine', 'shareKey', 'shareServer']);
 const synced = { ...DEFAULTS, ...(await chrome.storage.sync.get(Object.keys(DEFAULTS))) };
 
 // The key, with a short pause before saving while you type.
@@ -51,32 +96,77 @@ const base = $('baseURL');
 base.value = local.baseURL ?? '';
 base.addEventListener('change', () => chrome.storage.local.set({ baseURL: base.value.trim() }));
 
+// Share links: a key for the share server, and the server, when it isn't Spine's.
+const shareKey = $('shareKey');
+const shareServer = $('shareServer');
+shareKey.value = local.shareKey ?? '';
+shareServer.value = local.shareServer ?? '';
+shareServer.placeholder = SHARE_SERVER;
+// Spine for iPhone needs the share server, so it shows only with a share key.
+$('iphone').hidden = !shareKey.value.trim();
+shareKey.addEventListener('input', () => {
+  chrome.storage.local.set({ shareKey: shareKey.value.trim() });
+  $('share-result').textContent = '';
+  $('iphone').hidden = !shareKey.value.trim();
+});
+shareServer.addEventListener('change', () => chrome.storage.local.set({ shareServer: shareServer.value.trim() }));
+$('share-test').addEventListener('click', async () => {
+  const result = $('share-result');
+  result.className = 'result';
+  result.textContent = 'Asking the share server…';
+  const reply = await chrome.runtime.sendMessage({ type: 'spine:share-test', key: shareKey.value, server: shareServer.value });
+  result.className = `result ${reply?.ok ? 'ok' : 'fail'}`;
+  result.textContent = reply?.ok ? 'Works. The share menu can make links now.' : reply?.message ?? 'That didn’t work.';
+});
+
 // Who reads: ChatGPT, signed in here, or Claude Code or Codex on this computer,
 // on the reader's own plan; or an Anthropic API key. Unless the reader picks,
 // Spine uses Claude Code, ChatGPT, then Codex, whichever is ready.
 const setup = $('local-setup');
+// kind is null while no one can read yet and the reader hasn't chosen.
 function showEngine(kind) {
   for (const input of document.querySelectorAll('input[name="engine"]')) input.checked = input.value === kind;
   $('api-settings').hidden = kind !== 'api';
   // On a plan, models differ in how much of its limits they use, not in price.
   for (const note of document.querySelectorAll('.model small')) note.textContent = note.dataset[kind === 'api' ? 'api' : 'plan'];
-  $('models-field').hidden = kind === 'codex' || kind === 'chatgpt';
+  $('models-field').hidden = !kind || kind === 'codex' || kind === 'chatgpt';
   $('codex-model').hidden = kind !== 'codex';
   $('auto-hint').textContent =
     kind === 'api' ? 'Turn this off to choose which articles to spend API credits on.' : 'Turn this off to choose which articles are read.';
 }
-function describe(element, tool, name, command, plan) {
+const platform = navigator.userAgentData?.platform ?? navigator.platform ?? '';
+$('terminal-hint').hidden = !/^mac/i.test(platform);
+$('windows-hint').hidden = !/^win/i.test(platform);
+// Windows connects through PowerShell.
+if (/^win/i.test(platform)) {
+  $('local-command').textContent = WINDOWS_COMMAND;
+  for (const shell of document.querySelectorAll('#local-setup .shell')) shell.textContent = 'PowerShell';
+  for (const enter of document.querySelectorAll('#local-setup .enter')) enter.textContent = 'Enter';
+}
+
+// Where Claude Code or Codex stands, in a line.
+function describe(element, tool, name) {
   if (!tool) {
     element.className = 'engine-status';
-    element.textContent = `${name} isn’t installed on this computer.`;
+    element.textContent = name === 'Claude Code' ? 'Claude Code isn’t on this computer yet. The command below installs it.' : 'Codex isn’t installed on this computer.';
   } else if (tool.signedIn) {
     element.className = 'engine-status ok';
-    element.textContent = `Connected: ${tool.version || name}, signed in to your ${plan} plan.`;
+    element.textContent =
+      tool.plan === 'API'
+        ? `Connected: ${tool.version}, signed in with an API key, so reading uses your API credits.`
+        : `Connected: ${tool.version}, signed in to your ${tool.plan} plan.`;
   } else {
     element.className = 'engine-status warn';
-    element.textContent = `${name} is here but not signed in. Run ${command} in Terminal and sign in, then check again.`;
+    element.textContent =
+      name === 'Claude Code'
+        ? 'Claude Code is here but not signed in. Run the command below to sign in.'
+        : 'Codex is here but not signed in. Run codex login in Terminal, then check again.';
   }
 }
+const UNREACHABLE = {
+  timeout: 'Didn’t answer. Check again in a moment.',
+  forbidden: 'Connected for another copy of Spine. Run the command below to connect this one.',
+};
 async function checkLocal(fresh = false) {
   for (const id of ['claude-status', 'codex-status']) {
     $(id).className = 'engine-status';
@@ -84,17 +174,17 @@ async function checkLocal(fresh = false) {
   }
   const state = await chrome.runtime.sendMessage({ type: 'spine:engine', fresh });
   const here = state.local ?? {};
-  if (here.available) {
-    describe($('claude-status'), here.claude, 'Claude Code', 'claude', 'Claude');
-    describe($('codex-status'), here.codex, 'Codex', 'codex', 'ChatGPT');
-    setup.hidden = Boolean(here.claude || here.codex);
+  if (here.available && !here.outdated) {
+    describe($('claude-status'), here.claude, 'Claude Code');
+    describe($('codex-status'), here.codex, 'Codex');
+    setup.hidden = Boolean(here.claude?.signedIn || (here.codex?.signedIn && state.kind === 'codex'));
   } else {
-    const text = here.reason === 'timeout' ? 'Didn’t answer. Check again in a moment.' : 'Not connected yet.';
+    const text = here.outdated ? 'Spine’s connection needs updating. Run the command below.' : UNREACHABLE[here.reason] ?? 'Not connected yet.';
     for (const id of ['claude-status', 'codex-status']) $(id).textContent = text;
     setup.hidden = false;
   }
   showChatGPT(state.chatgpt ?? {});
-  showEngine(state.kind);
+  showEngine(state.choice === 'auto' && !state.ready ? null : state.kind);
   return state;
 }
 
@@ -148,7 +238,7 @@ $('copy-command').addEventListener('click', async () => {
   $('copy-command').textContent = 'Copied';
   setTimeout(() => ($('copy-command').textContent = 'Copy'), 1500);
 });
-showEngine(['api', 'codex', 'chatgpt'].includes(local.engine) ? local.engine : 'claude-code');
+showEngine(['api', 'codex', 'chatgpt', 'claude-code'].includes(local.engine) ? local.engine : null);
 checkLocal();
 
 $('test').addEventListener('click', async () => {

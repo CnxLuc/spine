@@ -40,27 +40,29 @@
           <label class="engine" data-engine="claude-code">
             <input type="radio" name="engine" value="claude-code" />
             <span class="engine-body">
-              <b>Claude Code on this computer</b>
-              <small>Reads on your Claude plan, with nothing extra to pay. It counts toward your plan’s usage limits.</small>
+              <b>Claude, on your Pro or Max plan</b>
+              <small>Reads through Claude Code, Anthropic’s app, on this computer, with nothing extra to pay. It counts toward your plan’s usage limits.</small>
               <span class="engine-status" id="claude-status" role="status">Checking…</span>
             </span>
           </label>
-          <label class="engine" data-engine="codex">
-            <input type="radio" name="engine" value="codex" />
-            <span class="engine-body">
-              <b>Codex on this computer</b>
-              <small>Reads on your ChatGPT plan, with nothing extra to pay. It counts toward your plan’s usage limits.</small>
-              <span class="engine-status" id="codex-status" role="status">Checking…</span>
-            </span>
-          </label>
           <div class="setup" id="local-setup" hidden>
-            <span>Use Claude Code or Codex? Run this once in Terminal to connect Spine to them:</span>
+            <span>To read on your Claude plan, paste this into <span class="shell">Terminal</span> and press <span class="enter">Return</span>. It installs Claude Code if you need it, asks you to sign in and connects Spine. You only do this once.</span>
             <code id="local-command">curl -fsSL https://cnxluc.github.io/spine/connect.sh | bash</code>
             <span class="setup-actions">
               <button type="button" id="copy-command" class="ghost">Copy</button>
               <button type="button" id="check-again" class="ghost">Check again</button>
             </span>
+            <small class="setup-hint" id="terminal-hint" hidden>To open Terminal, press ⌘ Space, type Terminal and press Return.</small>
+            <small class="setup-hint" id="windows-hint" hidden>To open PowerShell, press the Windows key, type PowerShell and press Enter.</small>
           </div>
+          <label class="engine" data-engine="codex">
+            <input type="radio" name="engine" value="codex" />
+            <span class="engine-body">
+              <b>Codex on this computer</b>
+              <small>Reads on your ChatGPT plan through OpenAI’s Codex, if you use it. The command above connects it too.</small>
+              <span class="engine-status" id="codex-status" role="status">Checking…</span>
+            </span>
+          </label>
           <label class="engine" data-engine="api">
             <input type="radio" name="engine" value="api" />
             <span class="engine-body">
@@ -136,7 +138,7 @@
         </label>
         <label class="toggle">
           <input type="checkbox" id="autoRead" />
-          <span><b>Read with Claude as soon as Spine opens</b><small id="auto-hint">Turn this off to choose which articles Claude reads.</small></span>
+          <span><b>Read as soon as Spine opens</b><small id="auto-hint">Turn this off to choose which articles are read.</small></span>
         </label>
         <label class="field inline">
           <span>Skip pieces shorter than</span>
@@ -159,6 +161,17 @@
         </div>
       </section>
 
+      <section class="card" id="iphone" hidden>
+        <h2>Spine on your iPhone</h2>
+        <p class="lede small">Spine for iPhone is a web app you add to your home screen. On your iPhone, open <a href="https://read-with-spine.vercel.app/app/" target="_blank" rel="noopener">read-with-spine.vercel.app/app</a> in Safari, select Share, then Add to Home Screen.</p>
+        <p class="lede small">It reads on your ChatGPT plan. OpenAI only lets that sign-in finish on a computer, so Spine signs in here for your iPhone, and you paste the sign-in there. It also takes your share key, which it needs to fetch articles.</p>
+        <div class="phone-steps">
+          <button type="button" class="siwc" id="phone-sign-in"><span>Sign in for your iPhone</span></button>
+          <button type="button" class="primary" id="phone-copy" hidden>Copy for your iPhone</button>
+        </div>
+        <small id="phone-status" class="result" role="status"></small>
+      </section>
+
       <section class="card">
         <h2>Saved notes</h2>
         <div class="saved">
@@ -174,6 +187,20 @@
           <span>API address</span>
           <input id="baseURL" type="url" placeholder="https://api.anthropic.com" spellcheck="false" />
           <small>Leave empty for Anthropic. Only for a proxy that speaks Anthropic’s API.</small>
+        </label>
+        <label class="field">
+          <span>Share key</span>
+          <div class="key-row">
+            <input id="shareKey" type="password" autocomplete="off" spellcheck="false" placeholder="The key for your share server" />
+            <button type="button" id="share-test" class="primary">Test</button>
+          </div>
+          <small id="share-result" class="result" role="status"></small>
+          <small>With a key, the share menu in the reader can make a link to the article you’re reading. Anyone with the link reads it in Spine’s reader, with your notes, without Spine.</small>
+        </label>
+        <label class="field">
+          <span>Share server</span>
+          <input id="shareServer" type="url" spellcheck="false" />
+          <small>Leave empty for Spine’s own. Only for a share server you run yourself.</small>
         </label>
       </details>
 
