@@ -26,7 +26,7 @@ Every request to `/api/share` and `/api/fetch` needs the key, as `Authorization:
 | `GET /api/share` | Checks a key |
 | `GET /api/share?id=…` | Checks that a link still works |
 | `GET /<id>` | Shows the shared article |
-| `GET /api/fetch?url=…` | Fetches a web page for Spine for iPhone, after redirects, and says where it ended up. It refuses addresses inside a private network and pages over 6 MB |
+| `GET /api/fetch?url=…` | Fetches a web page for Spine for iPhone, after up to 5 redirects, and says where it ended up. It looks up every address first and refuses any inside a private network. It returns only HTML or XML, up to 4 MB |
 | `GET /app/` | Spine for iPhone |
 
 ## Run your own
