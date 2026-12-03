@@ -1,6 +1,6 @@
 # Spine on TestFlight
 
-Your friends will install Spine from a TestFlight public link and read on their own ChatGPT Plus or Pro plan. A GitHub workflow builds Spine, uploads it and sets up TestFlight. Before it can, you need to do 7 things on Apple's websites, once, after Apple approves your membership.
+Your friends will install Spine from a TestFlight public link and read on their own ChatGPT Plus or Pro plan. A GitHub workflow builds Spine, uploads it and sets up TestFlight. Before it can, you need to do the 7 steps below, once, after Apple approves your membership.
 
 ## Part 1: what you do by hand, once
 
@@ -47,10 +47,10 @@ Spine is a reader for long articles. People share an article to Spine from Safar
 
 You do not need to sign in to review Spine. Open the sample essay in the library, 'Self-Reliance' by Ralph Waldo Emerson, and switch between the 4 lenses in the lens bar. Its notes come with the app, so every lens works without an account. Any public article you add opens in Read.
 
-For other articles, Skim, Supercut and Outline use notes that ChatGPT writes. Spine gets them on the person's own ChatGPT Plus or Pro plan, through OpenAI's Sign in with ChatGPT. We cannot give you a demo login. OpenAI's terms forbid sharing ChatGPT accounts, and each sign-in sends a code to the account owner's email.
+For other articles, Skim, Supercut and Outline use notes that ChatGPT writes. Spine gets them on the person's own ChatGPT Plus or Pro plan, through OpenAI's Sign in with ChatGPT. We cannot give you a demo login. OpenAI's terms forbid sharing ChatGPT accounts, and signing in to ours needs a code sent to our email.
 
 What Spine sends to OpenAI, and when: nothing until the person signs in with ChatGPT. After that, when they first open an article, Spine sends its text, title and byline to OpenAI, under their own account, to write its notes. It sends nothing else. The notes stay on the iPhone, so reading the article again sends nothing. Settings has a switch to stop sending articles, and a button to sign out of ChatGPT.
 
-Spine has no account of its own and no server for the app. It fetches articles straight from their websites and talks only to OpenAI. The ChatGPT sign-in stays in the iPhone's Keychain. During sign-in only, Spine listens on 127.0.0.1 for OpenAI's redirect, which is why it allows local networking. It allows plain HTTP in web content so it can open articles from sites without HTTPS.
+Spine has no account of its own and no server for the app. Apart from the websites of the articles it opens, it talks only to OpenAI. The ChatGPT sign-in stays in the iPhone's Keychain. During sign-in only, Spine listens on 127.0.0.1 for OpenAI's redirect, which is why it allows local networking. It allows plain HTTP in web content so it can open articles from sites without HTTPS.
 
 The source is public at https://github.com/CnxLuc/spine.
