@@ -1,0 +1,18 @@
+{
+  "id": "55fd6f37363dd77f4831",
+  "url": "https://standardebooks.org/ebooks/ralph-waldo-emerson/essays/text/self-reliance",
+  "title": "Self-Reliance",
+  "site": "Standard Ebooks",
+  "host": "standardebooks.org",
+  "byline": "Ralph Waldo Emerson",
+  "published": "1841",
+  "excerpt": "Ne te quaesiveris extra.",
+  "favicon": "https://standardebooks.org/images/favicons/favicon-64x64.png",
+  "words": 10032,
+  "addedAt": "2026-12-03T00:00:00Z",
+  "progress": 0,
+  "supercutMinutes": 20,
+  "outlineMinutes": 3,
+  "hasNotes": true,
+  "state": "ready"
+}
