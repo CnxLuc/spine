@@ -5,6 +5,15 @@ struct SpineApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
+        // iOS keeps the Keychain when an app is deleted, but not its settings,
+        // so the ChatGPT sign-in would outlive a reinstall. The first launch
+        // after installing starts signed out. An existing install, updated,
+        // has been through the onboarding and stays signed in.
+        let defaults = AppGroup.defaults
+        if !defaults.bool(forKey: "installed") {
+            if !defaults.bool(forKey: "onboarded") { ChatGPTAccount.forgetEarlierInstall() }
+            defaults.set(true, forKey: "installed")
+        }
         Debug.prepare()
     }
 
@@ -14,7 +23,6 @@ struct SpineApp: App {
                 .environment(Library.shared)
                 .environment(ReaderSettings.shared)
                 .environment(ChatGPTAccount.shared)
-                .environment(ChatGPTWelcome.shared)
         }
         .onChange(of: phase) {
             switch phase {
@@ -29,14 +37,12 @@ struct SpineApp: App {
 struct RootView: View {
     @Environment(Library.self) private var library
     @Environment(ReaderSettings.self) private var settings
-    @Environment(ChatGPTWelcome.self) private var welcome
     @Environment(\.colorScheme) private var scheme
     @State private var path: [String] = []
     @Namespace private var zoom
     @AppStorage("onboarded", store: AppGroup.defaults) private var onboarded = false
 
     var body: some View {
-        @Bindable var welcome = welcome
         let palette = settings.palette(scheme)
         NavigationStack(path: $path) {
             LibraryView(path: $path, zoom: zoom)
@@ -59,11 +65,7 @@ struct RootView: View {
             OnboardingView { onboarded = true }
                 .environment(\.palette, palette)
         }
-        .sheet(isPresented: $welcome.isPresented) {
-            ChatGPTWelcomeView()
-                .environment(\.palette, palette)
-                .preferredColorScheme(palette.colorScheme)
-        }
+        .chatGPTWelcome(over: .app, palette: palette)
         .onOpenURL { url in handle(url) }
         .task {
             // A reader kept warm, once there's a window to put it in.

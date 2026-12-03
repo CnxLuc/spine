@@ -6,15 +6,48 @@ import SwiftUI
 @Observable
 final class ChatGPTWelcome {
     static let shared = ChatGPTWelcome()
-    var isPresented = false
 
-    func showIfFirst() {
+    /// Where a sign-in starts. The notice shows over that screen: one already
+    /// showing the onboarding or Settings can't show a sheet from beneath.
+    enum Screen {
+        case app, onboarding, settings
+    }
+
+    private(set) var showing: Screen?
+
+    func showIfFirst(over screen: Screen = .app) {
         guard !AppGroup.defaults.bool(forKey: "chatgptWelcomed") else { return }
         AppGroup.defaults.set(true, forKey: "chatgptWelcomed")
         // After the sign-in sheet has finished going away.
         Task {
             try? await Task.sleep(for: .milliseconds(800))
-            isPresented = true
+            showing = screen
+        }
+    }
+
+    fileprivate func dismiss(_ screen: Screen) {
+        if showing == screen { showing = nil }
+    }
+}
+
+extension View {
+    /// OpenAI's notice, over this screen when the reader signs in from it.
+    func chatGPTWelcome(over screen: ChatGPTWelcome.Screen, palette: Palette) -> some View {
+        modifier(WelcomeSheet(screen: screen, palette: palette))
+    }
+}
+
+private struct WelcomeSheet: ViewModifier {
+    let screen: ChatGPTWelcome.Screen
+    let palette: Palette
+
+    func body(content: Content) -> some View {
+        let welcome = ChatGPTWelcome.shared
+        let shown = welcome.showing == screen
+        content.sheet(isPresented: Binding(get: { shown }, set: { if !$0 { welcome.dismiss(screen) } })) {
+            ChatGPTWelcomeView()
+                .environment(\.palette, palette)
+                .preferredColorScheme(palette.colorScheme)
         }
     }
 }

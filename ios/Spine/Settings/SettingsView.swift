@@ -6,8 +6,10 @@ struct SettingsView: View {
     @Environment(ChatGPTAccount.self) private var account
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var signInError: String?
     @State private var confirmSignOut = false
+    @State private var signOutUnconfirmed = false
     @AppStorage("consent", store: AppGroup.defaults) private var consent = false
 
     var body: some View {
@@ -46,10 +48,12 @@ struct SettingsView: View {
                         Button("Sign out of ChatGPT", role: .destructive) { confirmSignOut = true }
                     } else {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Use your ChatGPT plan")
+                            Text(account.lapsed ? "Sign in to ChatGPT again" : "Use your ChatGPT plan")
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(palette.ink)
-                            Text("ChatGPT picks the sentences that carry each piece, folds the rest and writes a note for each section. Reading uses your ChatGPT Plus or Pro plan, with nothing extra to pay.")
+                            Text(account.lapsed
+                                ? "ChatGPT signed Spine out. Sign in again to keep reading on your ChatGPT Plus or Pro plan."
+                                : "ChatGPT picks the sentences that carry each piece, folds the rest and writes a note for each section. Reading uses your ChatGPT Plus or Pro plan, with nothing extra to pay.")
                                 .font(.system(size: 14.5))
                                 .foregroundStyle(palette.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -60,7 +64,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Who reads")
                 } footer: {
-                    Text("Spine sends the text of the articles you open to ChatGPT, and nothing else. Your sign-in stays in this phone’s Keychain.")
+                    Text("Spine sends the text of the articles you open to OpenAI’s ChatGPT, and nothing else. Your sign-in stays in this phone’s Keychain.")
                 }
 
                 Section("Reading") {
@@ -131,7 +135,9 @@ struct SettingsView: View {
                 }
             }
             .confirmationDialog("Sign out of ChatGPT?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-                Button("Sign out", role: .destructive) { Task { await account.signOut() } }
+                Button("Sign out", role: .destructive) {
+                    Task { signOutUnconfirmed = !(await account.signOut()) }
+                }
             } message: {
                 Text("Notes Spine already saved stay. New articles won’t be read until you sign in again.")
             }
@@ -140,7 +146,15 @@ struct SettingsView: View {
             } message: {
                 Text(signInError ?? "")
             }
+            .alert("Signed out on this iPhone", isPresented: $signOutUnconfirmed) {
+                // Where ChatGPT lists the apps that use the plan.
+                Button("Open ChatGPT settings") { openURL(ChatGPTAccount.manageUsage) }
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("ChatGPT didn’t confirm it ended Spine’s session. To be sure, disconnect Spine for iPhone in ChatGPT’s settings.")
+            }
         }
+        .chatGPTWelcome(over: .settings, palette: palette)
     }
 
     private func signIn() {
@@ -148,7 +162,7 @@ struct SettingsView: View {
             do {
                 consent = true
                 try await account.signIn()
-                ChatGPTWelcome.shared.showIfFirst()
+                ChatGPTWelcome.shared.showIfFirst(over: .settings)
             } catch SignInError.cancelled {
             } catch {
                 signInError = error.localizedDescription
