@@ -251,8 +251,10 @@ async function showApp(api) {
 async function waitForBuild(api, app, version) {
   const deadline = Date.now() + WAIT_MINUTES * 60_000;
   let last;
+  // Every processing state, so a build that is still processing, or failed, shows too.
+  const states = 'PROCESSING,FAILED,INVALID,VALID';
   for (;;) {
-    const [build] = (await api.request('GET', `/v1/builds?filter[app]=${app.id}&filter[version]=${encodeURIComponent(version)}&sort=-uploadedDate&limit=1`)).data;
+    const [build] = (await api.request('GET', `/v1/builds?filter[app]=${app.id}&filter[version]=${encodeURIComponent(version)}&filter[processingState]=${states}&sort=-uploadedDate&limit=1`)).data;
     const now = build?.attributes?.processingState ?? 'MISSING';
     if (now === 'VALID') {
       say(`Build ${version} is ready.`);

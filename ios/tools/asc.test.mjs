@@ -132,9 +132,12 @@ async function fakeAppStoreConnect(t, options = {}) {
       fake.buildPolls += 1;
       if (fake.buildPolls <= fake.arrives) return page(url, []);
       const processing = fake.buildPolls <= fake.arrives + fake.processes;
+      // Only valid builds, unless asked for others.
+      const states = (url.searchParams.get('filter[processingState]') ?? 'VALID').split(',');
       const builds = db.builds
         .filter((b) => b.app === url.searchParams.get('filter[app]') && b.attributes.version === url.searchParams.get('filter[version]'))
-        .map((b) => (processing ? { ...b, attributes: { ...b.attributes, processingState: 'PROCESSING' } } : b));
+        .map((b) => (processing ? { ...b, attributes: { ...b.attributes, processingState: 'PROCESSING' } } : b))
+        .filter((b) => states.includes(b.attributes.processingState));
       return page(url, builds);
     }],
     ['GET', /^\/v1\/apps\/([^/]+)\/betaAppLocalizations$/, (url, body, [app]) => page(url, db.betaAppLocalizations.filter((l) => l.app === app))],
@@ -240,7 +243,9 @@ function run(args, fake, env = {}) {
     ASC_KEY_ID: KEY_ID,
     ASC_ISSUER_ID: ISSUER,
     ASC_KEY_PATH: keyFile,
-    ASC_POLL_SECONDS: '0',
+    // Quick, and a build that never comes fails a test in seconds rather than hanging it.
+    ASC_POLL_SECONDS: '0.01',
+    ASC_WAIT_MINUTES: '0.05',
     ASC_RETRY_SECONDS: '0',
     ...CONTACT,
     ...env,
