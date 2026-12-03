@@ -58,6 +58,7 @@ final class Library {
     @discardableResult
     func add(url: URL, title: String? = nil, page: String? = nil) -> ArticleRecord {
         let id = ArticleRecord.id(for: url)
+        reclaim(id)
         if let page { try? write(Data(page.utf8), id, "page.html") }
         if let index = articles.firstIndex(where: { $0.id == id }) {
             articles[index].addedAt = Date()
@@ -71,6 +72,26 @@ final class Library {
         articles.append(record)
         saveSoon()
         find(id)
+        return record
+    }
+
+    /// Puts the sample essay in the library with its notes. Nil only if the
+    /// app was built without it.
+    @discardableResult
+    func addSample() -> ArticleRecord? {
+        guard var record = Sample.record else { return nil }
+        reclaim(record.id)
+        if let existing = self.record(record.id) { return existing }
+        do {
+            try write(Sample.file("article"), record.id, "article.json")
+            try write(Sample.file("notes"), record.id, "notes.json")
+        } catch {
+            log.error("The sample couldn’t be added: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        record.addedAt = Date()
+        articles.append(record)
+        saveSoon()
         return record
     }
 
@@ -93,6 +114,7 @@ final class Library {
             do {
                 let shared = read(id, "page.html").map { String(decoding: $0, as: UTF8.self) }
                 var content: ArticleContent?
+                var refused = false
                 if let shared {
                     content = try await Extractor.shared.extract(html: shared, url: record.url)
                 }
@@ -102,6 +124,11 @@ final class Library {
                         let page = try await Fetcher.page(for: record.url)
                         address = page.url
                         content = try await Extractor.shared.extract(html: page.html, url: page.url)
+                    } catch FetchError.status(let code) where code == 401 || code == 403 {
+                        // Bot walls, like Cloudflare's, turn a plain request
+                        // away but let a browser in: the renderer below is one.
+                        log.notice("The site refused the fetch (\(code)), rendering instead")
+                        refused = true
                     } catch let error as FetchError {
                         throw error
                     } catch {
@@ -116,7 +143,9 @@ final class Library {
                 guard let content else {
                     update(id) {
                         $0.state = .failed
-                        $0.failure = "Spine couldn’t find an article on this page."
+                        $0.failure = refused
+                            ? "This site didn’t let Spine in. Open the article in Safari, then share it to Spine."
+                            : "Spine couldn’t find an article on this page."
                     }
                     return
                 }
@@ -183,6 +212,14 @@ final class Library {
         try? FileManager.default.removeItem(at: folder.appendingPathComponent(record.id, isDirectory: true))
     }
 
+    /// An article added again while its removal can still be undone keeps its
+    /// folder: the removal is called off rather than finished over the new copy.
+    private func reclaim(_ id: String) {
+        guard removed?.id == id else { return }
+        purge?.cancel()
+        removed = nil
+    }
+
     func setFinished(_ id: String, _ finished: Bool) {
         update(id) {
             $0.finishedAt = finished ? Date() : nil
@@ -247,6 +284,14 @@ final class Library {
     private var indexURL: URL { folder.appendingPathComponent("index.json") }
 
     private func load() {
+        // A library that has never been saved starts with the sample essay, so
+        // there's something to read before anything is shared or anyone signs
+        // in. Once there's an index, a sample the reader removed stays gone.
+        guard FileManager.default.fileExists(atPath: indexURL.path(percentEncoded: false)) else {
+            addSample()
+            saveNow()
+            return
+        }
         guard let data = try? Data(contentsOf: indexURL) else { return }
         do {
             let decoder = JSONDecoder()
