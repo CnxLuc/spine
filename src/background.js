@@ -99,7 +99,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     );
     return true;
   } else if (message?.type === 'spine:sign-out') {
-    chatgpt.signOut().then(() => reply({ ok: true }));
+    chatgpt.signOut().then(
+      ({ confirmed }) => reply({ ok: true, confirmed }),
+      () => reply({ ok: false, confirmed: false }),
+    );
     return true;
   } else if (message?.type === 'spine:chatgpt-models') {
     chatgpt.models({ fresh: Boolean(message.fresh) }).then(reply, () => reply([]));

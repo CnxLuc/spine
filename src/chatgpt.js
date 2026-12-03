@@ -322,22 +322,28 @@ async function token({ force = false } = {}) {
   return renewing;
 }
 
+// Ends the sign-in at OpenAI, then forgets it here. The revocation address is
+// the one OpenAI's discovery document gives, called straight away: that
+// document doesn't let web pages read it, and Spine for iPhone is one.
+// confirmed is false when OpenAI didn't say the sign-in ended, and the reader
+// should be told: they can disconnect Spine in ChatGPT's settings.
 export async function signOut() {
   const record = await load();
+  let confirmed = true;
   if (record.refreshToken) {
-    try {
-      const { issuer } = await where();
-      const config = await (await fetch(`${issuer}/.well-known/openid-configuration`)).json();
-      await fetch(config.revocation_endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ token: record.refreshToken, token_type_hint: 'refresh_token', client_id: record.clientId }),
-      });
-    } catch (error) {
-      console.warn('Spine couldn’t confirm signing out of ChatGPT', error);
-    }
+    const { issuer } = await where();
+    confirmed = await fetch(`${issuer}/api/accounts/oauth/revoke`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token: record.refreshToken, token_type_hint: 'refresh_token', client_id: record.clientId }),
+    }).then(
+      response => response.ok,
+      () => false,
+    );
+    if (!confirmed) console.warn('Spine: ChatGPT didn’t confirm signing out');
   }
   await forget();
+  return { confirmed };
 }
 
 /* Models and reading */

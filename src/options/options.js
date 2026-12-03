@@ -221,10 +221,15 @@ chrome.runtime.onMessage.addListener(message => {
   }
 });
 $('chatgpt-sign-out').addEventListener('click', async () => {
-  await chrome.runtime.sendMessage({ type: 'spine:sign-out' });
+  const reply = await chrome.runtime.sendMessage({ type: 'spine:sign-out' });
   const { engine } = await chrome.storage.local.get('engine');
   if (engine === 'chatgpt') await chrome.storage.local.set({ engine: 'auto' });
-  checkLocal();
+  await checkLocal();
+  // OpenAI asks apps to say when it didn't confirm the sign-in ended.
+  if (reply?.confirmed === false) {
+    $('chatgpt-status').className = 'engine-status warn';
+    $('chatgpt-status').textContent = 'Signed out here, but ChatGPT didn’t confirm it. To be sure, disconnect Spine in ChatGPT’s settings.';
+  }
 });
 for (const input of document.querySelectorAll('input[name="engine"]')) {
   input.addEventListener('change', () => {

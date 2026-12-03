@@ -184,6 +184,18 @@ async function continueWithChatGPT({ context, page }) {
     await window.click('#allow');
     await until(async () => /Signed in as/.test(await chatgptStatus()));
   });
+
+  await check('when ChatGPT doesn’t confirm signing out, settings say so', async () => {
+    fake.revokeFails = true;
+    try {
+      await settings.click('#chatgpt-sign-out');
+      await until(async () => /ChatGPT didn’t confirm it/.test(await chatgptStatus()));
+      assert.match(await chatgptStatus(), /disconnect Spine in ChatGPT’s settings/);
+      assert.equal(await settings.isVisible('#chatgpt-sign-in'), true, 'still signed in');
+    } finally {
+      fake.revokeFails = false;
+    }
+  });
   await browser.context.close();
 }
 

@@ -4,8 +4,8 @@
 //   /article                               a long article to open Spine on
 //   /api/accounts/authorize                a consent page with Allow and Cancel
 //   /api/accounts/oauth/token              codes and refresh tokens, PKCE checked
-//   /.well-known/openid-configuration      the revocation address
-//   /oauth/revoke                          signing out
+//   /api/accounts/oauth/revoke             signing out
+//   /.well-known/openid-configuration      OpenAI's addresses, for computers only
 //   /v1/models, /v1/responses              the models and streamed replies
 //
 // Everything it receives is kept in `seen`, for the tests to look at.
@@ -227,11 +227,14 @@ export async function startFakeOpenAI({ rich = false, port = 0 } = {}) {
       });
     }
 
+    // Like OpenAI's, without a CORS header, so a web page can't read it.
     if (url.pathname === '/.well-known/openid-configuration') {
-      return send(200, { issuer, revocation_endpoint: `${issuer}/oauth/revoke` });
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      return response.end(JSON.stringify({ issuer, revocation_endpoint: `${issuer}/api/accounts/oauth/revoke` }));
     }
-    if (url.pathname === '/oauth/revoke' && request.method === 'POST') {
+    if (url.pathname === '/api/accounts/oauth/revoke' && request.method === 'POST') {
       state.seen.revoke.push(Object.fromEntries(new URLSearchParams(await body(request))));
+      if (state.revokeFails) return send(503, { error: 'temporarily_unavailable' });
       return send(200, '', 'text/plain');
     }
 
@@ -295,6 +298,10 @@ export async function startFakeOpenAI({ rich = false, port = 0 } = {}) {
     },
     set expiresIn(value) {
       state.expiresIn = value;
+    },
+    // Signing out fails on OpenAI's side.
+    set revokeFails(value) {
+      state.revokeFails = value;
     },
     close: () => new Promise(resolve => server.close(resolve)),
   };
