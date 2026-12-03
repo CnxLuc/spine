@@ -148,12 +148,16 @@ function freeHeadings(root) {
 // Some pages build lines of text from divs they show inline, like the links in
 // an X article. Readability takes a div for a block, and drops a block holding
 // only a link as clutter, so a div the page shows inline becomes a span in the
-// copy Spine reads.
+// copy Spine reads. A page parsed from its HTML has no styles to ask, so there
+// Spine for iPhone marks those divs with data-spine-inline while the page is
+// still live.
 function inlineDivs(live, copy) {
   const shown = live.getElementsByTagName('div');
   const copies = copy.getElementsByTagName('div');
   if (shown.length !== copies.length) return;
-  const inline = [...shown].flatMap((div, index) => (getComputedStyle(div).display === 'inline' ? [copies[index]] : []));
+  const styled = Boolean((live.ownerDocument ?? live).defaultView);
+  const isInline = div => (styled ? getComputedStyle(div).display === 'inline' : div.hasAttribute('data-spine-inline'));
+  const inline = [...shown].flatMap((div, index) => (isInline(div) ? [copies[index]] : []));
   for (const div of inline) {
     const span = div.ownerDocument.createElement('span');
     span.append(...div.childNodes);

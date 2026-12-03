@@ -69,6 +69,15 @@ final class Renderer {
 }
 
 private final class RenderJob: NSObject, WKNavigationDelegate {
+    /// The page's HTML, with the divs it shows inline marked, as the share
+    /// extension marks them (ShareExtension/Preprocess.js): in the HTML alone,
+    /// every div is a block.
+    private static let pageScript = """
+        const inline = [...document.getElementsByTagName('div')].filter(div => getComputedStyle(div).display === 'inline');
+        for (const div of inline) div.setAttribute('data-spine-inline', '');
+        return document.documentElement.outerHTML;
+        """
+
     private var finished: CheckedContinuation<Void, Error>?
     private var webView: WKWebView?
 
@@ -95,7 +104,8 @@ private final class RenderJob: NSObject, WKNavigationDelegate {
         }
         // Give the page's scripts a moment to put the article in place.
         try await Task.sleep(for: .seconds(1.2))
-        let html = try await webView.evaluateJavaScript("document.documentElement.outerHTML")
+        // In a world of its own, so nothing the page changed gets in the way.
+        let html = try await webView.callAsyncJavaScript(Self.pageScript, contentWorld: .defaultClient)
         return html as? String ?? ""
     }
 
