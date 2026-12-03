@@ -9,7 +9,7 @@ final class ReaderUITests: XCTestCase {
         app.launchArguments = ["-SpineOpen", "first", "-SpineOnboarded", "YES"]
         app.launch()
         let page = app.webViews.firstMatch
-        XCTAssertTrue(page.waitForExistence(timeout: 10))
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "No article opened: -SpineOpen first needs an article in the library")
         sleep(2)
         page.tap()
         sleep(1)

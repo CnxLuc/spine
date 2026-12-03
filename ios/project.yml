@@ -106,13 +106,19 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         INFOPLIST_KEY_CFBundleDisplayName: Spine
+        # On every target, or XcodeGen sets iPhone and iPad there, and an iPad
+        # app in portrait only fails App Store Connect's checks (ITMS-90474).
+        TARGETED_DEVICE_FAMILY: "1"
   SpineShare:
     type: app-extension
     platform: iOS
     sources:
       - path: ShareExtension
       - path: Shared
+      # In ShareExtension's group, or XcodeGen makes a group named after the
+      # checkout's folder, and the project changes with the folder's name.
       - path: ../static/fonts/Newsreader.ttf
+        group: ShareExtension
         buildPhase: resources
     info:
       path: ShareExtension/Info.plist
@@ -142,6 +148,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(SPINE_ID).share
         PRODUCT_NAME: SpineShare
         SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
   SpineTests:
     type: bundle.unit-test
     platform: iOS
@@ -156,6 +163,7 @@ targets:
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/Spine.app/Spine
         BUNDLE_LOADER: $(TEST_HOST)
+        TARGETED_DEVICE_FAMILY: "1"
   SpineUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -169,6 +177,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
         TEST_TARGET_NAME: Spine
+        TARGETED_DEVICE_FAMILY: "1"
 schemes:
   Spine:
     build:
