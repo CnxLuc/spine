@@ -17,16 +17,14 @@ class Journey: XCTestCase {
     }
 
     var app: XCUIApplication!
-    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     private var step = 0
 
-    override func setUpWithError() throws {
-        continueAfterFailure = true
-        XCUIDevice.shared.orientation = .portrait
-    }
+    @MainActor var springboard: XCUIApplication { XCUIApplication(bundleIdentifier: "com.apple.springboard") }
 
     /// Starts Spine from nothing: no library, no sign-in, no settings.
+    @MainActor
     func launch(_ arguments: [String] = [], standIn: StandIn = .normal, reset: Bool = true) {
+        XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
         let server = "http://127.0.0.1:\(standIn.rawValue)"
         app.launchArguments = (reset ? ["-SpineReset", "YES"] : [])
@@ -38,6 +36,7 @@ class Journey: XCTestCase {
     /// Spine as a friend first sees it after installing: a reset empties the
     /// library for that launch only, and the next launch adds the sample essay,
     /// as a fresh install does.
+    @MainActor
     func launchAsNewInstall(_ arguments: [String] = [], standIn: StandIn = .normal) {
         launch(standIn: standIn)
         app.terminate()
@@ -45,6 +44,7 @@ class Journey: XCTestCase {
     }
 
     /// A screenshot of the whole screen, numbered in the order taken.
+    @MainActor
     func shot(_ name: String) {
         step += 1
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -54,6 +54,7 @@ class Journey: XCTestCase {
     }
 
     /// iOS asks before an app opens a sign-in sheet; a person taps Continue.
+    @MainActor
     func allowSignInSheet(timeout: TimeInterval = 10) {
         let alert = springboard.alerts.firstMatch
         guard alert.waitForExistence(timeout: timeout) else { return }
@@ -63,6 +64,7 @@ class Journey: XCTestCase {
     }
 
     /// Waits for any element whose label contains the text.
+    @MainActor
     @discardableResult
     func waitFor(_ text: String, timeout: TimeInterval = 15) -> XCUIElement {
         let match = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
@@ -71,6 +73,7 @@ class Journey: XCTestCase {
     }
 
     /// Taps the first button whose label contains the text.
+    @MainActor
     func tapButton(_ text: String, timeout: TimeInterval = 10) {
         let button = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: timeout), "No button “\(text)”")
@@ -78,6 +81,7 @@ class Journey: XCTestCase {
     }
 
     /// Every button on screen has a name VoiceOver can read.
+    @MainActor
     func checkButtonsHaveNames(_ screen: String) {
         for button in app.buttons.allElementsBoundByIndex where button.exists && button.isHittable {
             XCTAssertFalse(button.label.trimmingCharacters(in: .whitespaces).isEmpty, "A button on \(screen) has no name: \(button.debugDescription)")
