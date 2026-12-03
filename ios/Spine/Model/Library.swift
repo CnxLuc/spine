@@ -114,6 +114,7 @@ final class Library {
             do {
                 let shared = read(id, "page.html").map { String(decoding: $0, as: UTF8.self) }
                 var content: ArticleContent?
+                var refused = false
                 if let shared {
                     content = try await Extractor.shared.extract(html: shared, url: record.url)
                 }
@@ -123,6 +124,11 @@ final class Library {
                         let page = try await Fetcher.page(for: record.url)
                         address = page.url
                         content = try await Extractor.shared.extract(html: page.html, url: page.url)
+                    } catch FetchError.status(let code) where code == 401 || code == 403 {
+                        // Bot walls, like Cloudflare's, turn a plain request
+                        // away but let a browser in: the renderer below is one.
+                        log.notice("The site refused the fetch (\(code)), rendering instead")
+                        refused = true
                     } catch let error as FetchError {
                         throw error
                     } catch {
@@ -137,7 +143,9 @@ final class Library {
                 guard let content else {
                     update(id) {
                         $0.state = .failed
-                        $0.failure = "Spine couldn’t find an article on this page."
+                        $0.failure = refused
+                            ? "This site didn’t let Spine in. Open the article in Safari, then share it to Spine."
+                            : "Spine couldn’t find an article on this page."
                     }
                     return
                 }
