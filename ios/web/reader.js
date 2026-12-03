@@ -38,8 +38,13 @@ export const DEFAULTS = {
   minWords: 500,
 };
 
-// What a tap can land on that does something of its own.
-const INTERACTIVE = 'a, button, input, select, textarea, [role="button"], .pill, .regroup, .carousel, figure img, .sec-fold, sup.fn';
+// What a tap can land on that does something of its own. Every section's text
+// sits in its fold, so a fold counts only while the outline keeps it shut.
+const INTERACTIVE = [
+  'a, button, input, select, textarea, [role="button"], .pill, .regroup, .carousel, figure img, sup.fn',
+  '.spine[data-lens="outline"] .sec.foldable:not(.open) .sec-fold',
+  '.spine[data-lens="outline"] .back-matter .sec-title',
+].join(', ');
 
 // The outline, with a section opening smoothly instead of at once, and folding
 // again from its heading.
