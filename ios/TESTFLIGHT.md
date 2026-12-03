@@ -1,15 +1,16 @@
 # Spine on TestFlight
 
-Your friends will install Spine from a TestFlight public link and read on their own ChatGPT Plus or Pro plan. A GitHub workflow builds Spine, uploads it and sets up TestFlight. Before it can, you need to do 6 things on Apple's websites, once, after Apple approves your membership.
+Your friends will install Spine from a TestFlight public link and read on their own ChatGPT Plus or Pro plan. A GitHub workflow builds Spine, uploads it and sets up TestFlight. Before it can, you need to do 7 things on Apple's websites, once, after Apple approves your membership.
 
 ## Part 1: what you do by hand, once
 
 1. Accept Apple's agreements. Sign in to your [Apple Developer account](https://developer.apple.com/account) and to [App Store Connect](https://appstoreconnect.apple.com), and accept each agreement they show. Spine is free, so you do not need the Paid Apps agreement or tax and banking details.
 2. Register Spine's App Group. In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list), select + then App Groups, and register `group.com.cnxluc.spine` with the description Spine.
 3. Register Spine's 2 bundle IDs. Select + again, then App IDs, then App. Register `com.cnxluc.spine` with the description Spine, and tick App Groups. Open it, select Configure next to App Groups, choose `group.com.cnxluc.spine` and save. Do the same for `com.cnxluc.spine.share`, with the description Spine Share. If Apple says an identifier is not available, stop and tell the agent: the free team you used before may still hold it.
-4. Create the app record. In App Store Connect, open Apps, then select + and New App. Choose iOS, the name Spine, English (UK), the bundle ID `com.cnxluc.spine`, the SKU `spine-ios` and Full Access. If the name is taken, try these in order: Read with Spine, Spine: Long Reads, Spine – Read Long Writing. The name under the icon on the iPhone stays Spine.
-5. Create an API key. In App Store Connect, open Users and Access, then Integrations, then Team Keys. If it asks you to request access first, accept its terms. Select +, name the key Spine and give it the Admin role. Download the .p8 file straight away, because Apple lets you download it only once.
-6. Give the agent:
+4. Register your iPhone, because Xcode needs one registered device to sign Spine, even for TestFlight. Under Devices, select +, choose iOS, and enter a name and your iPhone's identifier (UDID). To find it, connect the iPhone to your Mac and select it in Finder's sidebar. Click the grey line under its name until the UDID shows, then Control-click it to copy it.
+5. Create the app record. In App Store Connect, open Apps, then select + and New App. Choose iOS, the name Spine, English (UK), the bundle ID `com.cnxluc.spine`, the SKU `spine-ios` and Full Access. If the name is taken, try these in order: Read with Spine, Spine: Long Reads, Spine – Read Long Writing. The name under the icon on the iPhone stays Spine.
+6. Create an API key. In App Store Connect, open Users and Access, then Integrations, then Team Keys. If it asks you to request access first, accept its terms. Select +, name the key Spine and give it the Admin role. Download the .p8 file straight away, because Apple lets you download it only once.
+7. Give the agent:
    - the .p8 file
    - the key ID, and the issuer ID shown above the list of keys
    - your team ID, under Membership details in your Apple Developer account
@@ -25,10 +26,10 @@ The TestFlight job fills in these fields from this file. To change what they say
 
 The other fields:
 
-- Feedback Email: the contact's email from step 6
+- Feedback Email: the contact's email from step 7
 - Privacy Policy URL: https://cnxluc.github.io/spine/privacy.html
 - Sign-in required: no
-- Contact Information: the contact from step 6
+- Contact Information: the contact from step 7
 
 ### Beta App Description
 
