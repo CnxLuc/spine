@@ -293,10 +293,11 @@ final class Stub: URLProtocol {
     override func stopLoading() {}
 }
 
-/// Keeps a redirect's own answer instead of following it.
+/// Keeps a redirect's own answer instead of following it. The completion
+/// handler, not the async form, which crashes Swift 6.3.3's SILGen.
 final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest) async -> URLRequest? {
-        nil
+                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }
