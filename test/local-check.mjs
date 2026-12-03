@@ -96,3 +96,4 @@ await check('an old Python connector asks for the command again', async () => {
 });
 
 console.log(results.join('\n'));
+if (results.some(line => line.startsWith('✗'))) process.exitCode = 1;
