@@ -7,6 +7,9 @@
 //     with the App Groups capability, unless they exist already.
 //   node ios/tools/asc.mjs app
 //     Finds Spine's app record.
+//   node ios/tools/asc.mjs device [--udid <UDID> --name <name>]
+//     Registers an iPhone, which Xcode needs before it can sign Spine. With no
+//     --udid it registers the one iPhone paired with this Mac.
 //   node ios/tools/asc.mjs testflight --build <build number> [--external] [--submit]
 //     Waits for the build to finish processing, fills in TestFlight's test
 //     information, What to Test and the Beta App Review details, and makes
@@ -27,7 +30,9 @@
 // The beta description, What to Test and the review notes are the sections of
 // the same names in ios/TESTFLIGHT.md.
 import { createPrivateKey, sign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +57,7 @@ const CONTACT = ['BETA_CONTACT_FIRST_NAME', 'BETA_CONTACT_LAST_NAME', 'BETA_CONT
 const USAGE = `Usage:
   node ios/tools/asc.mjs ids
   node ios/tools/asc.mjs app
+  node ios/tools/asc.mjs device [--udid <UDID> --name <name>]
   node ios/tools/asc.mjs testflight --build <build number> [--external] [--submit]
 Add --dry-run to print the requests without sending them.`;
 
@@ -234,6 +240,38 @@ async function ids(api) {
   say(`The API can't register the App Group group.${SPINE_ID}, nor attach it to these bundle IDs. In Certificates, Identifiers & Profiles, register it under Identifiers, App Groups. Then open each bundle ID, choose Configure next to App Groups, and select it.`);
 }
 
+// The iPhone paired with this Mac, from Xcode's devicectl: its UDID and name.
+function pairedIPhone() {
+  const folder = mkdtempSync(join(tmpdir(), 'spine-devices-'));
+  try {
+    const file = join(folder, 'devices.json');
+    execFileSync('xcrun', ['devicectl', 'list', 'devices', '--json-output', file], { stdio: 'ignore' });
+    const phones = JSON.parse(readFileSync(file, 'utf8')).result.devices
+      .filter((item) => item.hardwareProperties?.deviceType === 'iPhone' && item.hardwareProperties?.udid);
+    if (phones.length !== 1) {
+      throw new Stop(phones.length
+        ? `Several iPhones are paired with this Mac (${phones.map((item) => item.deviceProperties?.name).join(', ')}). Choose one with --udid and --name.`
+        : 'No iPhone is paired with this Mac. Give its UDID with --udid and a name with --name.');
+    }
+    return { udid: phones[0].hardwareProperties.udid, name: phones[0].deviceProperties?.name || 'iPhone' };
+  } catch (error) {
+    if (error instanceof Stop) throw error;
+    throw new Stop('This Mac could not list its iPhones with xcrun devicectl. Give the UDID with --udid and a name with --name.');
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+async function device(api, options) {
+  const phone = options.udid ? { udid: options.udid, name: options.name || 'iPhone' } : pairedIPhone();
+  const name = options.name || phone.name;
+  const known = (await api.all(`/v1/devices?filter[udid]=${encodeURIComponent(phone.udid)}&limit=200`))
+    .find((item) => item.attributes?.udid === phone.udid);
+  if (known) return say(`${known.attributes.name} is registered.`);
+  await api.request('POST', '/v1/devices', { data: { type: 'devices', attributes: { name, udid: phone.udid, platform: 'IOS' } } });
+  say(`Registered ${name}.`);
+}
+
 async function findApp(api) {
   const app = (await api.all(`/v1/apps?filter[bundleId]=${encodeURIComponent(SPINE_ID)}&limit=200`))
     .find((item) => item.attributes?.bundleId === SPINE_ID);
@@ -401,13 +439,15 @@ async function main() {
       build: { type: 'string' },
       external: { type: 'boolean' },
       submit: { type: 'boolean' },
+      udid: { type: 'string' },
+      name: { type: 'string' },
       'dry-run': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
   const [command, extra] = positionals;
   if (options.help || !command) return say(USAGE);
-  const commands = { ids, app: showApp, testflight };
+  const commands = { ids, app: showApp, device, testflight };
   if (!commands[command] || extra) throw new Stop(`There's no command ${positionals.join(' ')}.\n${USAGE}`);
   const dryRun = Boolean(options['dry-run']);
   if (dryRun) say('Dry run: printing the requests, sending none.');
