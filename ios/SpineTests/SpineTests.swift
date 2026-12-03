@@ -1,4 +1,6 @@
 import Security
+import Synchronization
+import UIKit
 import XCTest
 @testable import Spine
 
@@ -34,6 +36,162 @@ final class SpineTests: XCTestCase {
         XCTAssertEqual(plan.code, "chatgpt-plan")
         let signIn = ReadError.explain(status: 401, body: ["detail": "nope"])
         XCTAssertEqual(signIn.code, "chatgpt-signin")
+    }
+
+    /// OpenAI's side, for a while: try again later, not a usage limit and not
+    /// a new sign-in, in the extension's words (src/chatgpt.js).
+    func testAnUnavailablePlanIsATemporaryProblem() {
+        for code in ["subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable"] {
+            let error = ReadError.explain(status: 503, body: ["error": ["code": code]])
+            XCTAssertEqual(error.code, "network", code)
+            XCTAssertEqual(error.message, "Your ChatGPT plan isn’t available to Spine right now. Try again in a few minutes.", code)
+        }
+        XCTAssertEqual(ReadError.explain(status: 429, body: ["error": ["code": "subscription_sharing_usage_limit_exceeded"]]).code, "limit")
+        XCTAssertEqual(ReadError.explain(status: 503, body: nil).code, "network")
+        XCTAssertEqual(ReadError.explain(status: 401, body: nil).message, "Sign in to ChatGPT again to keep reading.")
+    }
+
+    /// The plan's own limit stays the plan's: no link to buy another.
+    func testAPlanThatCantBeUsedSaysWhichCan() {
+        let plan = ReadError.explain(status: 403, body: ["error": ["code": "subscription_sharing_user_not_eligible"]])
+        XCTAssertEqual(plan.message, "Your ChatGPT plan can’t be used in other apps. ChatGPT Plus and Pro can.")
+        XCTAssertEqual(SignInError.plan.localizedDescription, "Spine needs ChatGPT Plus or Pro. Your plan can’t be used in other apps.")
+    }
+
+    /// A failed sign-in shows OpenAI's reason, not "The operation couldn't be
+    /// completed (TokenError error 1)".
+    func testTokenErrorsSayWhatWentWrong() {
+        let oauth = ChatGPTAccount.TokenError.from(status: 400, json: ["error": "invalid_grant", "error_description": "The code has expired."])
+        XCTAssertEqual(oauth.code, "invalid_grant")
+        XCTAssertEqual((oauth as Error).localizedDescription, "ChatGPT sign-in failed: The code has expired.")
+        let api = ChatGPTAccount.TokenError.from(status: 401, json: ["error": ["code": "refresh_token_reused", "message": "Already used."]])
+        XCTAssertEqual(api.code, "refresh_token_reused")
+        XCTAssertEqual(api.localizedDescription, "ChatGPT sign-in failed: Already used.")
+        let bare = ChatGPTAccount.TokenError.from(status: 502, json: [:])
+        XCTAssertEqual(bare.code, "failed")
+        XCTAssertEqual(bare.localizedDescription, "ChatGPT sign-in failed: 502")
+        XCTAssertEqual(SignInError.interrupted.localizedDescription, "Spine stopped listening while you were away. Try again.")
+    }
+
+    /// Only OpenAI's codes for a refresh token that can never work again sign
+    /// the reader out; any other 400 or 401 keeps the sign-in.
+    func testOnlyTerminalRefreshErrorsSignOut() {
+        for code in ["invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
+                     "refresh_token_invalidated", "refresh_token_reused"] {
+            XCTAssertTrue(ChatGPTAccount.TokenError.from(status: 400, json: ["error": code]).isTerminal, code)
+        }
+        XCTAssertFalse(ChatGPTAccount.TokenError.from(status: 400, json: ["error": "invalid_request"]).isTerminal)
+        XCTAssertFalse(ChatGPTAccount.TokenError.from(status: 401, json: ["error": "invalid_client"]).isTerminal)
+        XCTAssertFalse(ChatGPTAccount.TokenError.from(status: 401, json: [:]).isTerminal)
+        XCTAssertFalse(ChatGPTAccount.TokenError.from(status: 500, json: ["error": "server_error"]).isTerminal)
+    }
+
+    /// The phone shows in ChatGPT's settings apart from the browser extension.
+    func testThePhoneRegistersAsSpineForIPhone() {
+        XCTAssertEqual(ChatGPTAccount.appName, "Spine for iPhone")
+    }
+
+    // MARK: ChatGPT's models, against a stand-in
+
+    /// A 401 renews the access token once and asks again with the new one.
+    func testModelsRenewOnceAfterA401() async throws {
+        let session = Stub.session([
+            .init(status: 401, json: ["detail": "expired"]),
+            .init(status: 200, json: ["models": [
+                ["slug": "gpt-5", "display_name": "GPT-5", "visibility": "list"],
+                ["slug": "hidden", "visibility": "hide"],
+            ]]),
+        ])
+        var renewals = 0
+        let models = try await ChatGPTAccount.fetchModels("old", session: session) {
+            renewals += 1
+            return "new"
+        }
+        XCTAssertEqual(models.map(\.slug), ["gpt-5"])
+        XCTAssertEqual(models.first?.name, "GPT-5")
+        XCTAssertEqual(renewals, 1)
+        XCTAssertEqual(Stub.tokens(), ["Bearer old", "Bearer new"])
+    }
+
+    /// Turned down even once renewed, the reader is asked to sign in again,
+    /// not told ChatGPT offered no model.
+    func testModelsAskToSignInAgainWhenTurnedDownTwice() async {
+        let session = Stub.session([.init(status: 401, json: [:]), .init(status: 401, json: [:])])
+        var renewals = 0
+        await XCTAssertReadError("chatgpt-signin") {
+            _ = try await ChatGPTAccount.fetchModels("old", session: session) {
+                renewals += 1
+                return "new"
+            }
+        }
+        XCTAssertEqual(renewals, 1)
+    }
+
+    /// Renewing found the sign-in over: sign in again.
+    func testModelsAskToSignInAgainWhenRenewalEndsTheSignIn() async {
+        let session = Stub.session([.init(status: 401, json: [:])])
+        await XCTAssertReadError("chatgpt-signin") {
+            _ = try await ChatGPTAccount.fetchModels("old", session: session) { nil }
+        }
+        XCTAssertEqual(Stub.tokens().count, 1)
+    }
+
+    /// Other answers say what happened, in the same words as reading does.
+    func testModelsExplainOtherFailures() async {
+        let ineligible = Stub.session([.init(status: 403, json: ["error": ["code": "subscription_sharing_user_not_eligible"]])])
+        await XCTAssertReadError("chatgpt-plan") {
+            _ = try await ChatGPTAccount.fetchModels("old", session: ineligible) { "new" }
+        }
+        let unavailable = Stub.session([.init(status: 503, json: ["error": ["code": "subscription_sharing_usage_unavailable"]])])
+        await XCTAssertReadError("network") {
+            _ = try await ChatGPTAccount.fetchModels("old", session: unavailable) { "new" }
+        }
+    }
+
+    // MARK: The sign-in's listener
+
+    /// Back from another app, Spine listens again on the same port, so the
+    /// address OpenAI was given still reaches it.
+    func testTheSignInListenerComesBackOnTheSamePort() async throws {
+        let server = try await LoopbackServer.start()
+        defer { server.stop() }
+        var codes: [String] = []
+        server.onCallback = { codes.append($0.items["code"] ?? "") }
+        let first = try await Self.callBack(server.port, code: "first")
+        XCTAssertEqual(first, 302)
+
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        let relistening = try XCTUnwrap(server.relistening)
+        await relistening.value
+        XCTAssertFalse(server.interrupted)
+
+        let second = try await Self.callBack(server.port, code: "second")
+        XCTAssertEqual(second, 302)
+        XCTAssertEqual(codes, ["first", "second"])
+
+        server.stop()
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        XCTAssertNil(server.relistening)
+    }
+
+    /// What OpenAI's redirect does: a GET to the callback, not following
+    /// Spine's answer on to spine-auth://.
+    private static func callBack(_ port: UInt16, code: String) async throws -> Int {
+        let url = URL(string: "http://127.0.0.1:\(port)/auth/callback?state=s&code=\(code)")!
+        let (_, response) = try await URLSession.shared.data(from: url, delegate: NoRedirects())
+        return (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+
+    private func XCTAssertReadError(_ code: String, file: StaticString = #filePath, line: UInt = #line,
+                                    _ body: () async throws -> Void) async {
+        do {
+            try await body()
+            XCTFail("No error; expected \(code)", file: file, line: line)
+        } catch let error as ReadError {
+            XCTAssertEqual(error.code, code, error.message, file: file, line: line)
+        } catch {
+            XCTFail("Expected a ReadError \(code), got \(error)", file: file, line: line)
+        }
     }
 
     func testPagesDecodeInTheirDeclaredEncoding() {
@@ -87,5 +245,58 @@ final class SpineTests: XCTestCase {
         let exponentLength = length()
         let exponent = Data(bytes.prefix(exponentLength))
         return (modulus, exponent)
+    }
+}
+
+/// A stand-in for OpenAI's API: answers each request with the next reply, and
+/// keeps the tokens it was sent. Nothing leaves the simulator.
+final class Stub: URLProtocol {
+    struct Reply: Sendable {
+        let status: Int
+        let body: Data
+
+        init(status: Int, json: [String: Any]) {
+            self.status = status
+            body = (try? JSONSerialization.data(withJSONObject: json)) ?? Data()
+        }
+    }
+
+    private static let replies = Mutex<[Reply]>([])
+    private static let seen = Mutex<[String]>([])
+
+    static func session(_ replies: [Reply]) -> URLSession {
+        self.replies.withLock { $0 = replies }
+        seen.withLock { $0 = [] }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [Stub.self]
+        return URLSession(configuration: configuration)
+    }
+
+    /// The Authorization header of each request, in order.
+    static func tokens() -> [String] {
+        seen.withLock { $0 }
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.seen.withLock { $0.append(request.value(forHTTPHeaderField: "Authorization") ?? "") }
+        let reply = Self.replies.withLock { $0.isEmpty ? Reply(status: 599, json: [:]) : $0.removeFirst() }
+        let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: reply.body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+/// Keeps a redirect's own answer instead of following it.
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        nil
     }
 }
