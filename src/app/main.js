@@ -205,12 +205,22 @@ function sheet(className, build) {
   return dialog;
 }
 
+// A link without the punctuation of the sentence around it: a closing bracket
+// stays when the link opened it, as in Wikipedia's Spine_(zoology).
+function trimmed(link) {
+  const unmatched = (open, close) => link.endsWith(close) && link.split(close).length > link.split(open).length;
+  while (/[.,;:!?'"’”]$/.test(link) || unmatched('(', ')') || unmatched('[', ']')) link = link.slice(0, -1);
+  return link;
+}
+
 // The first web address in what was pasted, with https:// if it had none.
 function linkIn(text) {
-  const found = String(text).match(/https?:\/\/[^\s<>"']+/i)?.[0] ?? String(text).trim().match(/^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i)?.[0];
+  const words = String(text).trim();
+  const found = words.match(/https?:\/\/[^\s<>"']+/i)?.[0] ?? trimmed(words).match(/^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i)?.[0];
   if (!found) return null;
+  const link = trimmed(found);
   try {
-    const url = new URL(/^https?:/i.test(found) ? found : `https://${found}`);
+    const url = new URL(/^https?:/i.test(link) ? link : `https://${link}`);
     return /^https?:$/.test(url.protocol) ? url.href : null;
   } catch {
     return null;
@@ -253,6 +263,9 @@ function showAdd(prefill = '') {
       }
     };
     const form = el('form', 'add-form');
+    // linkIn decides what's a link: the browser would turn away a bare
+    // address or a link in shared text.
+    form.noValidate = true;
     form.addEventListener('submit', event => {
       event.preventDefault();
       add();
