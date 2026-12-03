@@ -17,12 +17,14 @@
 		2112AEC2474C8AE8B745A9C8 /* Fetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD45138EE46285861DE5DC9D /* Fetcher.swift */; };
 		2257B27A2CAB720D76261221 /* Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9807509C38DCCEFCB9D6B4C0 /* Typography.swift */; };
 		29B2FFF12B663C580E749AB8 /* ReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8BB25F59A2BBE71CB8E0965 /* ReaderView.swift */; };
+		2C2C6485D1CBA5F8D2BBCCB1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6E5B5D78311AA1A98C8E8C44 /* PrivacyInfo.xcprivacy */; };
 		356D11CA4D9DA781D2E3214D /* Preprocess.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D87B86A2C17F959F017145D /* Preprocess.js */; };
 		3C0C1CDFF4E79675A9505327 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65E84847E29447D47ED8B33B /* Inbox.swift */; };
 		4086541311043990E7945529 /* LoopbackServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D6107F85D73F6735C55C399 /* LoopbackServer.swift */; };
 		44B6BFCCCE703D3FF136E8FB /* SpineShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FF49D6B867443127D5637CE0 /* SpineShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		53A9AEB3252F22DCFCE052A0 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46ECC2D3D5F0C46CC75DB570 /* Haptics.swift */; };
 		57324A1381785E40F43FA632 /* AppearanceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17387575E2D6DA04ADB0570 /* AppearanceSheet.swift */; };
+		5E727FA93648B6F01C735870 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6E5B5D78311AA1A98C8E8C44 /* PrivacyInfo.xcprivacy */; };
 		6286308D04CB7E3D9699DE3C /* ChatGPTClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9FA712AA9D7CA3F07E333BC /* ChatGPTClient.swift */; };
 		630C71DCEC513A85680FD613 /* AddLinkSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C753565A42EE7C63EB9E776 /* AddLinkSheet.swift */; };
 		68F93D9524AA3BC51F2D2B5F /* WebViewHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = A269DEBF2A95687A47ED0063 /* WebViewHost.swift */; };
@@ -107,6 +109,7 @@
 		5714545AC1849EB9AD2A4D0B /* SpineShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SpineShare.entitlements; sourceTree = "<group>"; };
 		65E84847E29447D47ED8B33B /* Inbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inbox.swift; sourceTree = "<group>"; };
 		6D6107F85D73F6735C55C399 /* LoopbackServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoopbackServer.swift; sourceTree = "<group>"; };
+		6E5B5D78311AA1A98C8E8C44 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		74F67F6C44A28008B568B280 /* AppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroup.swift; sourceTree = "<group>"; };
 		7533E64B2A2988C8B9C46DB9 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		841BE534DC4D85B46879C797 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -277,6 +280,7 @@
 			children = (
 				74F67F6C44A28008B568B280 /* AppGroup.swift */,
 				65E84847E29447D47ED8B33B /* Inbox.swift */,
+				6E5B5D78311AA1A98C8E8C44 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -449,6 +453,7 @@
 			files = (
 				B5B3132F41EE81192CD35294 /* Newsreader.ttf in Resources */,
 				356D11CA4D9DA781D2E3214D /* Preprocess.js in Resources */,
+				5E727FA93648B6F01C735870 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -457,6 +462,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1A7861ABE8E867A0772BACAF /* Assets.xcassets in Resources */,
+				2C2C6485D1CBA5F8D2BBCCB1 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
