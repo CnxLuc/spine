@@ -36,13 +36,13 @@
 		A56826508966830575CF4A80 /* ContentsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 544F696A123B34E501A6FCAB /* ContentsSheet.swift */; };
 		A584721DDF021D2521E47C26 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F687366F535C661616E6DE39 /* SettingsView.swift */; };
 		AF8F90793BE141C13982F944 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65E84847E29447D47ED8B33B /* Inbox.swift */; };
+		B5B3132F41EE81192CD35294 /* Newsreader.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8B12D76C1A8EE9E92B5F6ED0 /* Newsreader.ttf */; };
 		B937C0AC60E0CE8215F6ACAF /* SpineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECA1D47CD53C03ACB4B1072A /* SpineTests.swift */; };
 		B9DEA2BCBD3A1EA530E695D6 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C65DE7D8BB4B68B66087856D /* ShareViewController.swift */; };
 		BE866308A0175E3F007ABE8A /* ChatGPTWelcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41B3583DF793CD8E84BDA7CD /* ChatGPTWelcome.swift */; };
 		C0C3764B75ACADEEEB506E9F /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE203F20A150B9FB24456021 /* Shortcuts.swift */; };
 		C3AA5F72978CCFC3FAE26ADF /* ArticleRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB498E679B90A5EF36BB2E41 /* ArticleRow.swift */; };
 		CB478F829CA7955E093D14BD /* ReaderController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00EAA64F19A75B99548DE7D0 /* ReaderController.swift */; };
-		CE0BE8707B01E3297AF19A21 /* Newsreader.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A0556D650190A6956F16A701 /* Newsreader.ttf */; };
 		D3EB0087E196FC613DC403CB /* NotesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11AE4699DEFC325C24D25295 /* NotesSheet.swift */; };
 		DC8465FE3D8B3C83D84973ED /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74F67F6C44A28008B568B280 /* AppGroup.swift */; };
 		E40587CBB59555FBA6AC8B20 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39E22E2399B92BD11391F63A /* Theme.swift */; };
@@ -110,12 +110,12 @@
 		74F67F6C44A28008B568B280 /* AppGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroup.swift; sourceTree = "<group>"; };
 		7533E64B2A2988C8B9C46DB9 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		841BE534DC4D85B46879C797 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		8B12D76C1A8EE9E92B5F6ED0 /* Newsreader.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Newsreader.ttf; path = ../../static/fonts/Newsreader.ttf; sourceTree = "<group>"; };
 		90A8D43334E83A2A71970345 /* ReaderStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderStatus.swift; sourceTree = "<group>"; };
 		92397E71DFDA4A4D3778688C /* LensBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LensBar.swift; sourceTree = "<group>"; };
 		93E41E38E1F8792ACC496E67 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		95A25356BAD5E652655B3315 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		9807509C38DCCEFCB9D6B4C0 /* Typography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Typography.swift; sourceTree = "<group>"; };
-		A0556D650190A6956F16A701 /* Newsreader.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Newsreader.ttf; sourceTree = "<group>"; };
 		A269DEBF2A95687A47ED0063 /* WebViewHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewHost.swift; sourceTree = "<group>"; };
 		A86E8954AB38617A7B062139 /* SpineUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SpineUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AD8D70E58D2A0B7A6412DBFC /* Article.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Article.swift; sourceTree = "<group>"; };
@@ -160,7 +160,6 @@
 		16B087A4D5A6A37EE54A779D = {
 			isa = PBXGroup;
 			children = (
-				50A4066736DA3FF94D4AE7A1 /* ios-app */,
 				A37A1F849BBE093F48170796 /* Shared */,
 				CB532A80E4A1DCD6B3540749 /* ShareExtension */,
 				8D3A3ED6E62792B59FC29B8E /* Spine */,
@@ -201,23 +200,6 @@
 				6D6107F85D73F6735C55C399 /* LoopbackServer.swift */,
 			);
 			path = ChatGPT;
-			sourceTree = "<group>";
-		};
-		50A4066736DA3FF94D4AE7A1 /* ios-app */ = {
-			isa = PBXGroup;
-			children = (
-				93AA31A53AD566004A5DE6BE /* static */,
-			);
-			name = "ios-app";
-			path = ..;
-			sourceTree = "<group>";
-		};
-		5E1E3337ABD563A71D4EF903 /* fonts */ = {
-			isa = PBXGroup;
-			children = (
-				A0556D650190A6956F16A701 /* Newsreader.ttf */,
-			);
-			path = fonts;
 			sourceTree = "<group>";
 		};
 		67F084F6DD48C93CD9824CFC /* SpineUITests */ = {
@@ -281,14 +263,6 @@
 			path = Spine;
 			sourceTree = "<group>";
 		};
-		93AA31A53AD566004A5DE6BE /* static */ = {
-			isa = PBXGroup;
-			children = (
-				5E1E3337ABD563A71D4EF903 /* fonts */,
-			);
-			path = static;
-			sourceTree = "<group>";
-		};
 		9CF217EDA3602F2FE3CBF155 /* Engine */ = {
 			isa = PBXGroup;
 			children = (
@@ -331,6 +305,7 @@
 			isa = PBXGroup;
 			children = (
 				C1708DDDD31941A152CD8AE8 /* Info.plist */,
+				8B12D76C1A8EE9E92B5F6ED0 /* Newsreader.ttf */,
 				4D87B86A2C17F959F017145D /* Preprocess.js */,
 				C65DE7D8BB4B68B66087856D /* ShareViewController.swift */,
 				5714545AC1849EB9AD2A4D0B /* SpineShare.entitlements */,
@@ -472,7 +447,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				CE0BE8707B01E3297AF19A21 /* Newsreader.ttf in Resources */,
+				B5B3132F41EE81192CD35294 /* Newsreader.ttf in Resources */,
 				356D11CA4D9DA781D2E3214D /* Preprocess.js in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

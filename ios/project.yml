@@ -112,7 +112,10 @@ targets:
     sources:
       - path: ShareExtension
       - path: Shared
+      # Named into ShareExtension's group, or XcodeGen would name a group
+      # after the checkout's folder and the project would change with it.
       - path: ../static/fonts/Newsreader.ttf
+        group: ShareExtension
         buildPhase: resources
     info:
       path: ShareExtension/Info.plist
