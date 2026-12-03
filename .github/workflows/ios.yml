@@ -31,8 +31,6 @@ jobs:
   test:
     runs-on: macos-26
     timeout-minutes: 45
-    env:
-      DESTINATION: platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,6 +39,26 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Test the App Store Connect tool
         run: node --test ios/tools/asc.test.mjs
+      # Booted by its identifier first: a destination by name sometimes finds
+      # no simulator at all on a fresh runner.
+      - name: Boot an iPhone 17 Pro simulator on iOS 26.5
+        run: |
+          udid=$(xcrun simctl list devices available -j | node -e '
+            let text = "";
+            process.stdin.on("data", chunk => (text += chunk)).on("end", () => {
+              const devices = JSON.parse(text).devices;
+              const runtime = Object.keys(devices).find(name => name.endsWith("iOS-26-5"));
+              const phone = (devices[runtime] ?? []).find(device => device.name === "iPhone 17 Pro");
+              process.stdout.write(phone?.udid ?? "");
+            });')
+          if [ -z "$udid" ]; then
+            xcrun simctl list devices available
+            echo "::error title=No simulator::This runner has no iPhone 17 Pro on iOS 26.5."
+            exit 1
+          fi
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIM_DESTINATION=id=$udid" >> "$GITHUB_ENV"
       - name: Build Spine and its tests for the simulator
         id: build
         run: |
@@ -48,7 +66,7 @@ jobs:
           mkdir -p build
           xcodebuild build-for-testing \
             -project ios/Spine.xcodeproj -scheme Spine \
-            -destination "$DESTINATION" -derivedDataPath build/DerivedData \
+            -destination "$SIM_DESTINATION" -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             | tee build/build.log \
             | { grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED)" || true; }
@@ -59,10 +77,24 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building \
             -project ios/Spine.xcodeproj -scheme Spine \
-            -destination "$DESTINATION" -derivedDataPath build/DerivedData \
+            -destination "$SIM_DESTINATION" -derivedDataPath build/DerivedData \
             -only-testing:SpineTests -resultBundlePath build/UnitTests.xcresult \
             | tee build/unit-tests.log \
             | { grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST EXECUTE (SUCCEEDED|FAILED)" || true; }
+      # The UI tests read with these instead of OpenAI (ios/SpineUITests/Journey.swift).
+      - name: Start stand-ins for OpenAI
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          for spec in "8765" "8766 --limit" "8767 --expires=20" "8768 --ineligible"; do
+            set -- $spec
+            port=$1
+            shift
+            nohup node ios/web/test/stand-in.mjs --port=$port --fast "$@" > build/stand-in-$port.log 2>&1 &
+          done
+          for port in 8765 8766 8767 8768; do
+            for i in $(seq 1 30); do nc -z 127.0.0.1 $port && break; sleep 1; done
+            nc -z 127.0.0.1 $port || { cat build/stand-in-$port.log; echo "::error::The stand-in on port $port did not start."; exit 1; }
+          done
       - name: UI test
         # After a failed unit test too, but not once the run is cancelled.
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -70,7 +102,7 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building \
             -project ios/Spine.xcodeproj -scheme Spine \
-            -destination "$DESTINATION" -derivedDataPath build/DerivedData \
+            -destination "$SIM_DESTINATION" -derivedDataPath build/DerivedData \
             -only-testing:SpineUITests -resultBundlePath build/UITests.xcresult \
             | tee build/ui-tests.log \
             | { grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST EXECUTE (SUCCEEDED|FAILED)" || true; }

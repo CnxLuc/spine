@@ -1,0 +1,77 @@
+import XCTest
+
+/// A reader's journey through Spine, the way a person would take it, with a
+/// screenshot at each step. The screenshots stay in the result bundle that CI
+/// keeps: `gh run download <run id>`, then
+/// `xcrun xcresulttool export attachments --path Spine.xcresult --output-path shots`.
+///
+/// Debug builds read a stand-in for OpenAI instead of the real one. CI starts
+/// four of them before the tests:
+///   8765  signs in and reads normally
+///   8766  answers every read with ChatGPT's usage limit
+///   8767  hands out sign-ins that run out after 20 seconds
+///   8768  says the person's plan can't be used in other apps
+class Journey: XCTestCase {
+    enum StandIn: Int {
+        case normal = 8765, limit = 8766, shortLived = 8767, ineligible = 8768
+    }
+
+    var app: XCUIApplication!
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    private var step = 0
+
+    override func setUpWithError() throws {
+        continueAfterFailure = true
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    /// Starts Spine from nothing: no library, no sign-in, no settings.
+    func launch(_ arguments: [String] = [], standIn: StandIn = .normal, reset: Bool = true) {
+        app = XCUIApplication()
+        let server = "http://127.0.0.1:\(standIn.rawValue)"
+        app.launchArguments = (reset ? ["-SpineReset", "YES"] : [])
+            + ["-SpineOpenAIIssuer", server, "-SpineOpenAIAPI", "\(server)/v1"]
+            + arguments
+        app.launch()
+    }
+
+    /// A screenshot of the whole screen, numbered in the order taken.
+    func shot(_ name: String) {
+        step += 1
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = String(format: "%@ %02d %@", String(describing: type(of: self)), step, name)
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// iOS asks before an app opens a sign-in sheet; a person taps Continue.
+    func allowSignInSheet(timeout: TimeInterval = 10) {
+        let alert = springboard.alerts.firstMatch
+        guard alert.waitForExistence(timeout: timeout) else { return }
+        shot("iOS asks to sign in")
+        let continueButton = alert.buttons["Continue"]
+        if continueButton.exists { continueButton.tap() } else { alert.buttons.element(boundBy: alert.buttons.count - 1).tap() }
+    }
+
+    /// Waits for any element whose label contains the text.
+    @discardableResult
+    func waitFor(_ text: String, timeout: TimeInterval = 15) -> XCUIElement {
+        let match = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: timeout), "Never saw “\(text)”")
+        return match
+    }
+
+    /// Taps the first button whose label contains the text.
+    func tapButton(_ text: String, timeout: TimeInterval = 10) {
+        let button = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: timeout), "No button “\(text)”")
+        if button.exists { button.tap() }
+    }
+
+    /// Every button on screen has a name VoiceOver can read.
+    func checkButtonsHaveNames(_ screen: String) {
+        for button in app.buttons.allElementsBoundByIndex where button.exists && button.isHittable {
+            XCTAssertFalse(button.label.trimmingCharacters(in: .whitespaces).isEmpty, "A button on \(screen) has no name: \(button.debugDescription)")
+        }
+    }
+}

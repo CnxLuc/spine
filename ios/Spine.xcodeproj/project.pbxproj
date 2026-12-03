@@ -20,6 +20,7 @@
 		29B2FFF12B663C580E749AB8 /* ReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8BB25F59A2BBE71CB8E0965 /* ReaderView.swift */; };
 		2C2C6485D1CBA5F8D2BBCCB1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6E5B5D78311AA1A98C8E8C44 /* PrivacyInfo.xcprivacy */; };
 		356D11CA4D9DA781D2E3214D /* Preprocess.js in Resources */ = {isa = PBXBuildFile; fileRef = 4D87B86A2C17F959F017145D /* Preprocess.js */; };
+		3A0010082A2FEFDFA0D6693C /* Journey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04F804B80606C5E42C7EC8C4 /* Journey.swift */; };
 		3C0C1CDFF4E79675A9505327 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65E84847E29447D47ED8B33B /* Inbox.swift */; };
 		3FE7DEE90187BA33A6122835 /* Sample.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5A721B38E3BA4902E678207 /* Sample.swift */; };
 		4086541311043990E7945529 /* LoopbackServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D6107F85D73F6735C55C399 /* LoopbackServer.swift */; };
@@ -98,6 +99,7 @@
 /* Begin PBXFileReference section */
 		00EAA64F19A75B99548DE7D0 /* ReaderController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderController.swift; sourceTree = "<group>"; };
 		0117CD0057ED9EB8EB352F20 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		04F804B80606C5E42C7EC8C4 /* Journey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Journey.swift; sourceTree = "<group>"; };
 		11AE4699DEFC325C24D25295 /* NotesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesSheet.swift; sourceTree = "<group>"; };
 		22B56C705610CF442EA497ED /* ImageViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageViewer.swift; sourceTree = "<group>"; };
 		248402B5F87B057DFC52AF94 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
@@ -216,6 +218,7 @@
 		67F084F6DD48C93CD9824CFC /* SpineUITests */ = {
 			isa = PBXGroup;
 			children = (
+				04F804B80606C5E42C7EC8C4 /* Journey.swift */,
 				CCBEEB732D18E28F400F8244 /* ReaderUITests.swift */,
 			);
 			path = SpineUITests;
@@ -555,6 +558,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3A0010082A2FEFDFA0D6693C /* Journey.swift in Sources */,
 				068EB019532145D28A0485E5 /* ReaderUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

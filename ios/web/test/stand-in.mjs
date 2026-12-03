@@ -5,7 +5,10 @@
 // (--notes=file.json, saved by Spine), it replays them; otherwise it makes up
 // plain ones: every third sentence key, and a note for each section.
 //
-//   node ios/web/test/stand-in.mjs [--port=8765] [--notes=file.json ...] [--fast] [--limit] [--expires=60]
+//   node ios/web/test/stand-in.mjs [--port=8765] [--notes=file.json ...] [--fast] [--limit] [--ineligible] [--expires=60]
+//
+// --limit answers every read with ChatGPT's usage limit; --ineligible says the
+// person's plan can't be used in other apps, as ChatGPT Free does.
 //
 // Then launch the app with:
 //   -SpineOpenAIIssuer http://127.0.0.1:8765 -SpineOpenAIAPI http://127.0.0.1:8765/v1
@@ -18,6 +21,7 @@ const flag = (key, fallback) => args.find(arg => arg.startsWith(`--${key}=`))?.s
 const port = Number(flag('port', 8765));
 const fast = args.includes('--fast');
 const limit = args.includes('--limit');
+const ineligible = args.includes('--ineligible');
 // Seconds an access token lasts, to try renewals.
 const expires = Number(flag('expires', 3600));
 const CLIENT = 'oaiapp_standin';
@@ -182,6 +186,7 @@ const server = createServer(async (request, response) => {
     const input = payload.input?.[0]?.content ?? '';
     log('responses', name, payload.model, `${input.length} chars`, `effort ${payload.reasoning?.effort}`);
     if (!bearer) return send(401, { error: { code: 'invalid_api_key' } });
+    if (ineligible) return send(403, { error: { code: 'subscription_sharing_user_not_eligible', message: 'Not eligible.' } });
     if (limit) return send(429, { error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'Usage limit reached.' } });
     const unsupported = ['temperature', 'max_output_tokens', 'metadata', 'previous_response_id'].find(key => key in payload);
     if (payload.store !== false || payload.stream !== true || unsupported || payload.input?.some(item => item.role === 'system')) {
