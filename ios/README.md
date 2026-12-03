@@ -104,7 +104,7 @@ gh secret set BETA_CONTACT_PHONE
 
 Without them, the job stops at its first step and names the missing ones.
 
-Every upload is version 1.0, with a build number from the time in UTC, such as 20261203.729 for 07:29 on 3 December 2026, from `ios/tools/build-number.sh`. App Store Connect needs a higher number each time. `ios/tools/ExportOptions.plist` tells Xcode to sign with the API key and upload straight away.
+Every upload is version 1.0, with a build number from the time in UTC, such as 20261203.729 for 07:29 on 3 December 2026, from `ios/tools/build-number.sh`. App Store Connect needs a higher number each time. `ios/tools/ExportOptions.plist` tells Xcode to sign Spine for the App Store and upload it straight away.
 
 The job ends with `ios/tools/asc.mjs`, which also runs on its own with the key in its environment. It needs only Node, and `--dry-run` prints its requests without sending them:
 
