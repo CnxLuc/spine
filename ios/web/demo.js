@@ -35,9 +35,6 @@ export function startDemo(reader, settings = {}) {
 
 export function demoLens(reader, lens) {
   reader.setLens(lens, { anchor: false, remember: false });
-  // Skim shows as it does mid-scroll: the spine stays, the rest fades.
-  reader.scrolling = lens === 'skim';
-  reader.updateSkim();
   if (lens === 'outline') reader.outline.place();
   window.scrollTo(0, 0);
 }

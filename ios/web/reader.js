@@ -267,6 +267,7 @@ export class MobileReader {
     this.closeRuns();
     this.lens = lens;
     this.root.dataset.lens = lens;
+    for (const block of this.article?.root.querySelectorAll('.tb.lit') ?? []) block.classList.remove('lit');
     if (lens === 'outline') this.outline?.foldAll();
     this.updateSkim();
     if (keep) this.restoreAnchor(keep);
@@ -277,9 +278,12 @@ export class MobileReader {
     this.updateDock();
   }
 
+  // Skimming: the fades and the accent color. A phone has no ⌥ to hold, so
+  // Skim keeps them on until you leave it; the outline has them while you fling.
   updateSkim() {
     const hasKeys = this.keys.size > 0;
     const lensFades = this.lens === 'skim' || this.lens === 'outline';
+    const stays = this.lens === 'skim';
     const fades = hasKeys && (lensFades || this.xray);
     const wasFading = this.root.classList.contains('fades');
     this.root.classList.toggle('has-keys', hasKeys);
@@ -291,7 +295,7 @@ export class MobileReader {
         if (animation.transitionProperty === 'color') animation.cancel();
       }
     }
-    this.root.classList.toggle('skimming', Boolean(fades && ((lensFades && this.scrolling) || this.xray)));
+    this.root.classList.toggle('skimming', Boolean(fades && ((lensFades && (this.scrolling || stays)) || this.xray)));
     this.root.classList.toggle('emphasis', Boolean(this.settings.emphasis && (lensFades || this.xray)));
   }
 
@@ -878,7 +882,21 @@ export class MobileReader {
 
     if (event.defaultPrevented || target.closest(INTERACTIVE)) return;
     if (!getSelection()?.isCollapsed) return;
+    if (this.lightParagraph(target)) return;
     native.post('tap', { y: event.clientY });
+  }
+
+  // In Skim, a tap on a faded paragraph brings it back to read in full while
+  // the rest stays faded; another tap fades it again. A paragraph of key
+  // sentences has nothing to bring back, so a tap there goes to the app.
+  lightParagraph(target) {
+    if (this.lens !== 'skim' || !this.root.classList.contains('skimming') || target.closest('img, video')) return false;
+    const element = target.closest('.tb');
+    const block = element && this.article.blocks.find(entry => entry.el === element);
+    if (!block?.sentences.some(sentence => !sentence.lead && !this.keys.has(sentence.id))) return false;
+    element.classList.toggle('lit');
+    native.post('haptic', { style: 'soft' });
+    return true;
   }
 
   onRegroupTap(event) {

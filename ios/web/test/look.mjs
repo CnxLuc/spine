@@ -96,7 +96,7 @@ const scroll = Number(flag('scroll', 0));
 for (const view of ['read', 'skim', 'supercut', 'outline']) {
   await page.evaluate(view => window.spine.command('lens', { lens: view }), view);
   await page.evaluate(ratio => window.scrollTo(0, (document.scrollingElement.scrollHeight - innerHeight) * ratio), scroll || 0.12);
-  await page.waitForTimeout(view === 'skim' ? 100 : 400);
+  await page.waitForTimeout(700);
   await page.screenshot({ path: join(out, `${name}-${view}.png`) });
 }
 const posts = await page.evaluate(() => window.__posts.map(post => post.type));
