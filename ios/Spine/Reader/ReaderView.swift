@@ -105,6 +105,9 @@ struct ReaderView: View {
             controller.send("ideas", settings.ideas)
         }
         .onChange(of: account.signedIn) {
+            // ChatGPT signed Spine out: ask with the card, once, even if the
+            // reader said not now before.
+            if account.lapsed { onboardLater = false }
             controller.send("access", access)
         }
         .onChange(of: phase) {
@@ -285,8 +288,10 @@ struct ReaderView: View {
                         signingIn: account.signingIn,
                         // At the end of a piece, the next one matters more than the card.
                         quiet: onboardLater || controller.meter.fraction > 0.9,
+                        lapsed: account.lapsed,
                         onSignIn: signIn,
                         onRead: { force in controller.send("read", ["force": force]) },
+                        onConsent: agree,
                         onLater: { onboardLater = true }
                     )
                     .padding(.horizontal, 16)
@@ -359,6 +364,7 @@ struct ReaderView: View {
                 lens: controller.lens,
                 onSignIn: { self.sheet = nil; signIn() },
                 onRead: { force in self.sheet = nil; controller.send("read", ["force": force]) },
+                onConsent: { self.sheet = nil; agree() },
                 onStop: { controller.send("stop") },
                 onToggleAll: { self.sheet = nil; controller.send("toggleAll") }
             )
@@ -392,6 +398,13 @@ struct ReaderView: View {
             }
             controller.send("access", access)
         }
+    }
+
+    /// The reader agreed on the card: Spine may send what they open to
+    /// ChatGPT. The reader starts reading once it hears so.
+    private func agree() {
+        AppGroup.defaults.set(true, forKey: "consent")
+        controller.send("access", access)
     }
 
     private func copy(_ kind: String, _ message: String) {
