@@ -15,7 +15,7 @@ struct LibraryView: View {
     var body: some View {
         Group {
             if library.articles.isEmpty {
-                EmptyLibrary(onAdd: { adding = true }, onPaste: add)
+                EmptyLibrary(onAdd: { adding = true }, onPaste: add, onSample: addSample)
             } else {
                 list
             }
@@ -192,6 +192,15 @@ struct LibraryView: View {
     private func add(_ url: URL) {
         let record = library.add(url: url)
         adding = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            open(record.id)
+        }
+    }
+
+    /// The sample essay, back in the library and open.
+    private func addSample() {
+        guard let record = library.addSample() else { return }
         Task {
             try? await Task.sleep(for: .milliseconds(350))
             open(record.id)

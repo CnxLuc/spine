@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// The library before anything is in it: what Spine does, and the two ways to
-/// give it something to read.
+/// The library with nothing in it: what Spine does, the two ways to give it
+/// something to read, and the sample essay to try straight away.
 struct EmptyLibrary: View {
     let onAdd: () -> Void
     let onPaste: (URL) -> Void
-
-    static let example = URL(string: "https://www.theatlantic.com/magazine/archive/2008/07/is-google-making-us-stupid/306868/")!
+    let onSample: () -> Void
 
     @Environment(\.palette) private var palette
     @State private var clipboard = Clipboard()
@@ -44,31 +43,34 @@ struct EmptyLibrary: View {
                 }
                 .padding(.bottom, 26)
 
-                // One piece to try straight away, about the very problem Spine is for.
-                Button { onPaste(Self.example) } label: {
-                    HStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("Try it on a classic").kicker()
-                            Text("Is Google Making Us Stupid?")
-                                .font(.serif(20, weight: .semibold, relativeTo: .headline))
-                                .foregroundStyle(palette.ink)
-                            Text("Nicholas Carr · The Atlantic · 18 min")
-                                .font(.system(size: 13))
-                                .foregroundStyle(palette.ink3)
+                // The sample comes with its notes, so every lens works at once,
+                // with no sign-in and nothing fetched.
+                if let sample = Sample.record {
+                    Button(action: onSample) {
+                        HStack(spacing: 14) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Try it on a classic").kicker()
+                                Text(sample.title)
+                                    .font(.serif(20, weight: .semibold, relativeTo: .headline))
+                                    .foregroundStyle(palette.ink)
+                                Text([sample.byline, sample.published, sample.minutes.map { "\($0) min" }].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(palette.ink3)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(palette.bg)
+                                .frame(width: 34, height: 34)
+                                .background(palette.ink, in: Circle())
                         }
-                        Spacer(minLength: 8)
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(palette.bg)
-                            .frame(width: 34, height: 34)
-                            .background(palette.ink, in: Circle())
+                        .padding(18)
+                        .background(palette.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(palette.line.opacity(0.7), lineWidth: 0.5))
                     }
-                    .padding(18)
-                    .background(palette.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(palette.line.opacity(0.7), lineWidth: 0.5))
+                    .buttonStyle(PressStyle())
+                    .padding(.bottom, 18)
                 }
-                .buttonStyle(PressStyle())
-                .padding(.bottom, 18)
 
                 HStack(spacing: 12) {
                     if clipboard.hasLink {
