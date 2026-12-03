@@ -1,8 +1,10 @@
 // Spine for iPhone opens without a connection: its page, script, icon and font
 // are kept here, and articles and notes are in the app's own database. The
 // page itself is asked for first, so a new version arrives as soon as there's
-// a connection.
+// a connection, but a slow connection gets 3 seconds before the kept page
+// shows instead.
 const CACHE = 'spine-app-__VERSION__';
+const PATIENCE = 3000;
 const KEEP = [
   '/app/',
   '/app/app.js?v=__VERSION__',
@@ -31,12 +33,21 @@ self.addEventListener('activate', event => {
   );
 });
 
+// The page from the network if it comes within PATIENCE, or else the kept
+// one. Without a kept page, the network is all there is.
+async function page(request) {
+  const network = fetch(request);
+  const late = new Promise(resolve => setTimeout(resolve, PATIENCE, null));
+  const answer = await Promise.race([network, late]).catch(() => null);
+  return answer ?? (await caches.match('/app/')) ?? network;
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).catch(() => caches.match('/app/')));
+    event.respondWith(page(request));
     return;
   }
   if (KEEP.includes(url.pathname + url.search)) {

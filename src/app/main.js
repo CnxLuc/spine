@@ -112,6 +112,8 @@ function showConnect({ why, id }) {
       await local.set({ shareKey: handoff.key, shareServer: handoff.server, engine: 'chatgpt' });
       // Connecting ChatGPT is choosing it to read, as signing in is in the extension.
       await giveConsent();
+      // Asks the phone to keep the library and the sign-in when space runs low.
+      navigator.storage?.persist?.().catch(() => {});
       say(`Connected${handoff.chatgpt.email ? ` as ${handoff.chatgpt.email}` : ''}.`, 'ok');
       await wait(700);
       // On to what asked: the article, or adding one.
@@ -432,11 +434,18 @@ hooks.signIn = () => askToConnect(reader?.ai.code === 'chatgpt-signin' ? 'lapsed
 hooks.options = () => showSettings();
 void tell;
 
-if ('serviceWorker' in navigator && !SPINE_TEST) {
-  navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(error => console.warn('Spine couldn’t work offline', error));
+// Keeps the app working offline, and looks for a new version each time it
+// comes back to the front: iOS often brings a home-screen app back without
+// loading it again.
+async function keepOffline() {
+  const registration = await navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') registration.update().catch(() => {});
+  });
 }
+if ('serviceWorker' in navigator && !SPINE_TEST) keepOffline().catch(error => console.warn('Spine couldn’t work offline', error));
 if (SPINE_TEST) {
-  globalThis.__spineApp = { addArticle, openArticle, showLibrary, library, local };
+  globalThis.__spineApp = { addArticle, openArticle, showLibrary, library, local, keepOffline };
   // The iPhone simulator can't reach into the page: #stand=<address> points
   // ChatGPT at a stand-in instead.
   const stand = new URLSearchParams(location.hash.slice(1)).get('stand');
