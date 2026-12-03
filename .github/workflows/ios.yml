@@ -64,7 +64,8 @@ jobs:
             | tee build/unit-tests.log \
             | { grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST EXECUTE (SUCCEEDED|FAILED)" || true; }
       - name: UI test
-        if: always() && steps.build.outcome == 'success'
+        # After a failed unit test too, but not once the run is cancelled.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           set -o pipefail
           xcodebuild test-without-building \
