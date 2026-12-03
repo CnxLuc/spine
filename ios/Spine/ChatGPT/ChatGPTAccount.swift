@@ -75,7 +75,6 @@ final class ChatGPTAccount {
     }
 
     private var renewing: Task<String?, Error>?
-    private let sheet = WebSignIn()
 
     private init() {
         record = Keychain.read("record").flatMap { try? JSONDecoder().decode(Record.self, from: $0) } ?? Record()
@@ -90,10 +89,18 @@ final class ChatGPTAccount {
 
     /// Opens OpenAI's sign-in in the system's sheet and waits for it to come
     /// back. Throws SignInError.cancelled if the reader closes the sheet.
+    ///
+    /// The reader may leave Spine partway, to find the code OpenAI emails, or
+    /// the phone may lock. Spine asks iOS for time to finish in the background
+    /// all along, and listens again when it comes back.
     func signIn(ephemeral: Bool = false) async throws {
         guard !signingIn else { return }
         signingIn = true
-        defer { signingIn = false }
+        let background = BackgroundTime("Signing in to ChatGPT", lasting: true)
+        defer {
+            signingIn = false
+            background.end()
+        }
 
         // One stable id for this phone, chosen before its first sign-in.
         if record.hostId == nil {
@@ -127,6 +134,8 @@ final class ChatGPTAccount {
         ]
         let url = URL(string: "\(Self.issuer)/api/accounts/authorize?\(Self.form(items))")!
 
+        guard let window = WebSignIn.window() else { throw SignInError.window }
+        let sheet = WebSignIn(anchor: window)
         let callback = try await sheet.run(url: url, server: server, ephemeral: ephemeral)
         let params = callback.items
         guard params["state"] == state else { throw SignInError.failed("That sign-in didn’t match. Try again.") }
@@ -349,11 +358,14 @@ final class ChatGPTAccount {
     }
 }
 
-enum SignInError: LocalizedError {
+nonisolated enum SignInError: LocalizedError {
     case cancelled
     case denied
     case plan
     case window
+    /// The sign-in ended without OpenAI's answer after iOS stopped Spine's
+    /// listener, as it can while the reader is in another app.
+    case interrupted
     case failed(String)
 
     var errorDescription: String? {
@@ -362,8 +374,51 @@ enum SignInError: LocalizedError {
         case .denied: "You didn’t allow Spine to use your ChatGPT plan."
         case .plan: "ChatGPT didn’t allow Spine to use your plan."
         case .window: "Spine couldn’t open the ChatGPT sign-in."
+        case .interrupted: "Spine stopped listening while you were away. Try again."
         case .failed(let message): message
         }
+    }
+}
+
+/// Time to finish in the background, which iOS gives an app that asks before
+/// the reader leaves it or the phone locks. iOS takes it back after half a
+/// minute or so; lasting time is asked for again each time Spine comes back,
+/// until it ends.
+final class BackgroundTime {
+    private let name: String
+    private var id = UIBackgroundTaskIdentifier.invalid
+    private var returning: NSObjectProtocol?
+    private var ended = false
+
+    init(_ name: String, lasting: Bool = false) {
+        self.name = name
+        begin()
+        guard lasting else { return }
+        returning = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.begin() }
+        }
+    }
+
+    func end() {
+        ended = true
+        if let returning { NotificationCenter.default.removeObserver(returning) }
+        returning = nil
+        release()
+    }
+
+    private func begin() {
+        guard !ended, id == .invalid else { return }
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
+            MainActor.assumeIsolated { self?.release() }
+        }
+    }
+
+    private func release() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
     }
 }
 
@@ -389,7 +444,21 @@ extension Data {
 /// loopback server; its answer forwards to spine-auth://, which closes the
 /// sheet. If the sheet doesn't close by itself, Spine closes it.
 final class WebSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private let anchor: ASPresentationAnchor
     private var session: ASWebAuthenticationSession?
+
+    init(anchor: ASPresentationAnchor) {
+        self.anchor = anchor
+        super.init()
+    }
+
+    /// The window the sheet opens over: the key window, or a new one in the
+    /// app's scene.
+    static func window() -> UIWindow? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = scenes.flatMap(\.windows)
+        return windows.first(where: \.isKeyWindow) ?? windows.first ?? scenes.first.map { UIWindow(windowScene: $0) }
+    }
 
     func run(url: URL, server: LoopbackServer, ephemeral: Bool) async throws -> LoopbackServer.Callback {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<LoopbackServer.Callback, Error>) in
@@ -412,6 +481,10 @@ final class WebSignIn: NSObject, ASWebAuthenticationPresentationContextProviding
             let session = ASWebAuthenticationSession(url: url, callback: .customScheme("spine-auth")) { _, error in
                 if let received {
                     finish(.success(received))
+                } else if server.interrupted {
+                    // OpenAI may have sent the reader back while Spine wasn't
+                    // listening, and the sheet showed a page that can't load.
+                    finish(.failure(SignInError.interrupted))
                 } else if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
                     finish(.failure(SignInError.cancelled))
                 } else {
@@ -426,8 +499,7 @@ final class WebSignIn: NSObject, ASWebAuthenticationPresentationContextProviding
     }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+        anchor
     }
 }
 
