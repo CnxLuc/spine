@@ -1,7 +1,10 @@
-# Spine for iPhone on GitHub's Macs: build the app and run its tests on an
-# iPhone simulator, for every push that touches the app or the reading engine
-# it bundles. The result bundle, with any screenshots the tests attach, is
-# kept as an artifact: download it with `gh run download <run id>`.
+# Spine for iPhone on GitHub's Macs.
+#
+# test, for every push that touches the app or the reading engine it bundles:
+# builds Spine for an iPhone simulator, checks the app holds what App Store
+# Connect needs, and runs the unit tests and the UI test. The logs and result
+# bundles, with any screenshots the tests attach, are kept as an artifact:
+# download them with `gh run download <run id>`.
 name: iPhone
 on:
   push:
@@ -9,33 +12,62 @@ on:
   pull_request:
     paths: ['ios/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/ios.yml']
   workflow_dispatch:
+permissions:
+  contents: read
 concurrency:
-  group: iphone-${{ github.ref }}
+  group: iphone-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
   test:
     runs-on: macos-26
     timeout-minutes: 45
+    env:
+      DESTINATION: platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
-      - name: Build and test on an iPhone simulator
+      - name: Test the App Store Connect tool
+        run: node --test ios/tools/asc.test.mjs
+      - name: Build Spine and its tests for the simulator
+        id: build
         run: |
           set -o pipefail
           mkdir -p build
-          xcodebuild test \
+          xcodebuild build-for-testing \
             -project ios/Spine.xcodeproj -scheme Spine \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5' \
-            -resultBundlePath build/Spine.xcresult \
+            -destination "$DESTINATION" -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
-            | tee build/xcodebuild.log \
-            | grep -E "error:|Error:|Test Case .*(passed|failed)|Executed|\*\* (BUILD|TEST) (SUCCEEDED|FAILED)"
+            | tee build/build.log \
+            | { grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED)" || true; }
+      - name: Check the app holds what App Store Connect needs
+        run: ios/tools/check-app.sh build/DerivedData/Build/Products/Debug-iphonesimulator/Spine.app
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project ios/Spine.xcodeproj -scheme Spine \
+            -destination "$DESTINATION" -derivedDataPath build/DerivedData \
+            -only-testing:SpineTests -resultBundlePath build/UnitTests.xcresult \
+            | tee build/unit-tests.log \
+            | { grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST EXECUTE (SUCCEEDED|FAILED)" || true; }
+      - name: UI test
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project ios/Spine.xcodeproj -scheme Spine \
+            -destination "$DESTINATION" -derivedDataPath build/DerivedData \
+            -only-testing:SpineUITests -resultBundlePath build/UITests.xcresult \
+            | tee build/ui-tests.log \
+            | { grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST EXECUTE (SUCCEEDED|FAILED)" || true; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: spine-iphone-${{ github.run_id }}
-          path: build/
+          path: |
+            build/*.log
+            build/*.xcresult
           retention-days: 14
