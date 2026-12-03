@@ -7,6 +7,8 @@ struct NotesSheet: View {
     let lens: Lens
     let onSignIn: () -> Void
     let onRead: (_ force: Bool) -> Void
+    /// The reader agreed to send articles to ChatGPT.
+    let onConsent: () -> Void
     let onStop: () -> Void
     let onToggleAll: () -> Void
 
@@ -100,13 +102,14 @@ struct NotesSheet: View {
             ContinueWithChatGPT(busy: account.signingIn, action: onSignIn)
         case "error" where ai.code == "limit":
             Link(destination: ChatGPTAccount.manageUsage) { label("Manage usage", primary: true) }
-        case "error" where ai.code == "chatgpt-plan":
-            Link(destination: URL(string: "https://chatgpt.com/pricing")!) { label("See ChatGPT plans", primary: true) }
-        case "error" where ai.code == "too-long":
+        case "error" where ai.code == "chatgpt-plan" || ai.code == "too-long":
+            // Trying again can't help: the message says what can.
             EmptyView()
         case "error":
             button("Try again", primary: true) { onRead(false) }
-        case "consent", "paused":
+        case "consent":
+            button("Read with ChatGPT", primary: true, action: onConsent)
+        case "paused":
             button("Read with ChatGPT", primary: true) { onRead(false) }
         case "short":
             button("Read it anyway", primary: true) { onRead(true) }
@@ -165,7 +168,7 @@ struct NotesSheet: View {
         case "bridging": "Writing bridges"
         case "ready": ai.cached ? "Notes saved from before" : "Notes ready"
         case "error": "ChatGPT couldn’t read this"
-        case "no-key": "Let ChatGPT read with you"
+        case "no-key": account.lapsed ? "Sign in to ChatGPT again" : "Let ChatGPT read with you"
         case "consent": "Read this with ChatGPT?"
         case "short": "A short piece"
         case "paused": "Not read yet"
@@ -187,10 +190,12 @@ struct NotesSheet: View {
 
         case "error":
             return ai.message ?? "Something went wrong."
+        case "no-key" where account.lapsed:
+            return "ChatGPT signed Spine out. Sign in again to keep reading on your ChatGPT plan."
         case "no-key":
-            return "Spine picks out the sentences that carry the piece, folds the rest and writes a note for each section, on your ChatGPT plan. It sends ChatGPT the text of the articles you open, and nothing else."
+            return "Spine picks out the sentences that carry the piece, folds the rest and writes a note for each section, on your ChatGPT plan. It sends OpenAI’s ChatGPT the text of the articles you open, and nothing else."
         case "consent":
-            return "When you open an article, Spine sends its text to ChatGPT so it can pick the key sentences and write the notes. It runs on your ChatGPT plan and counts toward its usage limits. Spine sends nothing else."
+            return "When you open an article, Spine sends its text to OpenAI’s ChatGPT so it can pick the key sentences and write the notes. It runs on your ChatGPT plan and counts toward its usage limits. Spine sends nothing else."
         case "short":
             return "At \(ai.words) words, Spine didn’t ask ChatGPT to read it. Reading it uses a little of your ChatGPT plan."
         case "paused":

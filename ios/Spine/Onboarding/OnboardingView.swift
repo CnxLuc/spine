@@ -26,6 +26,7 @@ struct OnboardingView: View {
         } message: {
             Text(signInError ?? "")
         }
+        .chatGPTWelcome(over: .onboarding, palette: palette)
     }
 
     // MARK: Pages
@@ -72,14 +73,15 @@ struct OnboardingView: View {
                 .foregroundStyle(palette.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 14)
-            Text("ChatGPT reads each article once, picks the sentences that carry it, folds the rest and writes a note for each section. It runs on your ChatGPT plan, with nothing extra to pay.")
+            Text("ChatGPT reads each article once, picks the sentences that carry it, folds the rest and writes a note for each section. It runs on your ChatGPT Plus or Pro plan, with nothing extra to pay.")
                 .font(.serif(18, relativeTo: .body))
                 .foregroundStyle(palette.ink2)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 22)
             VStack(alignment: .leading, spacing: 12) {
-                Point(icon: "doc.text", text: "Spine sends ChatGPT the text of the articles you open, and nothing else.")
+                Point(icon: "doc.text", text: "Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.",
+                      link: ("Privacy policy", Self.privacy))
                 Point(icon: "lock", text: "Your sign-in stays in this phone’s Keychain and only ever goes to OpenAI.")
                 Point(icon: "gauge.with.dots.needle.33percent", text: "Reading counts toward your plan’s usage limits, like any other use.")
             }
@@ -135,12 +137,14 @@ struct OnboardingView: View {
         .buttonStyle(PressStyle())
     }
 
+    static let privacy = URL(string: "https://cnxluc.github.io/spine/privacy.html")!
+
     private func signIn() {
         Task {
             do {
                 consent = true
                 try await account.signIn()
-                ChatGPTWelcome.shared.showIfFirst()
+                ChatGPTWelcome.shared.showIfFirst(over: .onboarding)
                 page = 2
             } catch SignInError.cancelled {
             } catch {
@@ -153,6 +157,8 @@ struct OnboardingView: View {
 private struct Point: View {
     let icon: String
     let text: String
+    /// A link at the end of the text.
+    var link: (title: String, url: URL)?
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -161,11 +167,22 @@ private struct Point: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(palette.accent)
                 .frame(width: 20)
-            Text(text)
+            Text(words)
                 .font(.system(size: 15))
                 .foregroundStyle(palette.ink2)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var words: AttributedString {
+        var words = AttributedString(text)
+        if let link {
+            var linked = AttributedString(link.title)
+            linked.link = link.url
+            linked.foregroundColor = palette.accent
+            words += AttributedString(" ") + linked
+        }
+        return words
     }
 }
 

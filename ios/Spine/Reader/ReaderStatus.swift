@@ -7,8 +7,12 @@ struct ReaderStatus: View {
     let signingIn: Bool
     /// The reader said not now once: ask with a quiet line, not the card.
     var quiet = false
+    /// ChatGPT signed Spine out: ask the reader to sign in again.
+    var lapsed = false
     let onSignIn: () -> Void
     let onRead: (_ force: Bool) -> Void
+    /// The reader agreed to send articles to ChatGPT.
+    let onConsent: () -> Void
     let onLater: () -> Void
 
     @Environment(\.palette) private var palette
@@ -72,10 +76,8 @@ struct ReaderStatus: View {
                         switch ai.code {
                         case "chatgpt-signin":
                             ContinueWithChatGPT(busy: signingIn, action: onSignIn)
-                        case "chatgpt-plan":
-                            // Trying again can't help: the plan itself can't be used here.
-                            Link(destination: URL(string: "https://chatgpt.com/pricing")!) { pill("See ChatGPT plans", primary: true) }
-                        case "too-long":
+                        case "chatgpt-plan", "too-long":
+                            // Trying again can't help: the message says what can.
                             EmptyView()
                         default:
                             Button { onRead(false) } label: { pill("Try again", primary: true) }
@@ -86,10 +88,16 @@ struct ReaderStatus: View {
             case "no-key" where quiet && quietShown:
                 line {
                     Spark(animating: false)
-                    Text("Let ChatGPT read this")
-                    Button("Sign in", action: onSignIn)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(palette.ink)
+                    if lapsed {
+                        Button("Sign in to ChatGPT again", action: onSignIn)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                    } else {
+                        Text("Let ChatGPT read this")
+                        Button("Sign in", action: onSignIn)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(palette.ink)
+                    }
                 }
                 .task {
                     try? await Task.sleep(for: .seconds(8))
@@ -101,11 +109,13 @@ struct ReaderStatus: View {
                         Image(systemName: "sparkles")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(palette.accent)
-                        Text("Let ChatGPT read this with you")
+                        Text(lapsed ? "Sign in to ChatGPT again" : "Let ChatGPT read this with you")
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(palette.ink)
                     }
-                    Text("Spine picks out the sentences that carry the piece and folds the rest, on your ChatGPT plan. It sends ChatGPT the text of the articles you open, and nothing else.")
+                    Text(lapsed
+                        ? "ChatGPT signed Spine out. Sign in again to keep reading on your ChatGPT plan."
+                        : "Spine picks out the sentences that carry the piece and folds the rest, on your ChatGPT plan. It sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.")
                         .font(.system(size: 14))
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -124,12 +134,12 @@ struct ReaderStatus: View {
                     Text("Read with ChatGPT?")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(palette.ink)
-                    Text("Spine sends the text of each article you open to ChatGPT, on your ChatGPT plan.")
+                    Text("Spine sends the text of each article you open to OpenAI’s ChatGPT, on your ChatGPT plan.")
                         .font(.system(size: 14))
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
-                        Button { onRead(false) } label: { pill("Read with ChatGPT", primary: true) }
+                        Button(action: onConsent) { pill("Read with ChatGPT", primary: true) }
                             .buttonStyle(PressStyle())
                         Button {
                             withAnimation(.spring(duration: 0.35)) { dismissedFor = "consent" }
