@@ -35,13 +35,18 @@ final class ChatGPTAccount {
         var scopes: String?
         var models: [Model]?
         var modelsAt: Date?
+        /// OpenAI turned down renewing the sign-in, so it ended without the
+        /// reader signing out.
+        var lapsed: Bool?
     }
 
     static let scope = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
     static let planScope = "chatgpt.tokens.use.direct"
     static let resource = "https://api.openai.com/v1"
     static let dynamicClient = "dynamic_agent_client"
-    static let appName = "Spine"
+    /// How the phone shows in the reader's ChatGPT settings, apart from the
+    /// browser extension, which registers as Spine.
+    static let appName = "Spine for iPhone"
     static let manageUsage = URL(string: "https://chatgpt.com/settings/usage")!
 
     /// OpenAI's addresses. Debug builds can point them at a stand-in for tests.
@@ -66,6 +71,8 @@ final class ChatGPTAccount {
     }
 
     var signedIn: Bool { record.refreshToken != nil }
+    /// ChatGPT signed Spine out: the reader is asked to sign in again.
+    var lapsed: Bool { record.lapsed == true && !signedIn }
     var email: String { record.email ?? "" }
     var name: String { record.name ?? "" }
     var models: [Model] { record.models ?? [] }
@@ -166,6 +173,7 @@ final class ChatGPTAccount {
         guard (tokens.scope ?? "").split(separator: " ").contains(Substring(Self.planScope)) else {
             // Signed in, but without permission to use the plan.
             record.clientId = issued
+            record.lapsed = nil
             persist()
             throw SignInError.plan
         }
@@ -182,29 +190,56 @@ final class ChatGPTAccount {
             scopes: tokens.scope
         )
         persist()
-        _ = await models(fresh: true)
+        // Reading asks again if this doesn't answer.
+        _ = try? await models(fresh: true)
     }
 
     /// Ends the session at OpenAI and forgets the tokens. The host id and the
     /// client stay, so signing in again doesn't register Spine a second time.
-    func signOut() async {
+    /// Returns false when OpenAI didn't confirm the session ended.
+    @discardableResult
+    func signOut() async -> Bool {
+        var confirmed = true
         if let refresh = record.refreshToken, let clientId = record.clientId {
-            do {
-                let endpoint = try await Self.configuration().revocation
-                var request = URLRequest(url: endpoint)
-                request.httpMethod = "POST"
-                request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-                request.httpBody = Data(Self.form([("token", refresh), ("token_type_hint", "refresh_token"), ("client_id", clientId)]).utf8)
-                _ = try await URLSession.shared.data(for: request)
-            } catch {
-                log.error("Signing out of ChatGPT wasn’t confirmed: \(error.localizedDescription, privacy: .public)")
-            }
+            confirmed = await Self.revoke(refresh, clientId: clientId)
         }
         forget()
+        return confirmed
     }
 
-    private func forget() {
-        record = Record(hostId: record.hostId, clientId: record.clientId, email: record.email)
+    /// iOS keeps an app's Keychain items when it's deleted, though not its
+    /// settings, so a sign-in can outlive the app. On the first launch after
+    /// installing, this ends any such sign-in at OpenAI and forgets it, so a
+    /// reinstall starts signed out. Call it before anything uses `shared`.
+    static func forgetEarlierInstall() {
+        if let data = Keychain.read("record"), let earlier = try? JSONDecoder().decode(Record.self, from: data),
+           let refresh = earlier.refreshToken, let clientId = earlier.clientId {
+            Task { await revoke(refresh, clientId: clientId) }
+        }
+        Keychain.delete("record")
+    }
+
+    /// Ends a renewable session at OpenAI, which answers an empty 200, even for
+    /// a token that had already stopped working.
+    @discardableResult
+    private static func revoke(_ refresh: String, clientId: String) async -> Bool {
+        do {
+            var request = URLRequest(url: try await configuration().revocation)
+            request.httpMethod = "POST"
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Data(form([("token", refresh), ("token_type_hint", "refresh_token"), ("client_id", clientId)]).utf8)
+            let (_, response) = try await URLSession.shared.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if (200..<300).contains(status) { return true }
+            log.error("Signing out of ChatGPT wasn’t confirmed: HTTP \(status)")
+        } catch {
+            log.error("Signing out of ChatGPT wasn’t confirmed: \(error.localizedDescription, privacy: .public)")
+        }
+        return false
+    }
+
+    private func forget(lapsed: Bool = false) {
+        record = Record(hostId: record.hostId, clientId: record.clientId, email: record.email, lapsed: lapsed ? true : nil)
         persist()
     }
 
@@ -219,13 +254,22 @@ final class ChatGPTAccount {
         }
         if let renewing { return try await renewing.value }
         let task = Task<String?, Error> {
-            defer { self.renewing = nil }
+            // OpenAI replaces the refresh token as it renews, so a renewal cut
+            // off halfway would lose the new one. Finish it in the background.
+            let background = BackgroundTime("Renewing the ChatGPT sign-in")
+            defer {
+                self.renewing = nil
+                background.end()
+            }
             do {
                 let tokens = try await Self.token([
                     ("grant_type", "refresh_token"),
                     ("client_id", clientId),
                     ("refresh_token", refresh),
                 ])
+                // Signed out, or in again, meanwhile: this session is over,
+                // and must not come back.
+                guard self.record.refreshToken == refresh else { return self.record.accessToken }
                 self.record.accessToken = tokens.accessToken
                 self.record.refreshToken = tokens.refreshToken ?? refresh
                 self.record.expiresAt = Date().addingTimeInterval(tokens.expiresIn)
@@ -233,8 +277,9 @@ final class ChatGPTAccount {
                 self.persist()
                 return tokens.accessToken
             } catch let error as TokenError where error.isTerminal {
-                // The session ran out, or the reader disconnected Spine in ChatGPT.
-                self.forget()
+                // The session ran out, or the reader disconnected Spine in
+                // ChatGPT. Anything else may pass, so the sign-in stays.
+                if self.record.refreshToken == refresh { self.forget(lapsed: true) }
                 return nil
             }
         }
@@ -244,24 +289,21 @@ final class ChatGPTAccount {
 
     // MARK: Models
 
-    /// The models the reader's plan offers, in OpenAI's order, checked once a day.
-    func models(fresh: Bool = false) async -> [Model] {
-        if !fresh, let list = record.models, !list.isEmpty, let at = record.modelsAt, Date().timeIntervalSince(at) < 86400 {
-            return list
+    /// The models the reader's plan offers, in OpenAI's order, checked once a
+    /// day. When OpenAI can't say just now, the list from before stands; with
+    /// no list from before, the reader hears why.
+    func models(fresh: Bool = false) async throws -> [Model] {
+        let saved = record.models ?? []
+        if !fresh, !saved.isEmpty, let at = record.modelsAt, Date().timeIntervalSince(at) < 86400 {
+            return saved
         }
-        guard let access = try? await token() else { return record.models ?? [] }
-        var request = URLRequest(url: URL(string: "\(Self.api)/models")!)
-        request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let entries = json["models"] as? [[String: Any]] else {
-            return record.models ?? []
-        }
-        let list = entries.compactMap { entry -> Model? in
-            guard entry["visibility"] as? String == "list", let slug = entry["slug"] as? String, !slug.isEmpty else { return nil }
-            let name = (entry["display_name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? slug
-            return Model(slug: slug, name: name)
+        guard let access = try await token() else { return saved }
+        let list: [Model]
+        do {
+            list = try await Self.fetchModels(access) { try await self.token(force: true) }
+        } catch let error as ReadError where error.code != "chatgpt-signin" && !saved.isEmpty {
+            log.notice("ChatGPT’s models weren’t available: \(error.message, privacy: .public)")
+            return saved
         }
         record.models = list
         record.modelsAt = Date()
@@ -269,9 +311,49 @@ final class ChatGPTAccount {
         return list
     }
 
-    func model() async -> Model? {
-        let list = await models()
+    func model() async throws -> Model? {
+        let list = try await models()
         return list.first { $0.slug == chosenModel } ?? list.first
+    }
+
+    /// Asks OpenAI which models the plan offers. An access token can stop
+    /// working before it expires, so a 401 renews it once and asks again.
+    /// Turned down even then, the reader has to sign in again: that's a
+    /// ReadError, as is any other answer that isn't the list.
+    static func fetchModels(_ access: String, session: URLSession = .shared,
+                            renew: () async throws -> String?) async throws -> [Model] {
+        var access = access
+        for attempt in 1...2 {
+            var request = URLRequest(url: URL(string: "\(api)/models")!)
+            request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
+            let data: Data
+            let response: URLResponse
+            do {
+                (data, response) = try await session.data(for: request)
+            } catch let error as URLError where error.code == .cancelled {
+                throw CancellationError()
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                throw ReadError.unreachable
+            }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status == 401, attempt == 1 {
+                guard let renewed = try await renew() else { break }
+                access = renewed
+                continue
+            }
+            let json = try? JSONSerialization.jsonObject(with: data)
+            guard status == 200, let entries = (json as? [String: Any])?["models"] as? [[String: Any]] else {
+                throw ReadError.explain(status: status == 200 ? nil : status, body: json)
+            }
+            return entries.compactMap { entry -> Model? in
+                guard entry["visibility"] as? String == "list", let slug = entry["slug"] as? String, !slug.isEmpty else { return nil }
+                let name = (entry["display_name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? slug
+                return Model(slug: slug, name: name)
+            }
+        }
+        throw ReadError.signInAgain
     }
 
     // MARK: OpenAI's endpoints
@@ -284,13 +366,30 @@ final class ChatGPTAccount {
         let expiresIn: TimeInterval
     }
 
-    struct TokenError: Error {
+    /// OpenAI's token endpoint turned a request down.
+    nonisolated struct TokenError: LocalizedError {
         let code: String
         let status: Int
         let message: String
-        var isTerminal: Bool {
-            ["invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
-             "refresh_token_invalidated", "refresh_token_reused"].contains(code) || status == 400 || status == 401
+        var errorDescription: String? { message }
+
+        /// OpenAI's codes for a refresh token that can never work again: the
+        /// session ran out, or the reader disconnected Spine in ChatGPT. Only
+        /// these sign the reader out. Anything else, even a 400 or a 401, may
+        /// pass, so the sign-in stays for the next try.
+        static let terminal: Set<String> = [
+            "invalid_grant", "invalid_refresh_token", "token_expired", "refresh_token_expired",
+            "refresh_token_invalidated", "refresh_token_reused",
+        ]
+        var isTerminal: Bool { Self.terminal.contains(code) }
+
+        /// OpenAI's answer, in OAuth's shape or the API's.
+        static func from(status: Int, json: [String: Any]) -> TokenError {
+            let error = json["error"]
+            let nested = error as? [String: Any]
+            let code = (error as? String) ?? (nested?["code"] as? String) ?? (nested?["type"] as? String)
+            let detail = (json["error_description"] as? String) ?? (nested?["message"] as? String) ?? code ?? "\(status)"
+            return TokenError(code: code ?? "failed", status: status, message: "ChatGPT sign-in failed: \(detail)")
         }
     }
 
@@ -303,9 +402,7 @@ final class ChatGPTAccount {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         guard status == 200, let access = json["access_token"] as? String else {
-            let code = json["error"] as? String ?? "failed"
-            let detail = (json["error_description"] as? String) ?? code
-            throw TokenError(code: code, status: status, message: "ChatGPT sign-in failed: \(detail)")
+            throw TokenError.from(status: status, json: json)
         }
         let expires = (json["expires_in"] as? NSNumber)?.doubleValue ?? 3600
         return Tokens(
@@ -372,7 +469,7 @@ nonisolated enum SignInError: LocalizedError {
         switch self {
         case .cancelled: "You closed the ChatGPT sign-in."
         case .denied: "You didn’t allow Spine to use your ChatGPT plan."
-        case .plan: "ChatGPT didn’t allow Spine to use your plan."
+        case .plan: "Spine needs ChatGPT Plus or Pro. Your plan can’t be used in other apps."
         case .window: "Spine couldn’t open the ChatGPT sign-in."
         case .interrupted: "Spine stopped listening while you were away. Try again."
         case .failed(let message): message

@@ -21,23 +21,31 @@ enum Prompts {
 }
 
 /// A failure the reader can act on, in OpenAI's words where they have them.
-struct ReadError: LocalizedError {
+nonisolated struct ReadError: LocalizedError {
     let code: String
     let message: String
     var errorDescription: String? { message }
+
+    /// ChatGPT signed Spine out, or turned its sign-in down even once renewed.
+    static let signInAgain = ReadError(code: "chatgpt-signin", message: "Sign in to ChatGPT again to keep reading.")
+    static let unreachable = ReadError(code: "network", message: "ChatGPT couldn’t be reached. Check your connection and try again.")
 
     static func explain(status: Int?, body: Any?) -> ReadError {
         let json = body as? [String: Any]
         let error = json?["error"] as? [String: Any] ?? [:]
         let code = (error["code"] as? String) ?? (error["type"] as? String) ?? (json?["detail"] as? String) ?? ""
-        if code.contains("usage_limit_exceeded") || code.contains("usage_unavailable") || status == 429 {
+        if code.contains("usage_limit_exceeded") || status == 429 {
             return ReadError(code: "limit", message: "Usage limit reached. Review your plan or Spine’s limit in ChatGPT settings.")
+        }
+        // OpenAI's side, for a while: worth trying again, not signing in again.
+        if code.contains("usage_unavailable") || code.contains("user_unavailable") {
+            return ReadError(code: "network", message: "Your ChatGPT plan isn’t available to Spine right now. Try again in a few minutes.")
         }
         if code.contains("user_not_eligible") {
             return ReadError(code: "chatgpt-plan", message: "Your ChatGPT plan can’t be used in other apps. ChatGPT Plus and Pro can.")
         }
         if code.contains("invalid_user") || status == 401 {
-            return ReadError(code: "chatgpt-signin", message: "Sign in to ChatGPT again to keep reading.")
+            return signInAgain
         }
         if code.contains("unsupported_capability") {
             let param = (error["param"] as? String).map { " (\($0))" } ?? ""
@@ -78,11 +86,13 @@ enum ChatGPTClient {
             throw ReadError(code: "request", message: "Spine doesn’t know that kind of request.")
         }
         guard var access = try await account.token() else {
-            throw ReadError(code: "chatgpt-signin", message: "Sign in to ChatGPT to keep reading.")
+            throw account.lapsed ? ReadError.signInAgain : ReadError(code: "chatgpt-signin", message: "Sign in to ChatGPT to keep reading.")
         }
-        guard let model = await account.model() else {
+        guard let model = try await account.model() else {
             throw ReadError(code: "chatgpt", message: "ChatGPT offered no model for your plan. Try again later.")
         }
+        // Asking for the models may have renewed the access token.
+        access = try await account.token() ?? access
         let body: [String: Any] = [
             "model": model.slug,
             "instructions": system,
@@ -111,7 +121,7 @@ enum ChatGPTClient {
             } catch let error as URLError where error.code == .cancelled {
                 throw CancellationError()
             } catch {
-                throw ReadError(code: "network", message: "ChatGPT couldn’t be reached. Check your connection and try again.")
+                throw ReadError.unreachable
             }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             // An access token can stop working before it expires; renew it once.
