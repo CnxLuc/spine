@@ -65,7 +65,7 @@ Spine for iPhone is a web app you add to your home screen. It keeps a library of
 1. On your iPhone, open [read-with-spine.vercel.app/app](https://read-with-spine.vercel.app/app/) in Safari. Select Share, then Add to Home Screen.
 2. Open Spine from your home screen. Safari and the home-screen app keep separate data, so connect it there.
 3. On your computer, open Spine’s settings and find Spine on your iPhone. Select Sign in for your iPhone, then Copy for your iPhone.
-4. On your iPhone, select Paste from your Mac.
+4. On your iPhone, select Add, then Paste from your computer.
 
 OpenAI only lets Sign in with ChatGPT finish on a computer, so Spine on your computer signs in on your phone’s behalf. The phone gets a sign-in of its own. It renews itself and talks to OpenAI directly, so the sign-in never passes through Spine’s server. Your computer keeps none of its tokens.
 

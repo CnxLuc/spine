@@ -46,7 +46,7 @@ $('phone-copy').addEventListener('click', async () => {
   const text = encodeHandoff({ server: shareServer.trim() || SHARE_SERVER, key: await phoneKey(), chatgpt: phoneSession });
   try {
     await navigator.clipboard.writeText(text);
-    phoneStatus('Copied. On your iPhone, open Spine and select Paste from your Mac.', 'ok');
+    phoneStatus('Copied. On your iPhone, open Spine and select Paste from your computer.', 'ok');
   } catch {
     phoneStatus('Spine couldn’t copy it. Select Copy for your iPhone again.', 'fail');
   }

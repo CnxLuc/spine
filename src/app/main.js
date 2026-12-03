@@ -39,32 +39,55 @@ const installed = () => navigator.standalone === true || matchMedia('(display-mo
 
 const fonts = loadFonts(file => new URL(`/reader/${file}`, location.origin).href);
 let reader = null;
-let wantConnect = false;
+// Why to connect, once the reader has closed: see askToConnect.
+let connectFor = null;
 
-async function connected() {
-  const [{ signedIn }, { shareKey = '' }] = await Promise.all([chatgpt.status(), local.get('shareKey')]);
-  return signedIn && Boolean(shareKey);
+// What shows: the library, or the way to connect when something needs it.
+function render() {
+  const asked = connectFor;
+  connectFor = null;
+  if (asked) showConnect(asked);
+  else showLibrary();
 }
 
-// What shows: the way to connect until the phone is connected, then the library.
-async function render() {
-  if (wantConnect || !(await connected())) showConnect({ again: wantConnect });
-  else showLibrary();
-  wantConnect = false;
+// Asks to connect, over the library, and closes the reader first if it's
+// open. why says what needs connecting (see WHY); id is the article to open
+// once connected.
+function askToConnect(why, id = null) {
+  connectFor = { why, id };
+  if (reader?.layer.isOpen) reader.close();
+  else render();
 }
 
 /* Connecting */
 
-function showConnect({ again = false } = {}) {
+// What needs connecting: Add needs Spine's server, and reading needs ChatGPT.
+// The sign-in Spine on a computer makes gives the phone both.
+const WHY = {
+  add: [
+    'Connect Spine',
+    'Read long writing with its key sentences brought forward. Spine reads each article on your ChatGPT plan, and its reading counts toward your plan’s limits.',
+  ],
+  read: ['Connect ChatGPT', 'Spine reads each article on your ChatGPT plan, and its reading counts toward your plan’s limits.'],
+  lapsed: ['Connect ChatGPT again', 'ChatGPT signed Spine out. Make a new sign-in on your computer and paste it here.'],
+  again: ['Connect ChatGPT again', 'Make a new sign-in on your computer and paste it here.'],
+};
+
+function showConnect({ why, id }) {
   const view = el('section', 'connect');
   const status = el('p', 'status');
   status.setAttribute('role', 'status');
+  const say = (text, tone = '') => {
+    status.className = `status ${tone}`.trim();
+    status.textContent = text;
+    status.scrollIntoView({ block: 'nearest' });
+  };
   const steps = el('ol', 'steps');
   for (const step of [
     ...(installed() ? [] : ['In Safari, select Share, then Add to Home Screen. Open Spine from your home screen and continue there.']),
-    'On your Mac, open Spine’s settings and find Spine on your iPhone.',
+    'On your computer, open Spine’s settings and find Spine on your iPhone.',
     'Select Sign in for your iPhone, then Copy for your iPhone.',
-    'Here, select Paste from your Mac.',
+    'Here, select Paste from your computer.',
   ]) {
     steps.append(el('li', null, step));
   }
@@ -75,57 +98,49 @@ function showConnect({ again = false } = {}) {
   pasteBox.setAttribute('autocapitalize', 'off');
   pasteBox.setAttribute('autocorrect', 'off');
   const connect = async text => {
-    status.className = 'status';
-    status.textContent = 'Connecting…';
+    let handoff;
     try {
-      const handoff = decodeHandoff(text);
+      handoff = decodeHandoff(text);
+    } catch (error) {
+      // Not a sign-in, or only part of one: the error says which.
+      say(error.message, 'fail');
+      return;
+    }
+    say('Connecting…');
+    try {
       await chatgpt.adopt(handoff.chatgpt);
       await local.set({ shareKey: handoff.key, shareServer: handoff.server, engine: 'chatgpt' });
       // Connecting ChatGPT is choosing it to read, as signing in is in the extension.
       await giveConsent();
-      status.className = 'status ok';
-      status.textContent = `Connected${handoff.chatgpt.email ? ` as ${handoff.chatgpt.email}` : ''}.`;
+      say(`Connected${handoff.chatgpt.email ? ` as ${handoff.chatgpt.email}` : ''}.`, 'ok');
       await wait(700);
-      if (reader?.article) {
-        // The reader that asked can read now.
-        await openArticle(await library.get(reader.article.key));
-        return;
-      }
-      showLibrary();
+      // On to what asked: the article, or adding one.
+      if (id) return openArticle(await library.get(id));
+      await showLibrary();
+      if (why === 'add') showAdd();
     } catch (error) {
-      status.className = 'status fail';
-      status.textContent = error.message;
+      say(error.message, 'fail');
     }
   };
-  const paste = button('primary wide', 'Paste from your Mac', async () => {
+  const paste = button('primary wide', 'Paste from your computer', async () => {
+    let text;
     try {
-      const text = await navigator.clipboard.readText();
-      if (!text) throw new Error('empty');
-      await connect(text);
+      text = await navigator.clipboard.readText();
     } catch {
-      status.className = 'status fail';
-      status.textContent = 'Spine couldn’t read the clipboard. Paste it in the box instead.';
+      say('Spine couldn’t read the clipboard. Paste it in the box instead.', 'fail');
       pasteBox.focus();
+      return;
     }
+    if (text.trim()) connect(text);
+    else say('The clipboard is empty. On your computer, select Copy for your iPhone, then try again.', 'fail');
   });
   pasteBox.addEventListener('input', () => {
-    if (/spine-iphone:[A-Za-z0-9_-]{40,}/.test(pasteBox.value)) connect(pasteBox.value);
+    if (pasteBox.value.trim()) connect(pasteBox.value);
+    else say('');
   });
-  view.append(
-    el('h1', 'connect-title', again ? 'Connect ChatGPT again' : 'Spine'),
-    el(
-      'p',
-      'lede',
-      again
-        ? 'ChatGPT signed Spine out. Make a new sign-in on your Mac and paste it here.'
-        : 'Read long writing with its key sentences brought forward. Spine reads each article on your ChatGPT plan, and its reading counts toward your plan’s limits.',
-    ),
-    steps,
-    paste,
-    pasteBox,
-    status,
-  );
-  if (again) view.append(button('ghost wide', 'Not now', () => showLibrary()));
+  const [title, lede] = WHY[why];
+  // The status sits above the box, so it shows wherever the person looks.
+  view.append(el('h1', 'connect-title', title), el('p', 'lede', lede), steps, paste, status, pasteBox, button('ghost wide', 'Not now', () => showLibrary()));
   app.replaceChildren(view);
 }
 
@@ -137,7 +152,12 @@ async function showLibrary() {
   head.append(
     el('h1', 'brand', 'Spine'),
     button('icon', '', () => showSettings()),
-    button('primary add', 'Add', () => showAdd()),
+    // Spine's server fetches what's added, and only for the key a sign-in brings.
+    button('primary add', 'Add', async () => {
+      const { shareKey = '' } = await local.get('shareKey');
+      if (shareKey) showAdd();
+      else askToConnect('add');
+    }),
   );
   head.querySelector('.icon').setAttribute('aria-label', 'Settings');
   head.querySelector('.icon').innerHTML =
@@ -306,31 +326,45 @@ function showActions(article) {
   });
 }
 
-async function showSettings() {
+// note: how disconnecting went, as { text, tone }.
+async function showSettings(note = null) {
   const account = await chatgpt.status();
   sheet('settings', (body, close) => {
     body.append(el('h2', null, 'Settings'));
     const who = el('p', 'fact', account.signedIn ? `Reading on your ChatGPT plan${account.email ? ` as ${account.email}` : ''}.` : 'ChatGPT isn’t connected.');
+    body.append(who);
+    if (note) {
+      const said = el('p', `status ${note.tone}`, note.text);
+      said.setAttribute('role', 'status');
+      body.append(said);
+    }
     const usage = el('a', 'action', 'Manage usage in ChatGPT');
     usage.href = 'https://chatgpt.com/settings/usage';
     usage.target = '_blank';
     usage.rel = 'noopener';
     body.append(
-      who,
       usage,
       button('action', account.signedIn ? 'Connect again' : 'Connect ChatGPT', () => {
         close();
-        showConnect({ again: account.signedIn });
+        askToConnect(account.signedIn ? 'again' : 'read');
       }),
     );
     if (account.signedIn) {
-      body.append(
-        button('action danger', 'Disconnect ChatGPT', async () => {
-          await chatgpt.signOut();
-          close();
-          render();
-        }),
-      );
+      const disconnect = button('action danger', 'Disconnect ChatGPT', async () => {
+        disconnect.disabled = true;
+        const { confirmed } = await chatgpt.signOut();
+        close();
+        // OpenAI asks apps to say when it didn't confirm the sign-in ended.
+        showSettings(
+          confirmed
+            ? { text: 'Disconnected from ChatGPT.', tone: 'ok' }
+            : {
+                text: 'Spine forgot the sign-in on this phone, but ChatGPT didn’t confirm it ended. To be sure, disconnect Spine for iPhone in ChatGPT’s settings.',
+                tone: 'fail',
+              },
+        );
+      });
+      body.append(disconnect);
     }
     body.append(button('action', 'Done', close));
   });
@@ -381,11 +415,9 @@ async function addArticle(url, step) {
 
 async function openArticle(article) {
   if (!article) return showLibrary();
-  // Without a sign-in, ChatGPT can't read: connect first.
-  if (!(await connected())) {
-    showConnect({ again: true });
-    return;
-  }
+  // Saved notes open as they are; anything else needs ChatGPT to read it.
+  const [{ signedIn }, saved] = await Promise.all([chatgpt.status(), loadNotes(article.id)]);
+  if (!signedIn && !saved?.notes) return askToConnect('read', article.id);
   await Promise.race([fonts, wait(1200)]);
   reader ??= new Reader({ onClose: () => render() });
   if (SPINE_TEST) globalThis.__spineTest = reader;
@@ -394,12 +426,9 @@ async function openArticle(article) {
   library.put({ ...article, openedAt: Date.now() }).catch(() => {});
 }
 
-// The reader asks to connect ChatGPT again when a sign-in stops working.
-hooks.signIn = () => {
-  wantConnect = true;
-  if (reader?.layer.isOpen) reader.close();
-  else render();
-};
+// The reader asks to connect ChatGPT when a sign-in stops working, or when it
+// has no one to read with, and opens its article again once connected.
+hooks.signIn = () => askToConnect(reader?.ai.code === 'chatgpt-signin' ? 'lapsed' : 'read', reader?.article?.key);
 hooks.options = () => showSettings();
 void tell;
 
