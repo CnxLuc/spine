@@ -1,0 +1,21 @@
+# Spine for iPhone on GitHub's Macs. For now this only reports which Xcode and
+# iPhone simulators the runner has, so the build can be set up against them.
+name: iPhone
+on:
+  push:
+    branches: [ios-app]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - run: sw_vers
+      - run: ls -d /Applications/Xcode*.app
+      - run: xcodebuild -version
+      - run: xcodebuild -showsdks | grep -i ios
+      - run: xcrun simctl list runtimes
+      - run: xcrun simctl list devices available | grep -i iphone | head -20
+      - run: which node xcodegen || true; node --version
+      - run: df -h / | tail -1
