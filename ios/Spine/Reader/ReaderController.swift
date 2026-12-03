@@ -124,7 +124,7 @@ final class ReaderController: NSObject {
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.suppressesIncrementalRendering = false
         configuration.websiteDataStore = .default()
-        let webView = WKWebView(frame: UIScreen.main.bounds, configuration: configuration)
+        let webView = WKWebView(frame: Self.screenBounds, configuration: configuration)
         webView.isOpaque = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.keyboardDismissMode = .onDrag
@@ -146,6 +146,12 @@ final class ReaderController: NSObject {
 
     deinit {
         offsetObservation?.invalidate()
+    }
+
+    /// The screen's size, to lay the reader out before it's on screen.
+    private static var screenBounds: CGRect {
+        let screen = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen }.first
+        return screen?.bounds ?? CGRect(x: 0, y: 0, width: 402, height: 874)
     }
 
     func ready() async {
