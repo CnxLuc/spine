@@ -31,6 +31,9 @@ jobs:
   test:
     runs-on: macos-26
     timeout-minutes: 45
+    # Write, only to publish the screenshots and logs to a ci-evidence/ branch.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -114,6 +117,33 @@ jobs:
             build/*.log
             build/*.xcresult
           retention-days: 14
+      # The same evidence as plain files on a branch, so anyone can read the
+      # screenshots with git alone: git fetch origin ci-evidence/<branch>.
+      # Each push replaces the branch's one commit.
+      - name: Publish screenshots and logs to ci-evidence/${{ github.ref_name }}
+        if: ${{ always() && github.event_name == 'push' }}
+        env:
+          TOKEN: ${{ github.token }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          mkdir -p build/evidence
+          for bundle in build/*.xcresult; do
+            [ -d "$bundle" ] || continue
+            name=$(basename "$bundle" .xcresult)
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "build/evidence/$name" || true
+          done
+          # Smaller pictures, same detail for reading them.
+          find build/evidence -name '*.png' | while read -r png; do
+            sips -Z 1400 -s format jpeg -s formatOptions 70 "$png" --out "${png%.png}.jpg" > /dev/null && rm "$png"
+          done
+          [ -f build/evidence/UITests/manifest.json ] && sed -i '' 's/\.png"/.jpg"/g' build/evidence/*/manifest.json || true
+          cp build/*.log build/evidence/ 2>/dev/null || true
+          printf 'commit %s\nrun %s\nbranch %s\noutcome %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_REF_NAME" "$OUTCOME" > build/evidence/STATUS
+          cd build/evidence
+          git init -q -b evidence
+          git add -A
+          git -c user.name="Spine CI" -c user.email="ci@users.noreply.github.com" commit -q -m "CI evidence for $GITHUB_REF_NAME at $GITHUB_SHA"
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" "evidence:refs/heads/ci-evidence/$GITHUB_REF_NAME"
 
   testflight:
     if: github.event_name == 'workflow_dispatch'

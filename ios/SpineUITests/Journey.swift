@@ -35,6 +35,15 @@ class Journey: XCTestCase {
         app.launch()
     }
 
+    /// Spine as a friend first sees it after installing: a reset empties the
+    /// library for that launch only, and the next launch adds the sample essay,
+    /// as a fresh install does.
+    func launchAsNewInstall(_ arguments: [String] = [], standIn: StandIn = .normal) {
+        launch(standIn: standIn)
+        app.terminate()
+        launch(arguments, standIn: standIn, reset: false)
+    }
+
     /// A screenshot of the whole screen, numbered in the order taken.
     func shot(_ name: String) {
         step += 1
