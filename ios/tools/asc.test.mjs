@@ -8,21 +8,24 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync, verify } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const tool = join(here, 'asc.mjs');
+// A throwaway key, made for these tests, in a folder of its own that goes when they end.
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
 const KEY_ID = 'KEY1234567';
 const ISSUER = '69a6de7e-0000-47e3-e053-5b8c7c11a4d1';
-const keyFile = join(mkdtempSync(join(tmpdir(), 'spine-asc-')), `AuthKey_${KEY_ID}.p8`);
+const keyFolder = mkdtempSync(join(tmpdir(), 'spine-asc-'));
+const keyFile = join(keyFolder, `AuthKey_${KEY_ID}.p8`);
 writeFileSync(keyFile, pem);
+after(() => rmSync(keyFolder, { recursive: true, force: true }));
 const CONTACT = {
   BETA_CONTACT_FIRST_NAME: 'Ada',
   BETA_CONTACT_LAST_NAME: 'Tester',
