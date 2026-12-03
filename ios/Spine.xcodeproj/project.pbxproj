@@ -53,6 +53,7 @@
 		CE87F5AB9397256F1059960F /* self-reliance-article.json in Resources */ = {isa = PBXBuildFile; fileRef = 84BF4C2BB81EF5768CB7861B /* self-reliance-article.json */; };
 		D3EB0087E196FC613DC403CB /* NotesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11AE4699DEFC325C24D25295 /* NotesSheet.swift */; };
 		DC8465FE3D8B3C83D84973ED /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74F67F6C44A28008B568B280 /* AppGroup.swift */; };
+		E079398500FF2D9FB9998D19 /* ChatGPTJourney.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCF5BD4721AE7F6633E89E1C /* ChatGPTJourney.swift */; };
 		E40587CBB59555FBA6AC8B20 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39E22E2399B92BD11391F63A /* Theme.swift */; };
 		F391B6D875C1221945AA746C /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7533E64B2A2988C8B9C46DB9 /* LibraryView.swift */; };
 		F6968724345AA1B282A60B3D /* LensBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92397E71DFDA4A4D3778688C /* LensBar.swift */; };
@@ -150,6 +151,7 @@
 		F3382DE4AF6446B6D63613FF /* ChatGPTAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTAccount.swift; sourceTree = "<group>"; };
 		F687366F535C661616E6DE39 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		FB498E679B90A5EF36BB2E41 /* ArticleRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArticleRow.swift; sourceTree = "<group>"; };
+		FCF5BD4721AE7F6633E89E1C /* ChatGPTJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTJourney.swift; sourceTree = "<group>"; };
 		FE203F20A150B9FB24456021 /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
 		FF49D6B867443127D5637CE0 /* SpineShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = SpineShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -220,6 +222,7 @@
 		67F084F6DD48C93CD9824CFC /* SpineUITests */ = {
 			isa = PBXGroup;
 			children = (
+				FCF5BD4721AE7F6633E89E1C /* ChatGPTJourney.swift */,
 				04F804B80606C5E42C7EC8C4 /* Journey.swift */,
 				CCBEEB732D18E28F400F8244 /* ReaderUITests.swift */,
 				9B9A487078BAD125F607F87F /* SmokeJourney.swift */,
@@ -561,6 +564,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E079398500FF2D9FB9998D19 /* ChatGPTJourney.swift in Sources */,
 				3A0010082A2FEFDFA0D6693C /* Journey.swift in Sources */,
 				068EB019532145D28A0485E5 /* ReaderUITests.swift in Sources */,
 				BE323848BEAD305C962EC891 /* SmokeJourney.swift in Sources */,
