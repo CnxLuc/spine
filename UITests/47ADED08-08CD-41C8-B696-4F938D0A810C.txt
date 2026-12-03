@@ -1,0 +1,5 @@
+Query chain:
+ →Find: Target Application 'com.cnxluc.spine'
+  ↪︎Find: Descendants matching type Any
+    ↪︎Find: Elements matching predicate 'label == "Manage usage"'
+      ↪︎Find: First Match

@@ -1,0 +1,1656 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project ios/Spine.xcodeproj -scheme Spine -destination id=7F81FA48-EEA2-44A5-AC62-55FB6DDF82EA -derivedDataPath build/DerivedData "-only-testing:SpineUITests" -resultBundlePath build/UITests.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/spine/spine/build/UITests.xcresult
+
+2026-12-03 09:30:41.780203+0000 SpineUITests-Runner[13111:43249] [Default] Running tests...
+objc[13111]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x10816c310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x1080d0398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2026-12-03 09:30:54.242.
+Test Suite 'SpineUITests.xctest' started at 2026-12-03 09:30:54.243.
+Test Suite 'ChatGPTJourney' started at 2026-12-03 09:30:54.243.
+Test Case '-[SpineUITests.ChatGPTJourney testA_SignsInWithChatGPTAndReadsAnEssay]' started.
+    t =     0.00s Start Test at 2026-12-03 09:30:54.245
+    t =     3.14s Set Up
+    t =     3.15s Setting device orientation to Portrait
+    t =     4.22s     Device orientation changed to Portrait
+    t =    12.51s     Wait for com.apple.springboard to idle
+    t =    12.70s Open com.cnxluc.spine
+    t =    12.70s     Launch com.cnxluc.spine
+    t =    22.78s         Setting up automation session
+    t =    25.55s         Wait for com.cnxluc.spine to idle
+    t =    39.72s Terminate com.cnxluc.spine:15040
+    t =    41.74s Setting device orientation to Portrait
+    t =    41.94s     Wait for com.apple.springboard to idle
+    t =    42.22s Open com.cnxluc.spine
+    t =    42.22s     Launch com.cnxluc.spine
+    t =    43.36s         Setting up automation session
+    t =    45.30s         Wait for com.cnxluc.spine to idle
+    t =    48.07s Waiting 30.0s for "Continue" Button to exist
+    t =    49.13s     Checking `Expect predicate `existsNoRetry == 1` for object "Continue" Button`
+    t =    49.14s         Checking existence of `"Continue" Button`
+    t =    55.71s Added attachment named 'ChatGPTJourney 01 first screen'
+    t =    55.75s Tap "Continue" Button
+    t =    55.75s     Wait for com.cnxluc.spine to idle
+    t =    55.76s     Find the "Continue" Button
+    t =    56.17s     Check for interrupting elements affecting "Continue" Button
+    t =    56.58s     Synthesize event
+    t =    57.09s     Wait for com.cnxluc.spine to idle
+    t =    57.33s Waiting 15.0s for Any (First Match) to exist
+    t =    58.38s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    58.39s         Checking existence of `Any (First Match)`
+    t =    59.64s Added attachment named 'ChatGPTJourney 02 ChatGPT screen'
+    t =    59.65s Get all elements bound by index for: Descendants matching type Button
+    t =    59.71s Checking existence of `Button (Element at index 0)`
+    t =    59.78s Find the Button (Element at index 0)
+    t =    59.91s Find the "Continue with ChatGPT" Button
+    t =    60.00s Checking existence of `Button (Element at index 1)`
+    t =    60.05s Find the Button (Element at index 1)
+    t =    60.18s Find the "Not now" Button
+    t =    60.26s Checking existence of `Button (Element at index 2)`
+    t =    60.30s Find the Button (Element at index 2)
+    t =    60.41s Checking existence of `Button (Element at index 3)`
+    t =    60.50s Find the Button (Element at index 3)
+    t =    60.61s Checking existence of `Button (Element at index 4)`
+    t =    60.72s Find the Button (Element at index 4)
+    t =    60.84s Waiting 10.0s for Button (First Match) to exist
+    t =    61.87s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    61.87s         Checking existence of `Button (First Match)`
+    t =    61.91s Checking existence of `Button (First Match)`
+    t =    61.94s Tap Button (First Match)
+    t =    61.94s     Wait for com.cnxluc.spine to idle
+    t =    61.94s     Find the Button (First Match)
+    t =    61.97s     Check for interrupting elements affecting "Continue with ChatGPT" Button
+    t =    62.05s     Synthesize event
+    t =    62.37s     Wait for com.cnxluc.spine to idle
+    t =    62.38s Waiting 20.0s for Alert (First Match) to exist
+    t =    63.45s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    63.46s         Checking existence of `Alert (First Match)`
+    t =    63.70s         Capturing element debug description
+    t =    64.46s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    64.46s         Checking existence of `Alert (First Match)`
+    t =    64.59s         Capturing element debug description
+    t =    65.41s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    65.42s         Checking existence of `Alert (First Match)`
+JOURNEY 2026-12-03T09:31:59Z: iOS asked before the sign-in sheet: true
+    t =    65.52s Waiting 5.0s for Alert (First Match) to exist
+    t =    66.53s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    66.53s         Checking existence of `Alert (First Match)`
+    t =    66.91s Added attachment named 'ChatGPTJourney 03 iOS asks to sign in'
+    t =    66.92s Checking existence of `"Continue" Button`
+    t =    67.04s Tap "Continue" Button
+    t =    67.04s     Wait for com.apple.springboard to idle
+    t =    67.04s     Find the "Continue" Button
+    t =    67.10s     Check for interrupting elements affecting "Continue" Button
+    t =    67.20s     Synthesize event
+    t =    67.57s     Wait for com.apple.springboard to idle
+    t =    68.16s Added attachment named 'ChatGPTJourney 04 sign-in sheet'
+    t =    68.16s Waiting 30.0s for StaticText (First Match) to exist
+    t =    69.22s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    69.23s         Checking existence of `StaticText (First Match)`
+    t =    80.21s         Capturing element debug description
+    t =    81.21s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    81.22s         Checking existence of `StaticText (First Match)`
+    t =    81.96s         Capturing element debug description
+    t =    82.16s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    82.16s         Checking existence of `StaticText (First Match)`
+    t =    98.51s         Capturing element debug description
+    t =    98.51s     Checking existence of `StaticText (First Match)`
+    t =   110.95s Added attachment named 'ChatGPTJourney 05 OpenAI's notice'
+    t =   110.96s Get all elements bound by index for: Descendants matching type Button
+    t =   111.32s Checking existence of `Button (Element at index 0)`
+    t =   111.39s Find the Button (Element at index 0)
+    t =   111.66s Checking existence of `Button (Element at index 1)`
+    t =   111.74s Find the Button (Element at index 1)
+    t =   112.13s Find the "Got it" Button
+    t =   112.23s Checking existence of `Button (Element at index 2)`
+    t =   112.36s Find the Button (Element at index 2)
+    t =   112.57s Find the "Manage usage" Button
+    t =   112.66s Checking existence of `Button (Element at index 3)`
+    t =   113.55s Find the Button (Element at index 3)
+    t =   113.88s Checking existence of `Button (Element at index 4)`
+    t =   114.09s Find the Button (Element at index 4)
+    t =   114.60s Checking existence of `Button (Element at index 5)`
+    t =   114.82s Find the Button (Element at index 5)
+    t =   115.01s Waiting 10.0s for Button (First Match) to exist
+    t =   116.08s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   116.09s         Checking existence of `Button (First Match)`
+    t =   116.29s Checking existence of `Button (First Match)`
+    t =   116.46s Tap Button (First Match)
+    t =   116.46s     Wait for com.cnxluc.spine to idle
+    t =   116.47s     Find the Button (First Match)
+    t =   116.70s     Check for interrupting elements affecting "Got it" Button
+    t =   116.96s     Synthesize event
+    t =   117.41s     Wait for com.cnxluc.spine to idle
+    t =   117.77s Waiting 15.0s for StaticText (First Match) to exist
+    t =   118.83s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   118.83s         Checking existence of `StaticText (First Match)`
+    t =   120.27s Added attachment named 'ChatGPTJourney 06 share screen'
+    t =   120.27s Waiting 10.0s for Button (First Match) to exist
+    t =   121.28s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   121.28s         Checking existence of `Button (First Match)`
+    t =   121.57s Checking existence of `Button (First Match)`
+    t =   121.72s Tap Button (First Match)
+    t =   121.72s     Wait for com.cnxluc.spine to idle
+    t =   121.74s     Find the Button (First Match)
+    t =   121.84s     Check for interrupting elements affecting "Start reading" Button
+    t =   122.00s     Synthesize event
+    t =   122.34s     Wait for com.cnxluc.spine to idle
+    t =   122.76s Waiting 15.0s for "Add a link" Button to exist
+    t =   123.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Add a link" Button`
+    t =   123.76s         Checking existence of `"Add a link" Button`
+    t =   128.74s Added attachment named 'ChatGPTJourney 07 library'
+    t =   128.74s Get all elements bound by index for: Descendants matching type Button
+    t =   128.81s Checking existence of `Button (Element at index 0)`
+    t =   128.86s Find the Button (Element at index 0)
+    t =   128.98s Find the "gearshape" Button
+    t =   129.06s Checking existence of `Button (Element at index 1)`
+    t =   129.11s Find the Button (Element at index 1)
+    t =   129.21s Find the "plus" Button
+    t =   129.27s Checking existence of `Button (Element at index 2)`
+    t =   129.32s Find the Button (Element at index 2)
+    t =   129.42s Find the "Standard Ebooks, New, Self-Reliance, Ne te quaesiveris extra., 42 min, ·, 20 min supercut" Button
+    t =   129.48s Tap "Add a link" Button
+    t =   129.48s     Wait for com.cnxluc.spine to idle
+    t =   129.49s     Find the "Add a link" Button
+    t =   129.54s     Check for interrupting elements affecting "plus" Button
+    t =   129.62s     Synthesize event
+    t =   129.94s     Wait for com.cnxluc.spine to idle
+    t =   142.76s Waiting 10.0s for TextField (First Match) to exist
+    t =   143.85s     Checking `Expect predicate `existsNoRetry == 1` for object TextField (First Match)`
+    t =   143.85s         Checking existence of `TextField (First Match)`
+    t =   146.24s Added attachment named 'ChatGPTJourney 08 add-link sheet'
+    t =   146.25s Tap TextField (First Match)
+    t =   146.25s     Wait for com.cnxluc.spine to idle
+    t =   146.25s     Find the TextField (First Match)
+    t =   146.61s     Check for interrupting elements affecting "https://" TextField
+    t =   146.77s     Synthesize event
+    t =   147.10s     Wait for com.cnxluc.spine to idle
+    t =   147.84s Type 'http://www.paulgra...' into "https://" TextField
+    t =   147.84s     Wait for com.cnxluc.spine to idle
+    t =   147.85s     Find the "https://" TextField
+    t =   148.65s     Check for interrupting elements affecting "https://" TextField
+    t =   148.81s     Synthesize event
+    t =   149.80s     Wait for com.cnxluc.spine to idle
+    t =   150.22s Added attachment named 'ChatGPTJourney 09 address typed'
+    t =   150.22s Waiting 5.0s for Button (First Match) to exist
+    t =   151.27s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   151.27s         Checking existence of `Button (First Match)`
+    t =   151.72s Find the Button (First Match)
+    t =   152.01s Tap "Add" Button
+    t =   152.01s     Wait for com.cnxluc.spine to idle
+    t =   152.02s     Find the "Add" Button
+    t =   152.34s     Check for interrupting elements affecting "Add" Button
+    t =   152.43s     Synthesize event
+    t =   152.75s     Wait for com.cnxluc.spine to idle
+JOURNEY 2026-12-03T09:33:28Z: Added the essay
+    t =   155.51s Added attachment named 'ChatGPTJourney 10 0 s after adding'
+    t =   155.51s Waiting 3.0s for Button (First Match) to exist
+    t =   156.54s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   156.54s         Checking existence of `Button (First Match)`
+    t =   158.80s         Capturing element debug description
+    t =   158.80s     Checking existence of `Button (First Match)`
+    t =   161.05s Collecting debug information to assist test failure triage
+    t =   161.05s     Requesting snapshot of accessibility hierarchy for app with pid 15411
+    t =   165.80s Checking existence of `StaticText (First Match)`
+    t =   167.63s Added attachment named 'ChatGPTJourney 11 13 s after adding'
+    t =   167.64s Waiting 3.0s for Button (First Match) to exist
+    t =   168.69s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   168.70s         Checking existence of `Button (First Match)`
+    t =   168.84s Find the Target Application 'com.cnxluc.spine'
+JOURNEY 2026-12-03T09:33:44Z: The essay opened 15 s after adding. lenses [Read 15 minutes; Skim 5 minutes, chosen; Supercut 8 minutes; Outline 1 minutes] status []
+    t =   170.34s Added attachment named 'ChatGPTJourney 12 the essay opens'
+    t =   170.34s Requesting snapshot of accessibility hierarchy for app with pid 15411
+    t =   174.65s Requesting snapshot of accessibility hierarchy for app with pid 15411
+Optional(Attributes: Application, 0x1086bf700, pid: 15411, label: 'Spine'
+Element subtree:
+ →Application, 0x1086bf700, pid: 15411, label: 'Spine'
+    Window (Main), 0x1086bf200, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x1086bf340, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x1086bf5c0, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x1086bf480, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x1086bfd40, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x1086bfac0, {{0.0, 0.0}, {402.0, 874.0}}
+                NavigationBar, 0x1086bf840, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+                  Button, 0x1086bf980, {{16.0, 62.0}, {44.0, 44.0}}, identifier: 'BackButton', label: 'Back'
+                  Other, 0x1086bfe80, {{72.0, 68.0}, {79.7, 32.0}}
+                    Other, 0x1086bebc0, {{72.0, 68.0}, {79.7, 32.0}}
+                      Button, 0x1086bfc00, {{72.0, 68.0}, {79.7, 32.0}}, label: '5 minutes left. Contents', Disabled
+                        StaticText, 0x1086bf0c0, {{82.0, 82.2}, {59.7, 15.7}}, label: '5 min left', Disabled
+                  Other, 0x1086bef80, {{237.3, 66.0}, {36.0, 36.0}}, label: 'Appearance'
+                    Other, 0x1086bee40, {{237.3, 66.0}, {36.0, 36.0}}
+                      Button, 0x1086bed00, {{237.3, 66.0}, {36.0, 36.0}}, label: 'Appearance'
+                  Other, 0x1086bea80, {{289.3, 66.0}, {38.7, 36.0}}, identifier: 'sparkles', label: 'Reading notes'
+                    Other, 0x1086be940, {{289.3, 66.0}, {38.7, 36.0}}
+                      Button, 0x1086be800, {{289.3, 66.0}, {38.7, 36.0}}, identifier: 'sparkles', label: 'Reading notes'
+                  Other, 0x1086bd2c0, {{344.0, 66.0}, {38.0, 36.0}}, label: 'More'
+                    Other, 0x115b0f700, {{344.0, 66.0}, {38.0, 36.0}}
+                      Button, 0x10877df40, {{344.0, 66.0}, {38.0, 36.0}}, label: 'More'
+                        Button, 0x10877da40, {{344.0, 66.0}, {38.0, 36.0}}
+                          Image, 0x10877dcc0, {{353.0, 82.0}, {20.0, 4.3}}, identifier: 'ellipsis', label: 'More'
+                Other, 0x10877db80, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10877d900, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x10877d7c0, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x10877d540, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x10877d2c0, {{0.0, 0.0}, {402.0, 874.0}}
+                          WebView, 0x10877d400, {{0.0, 0.0}, {402.0, 874.0}}
+                            WebView, 0x10877d040, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x10877d180, {{0.0, 0.0}, {402.0, 874.0}}
+                              WebView, 0x10877cdc0, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x10877cf00, {{0.0, 0.0}, {402.0, 874.0}}
+                                  Other, 0x10877c3c0, {{0.0, 0.0}, {402.0, 874.0}}
+                                    Other, 0x10877c000, {{0.0, 0.0}, {402.0, 874.0}}
+                                      Other, 0x10877c280, {{0.0, 0.0}, {402.0, 20142.0}}, label: 'Spine', Focused
+                                        Other, 0x10877c140, {{0.0, 0.0}, {402.0, 20142.0}}, label: 'main', Focused
+                                          Other, 0x10877c500, {{22.0, 0.0}, {358.0, 20142.0}}, label: 'Superlinear Returns, article', Focused
+                                            Other, 0x10877c640, {{22.0, 136.0}, {358.0, 116.0}}, label: 'section header', Focused
+                                              StaticText, 0x10877c8c0, {{46.0, 138.0}, {127.0, 14.0}}, label: 'PAULGRAHAM.COM', value: PAULGRAHAM.COM, Focused
+                                              Other, 0x10877c780, {{22.0, 172.0}, {358.0, 42.0}}, label: 'Superlinear Returns', value: 1, Focused
+                                                StaticText, 0x10877cc80, {{22.0, 173.0}, {338.0, 40.0}}, label: 'Superlinear Returns', value: Superlinear Returns, Focused
+                                              StaticText, 0x10877cb40, {{22.0, 232.0}, {88.0, 18.0}}, label: 'October 2023', value: October 2023, Focused
+                                              StaticText, 0x10877ca00, {{117.0, 232.0}, {5.0, 18.0}}, label: '·', value: ·, Focused
+                                              StaticText, 0x10877d680, {{129.0, 232.0}, {76.0, 18.0}}, label: '15 min read', value: 15 min read, Focused
+                                            Other, 0x10877e300, {{22.0, 297.0}, {358.0, 121.0}}, Focused
+                                              StaticText, 0x10877e440, {{22.0, 302.0}, {308.0, 111.0}}, label: 'One of the most important things I didn't understand about the world when I was a child is the degree to which the returns for performance are superlinear.', value: One of the most im..., Focused
+                                            Other, 0x10877e080, {{22.0, 437.0}, {358.0, 211.0}}, Focused
+                                              StaticText, 0x10877e1c0, {{22.0, 442.0}, {326.0, 51.0}}, label: 'Teachers and coaches implicitly told us the returns were linear.', value: Teachers and coach..., Focused
+                                              StaticText, 0x10877de00, {{22.0, 472.0}, {326.0, 51.0}}, label: '"You get out," I heard a thousand times, "what you put in."', value: "You get out," I h..., Focused
+                                              StaticText, 0x10877ea80, {{22.0, 502.0}, {358.0, 51.0}}, label: 'They meant well, but this is rarely true.', value: They meant well, b..., Focused
+                                              StaticText, 0x10877e580, {{22.0, 532.0}, {340.0, 81.0}}, label: 'If your product is only half as good as your competitor's, you don't get half as many customers.', value: If your product is..., Focused
+                                              StaticText, 0x10877e6c0, {{22.0, 592.0}, {317.0, 51.0}}, label: 'You get no customers, and you go out of business.', value: You get no custome..., Focused
+                                            Other, 0x10877e800, {{22.0, 667.0}, {358.0, 301.0}}, Focused
+                                              StaticText, 0x10877e940, {{22.0, 672.0}, {309.0, 51.0}}, label: 'It's obviously true that the returns for performance are superlinear in business.', value: It's obviously tru..., Focused
+                                              StaticText, 0x1086b6e40, {{22.0, 732.0}, {311.0, 81.0}}, label: 'Some think this is a flaw of capitalism, and that if we changed the rules it would stop being true.', value: Some think this is..., Focused
+                                              StaticText, 0x1086b6f80, {{22.0, 792.0}, {330.0, 81.0}}, label: 'But superlinear returns for performance are a feature of the world, not an artifact of rules we've invented.', value: But superlinear re..., Focused
+                                              StaticText, 0x1086b70c0, {{22.0, 852.0}, {319.0, 111.0}}, label: 'We see the same pattern in fame, power, military victories, knowledge, and even benefit to humanity.', value: We see the same pa..., Focused
+                                              StaticText, 0x1086b7200, {{103.0, 942.0}, {253.0, 21.0}}, label: 'In all of these, the rich get richer.', value: In all of these, t..., Focused
+                                            Other, 0x1086b7340, {{22.0, 986.0}, {358.0, 31.0}}, Focused
+                                              StaticText, 0x1086b7480, {{15.0, 991.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x1086b75c0, {{22.0, 991.0}, {11.0, 21.0}}, label: '1', Focused
+                                                StaticText, 0x1086b7700, {{22.0, 991.0}, {11.0, 21.0}}, label: '1', value: 1, Focused
+                                              StaticText, 0x1086b7e80, {{32.0, 991.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                            Other, 0x1086b7980, {{22.0, 1036.0}, {358.0, 151.0}}, Focused
+                                              StaticText, 0x1086b7ac0, {{22.0, 1041.0}, {317.0, 81.0}}, label: 'You can't understand the world without understanding the concept of superlinear returns.', value: You can't understa..., Focused
+                                              StaticText, 0x1086b7c00, {{22.0, 1101.0}, {284.0, 81.0}}, label: 'And if you're ambitious you definitely should, because this will be the wave you surf on.', value: And if you're ambi..., Focused
+                                            Other, 0x1086b7d40, {{22.0, 1206.0}, {358.0, 121.0}}, Focused
+                                              StaticText, 0x1086b7840, {{22.0, 1211.0}, {341.0, 111.0}}, label: 'It may seem as if there are a lot of different situations with superlinear returns, but as far as I can tell they reduce to two fundamental causes: exponential growth and thresholds.', value: It may seem as if ..., Focused
+                                            Other, 0x10871c000, {{22.0, 1346.0}, {358.0, 241.0}}, Focused
+                                              StaticText, 0x10871c140, {{22.0, 1351.0}, {344.0, 81.0}}, label: 'The most obvious case of superlinear returns is when you're working on something that grows exponentially.', value: The most obvious c..., Focused
+                                              StaticText, 0x10871c280, {{22.0, 1411.0}, {328.0, 51.0}}, label: 'For example, growing bacterial cultures.', value: For example, growi..., Focused
+                                              StaticText, 0x10871c3c0, {{22.0, 1441.0}, {311.0, 51.0}}, label: 'When they grow at all, they grow exponentially.', value: When they grow at ..., Focused
+                                              StaticText, 0x10871c500, {{22.0, 1471.0}, {326.0, 51.0}}, label: 'But they're tricky to grow.', value: But they're tricky..., Focused
+                                              StaticText, 0x10871c640, {{22.0, 1501.0}, {313.0, 81.0}}, label: 'Which means the difference in outcome between someone who's adept at it and someone who's not is very great.', value: Which means the di..., Focused
+                                            Other, 0x10871c780, {{22.0, 1606.0}, {358.0, 241.0}}, Focused
+                                              StaticText, 0x10871c8c0, {{22.0, 1611.0}, {284.0, 51.0}}, label: 'Startups can also grow exponentially, and we see the same pattern there.', value: Startups can also ..., Focused
+                                              StaticText, 0x10871ca00, {{22.0, 1641.0}, {311.0, 51.0}}, label: 'Some manage to achieve high growth rates.', value: Some manage to ach..., Focused
+                                              StaticText, 0x10871cb40, {{22.0, 1671.0}, {328.0, 51.0}}, label: 'Most don't.', value: Most don't., Focused
+                                              StaticText, 0x10871cc80, {{22.0, 1701.0}, {342.0, 141.0}}, label: 'And as a result you get qualitatively different outcomes: the companies with high growth rates tend to become immensely valuable, while the ones with lower growth rates may not even survive.', value: And as a result yo..., Focused
+                                            Other, 0x10871cdc0, {{22.0, 1866.0}, {358.0, 301.0}}, Focused
+                                              StaticText, 0x10871cf00, {{22.0, 1871.0}, {316.0, 81.0}}, label: 'Y Combinator encourages founders to focus on growth rate rather than absolute numbers.', value: Y Combinator encou..., Focused
+                                              StaticText, 0x10871d040, {{22.0, 1931.0}, {305.0, 81.0}}, label: 'It prevents them from being discouraged early on, when the absolute numbers are still low.', value: It prevents them f..., Focused
+                                              StaticText, 0x10871d180, {{22.0, 1991.0}, {337.0, 111.0}}, label: 'It also helps them decide what to focus on: you can use growth rate as a compass to tell you how to evolve the company.', value: It also helps them..., Focused
+                                              StaticText, 0x10871d2c0, {{22.0, 2081.0}, {325.0, 81.0}}, label: 'But the main advantage is that by focusing on growth rate you tend to get something that grows exponentially.', value: But the main advan..., Focused
+                                            Other, 0x10871d400, {{22.0, 2186.0}, {358.0, 181.0}}, Focused
+                                              StaticText, 0x10871d540, {{22.0, 2191.0}, {300.0, 81.0}}, label: 'YC doesn't explicitly tell founders that with growth rate "you get out what you put in," but it's not far from the truth.', value: YC doesn't explici..., Focused
+                                              StaticText, 0x10871d680, {{22.0, 2281.0}, {358.0, 51.0}}, label: 'And if growth rate were proportional to performance, then the reward for performance', value: And if growth rate..., Focused
+                                              StaticText, 0x10871d7c0, {{22.0, 2341.0}, {10.0, 21.0}}, label: 'p', value: p, Focused
+                                              StaticText, 0x10871d900, {{31.0, 2341.0}, {81.0, 21.0}}, label: 'over time', value:  over time , Focused
+                                              StaticText, 0x10871da40, {{111.0, 2341.0}, {7.0, 21.0}}, label: 't', value: t, Focused
+                                              StaticText, 0x10871db80, {{117.0, 2341.0}, {202.0, 21.0}}, label: 'would be proportional to', value:  would be proporti..., Focused
+                                              StaticText, 0x10871dcc0, {{318.0, 2341.0}, {10.0, 21.0}}, label: 'p', value: p, Focused
+                                              Other, 0x10871de00, {{327.0, 2336.0}, {5.0, 17.0}}, Focused
+                                                StaticText, 0x10871df40, {{327.0, 2337.0}, {6.0, 16.0}}, label: 't', value: t, Focused
+                                              StaticText, 0x10871e080, {{332.0, 2341.0}, {5.0, 21.0}}, label: '.', value: ., Focused
+                                            Other, 0x10871e1c0, {{22.0, 2386.0}, {358.0, 61.0}}, Focused
+                                              StaticText, 0x10871e300, {{22.0, 2391.0}, {283.0, 51.0}}, label: 'Even after decades of thinking about this, I find that sentence startling.', value: Even after decades..., Focused
+                                            Other, 0x10871e440, {{22.0, 2466.0}, {358.0, 271.0}}, Focused
+                                              StaticText, 0x10871e580, {{22.0, 2471.0}, {336.0, 81.0}}, label: 'Whenever how well you do depends on how well you've done, you'll get exponential growth.', value: Whenever how well ..., Focused
+                                              StaticText, 0x10871e6c0, {{22.0, 2531.0}, {288.0, 51.0}}, label: 'But neither our DNA nor our customs prepare us for it.', value: But neither our DN..., Focused
+                                              StaticText, 0x10871e800, {{22.0, 2561.0}, {312.0, 171.0}}, label: 'No one finds exponential growth natural; every child is surprised, the first time they hear it, by the story of the man who asks the king for a single grain of rice the first day and double the amount each successive day.', value: No one finds expon..., Focused
+                                            Other, 0x10871e940, {{22.0, 2756.0}, {358.0, 301.0}}, Focused
+                                              StaticText, 0x10871ea80, {{22.0, 2761.0}, {325.0, 141.0}}, label: 'What we don't understand naturally we develop customs to deal with, but we don't have many customs about exponential growth either, because there have been so few instances of it in human history.', value: What we don't unde..., Focused
+                                              StaticText, 0x10871ebc0, {{22.0, 2881.0}, {337.0, 111.0}}, label: 'In principle herding should have been one: the more animals you had, the more offspring they'd have.', value: In principle herdi..., Focused
+                                              StaticText, 0x10871ed00, {{22.0, 2971.0}, {306.0, 81.0}}, label: 'But in practice grazing land was the limiting factor, and there was no plan for growing that exponentially.', value: But in practice gr..., Focused
+                                            Other, 0x10871ee40, {{22.0, 3076.0}, {358.0, 331.0}}, Focused
+                                              StaticText, 0x10871ef80, {{22.0, 3081.0}, {321.0, 51.0}}, label: 'Or more precisely, no generally applicable plan.', value: Or more precisely,..., Focused
+                                              StaticText, 0x10871f0c0, {{64.0, 3111.0}, {51.0, 21.0}}, label: 'There', value: There , Focused
+                                              StaticText, 0x10871f200, {{114.0, 3111.0}, {28.0, 21.0}}, label: 'was', value: was, Focused
+                                              StaticText, 0x10871f340, {{22.0, 3111.0}, {341.0, 51.0}}, label: 'a way to grow one's territory exponentially: by conquest.', value:  a way to grow one..., Focused
+                                              StaticText, 0x10871f480, {{22.0, 3141.0}, {314.0, 111.0}}, label: 'The more territory you control, the more powerful your army becomes, and the easier it is to conquer new territory.', value: The more territory..., Focused
+                                              StaticText, 0x10871f5c0, {{22.0, 3231.0}, {322.0, 51.0}}, label: 'This is why history is full of empires.', value: This is why histor..., Focused
+                                              StaticText, 0x10871f700, {{22.0, 3261.0}, {331.0, 81.0}}, label: 'But so few people created or ran empires that their experiences didn't affect customs very much.', value: But so few people ..., Focused
+                                              StaticText, 0x10871f840, {{22.0, 3321.0}, {335.0, 81.0}}, label: 'The emperor was a remote and terrifying figure, not a source of lessons one could use in one's own life.', value: The emperor was a ..., Focused
+                                            Other, 0x10871f980, {{22.0, 3426.0}, {358.0, 331.0}}, Focused
+                                              StaticText, 0x10871fac0, {{22.0, 3431.0}, {330.0, 81.0}}, label: 'The most common case of exponential growth in preindustrial times was probably scholarship.', value: The most common ca..., Focused
+                                              StaticText, 0x10871fc00, {{22.0, 3491.0}, {330.0, 51.0}}, label: 'The more you know, the easier it is to learn new things.', value: The more you know,..., Focused
+                                              StaticText, 0x10871fd40, {{22.0, 3521.0}, {327.0, 111.0}}, label: 'The result, then as now, was that some people were startlingly more knowledgeable than the rest about certain topics.', value: The result, then a..., Focused
+                                              StaticText, 0x10871fe80, {{22.0, 3611.0}, {332.0, 51.0}}, label: 'But this didn't affect customs much either.', value: But this didn't af..., Focused
+                                              StaticText, 0x108724000, {{22.0, 3641.0}, {322.0, 111.0}}, label: 'Although empires of ideas can overlap and there can thus be far more emperors, in preindustrial times this type of empire had little practical effect.', value: Although empires o..., Focused
+                                            Other, 0x108724140, {{22.0, 3776.0}, {358.0, 31.0}}, Focused
+                                              StaticText, 0x108724280, {{15.0, 3781.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x1087243c0, {{22.0, 3781.0}, {11.0, 21.0}}, label: '2', Focused
+                                                StaticText, 0x108724500, {{22.0, 3781.0}, {11.0, 21.0}}, label: '2', value: 2, Focused
+                                              StaticText, 0x108724640, {{32.0, 3781.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                            Other, 0x108724780, {{22.0, 3826.0}, {358.0, 241.0}}, Focused
+                                              StaticText, 0x1087248c0, {{22.0, 3831.0}, {323.0, 21.0}}, label: 'That has changed in the last few centuries.', value: That has changed i..., Focused
+                                              StaticText, 0x108724a00, {{22.0, 3861.0}, {338.0, 51.0}}, label: 'Now the emperors of ideas can design bombs that defeat the emperors of territory.', value: Now the emperors o..., Focused
+                                              StaticText, 0x108724b40, {{22.0, 3921.0}, {307.0, 51.0}}, label: 'But this phenomenon is still so new that we haven't fully assimilated it.', value: But this phenomeno..., Focused
+                                              StaticText, 0x108724c80, {{22.0, 3951.0}, {324.0, 111.0}}, label: 'Few even of the participants realize they're benefitting from exponential growth or ask what they can learn from other instances of it.', value: Few even of the pa..., Focused
+                                            Other, 0x108724dc0, {{22.0, 4086.0}, {358.0, 181.0}}, Focused
+                                              StaticText, 0x108724f00, {{22.0, 4091.0}, {317.0, 51.0}}, label: 'The other source of superlinear returns is embodied in the expression', value: The other source o..., Focused
+                                              StaticText, 0x108725040, {{237.0, 4121.0}, {129.0, 21.0}}, label: '"winner take all."', value: "winner take all.", Focused
+                                              StaticText, 0x108725180, {{22.0, 4151.0}, {326.0, 111.0}}, label: 'In a sports match the relationship between performance and return is a step function: the winning team gets one win whether they do much better or just slightly better.', value: In a sports match ..., Focused
+                                            Other, 0x1087252c0, {{22.0, 4286.0}, {358.0, 31.0}}, Focused
+                                              StaticText, 0x108725400, {{15.0, 4291.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x108725540, {{22.0, 4291.0}, {11.0, 21.0}}, label: '3', Focused
+                                                StaticText, 0x108725680, {{22.0, 4291.0}, {11.0, 21.0}}, label: '3', value: 3, Focused
+                                              StaticText, 0x1087257c0, {{32.0, 4291.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                            Other, 0x108725900, {{22.0, 4335.0}, {358.0, 211.0}}, Focused
+                                              StaticText, 0x108725a40, {{22.0, 4340.0}, {286.0, 51.0}}, label: 'The source of the step function is not competition per se, however.', value: The source of the ..., Focused
+                                              StaticText, 0x108725b80, {{22.0, 4370.0}, {281.0, 51.0}}, label: 'It's that there are thresholds in the outcome.', value: It's that there ar..., Focused
+                                              StaticText, 0x108725cc0, {{22.0, 4430.0}, {309.0, 21.0}}, label: 'You don't need competition to get those.', value: You don't need com..., Focused
+                                              StaticText, 0x108725e00, {{22.0, 4460.0}, {290.0, 81.0}}, label: 'There can be thresholds in situations where you're the only participant, like proving a theorem or hitting a target.', value: There can be thres..., Focused
+                                            Other, 0x108725f40, {{22.0, 4565.0}, {358.0, 301.0}}, Focused
+                                              StaticText, 0x108726080, {{22.0, 4570.0}, {318.0, 81.0}}, label: 'It's remarkable how often a situation with one source of superlinear returns also has the other.', value: It's remarkable ho..., Focused
+                                              StaticText, 0x1087261c0, {{22.0, 4630.0}, {307.0, 141.0}}, label: 'Crossing thresholds leads to exponential growth: the winning side in a battle usually suffers less damage, which makes them more likely to win in the future.', value: Crossing threshold..., Focused
+                                              StaticText, 0x108726300, {{22.0, 4750.0}, {329.0, 111.0}}, label: 'And exponential growth helps you cross thresholds: in a market with network effects, a company that grows fast enough can shut out potential competitors.', value: And exponential gr..., Focused
+                                            Other, 0x108726440, {{22.0, 4885.0}, {358.0, 211.0}}, Focused
+                                              StaticText, 0x108726580, {{22.0, 4890.0}, {337.0, 81.0}}, label: 'Fame is an interesting example of a phenomenon that combines both sources of superlinear returns.', value: Fame is an interes..., Focused
+                                              StaticText, 0x1087266c0, {{22.0, 4950.0}, {354.0, 51.0}}, label: 'Fame grows exponentially because existing fans bring you new ones.', value: Fame grows exponen..., Focused
+                                              StaticText, 0x108726800, {{22.0, 4980.0}, {349.0, 111.0}}, label: 'But the fundamental reason it's so concentrated is thresholds: there's only so much room on the', value: But the fundamenta..., Focused
+                                              StaticText, 0x108726940, {{75.0, 5070.0}, {263.0, 21.0}}, label: 'A-list in the average person's head.', value: A-list in the aver..., Focused
+                                            Other, 0x108726a80, {{22.0, 5115.0}, {358.0, 481.0}}, Focused
+                                              StaticText, 0x108726bc0, {{22.0, 5120.0}, {318.0, 81.0}}, label: 'The most important case combining both sources of superlinear returns may be learning.', value: The most important..., Focused
+                                              StaticText, 0x108726d00, {{22.0, 5180.0}, {320.0, 51.0}}, label: 'Knowledge grows exponentially, but there are also thresholds in it.', value: Knowledge grows ex..., Focused
+                                              StaticText, 0x108726e40, {{22.0, 5210.0}, {329.0, 51.0}}, label: 'Learning to ride a bicycle, for example.', value: Learning to ride a..., Focused
+                                              StaticText, 0x108726f80, {{22.0, 5240.0}, {354.0, 111.0}}, label: 'Some of these thresholds are akin to machine tools: once you learn to read, you're able to learn anything else much faster.', value: Some of these thre..., Focused
+                                              StaticText, 0x1087270c0, {{22.0, 5330.0}, {311.0, 81.0}}, label: 'But the most important thresholds of all are those representing new discoveries.', value: But the most impor..., Focused
+                                              StaticText, 0x108727200, {{22.0, 5390.0}, {324.0, 111.0}}, label: 'Knowledge seems to be fractal in the sense that if you push hard at the boundary of one area of knowledge, you sometimes discover a whole new field.', value: Knowledge seems to..., Focused
+                                              StaticText, 0x108727340, {{22.0, 5510.0}, {321.0, 51.0}}, label: 'And if you do, you get first crack at all the new discoveries to be made in it.', value: And if you do, you..., Focused
+                                              StaticText, 0x108727480, {{22.0, 5540.0}, {314.0, 51.0}}, label: 'Newton did this, and so did Durer and', value: Newton did this, a..., Focused
+                                              StaticText, 0x1087275c0, {{253.0, 5570.0}, {64.0, 21.0}}, label: 'Darwin.', value: Darwin., Focused
+                                            Other, 0x108727700, {{22.0, 5615.0}, {358.0, 91.0}}, Focused
+                                              StaticText, 0x108727840, {{22.0, 5620.0}, {339.0, 51.0}}, label: 'Are there general rules for finding situations with superlinear returns?', value: Are there general ..., Focused
+                                              StaticText, 0x108727980, {{22.0, 5650.0}, {334.0, 51.0}}, label: 'The most obvious one is to seek work that compounds.', value: The most obvious o..., Focused
+                                            Other, 0x108727ac0, {{22.0, 5725.0}, {358.0, 391.0}}, Focused
+                                              StaticText, 0x108727c00, {{22.0, 5730.0}, {314.0, 21.0}}, label: 'There are two ways work can compound.', value: There are two ways..., Focused
+                                              StaticText, 0x108727d40, {{22.0, 5760.0}, {324.0, 81.0}}, label: 'It can compound directly, in the sense that doing well in one cycle causes you to do better in the next.', value: It can compound di..., Focused
+                                              StaticText, 0x108727e80, {{22.0, 5820.0}, {341.0, 81.0}}, label: 'That happens for example when you're building infrastructure, or growing an audience or brand.', value: That happens for e..., Focused
+                                              StaticText, 0x10872c000, {{22.0, 5880.0}, {303.0, 81.0}}, label: 'Or work can compound by teaching you, since learning compounds.', value: Or work can compou..., Focused
+                                              StaticText, 0x10872c140, {{22.0, 5940.0}, {309.0, 81.0}}, label: 'This second case is an interesting one because you may feel you're doing badly as it's happening.', value: This second case i..., Focused
+                                              StaticText, 0x10872c280, {{22.0, 6000.0}, {314.0, 81.0}}, label: 'You may be failing to achieve your immediate goal.', value: You may be failing..., Focused
+                                              StaticText, 0x10872c3c0, {{22.0, 6060.0}, {333.0, 51.0}}, label: 'But if you're learning a lot, then you're getting exponential growth nonetheless.', value: But if you're lear..., Focused
+                                            Other, 0x10872c500, {{22.0, 6135.0}, {358.0, 241.0}}, Focused
+                                              StaticText, 0x10872c640, {{22.0, 6140.0}, {347.0, 51.0}}, label: 'This is one reason Silicon Valley is so tolerant of failure.', value: This is one reason..., Focused
+                                              StaticText, 0x10872c780, {{22.0, 6170.0}, {305.0, 51.0}}, label: 'People in Silicon Valley aren't blindly tolerant of failure.', value: People in Silicon ..., Focused
+                                              StaticText, 0x10872c8c0, {{22.0, 6200.0}, {308.0, 81.0}}, label: 'They'll only continue to bet on you if you're learning from your failures.', value: They'll only conti..., Focused
+                                              StaticText, 0x10872ca00, {{22.0, 6260.0}, {345.0, 111.0}}, label: 'But if you are, you are in fact a good bet: maybe your company didn't grow the way you wanted, but you yourself have, and that should yield results eventually.', value: But if you are, yo..., Focused
+                                            Other, 0x10872cb40, {{22.0, 6395.0}, {358.0, 241.0}}, Focused
+                                              StaticText, 0x10872cc80, {{22.0, 6400.0}, {329.0, 141.0}}, label: 'Indeed, the forms of exponential growth that don't consist of learning are so often intermixed with it that we should probably treat this as the rule rather than the exception.', value: Indeed, the forms ..., Focused
+                                              StaticText, 0x10872cdc0, {{22.0, 6520.0}, {323.0, 51.0}}, label: 'Which yields another heuristic: always be learning.', value: Which yields anoth..., Focused
+                                              StaticText, 0x10872cf00, {{22.0, 6550.0}, {314.0, 81.0}}, label: 'If you're not learning, you're probably not on a path that leads to superlinear returns.', value: If you're not lear..., Focused
+                                            Other, 0x10872d040, {{22.0, 6655.0}, {358.0, 181.0}}, Focused
+                                              StaticText, 0x10872d180, {{22.0, 6660.0}, {180.0, 21.0}}, label: 'But don't overoptimize', value: But don't overopti..., Focused
+                                              StaticText, 0x10872d2c0, {{201.0, 6660.0}, {36.0, 21.0}}, label: 'what', value: what, Focused
+                                              StaticText, 0x10872d400, {{236.0, 6660.0}, {123.0, 21.0}}, label: 'you're learning.', value:  you're learning., Focused
+                                              StaticText, 0x10872d540, {{22.0, 6690.0}, {291.0, 51.0}}, label: 'Don't limit yourself to learning things that are already known to be valuable.', value: Don't limit yourse..., Focused
+                                              StaticText, 0x10872d680, {{22.0, 6750.0}, {315.0, 81.0}}, label: 'You're learning; you don't know for sure yet what's going to be valuable, and if you're too strict you'll lop off the outliers.', value: You're learning; y..., Focused
+                                            Other, 0x10872d7c0, {{22.0, 6855.0}, {358.0, 481.0}}, Focused
+                                              StaticText, 0x10872d900, {{22.0, 6860.0}, {210.0, 21.0}}, label: 'What about step functions?', value: What about step fu..., Focused
+                                              StaticText, 0x10872da40, {{22.0, 6860.0}, {292.0, 81.0}}, label: 'Are there also useful heuristics of the form "seek thresholds" or "seek competition?"', value: Are there also use..., Focused
+                                              StaticText, 0x10872db80, {{22.0, 6920.0}, {304.0, 51.0}}, label: 'Here the situation is trickier.', value: Here the situation..., Focused
+                                              StaticText, 0x10872dcc0, {{22.0, 6950.0}, {320.0, 81.0}}, label: 'The existence of a threshold doesn't guarantee the game will be worth playing.', value: The existence of a..., Focused
+                                              StaticText, 0x10872de00, {{22.0, 7010.0}, {318.0, 111.0}}, label: 'If you play a round of Russian roulette, you'll be in a situation with a threshold, certainly, but in the best case you're no better off.', value: If you play a roun..., Focused
+                                              StaticText, 0x10872df40, {{22.0, 7100.0}, {335.0, 81.0}}, label: '"Seek competition" is similarly useless; what if the prize isn't worth competing for?', value: "Seek competition"..., Focused
+                                              StaticText, 0x10872e080, {{22.0, 7160.0}, {343.0, 171.0}}, label: 'Sufficiently fast exponential growth guarantees both the shape and magnitude of the return curve — because something that grows fast enough will grow big even if it's trivially small at first — but thresholds only guarantee the shape.', value: Sufficiently fast ..., Focused
+                                            Other, 0x10872e1c0, {{22.0, 7355.0}, {358.0, 31.0}}, Focused
+                                              StaticText, 0x10872e300, {{15.0, 7360.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x10872e440, {{22.0, 7360.0}, {11.0, 21.0}}, label: '4', Focused
+                                                StaticText, 0x10872e580, {{22.0, 7360.0}, {11.0, 21.0}}, label: '4', value: 4, Focused
+                                              StaticText, 0x10872e6c0, {{32.0, 7360.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                            Other, 0x10872e800, {{22.0, 7405.0}, {358.0, 271.0}}, Focused
+                                              StaticText, 0x10872e940, {{22.0, 7410.0}, {353.0, 81.0}}, label: 'A principle for taking advantage of thresholds has to include a test to ensure the game is worth playing.', value: A principle for ta..., Focused
+                                              StaticText, 0x10872ea80, {{22.0, 7470.0}, {321.0, 111.0}}, label: 'Here's one that does: if you come across something that's mediocre yet still popular, it could be a good idea to replace it.', value: Here's one that do..., Focused
+                                              StaticText, 0x10872ebc0, {{22.0, 7560.0}, {301.0, 111.0}}, label: 'For example, if a company makes a product that people dislike yet still buy, then presumably they'd buy a better alternative if you made one.', value: For example, if a ..., Focused
+                                            Other, 0x10872ed00, {{22.0, 7695.0}, {358.0, 31.0}}, Focused
+                                              StaticText, 0x10872ee40, {{15.0, 7700.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x10872ef80, {{22.0, 7700.0}, {11.0, 21.0}}, label: '5', Focused
+                                                StaticText, 0x10872f0c0, {{22.0, 7700.0}, {11.0, 21.0}}, label: '5', value: 5, Focused
+                                              StaticText, 0x10872f200, {{32.0, 7700.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                            Other, 0x10872f340, {{22.0, 7745.0}, {358.0, 631.0}}, Focused
+                                              StaticText, 0x10872f480, {{22.0, 7750.0}, {298.0, 51.0}}, label: 'It would be great if there were a way to find promising intellectual thresholds.', value: It would be great ..., Focused
+                                              StaticText, 0x10872f5c0, {{22.0, 7780.0}, {308.0, 81.0}}, label: 'Is there a way to tell which questions have whole new fields beyond them?', value: Is there a way to ..., Focused
+                                              StaticText, 0x10872f700, {{22.0, 7840.0}, {327.0, 171.0}}, label: 'I doubt we could ever predict this with certainty, but the prize is so valuable that it would be useful to have predictors that were even a little better than random, and there's hope of finding those.', value: I doubt we could e..., Focused
+                                              StaticText, 0x10872f840, {{22.0, 7990.0}, {306.0, 51.0}}, label: 'We can to some degree predict when a research problem', value: We can to some deg..., Focused
+                                              StaticText, 0x10872f980, {{277.0, 8020.0}, {29.0, 21.0}}, label: 'isn't', value: isn't, Focused
+                                              StaticText, 0x10872fac0, {{22.0, 8020.0}, {330.0, 81.0}}, label: 'likely to lead to new discoveries: when it seems legit but boring.', value:  likely to lead to..., Focused
+                                              StaticText, 0x10872fc00, {{22.0, 8080.0}, {326.0, 81.0}}, label: 'Whereas the kind that do lead to new discoveries tend to seem very mystifying, but perhaps unimportant.', value: Whereas the kind t..., Focused
+                                              StaticText, 0x10872fd40, {{22.0, 8170.0}, {335.0, 111.0}}, label: '(If they were mystifying and obviously important, they'd be famous open questions with lots of people already working on them.)', value: (If they were myst..., Focused
+                                              StaticText, 0x10872fe80, {{22.0, 8260.0}, {327.0, 51.0}}, label: 'So one heuristic here is to be driven by curiosity rather than careerism', value: So one heuristic h..., Focused
+                                              StaticText, 0x108730000, {{22.0, 8290.0}, {302.0, 81.0}}, label: '— to give free rein to your curiosity instead of working on what you're supposed to.', value: — to give free rei..., Focused
+                                            Other, 0x108730140, {{22.0, 8395.0}, {358.0, 211.0}}, Focused
+                                              StaticText, 0x108730280, {{22.0, 8400.0}, {299.0, 81.0}}, label: 'The prospect of superlinear returns for performance is an exciting one for the ambitious.', value: The prospect of su..., Focused
+                                              StaticText, 0x1087303c0, {{22.0, 8460.0}, {319.0, 81.0}}, label: 'And there's good news in this department: this territory is expanding in both directions.', value: And there's good n..., Focused
+                                              StaticText, 0x108730500, {{22.0, 8520.0}, {353.0, 81.0}}, label: 'There are more types of work in which you can get superlinear returns, and the returns themselves are growing.', value: There are more typ..., Focused
+                                            Other, 0x108730640, {{22.0, 8625.0}, {358.0, 121.0}}, Focused
+                                              StaticText, 0x108730780, {{22.0, 8630.0}, {347.0, 111.0}}, label: 'There are two reasons for this, though they're so closely intertwined that they're more like one and a half: progress in technology, and the decreasing importance of organizations.', value: There are two reas..., Focused
+                                            Other, 0x1087308c0, {{22.0, 8764.0}, {358.0, 481.0}}, Focused
+                                              StaticText, 0x108730a00, {{22.0, 8769.0}, {316.0, 81.0}}, label: 'Fifty years ago it used to be much more necessary to be part of an organization to work on ambitious projects.', value: Fifty years ago it..., Focused
+                                              StaticText, 0x108730b40, {{22.0, 8829.0}, {328.0, 111.0}}, label: 'It was the only way to get the resources you needed, the only way to have colleagues, and the only way to get distribution.', value: It was the only wa..., Focused
+                                              StaticText, 0x108730c80, {{22.0, 8919.0}, {312.0, 81.0}}, label: 'So in 1970 your prestige was in most cases the prestige of the organization you belonged to.', value: So in 1970 your pr..., Focused
+                                              StaticText, 0x108730dc0, {{22.0, 8979.0}, {326.0, 111.0}}, label: 'And prestige was an accurate predictor, because if you weren't part of an organization, you weren't likely to achieve much.', value: And prestige was a..., Focused
+                                              StaticText, 0x108730f00, {{22.0, 9069.0}, {328.0, 141.0}}, label: 'There were a handful of exceptions, most notably artists and writers, who worked alone using inexpensive tools and had their own brands.', value: There were a handf..., Focused
+                                              StaticText, 0x108731040, {{22.0, 9189.0}, {307.0, 51.0}}, label: 'But even they were at the mercy of organizations for reaching audiences.', value: But even they were..., Focused
+                                            Other, 0x108731180, {{22.0, 9264.0}, {358.0, 31.0}}, Focused
+                                              StaticText, 0x1087312c0, {{15.0, 9269.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x108731400, {{22.0, 9269.0}, {11.0, 21.0}}, label: '6', Focused
+                                                StaticText, 0x108731540, {{22.0, 9269.0}, {11.0, 21.0}}, label: '6', value: 6, Focused
+                                              StaticText, 0x108731680, {{32.0, 9269.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                            Other, 0x1087317c0, {{22.0, 9314.0}, {358.0, 271.0}}, Focused
+                                              StaticText, 0x108731900, {{22.0, 9319.0}, {346.0, 51.0}}, label: 'A world dominated by organizations damped variation in the returns for performance.', value: A world dominated ..., Focused
+                                              StaticText, 0x108731a40, {{22.0, 9349.0}, {343.0, 81.0}}, label: 'But this world has eroded significantly just in my lifetime.', value: But this world has..., Focused
+                                              StaticText, 0x108731b80, {{22.0, 9409.0}, {341.0, 81.0}}, label: 'Now a lot more people can have the freedom that artists and writers had in the 20th century.', value: Now a lot more peo..., Focused
+                                              StaticText, 0x108731cc0, {{22.0, 9469.0}, {341.0, 111.0}}, label: 'There are lots of ambitious projects that don't require much initial funding, and lots of new ways to learn, make money, find colleagues, and reach audiences.', value: There are lots of ..., Focused
+                                            Other, 0x108731e00, {{22.0, 9604.0}, {358.0, 181.0}}, Focused
+                                              StaticText, 0x108731f40, {{22.0, 9609.0}, {332.0, 81.0}}, label: 'There's still plenty of the old world left, but the rate of change has been dramatic by historical standards.', value: There's still plen..., Focused
+                                              StaticText, 0x108732080, {{22.0, 9669.0}, {328.0, 51.0}}, label: 'Especially considering what's at stake.', value: Especially conside..., Focused
+                                              StaticText, 0x1087321c0, {{22.0, 9699.0}, {277.0, 81.0}}, label: 'It's hard to imagine a more fundamental change than one in the returns for performance.', value: It's hard to imagi..., Focused
+                                            Other, 0x108732300, {{22.0, 9804.0}, {358.0, 451.0}}, Focused
+                                              StaticText, 0x108732440, {{22.0, 9809.0}, {329.0, 51.0}}, label: 'Without the damping effect of institutions, there will be more variation in outcomes.', value: Without the dampin..., Focused
+                                              StaticText, 0x108732580, {{22.0, 9869.0}, {326.0, 111.0}}, label: 'Which doesn't imply everyone will be better off: people who do well will do even better, but those who do badly will do worse.', value: Which doesn't impl..., Focused
+                                              StaticText, 0x1087326c0, {{22.0, 9959.0}, {309.0, 51.0}}, label: 'That's an important point to bear in mind.', value: That's an importan..., Focused
+                                              StaticText, 0x108732800, {{22.0, 9989.0}, {311.0, 51.0}}, label: 'Exposing oneself to superlinear returns is not for everyone.', value: Exposing oneself t..., Focused
+                                              StaticText, 0x108732940, {{22.0, 10019.0}, {308.0, 51.0}}, label: 'Most people will be better off as part of the pool.', value: Most people will b..., Focused
+                                              StaticText, 0x108732a80, {{22.0, 10049.0}, {320.0, 51.0}}, label: 'So who should shoot for superlinear returns?', value: So who should shoo..., Focused
+                                              StaticText, 0x108732bc0, {{22.0, 10109.0}, {324.0, 141.0}}, label: 'Ambitious people of two types: those who know they're so good that they'll be net ahead in a world with higher variation, and those, particularly the young, who can afford to risk trying it to find out.', value: Ambitious people o..., Focused
+                                            Other, 0x108732d00, {{22.0, 10274.0}, {358.0, 31.0}}, Focused
+                                              StaticText, 0x108732e40, {{15.0, 10279.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x108732f80, {{22.0, 10279.0}, {11.0, 21.0}}, label: '7', Focused
+                                                StaticText, 0x1087330c0, {{22.0, 10279.0}, {11.0, 21.0}}, label: '7', value: 7, Focused
+                                              StaticText, 0x108733200, {{32.0, 10279.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                            Other, 0x108733340, {{22.0, 10324.0}, {358.0, 241.0}}, Focused
+                                              StaticText, 0x108733480, {{22.0, 10329.0}, {306.0, 81.0}}, label: 'The switch away from institutions won't simply be an exodus of their current inhabitants.', value: The switch away fr..., Focused
+                                              StaticText, 0x1087335c0, {{22.0, 10389.0}, {325.0, 51.0}}, label: 'Many of the new winners will be people they'd never have let in.', value: Many of the new wi..., Focused
+                                              StaticText, 0x108733700, {{22.0, 10419.0}, {352.0, 141.0}}, label: 'So the resulting democratization of opportunity will be both greater and more authentic than any tame intramural version the institutions themselves might have cooked up.', value: So the resulting d..., Focused
+                                            Other, 0x108733840, {{22.0, 10584.0}, {358.0, 121.0}}, Focused
+                                              StaticText, 0x108733980, {{22.0, 10589.0}, {295.0, 51.0}}, label: 'Not everyone is happy about this great unlocking of ambition.', value: Not everyone is ha..., Focused
+                                              StaticText, 0x108733ac0, {{22.0, 10619.0}, {312.0, 81.0}}, label: 'It threatens some vested interests and contradicts some ideologies.', value: It threatens some ..., Focused
+                                              StaticText, 0x108733c00, {{146.0, 10679.0}, {6.0, 21.0}}, value:  , Focused
+                                            Other, 0x108733d40, {{22.0, 10724.0}, {358.0, 91.0}}, Focused
+                                              StaticText, 0x108733e80, {{15.0, 10729.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x108738000, {{22.0, 10729.0}, {11.0, 21.0}}, label: '8', Focused
+                                                StaticText, 0x108738140, {{22.0, 10729.0}, {11.0, 21.0}}, label: '8', value: 8, Focused
+                                              StaticText, 0x108738280, {{32.0, 10729.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                              StaticText, 0x1087383c0, {{22.0, 10729.0}, {301.0, 51.0}}, label: 'But if you're an ambitious individual it's good news for you.', value: But if you're an a..., Focused
+                                              StaticText, 0x108738500, {{22.0, 10759.0}, {299.0, 51.0}}, label: 'How should you take advantage of it?', value: How should you tak..., Focused
+                                            Other, 0x108738640, {{22.0, 10834.0}, {358.0, 361.0}}, Focused
+                                              StaticText, 0x108738780, {{22.0, 10839.0}, {309.0, 81.0}}, label: 'The most obvious way to take advantage of superlinear returns for performance is by doing exceptionally good work.', value: The most obvious w..., Focused
+                                              StaticText, 0x1087388c0, {{22.0, 10929.0}, {302.0, 51.0}}, label: 'At the far end of the curve, incremental effort is a bargain.', value: At the far end of ..., Focused
+                                              StaticText, 0x108738a00, {{22.0, 10959.0}, {324.0, 171.0}}, label: 'All the more so because there's less competition at the far end — and not just for the obvious reason that it's hard to do something exceptionally well, but also because people find the prospect so intimidating that few even try.', value: All the more so be..., Focused
+                                              StaticText, 0x108738b40, {{22.0, 11139.0}, {351.0, 51.0}}, label: 'Which means it's not just a bargain to do exceptional work, but a bargain even to try to.', value: Which means it's n..., Focused
+                                            Other, 0x108738c80, {{22.0, 11214.0}, {358.0, 271.0}}, Focused
+                                              StaticText, 0x108738dc0, {{22.0, 11219.0}, {311.0, 111.0}}, label: 'There are many variables that affect how good your work is, and if you want to be an outlier you need to get nearly all of them right.', value: There are many var..., Focused
+                                              StaticText, 0x108738f00, {{22.0, 11309.0}, {336.0, 81.0}}, label: 'For example, to do something exceptionally well, you have to be interested in it.', value: For example, to do..., Focused
+                                              StaticText, 0x108739040, {{61.0, 11369.0}, {228.0, 21.0}}, label: 'Mere diligence is not enough.', value: Mere diligence is ..., Focused
+                                              StaticText, 0x108739180, {{22.0, 11369.0}, {337.0, 111.0}}, label: 'So in a world with superlinear returns, it's even more valuable to know what you're interested in, and to find ways to work on it.', value: So in a world with..., Focused
+                                            Other, 0x1087392c0, {{22.0, 11504.0}, {358.0, 181.0}}, Focused
+                                              StaticText, 0x108739400, {{15.0, 11509.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x108739540, {{22.0, 11509.0}, {11.0, 21.0}}, label: '9', Focused
+                                                StaticText, 0x108739680, {{22.0, 11509.0}, {11.0, 21.0}}, label: '9', value: 9, Focused
+                                              StaticText, 0x1087397c0, {{32.0, 11509.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                              StaticText, 0x108739900, {{22.0, 11509.0}, {325.0, 51.0}}, label: 'It will also be important to choose work that suits your circumstances.', value: It will also be im..., Focused
+                                              StaticText, 0x108739a40, {{22.0, 11539.0}, {351.0, 141.0}}, label: 'For example, if there's a kind of work that inherently requires a huge expenditure of time and energy, it will be increasingly valuable to do it when you're young and don't yet have children.', value: For example, if th..., Focused
+                                            Other, 0x108739b80, {{22.0, 11704.0}, {358.0, 121.0}}, Focused
+                                              StaticText, 0x108739cc0, {{22.0, 11709.0}, {314.0, 51.0}}, label: 'There's a surprising amount of technique to doing great work.', value: There's a surprisi..., Focused
+                                              StaticText, 0x108739e00, {{22.0, 11739.0}, {310.0, 51.0}}, label: 'It's not just a matter of trying hard.', value: It's not just a ma..., Focused
+                                              StaticText, 0x108739f40, {{22.0, 11769.0}, {294.0, 51.0}}, label: 'I'm going to take a shot giving a recipe in one paragraph.', value: I'm going to take ..., Focused
+                                            Other, 0x10873a080, {{22.0, 11844.0}, {358.0, 631.0}}, Focused
+                                              StaticText, 0x10873a1c0, {{22.0, 11849.0}, {313.0, 51.0}}, label: 'Choose work you have a natural aptitude for and a deep interest in.', value: Choose work you ha..., Focused
+                                              StaticText, 0x10873a300, {{22.0, 11879.0}, {329.0, 111.0}}, label: 'Develop a habit of working on your own projects; it doesn't matter what they are so long as you find them excitingly ambitious.', value: Develop a habit of..., Focused
+                                              StaticText, 0x10873a440, {{22.0, 11969.0}, {331.0, 111.0}}, label: 'Work as hard as you can without burning out, and this will eventually bring you to one of the frontiers of knowledge.', value: Work as hard as yo..., Focused
+                                              StaticText, 0x10873a580, {{22.0, 12059.0}, {313.0, 51.0}}, label: 'These look smooth from a distance, but up close they're full of gaps.', value: These look smooth ..., Focused
+                                              StaticText, 0x10873a6c0, {{22.0, 12119.0}, {326.0, 81.0}}, label: 'Notice and explore such gaps, and if you're lucky one will expand into a whole new field.', value: Notice and explore..., Focused
+                                              StaticText, 0x10873a800, {{22.0, 12179.0}, {316.0, 81.0}}, label: 'Take as much risk as you can afford; if you're not failing occasionally you're probably being too conservative.', value: Take as much risk ..., Focused
+                                              StaticText, 0x10873a940, {{22.0, 12239.0}, {320.0, 51.0}}, label: 'Seek out the best colleagues.', value: Seek out the best ..., Focused
+                                              StaticText, 0x10873aa80, {{22.0, 12269.0}, {330.0, 51.0}}, label: 'Develop good taste and learn from the best examples.', value: Develop good taste..., Focused
+                                              StaticText, 0x10873abc0, {{22.0, 12299.0}, {309.0, 51.0}}, label: 'Be honest, especially with yourself.', value: Be honest, especia..., Focused
+                                              StaticText, 0x10873ad00, {{22.0, 12329.0}, {342.0, 81.0}}, label: 'Exercise and eat and sleep well and avoid the more dangerous drugs.', value: Exercise and eat a..., Focused
+                                              StaticText, 0x10873ae40, {{72.0, 12389.0}, {288.0, 21.0}}, label: 'When in doubt, follow your curiosity.', value: When in doubt, fol..., Focused
+                                              StaticText, 0x10873af80, {{22.0, 12419.0}, {325.0, 51.0}}, label: 'It never lies, and it knows more than you do about what's worth paying attention to.', value: It never lies, and..., Focused
+                                            Other, 0x10873b0c0, {{22.0, 12494.0}, {358.0, 31.0}}, Focused
+                                              StaticText, 0x10873b200, {{15.0, 12499.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x10873b340, {{22.0, 12499.0}, {21.0, 21.0}}, label: '10', Focused
+                                                StaticText, 0x10873b480, {{22.0, 12499.0}, {21.0, 21.0}}, label: '10', value: 10, Focused
+                                              StaticText, 0x10873b5c0, {{42.0, 12499.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                            Other, 0x10873b700, {{22.0, 12544.0}, {358.0, 331.0}}, Focused
+                                              StaticText, 0x10873b840, {{22.0, 12549.0}, {324.0, 51.0}}, label: 'And there is of course one other thing you need: to be lucky.', value: And there is of co..., Focused
+                                              StaticText, 0x10873b980, {{22.0, 12579.0}, {314.0, 111.0}}, label: 'Luck is always a factor, but it's even more of a factor when you're working on your own rather than as part of an organization.', value: Luck is always a f..., Focused
+                                              StaticText, 0x10873bac0, {{22.0, 12669.0}, {326.0, 141.0}}, label: 'And though there are some valid aphorisms about luck being where preparedness meets opportunity and so on, there's also a component of true chance that you can't do anything about.', value: And though there a..., Focused
+                                              StaticText, 0x10873bc00, {{22.0, 12819.0}, {286.0, 21.0}}, label: 'The solution is to take multiple shots.', value: The solution is to..., Focused
+                                              StaticText, 0x10873bd40, {{22.0, 12819.0}, {342.0, 51.0}}, label: 'Which is another reason to start taking risks early.', value: Which is another r..., Focused
+                                            Other, 0x10873be80, {{22.0, 12893.0}, {358.0, 181.0}}, Focused
+                                              StaticText, 0x10874c000, {{22.0, 12898.0}, {336.0, 51.0}}, label: 'The best example of a field with superlinear returns is probably science.', value: The best example o..., Focused
+                                              StaticText, 0x10874c140, {{22.0, 12928.0}, {349.0, 141.0}}, label: 'It has exponential growth, in the form of learning, combined with thresholds at the extreme edge of performance — literally at the limits of knowledge.', value: It has exponential..., Focused
+                                            Other, 0x10874c280, {{22.0, 13093.0}, {358.0, 181.0}}, Focused
+                                              StaticText, 0x10874c3c0, {{22.0, 13098.0}, {323.0, 111.0}}, label: 'The result has been a level of inequality in scientific discovery that makes the wealth inequality of even the most stratified societies seem mild by comparison.', value: The result has bee..., Focused
+                                              StaticText, 0x10874c500, {{22.0, 13188.0}, {343.0, 81.0}}, label: 'Newton's discoveries were arguably greater than all his contemporaries' combined.', value: Newton's discoveri..., Focused
+                                            Other, 0x10874c640, {{22.0, 13293.0}, {358.0, 31.0}}, Focused
+                                              StaticText, 0x10874c780, {{15.0, 13298.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x10874c8c0, {{22.0, 13298.0}, {21.0, 21.0}}, label: '11', Focused
+                                                StaticText, 0x10874ca00, {{22.0, 13298.0}, {21.0, 21.0}}, label: '11', value: 11, Focused
+                                              StaticText, 0x10874cb40, {{42.0, 13298.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                            Other, 0x10874cc80, {{22.0, 13343.0}, {358.0, 121.0}}, Focused
+                                              StaticText, 0x10874cdc0, {{22.0, 13348.0}, {345.0, 51.0}}, label: 'This point may seem obvious, but it might be just as well to spell it out.', value: This point may see..., Focused
+                                              StaticText, 0x10874cf00, {{22.0, 13378.0}, {344.0, 51.0}}, label: 'Superlinear returns imply inequality.', value: Superlinear return..., Focused
+                                              StaticText, 0x10874d040, {{22.0, 13408.0}, {336.0, 51.0}}, label: 'The steeper the return curve, the greater the variation in outcomes.', value: The steeper the re..., Focused
+                                            Other, 0x10874d180, {{22.0, 13483.0}, {358.0, 211.0}}, Focused
+                                              StaticText, 0x10874d2c0, {{22.0, 13488.0}, {330.0, 141.0}}, label: 'In fact, the correlation between superlinear returns and inequality is so strong that it yields another heuristic for finding work of this type: look for fields where a few big winners outperform everyone else.', value: In fact, the corre..., Focused
+                                              StaticText, 0x10874d400, {{22.0, 13608.0}, {344.0, 81.0}}, label: 'A kind of work where everyone does about the same is unlikely to be one with superlinear returns.', value: A kind of work whe..., Focused
+                                            Other, 0x10874d540, {{22.0, 13713.0}, {358.0, 511.0}}, Focused
+                                              StaticText, 0x10874d680, {{22.0, 13718.0}, {305.0, 51.0}}, label: 'What are fields where a few big winners outperform everyone else?', value: What are fields wh..., Focused
+                                              StaticText, 0x10874d7c0, {{22.0, 13748.0}, {318.0, 111.0}}, label: 'Here are some obvious ones: sports, politics, art, music, acting, directing, writing, math, science, starting companies, and investing.', value: Here are some obvi..., Focused
+                                              StaticText, 0x10874d900, {{22.0, 13838.0}, {331.0, 111.0}}, label: 'In sports the phenomenon is due to externally imposed thresholds; you only need to be a few percent faster to win every race.', value: In sports the phen..., Focused
+                                              StaticText, 0x10874da40, {{22.0, 13928.0}, {308.0, 81.0}}, label: 'In politics, power grows much as it did in the days of emperors.', value: In politics, power..., Focused
+                                              StaticText, 0x10874db80, {{22.0, 13988.0}, {316.0, 111.0}}, label: 'And in some of the other fields (including politics) success is driven largely by fame, which has its own source of superlinear growth.', value: And in some of the..., Focused
+                                              StaticText, 0x10874dcc0, {{22.0, 14078.0}, {328.0, 141.0}}, label: 'But when we exclude sports and politics and the effects of fame, a remarkable pattern emerges: the remaining list is exactly the same as the list of fields where you have to be', value: But when we exclud..., Focused
+                                            Other, 0x10874de00, {{22.0, 14243.0}, {358.0, 31.0}}, Focused
+                                              Link, 0x10874df40, {{22.0, 14248.0}, {164.0, 21.0}}, label: 'independent-minded', Focused
+                                                StaticText, 0x10874e080, {{22.0, 14248.0}, {164.0, 21.0}}, label: 'independent-minded', value: independent-minded, Focused
+                                            Other, 0x10874e1c0, {{22.0, 14293.0}, {358.0, 61.0}}, Focused
+                                              StaticText, 0x10874e300, {{22.0, 14298.0}, {312.0, 51.0}}, label: 'to succeed — where your ideas have to be not just correct, but novel as well.', value: to succeed — where..., Focused
+                                              StaticText, 0x10874e440, {{280.0, 14328.0}, {7.0, 21.0}}, label: '[', value: [, Focused
+                                              Link, 0x10874e580, {{286.0, 14328.0}, {22.0, 21.0}}, label: '12', Focused
+                                                StaticText, 0x10874e6c0, {{286.0, 14328.0}, {22.0, 21.0}}, label: '12', value: 12, Focused
+                                              StaticText, 0x10874e800, {{307.0, 14328.0}, {7.0, 21.0}}, label: ']', value: ], Focused
+                                            Other, 0x10874e940, {{22.0, 14373.0}, {358.0, 271.0}}, Focused
+                                              StaticText, 0x10874ea80, {{22.0, 14378.0}, {276.0, 21.0}}, label: 'This is obviously the case in science.', value: This is obviously ..., Focused
+                                              StaticText, 0x10874ebc0, {{22.0, 14378.0}, {310.0, 81.0}}, label: 'You can't publish papers saying things that other people have already said.', value: You can't publish ..., Focused
+                                              StaticText, 0x10874ed00, {{22.0, 14438.0}, {292.0, 51.0}}, label: 'But it's just as true in investing, for example.', value: But it's just as t..., Focused
+                                              StaticText, 0x10874ee40, {{22.0, 14468.0}, {329.0, 171.0}}, label: 'It's only useful to believe that a company will do well if most other investors don't; if everyone else thinks the company will do well, then its stock price will already reflect that, and there's no room to make money.', value: It's only useful t..., Focused
+                                            Other, 0x10874ef80, {{22.0, 14663.0}, {358.0, 211.0}}, Focused
+                                              StaticText, 0x10874f0c0, {{22.0, 14668.0}, {314.0, 21.0}}, label: 'What else can we learn from these fields?', value: What else can we l..., Focused
+                                              StaticText, 0x10874f200, {{22.0, 14698.0}, {324.0, 51.0}}, label: 'In all of them you have to put in the initial effort.', value: In all of them you..., Focused
+                                              StaticText, 0x10874f340, {{73.0, 14728.0}, {294.0, 21.0}}, label: 'Superlinear returns seem small at first.', value: Superlinear return..., Focused
+                                              StaticText, 0x10874f480, {{22.0, 14758.0}, {85.0, 21.0}}, label: 'At this rate,', value: At this rate,, Focused
+                                              StaticText, 0x10874f5c0, {{106.0, 14758.0}, {214.0, 21.0}}, label: 'you find yourself thinking,', value:  you find yourself..., Focused
+                                              StaticText, 0x10874f700, {{22.0, 14758.0}, {317.0, 51.0}}, label: 'I'll never get anywhere.', value: I'll never get any..., Focused
+                                              StaticText, 0x10874f840, {{22.0, 14788.0}, {345.0, 81.0}}, label: 'But because the reward curve rises so steeply at the far end, it's worth taking extraordinary measures to get there.', value: But because the re..., Focused
+                                            Other, 0x10874f980, {{22.0, 14893.0}, {358.0, 331.0}}, Focused
+                                              StaticText, 0x10874fac0, {{22.0, 14898.0}, {294.0, 51.0}}, label: 'In the startup world, the name for this principle is "do things that don't scale."', value: In the startup wor..., Focused
+                                              StaticText, 0x10874fc00, {{22.0, 14928.0}, {326.0, 141.0}}, label: 'If you pay a ridiculous amount of attention to your tiny initial set of customers, ideally you'll kick off exponential growth by word of mouth.', value: If you pay a ridic..., Focused
+                                              StaticText, 0x10874fd40, {{22.0, 15048.0}, {335.0, 51.0}}, label: 'But this same principle applies to anything that grows exponentially.', value: But this same prin..., Focused
+                                              StaticText, 0x10874fe80, {{22.0, 15078.0}, {344.0, 51.0}}, label: 'Learning, for example.', value: Learning, for exam..., Focused
+                                              StaticText, 0x108754000, {{22.0, 15108.0}, {320.0, 51.0}}, label: 'When you first start learning something, you feel lost.', value: When you first sta..., Focused
+                                              StaticText, 0x108754140, {{22.0, 15138.0}, {355.0, 81.0}}, label: 'But it's worth making the initial effort to get a toehold, because the more you learn, the easier it will get.', value: But it's worth mak..., Focused
+                                            Other, 0x108754280, {{22.0, 15243.0}, {358.0, 421.0}}, Focused
+                                              StaticText, 0x1087543c0, {{22.0, 15248.0}, {333.0, 81.0}}, label: 'There's another more subtle lesson in the list of fields with superlinear returns: not to equate work with a job.', value: There's another mo..., Focused
+                                              StaticText, 0x108754500, {{204.0, 15308.0}, {119.0, 21.0}}, label: 'For most of the', value: For most of the, Focused
+                                              StaticText, 0x108754640, {{22.0, 15308.0}, {343.0, 141.0}}, label: '20th century the two were identical for nearly everyone, and as a result we've inherited a custom that equates productivity with having a job.', value: 20th century the t..., Focused
+                                              StaticText, 0x108754780, {{22.0, 15428.0}, {324.0, 51.0}}, label: 'Even now to most people the phrase "your work" means their job.', value: Even now to most p..., Focused
+                                              StaticText, 0x1087548c0, {{22.0, 15458.0}, {342.0, 81.0}}, label: 'But to a writer or artist or scientist it means whatever they're currently studying or creating.', value: But to a writer or..., Focused
+                                              StaticText, 0x108754a00, {{22.0, 15518.0}, {325.0, 111.0}}, label: 'For someone like that, their work is something they carry with them from job to job, if they have jobs at all.', value: For someone like t..., Focused
+                                              StaticText, 0x108754b40, {{22.0, 15608.0}, {321.0, 51.0}}, label: 'It may be done for an employer, but it's part of their portfolio.', value: It may be done for..., Focused
+                                            Other, 0x108754c80, {{22.0, 15683.0}, {358.0, 301.0}}, Focused
+                                              StaticText, 0x108754dc0, {{22.0, 15688.0}, {353.0, 81.0}}, label: 'It's an intimidating prospect to enter a field where a few big winners outperform everyone else.', value: It's an intimidati..., Focused
+                                              StaticText, 0x108754f00, {{22.0, 15748.0}, {321.0, 51.0}}, label: 'Some people do this deliberately, but you don't need to.', value: Some people do thi..., Focused
+                                              StaticText, 0x108755040, {{22.0, 15778.0}, {335.0, 81.0}}, label: 'If you have sufficient natural ability and you follow your curiosity sufficiently far, you'll end up in one.', value: If you have suffic..., Focused
+                                              StaticText, 0x108755180, {{22.0, 15838.0}, {329.0, 141.0}}, label: 'Your curiosity won't let you be interested in boring questions, and interesting questions tend to create fields with superlinear returns if they're not already part of one.', value: Your curiosity won..., Focused
+                                            Other, 0x1087552c0, {{22.0, 16003.0}, {358.0, 271.0}}, Focused
+                                              StaticText, 0x108755400, {{22.0, 16008.0}, {311.0, 51.0}}, label: 'The territory of superlinear returns is by no means static.', value: The territory of s..., Focused
+                                              StaticText, 0x108755540, {{22.0, 16038.0}, {321.0, 51.0}}, label: 'Indeed, the most extreme returns come from expanding it.', value: Indeed, the most e..., Focused
+                                              StaticText, 0x108755680, {{22.0, 16068.0}, {340.0, 111.0}}, label: 'So while both ambition and curiosity can get you into this territory, curiosity may be the more powerful of the two.', value: So while both ambi..., Focused
+                                              StaticText, 0x1087557c0, {{22.0, 16158.0}, {352.0, 111.0}}, label: 'Ambition tends to make you climb existing peaks, but if you stick close enough to an interesting enough question, it may grow into a mountain beneath you.', value: Ambition tends to ..., Focused
+                                            Other, 0x108755900, {{22.0, 16315.0}, {358.0, 25.0}}, label: 'Notes', value: 2, Focused
+                                              StaticText, 0x108755a40, {{22.0, 16316.0}, {49.0, 22.0}}, label: 'Notes', value: Notes, Focused
+                                            Other, 0x108755b80, {{22.0, 16352.0}, {358.0, 193.0}}, Focused
+                                              StaticText, 0x108755cc0, {{22.0, 16355.0}, {328.0, 186.0}}, label: 'There's a limit to how sharply you can distinguish between effort, performance, and return, because they're not sharply distinguished in fact. What counts as return to one person might be performance to another. But though the borders of these concepts are blurry, they're not meaningless. I've tried to write about them as precisely as I could without crossing into error.', value: There's a limit to..., Focused
+                                            Other, 0x108755e00, {{22.0, 16561.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x108755f40, {{16.0, 16564.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x108756080, {{22.0, 16601.0}, {358.0, 97.0}}, Focused
+                                              StaticText, 0x1087561c0, {{22.0, 16604.0}, {326.0, 90.0}}, label: '1] Evolution itself is probably the most pervasive example of superlinear returns for performance. But this is hard for us to empathize with because we're not the recipients; we're the returns.', value: 1] Evolution itsel..., Focused
+                                            Other, 0x108756300, {{22.0, 16713.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x108756440, {{16.0, 16716.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x108756580, {{22.0, 16754.0}, {358.0, 145.0}}, Focused
+                                              StaticText, 0x1087566c0, {{22.0, 16757.0}, {337.0, 138.0}}, label: '2] Knowledge did of course have a practical effect before the Industrial Revolution. The development of agriculture changed human life completely. But this kind of change was the result of broad, gradual improvements in technique, not the discoveries of a few exceptionally learned people.', value: 2] Knowledge did o..., Focused
+                                            Other, 0x108756800, {{22.0, 16914.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x108756940, {{16.0, 16917.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x108756a80, {{22.0, 16954.0}, {358.0, 193.0}}, Focused
+                                              StaticText, 0x108756bc0, {{22.0, 16957.0}, {339.0, 186.0}}, label: '3] It's not mathematically correct to describe a step function as superlinear, but a step function starting from zero works like a superlinear function when it describes the reward curve for effort by a rational actor. If it starts at zero then the part before the step is below any linearly increasing return, and the part after the step must be above the necessary return at that point or no one would bother.', value: 3] It's not mathem..., Focused
+                                            Other, 0x108756d00, {{22.0, 17163.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x108756e40, {{16.0, 17166.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x108756f80, {{22.0, 17203.0}, {358.0, 193.0}}, Focused
+                                              StaticText, 0x1087570c0, {{22.0, 17206.0}, {331.0, 186.0}}, label: '4] Seeking competition could be a good heuristic in the sense that some people find it motivating. It's also somewhat of a guide to promising problems, because it's a sign that other people find them promising. But it's a very imperfect sign: often there's a clamoring crowd chasing some problem, and they all end up being trumped by someone quietly working on another one.', value: 4] Seeking competi..., Focused
+                                            Other, 0x108757200, {{22.0, 17411.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x108757340, {{16.0, 17414.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x108757480, {{22.0, 17452.0}, {358.0, 193.0}}, Focused
+                                              StaticText, 0x1087575c0, {{22.0, 17455.0}, {304.0, 186.0}}, label: '5] Not always, though. You have to be careful with this rule. When something is popular despite being mediocre, there's often a hidden reason why. Perhaps monopoly or regulation make it hard to compete. Perhaps customers have bad taste or have broken procedures for deciding what to buy. There are huge swathes of mediocre things that exist for such reasons.', value: 5] Not always, tho..., Focused
+                                            Other, 0x108757700, {{22.0, 17660.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x108757840, {{16.0, 17663.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x108757980, {{22.0, 17700.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x108757ac0, {{22.0, 17703.0}, {234.0, 18.0}}, label: '6] In my twenties I wanted to be an', value: 6] In my twenties ..., Focused
+                                            Other, 0x108757c00, {{22.0, 17741.0}, {358.0, 25.0}}, Focused
+                                              Link, 0x108757d40, {{22.0, 17744.0}, {35.0, 18.0}}, label: 'artist', Focused
+                                                StaticText, 0x108757e80, {{22.0, 17744.0}, {35.0, 18.0}}, label: 'artist', value: artist, Focused
+                                            Other, 0x10875c000, {{22.0, 17781.0}, {358.0, 97.0}}, Focused
+                                              StaticText, 0x10875c140, {{22.0, 17784.0}, {318.0, 90.0}}, label: 'and even went to art school to study painting. Mostly because I liked art, but a nontrivial part of my motivation came from the fact that artists seemed least at the mercy of organizations.', value: and even went to a..., Focused
+                                            Other, 0x10875c280, {{22.0, 17893.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x10875c3c0, {{16.0, 17896.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x10875c500, {{22.0, 17934.0}, {358.0, 121.0}}, Focused
+                                              StaticText, 0x10875c640, {{22.0, 17937.0}, {311.0, 114.0}}, label: '7] In principle everyone is getting superlinear returns. Learning compounds, and everyone learns in the course of their life. But in practice few push this kind of everyday learning to the point where the return curve gets really steep.', value: 7] In principle ev..., Focused
+                                            Other, 0x10875c780, {{22.0, 18070.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x10875c8c0, {{16.0, 18073.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x10875ca00, {{22.0, 18111.0}, {358.0, 145.0}}, Focused
+                                              StaticText, 0x10875cb40, {{22.0, 18114.0}, {318.0, 138.0}}, label: '8] It's unclear exactly what advocates of "equity" mean by it. They seem to disagree among themselves. But whatever they mean is probably at odds with a world in which institutions have less power to control outcomes, and a handful of outliers do much better than everyone else.', value: 8] It's unclear ex..., Focused
+                                            Other, 0x10875cc80, {{22.0, 18271.0}, {358.0, 145.0}}, Focused
+                                              StaticText, 0x10875cdc0, {{22.0, 18274.0}, {329.0, 138.0}}, label: 'It may seem like bad luck for this concept that it arose at just the moment when the world was shifting in the opposite direction, but I don't think this was a coincidence. I think one reason it arose now is because its adherents feel threatened by rapidly increasing variation in performance.', value: It may seem like b..., Focused
+                                            Other, 0x10875cf00, {{22.0, 18431.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x10875d040, {{16.0, 18434.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x10875d180, {{22.0, 18472.0}, {358.0, 97.0}}, Focused
+                                              StaticText, 0x10875d2c0, {{22.0, 18475.0}, {334.0, 90.0}}, label: '9] Corollary: Parents who pressure their kids to work on something prestigious, like medicine, even though they have no interest in it, will be hosing them even more than they have in the past.', value: 9] Corollary: Pare..., Focused
+                                            Other, 0x10875d400, {{22.0, 18584.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x10875d540, {{16.0, 18587.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x10875d680, {{22.0, 18624.0}, {358.0, 49.0}}, Focused
+                                              StaticText, 0x10875d7c0, {{22.0, 18627.0}, {279.0, 42.0}}, label: '10] The original version of this paragraph was the first draft of "', value: 10] The original v..., Focused
+                                            Other, 0x10875d900, {{22.0, 18689.0}, {358.0, 25.0}}, Focused
+                                              Link, 0x10875da40, {{22.0, 18692.0}, {155.0, 18.0}}, label: 'How to Do Great Work', Focused
+                                                StaticText, 0x10875db80, {{22.0, 18692.0}, {155.0, 18.0}}, label: 'How to Do Great Work', value: How to Do Great Work, Focused
+                                            Other, 0x10875dcc0, {{22.0, 18729.0}, {358.0, 145.0}}, Focused
+                                              StaticText, 0x10875de00, {{22.0, 18732.0}, {333.0, 138.0}}, label: '." As soon as I wrote it I realized it was a more important topic than superlinear returns, so I paused the present essay to expand this paragraph into its own. Practically nothing remains of the original version, because after I finished "How to Do Great Work" I rewrote it based on that.', value: ." As soon as I wr..., Focused
+                                            Other, 0x10875df40, {{22.0, 18889.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x10875e080, {{16.0, 18892.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x10875e1c0, {{22.0, 18930.0}, {358.0, 193.0}}, Focused
+                                              StaticText, 0x10875e300, {{22.0, 18933.0}, {328.0, 186.0}}, label: '11] Before the Industrial Revolution, people who got rich usually did it like emperors: capturing some resource made them more powerful and enabled them to capture more. Now it can be done like a scientist, by discovering or building something uniquely valuable. Most people who get rich use a mix of the old and the new ways, but in the most advanced economies the ratio has', value: 11] Before the Ind..., Focused
+                                            Other, 0x10875e440, {{22.0, 19138.0}, {358.0, 25.0}}, Focused
+                                              Link, 0x10875e580, {{22.0, 19141.0}, {133.0, 18.0}}, label: 'shifted dramatically', Focused
+                                                StaticText, 0x10875e6c0, {{22.0, 19141.0}, {133.0, 18.0}}, label: 'shifted dramatically', value: shifted dramatically, Focused
+                                            Other, 0x10875e800, {{22.0, 19178.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x10875e940, {{22.0, 19181.0}, {298.0, 18.0}}, label: 'toward discovery just in the last half century.', value: toward discovery j..., Focused
+                                            Other, 0x10875ea80, {{22.0, 19219.0}, {358.0, 25.0}}, Focused
+                                              StaticText, 0x10875ebc0, {{16.0, 19222.0}, {6.0, 18.0}}, label: '[', value: [, Focused
+                                            Other, 0x10875ed00, {{22.0, 19259.0}, {358.0, 241.0}}, Focused
+                                              StaticText, 0x10875ee40, {{22.0, 19262.0}, {334.0, 234.0}}, label: '12] It's not surprising that conventional-minded people would dislike inequality if independent-mindedness is one of the biggest drivers of it. But it's not simply that they don't want anyone to have what they can't. The conventional-minded literally can't imagine what it's like to have novel ideas. So the whole phenomenon of great variation in performance seems unnatural to them, and when they encounter it they assume it must be due to cheating or to some malign external influence.', value: 12] It's not surpr..., Focused
+                                            Other, 0x10875ef80, {{22.0, 19515.0}, {358.0, 73.0}}, Focused
+                                              StaticText, 0x10875f0c0, {{22.0, 19518.0}, {53.0, 18.0}}, label: 'Thanks', value: Thanks, Focused
+                                              StaticText, 0x10875f200, {{22.0, 19518.0}, {303.0, 66.0}}, label: 'to Trevor Blackwell, Patrick Collison, Tyler Cowen, Jessica Livingston, Harj Taggar, and Garry Tan for reading drafts of this.', value: to Trevor Blackwel..., Focused
+                                            Other, 0x10875f340, {{22.0, 19632.0}, {358.0, 242.0}}, label: 'section footer', Focused
+                                              Other, 0x10875f480, {{22.0, 19632.0}, {358.0, 33.0}}, Focused
+                                                StaticText, 0x10875f5c0, {{192.0, 19637.0}, {18.0, 22.0}}, label: '⁂', value: ⁂, Focused
+                                              Other, 0x10875f700, {{22.0, 19692.0}, {358.0, 21.0}}, Focused
+                                                StaticText, 0x10875f840, {{131.0, 19693.0}, {35.0, 18.0}}, label: 'From', value: From , Focused
+                                                Link, 0x10875f980, {{165.0, 19693.0}, {102.0, 18.0}}, label: 'paulgraham.com', Focused
+                                                  StaticText, 0x10875fac0, {{165.0, 19693.0}, {102.0, 18.0}}, label: 'paulgraham.com', value: paulgraham.com, Focused
+                                                StaticText, 0x10875fc00, {{266.0, 19693.0}, {5.0, 18.0}}, label: '.', value: ., Focused
+                                              Other, 0x10875fd40, {{22.0, 19714.0}, {358.0, 21.0}}, Focused
+                                                StaticText, 0x10875fe80, {{31.0, 19715.0}, {121.0, 18.0}}, label: 'Reading ideas from', value: Reading ideas from , Focused
+                                                Link, 0x108768000, {{151.0, 19715.0}, {123.0, 18.0}}, label: 'Interfaces that think', Focused
+                                                  StaticText, 0x108768140, {{151.0, 19715.0}, {123.0, 18.0}}, label: 'Interfaces that think', value: Interfaces that th..., Focused
+                                                StaticText, 0x108768280, {{273.0, 19715.0}, {98.0, 18.0}}, label: 'by Tareq Ismail.', value:  by Tareq Ismail., Focused
+                                              Button, 0x1087683c0, {{22.0, 19765.0}, {358.0, 109.0}}, label: 'UP NEXT Self-Reliance Standard Ebooks · 42 min', Focused
+                              Other, 0x108768500, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x108768640, {{0.0, 0.0}, {402.0, 170.8}}
+                                  Image, 0x108768780, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay'
+                                  Other, 0x1087688c0, {{0.0, 0.0}, {402.0, 170.8}}
+                                    Other, 0x108768a00, {{0.0, 0.0}, {402.0, 170.8}}
+                                  Other, 0x108768b40, {{0.0, 0.0}, {402.0, 170.8}}
+                                    Other, 0x108768c80, {{0.0, 0.0}, {402.0, 170.8}}
+                                    Other, 0x108768dc0, {{0.0, 0.0}, {402.0, 170.8}}
+                              Other, 0x108768f00, {{369.0, 116.0}, {30.0, 696.0}}, label: 'Vertical scroll bar, 24 pages', value: 0%
+                                Other, 0x108769040, {{396.0, 119.0}, {3.0, 690.0}}
+                              Other, 0x108769180, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                Other, 0x1087692c0, {{65.0, 868.0}, {272.0, 3.0}}
+                              Other, 0x108769400, {{369.0, 116.0}, {30.0, 696.0}}, label: 'Vertical scroll bar, 24 pages', value: 0%
+                                Other, 0x108769540, {{396.0, 119.0}, {3.0, 690.0}}
+                              Other, 0x108769680, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                Other, 0x1087697c0, {{65.0, 868.0}, {272.0, 3.0}}
+                        Button, 0x108769900, {{18.0, 782.0}, {91.7, 46.0}}, label: 'Read', value: 15 minutes
+                          StaticText, 0x108769a40, {{47.2, 789.3}, {33.0, 16.3}}, label: 'Read'
+                          StaticText, 0x108769b80, {{45.2, 807.0}, {37.0, 13.3}}, label: '15 min'
+                        Button, 0x108769cc0, {{109.7, 782.0}, {91.3, 46.0}}, label: 'Skim', value: 5 minutes, Selected
+                          StaticText, 0x108769e00, {{109.7, 782.0}, {91.3, 46.0}}, label: 'Skim'
+                          StaticText, 0x108769f40, {{140.2, 807.0}, {30.0, 13.3}}, label: '5 min'
+                        Button, 0x10876a080, {{201.0, 782.0}, {91.7, 46.0}}, label: 'Supercut', value: 8 minutes
+                          StaticText, 0x10876a1c0, {{201.0, 782.0}, {91.7, 46.0}}, label: 'Supercut'
+                          StaticText, 0x10876a300, {{231.8, 807.0}, {30.0, 13.3}}, label: '8 min'
+                        Button, 0x10876a440, {{292.7, 782.0}, {91.3, 46.0}}, label: 'Outline', value: 1 minutes
+                          StaticText, 0x10876a580, {{292.7, 782.0}, {91.3, 46.0}}, label: 'Outline'
+                          StaticText, 0x10876a6c0, {{323.2, 807.0}, {30.0, 13.3}}, label: '1 min'
+                Other, 0x10876a800, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10876a940, {{0.0, 0.0}, {402.0, 874.0}}
+    Window, 0x10876aa80, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10876abc0, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x10876ad00, {{0.0, 0.0}, {402.0, 874.0}}
+Path to element:
+ →Application, 0x1086bf700, pid: 15411, label: 'Spine'
+Query chain:
+ →Find: Target Application 'com.cnxluc.spine'
+  Output: {
+    Application, 0x10876ae40, pid: 15411, label: 'Spine'
+  }
+)
+    t =   175.42s Waiting 5.0s for Button (First Match) to exist
+    t =   176.45s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   176.45s         Checking existence of `Button (First Match)`
+    t =   176.58s Find the Button (First Match)
+    t =   176.69s Tap "Supercut" Button
+    t =   176.69s     Wait for com.cnxluc.spine to idle
+    t =   176.70s     Find the "Supercut" Button
+    t =   176.77s     Check for interrupting elements affecting "Supercut" Button
+    t =   176.99s     Synthesize event
+    t =   177.45s     Wait for com.cnxluc.spine to idle
+    t =   177.50s Waiting 1.0s for StaticText (First Match) to exist
+    t =   178.51s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   178.51s         Checking existence of `StaticText (First Match)`
+    t =   178.76s         Capturing element debug description
+    t =   178.77s     Checking existence of `StaticText (First Match)`
+    t =   179.40s Added attachment named 'ChatGPTJourney 13 Supercut opens the reading notes'
+    t =   179.40s Tap Target Application 'com.cnxluc.spine'[0.50, 0.15]
+    t =   179.40s     Wait for com.cnxluc.spine to idle
+    t =   179.41s     Find the Target Application 'com.cnxluc.spine'
+    t =   179.63s     Check for interrupting elements affecting "Spine" Application
+    t =   179.87s     Synthesize event
+    t =   179.89s         Find the Target Application 'com.cnxluc.spine'
+    t =   180.08s         Find the Target Application 'com.cnxluc.spine'
+    t =   180.28s         Find the Target Application 'com.cnxluc.spine'
+    t =   180.73s     Wait for com.cnxluc.spine to idle
+    t =   185.16s Waiting 2.0s for StaticText (First Match) to exist
+    t =   186.23s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   186.23s         Checking existence of `StaticText (First Match)`
+    t =   186.73s Press Target Application 'com.cnxluc.spine'[0.50, 0.42] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.98] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   186.73s     Wait for com.cnxluc.spine to idle
+    t =   186.73s     Find the Target Application 'com.cnxluc.spine'
+    t =   186.97s     Check for interrupting elements affecting "Spine" Application
+    t =   212.04s     Synthesize event
+    t =   212.10s         Find the Target Application 'com.cnxluc.spine'
+    t =   212.34s         Find the Target Application 'com.cnxluc.spine'
+    t =   212.59s         Find the Target Application 'com.cnxluc.spine'
+    t =   212.80s         Find the Target Application 'com.cnxluc.spine'
+    t =   213.16s         Find the Target Application 'com.cnxluc.spine'
+    t =   214.77s     Wait for com.cnxluc.spine to idle
+    t =   216.90s Added attachment named 'ChatGPTJourney 14 Supercut, 48 s into reading'
+    t =   216.91s Find the Target Application 'com.cnxluc.spine'
+JOURNEY 2026-12-03T09:34:31Z: 48 s into reading: lenses [Read missing; Skim missing; Supercut missing; Outline missing] status []
+    t =   217.56s Waiting 5.0s for Button (First Match) to exist
+    t =   218.56s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   218.56s         Checking existence of `Button (First Match)`
+    t =   218.87s         Capturing element debug description
+    t =   219.60s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   219.60s         Checking existence of `Button (First Match)`
+    t =   219.76s         Capturing element debug description
+    t =   220.59s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   220.59s         Checking existence of `Button (First Match)`
+    t =   220.71s         Capturing element debug description
+    t =   221.57s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   221.57s         Checking existence of `Button (First Match)`
+    t =   221.72s         Capturing element debug description
+    t =   222.56s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   222.56s         Checking existence of `Button (First Match)`
+    t =   222.69s         Capturing element debug description
+    t =   222.69s     Checking existence of `Button (First Match)`
+    t =   222.81s Collecting debug information to assist test failure triage
+    t =   222.81s     Requesting snapshot of accessibility hierarchy for app with pid 15411
+/Users/runner/work/spine/spine/ios/SpineUITests/ChatGPTJourney.swift:257: error: -[SpineUITests.ChatGPTJourney testA_SignsInWithChatGPTAndReadsAnEssay] : failed - No Outline lens to tap
+    t =   225.87s Added attachment named 'ChatGPTJourney 15 Outline, 57 s into reading'
+    t =   225.88s Find the Target Application 'com.cnxluc.spine'
+JOURNEY 2026-12-03T09:34:40Z: 57 s into reading: lenses [Read missing; Skim missing; Supercut missing; Outline missing] status []
+    t =   226.02s Waiting 5.0s for Button (First Match) to exist
+    t =   227.02s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   227.03s         Checking existence of `Button (First Match)`
+    t =   227.20s         Capturing element debug description
+    t =   228.03s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   228.03s         Checking existence of `Button (First Match)`
+    t =   228.24s         Capturing element debug description
+    t =   229.05s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   229.05s         Checking existence of `Button (First Match)`
+    t =   229.23s         Capturing element debug description
+    t =   230.03s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   230.03s         Checking existence of `Button (First Match)`
+    t =   230.19s         Capturing element debug description
+    t =   231.03s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   231.03s         Checking existence of `Button (First Match)`
+    t =   231.22s         Capturing element debug description
+    t =   231.22s     Checking existence of `Button (First Match)`
+    t =   231.40s Collecting debug information to assist test failure triage
+    t =   231.40s     Requesting snapshot of accessibility hierarchy for app with pid 15411
+/Users/runner/work/spine/spine/ios/SpineUITests/ChatGPTJourney.swift:257: error: -[SpineUITests.ChatGPTJourney testA_SignsInWithChatGPTAndReadsAnEssay] : failed - No Read lens to tap
+    t =   231.73s Added attachment named 'ChatGPTJourney 16 Read, 63 s into reading'
+    t =   231.73s Find the Target Application 'com.cnxluc.spine'
+JOURNEY 2026-12-03T09:34:46Z: 63 s into reading: lenses [Read missing; Skim missing; Supercut missing; Outline missing] status []
+    t =   231.85s Waiting 5.0s for Button (First Match) to exist
+    t =   232.90s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   232.90s         Checking existence of `Button (First Match)`
+    t =   233.08s         Capturing element debug description
+    t =   233.91s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   233.91s         Checking existence of `Button (First Match)`
+    t =   234.18s         Capturing element debug description
+    t =   234.89s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   234.90s         Checking existence of `Button (First Match)`
+    t =   235.02s         Capturing element debug description
+    t =   235.86s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   235.86s         Checking existence of `Button (First Match)`
+    t =   235.98s         Capturing element debug description
+    t =   236.85s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   236.86s         Checking existence of `Button (First Match)`
+    t =   236.99s         Capturing element debug description
+    t =   236.99s     Checking existence of `Button (First Match)`
+    t =   237.13s Collecting debug information to assist test failure triage
+    t =   237.13s     Requesting snapshot of accessibility hierarchy for app with pid 15411
+/Users/runner/work/spine/spine/ios/SpineUITests/ChatGPTJourney.swift:257: error: -[SpineUITests.ChatGPTJourney testA_SignsInWithChatGPTAndReadsAnEssay] : failed - No Skim lens to tap
+    t =   237.50s Added attachment named 'ChatGPTJourney 17 Skim, 68 s into reading'
+    t =   237.50s Find the Target Application 'com.cnxluc.spine'
+JOURNEY 2026-12-03T09:34:51Z: 69 s into reading: lenses [Read missing; Skim missing; Supercut missing; Outline missing] status []
+    t =   237.84s Added attachment named 'ChatGPTJourney 18 69 s into reading'
+    t =   237.84s Find the Target Application 'com.cnxluc.spine'
+JOURNEY 2026-12-03T09:34:52Z: 69 s into reading: lenses [Read missing; Skim missing; Supercut missing; Outline missing] status []
+    t =   240.86s Added attachment named 'ChatGPTJourney 19 72 s into reading'
+    t =   240.87s Find the Target Application 'com.cnxluc.spine'
+JOURNEY 2026-12-03T09:34:55Z: 72 s into reading: lenses [Read missing; Skim missing; Supercut missing; Outline missing] status []
+    t =   243.67s Waiting 5.0s for Button (First Match) to exist
+    t =   244.70s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   244.70s         Checking existence of `Button (First Match)`
+    t =   244.84s         Capturing element debug description
+    t =   245.67s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   245.67s         Checking existence of `Button (First Match)`
+    t =   246.07s         Capturing element debug description
+    t =   246.69s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   246.70s         Checking existence of `Button (First Match)`
+    t =   246.87s         Capturing element debug description
+    t =   247.70s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   247.70s         Checking existence of `Button (First Match)`
+    t =   247.82s         Capturing element debug description
+    t =   248.67s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   248.67s         Checking existence of `Button (First Match)`
+    t =   248.81s         Capturing element debug description
+    t =   248.81s     Checking existence of `Button (First Match)`
+    t =   248.94s Collecting debug information to assist test failure triage
+    t =   248.94s     Requesting snapshot of accessibility hierarchy for app with pid 15411
+JOURNEY 2026-12-03T09:35:03Z: No back button; swiping from the edge
+    t =   249.02s Requesting snapshot of accessibility hierarchy for app with pid 15411
+    t =   249.19s Requesting snapshot of accessibility hierarchy for app with pid 15411
+    t =   249.29s Requesting snapshot of accessibility hierarchy for app with pid 15411
+    t =   249.38s Find: Descendants matching type NavigationBar
+    t =   249.38s Requesting snapshot of accessibility hierarchy for app with pid 15411
+Attributes: NavigationBar, 0x108727e80, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+Element subtree:
+ →NavigationBar, 0x108727e80, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+    Other, 0x108727840, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'gearshape', label: 'Settings'
+      Other, 0x1087248c0, {{20.0, 66.0}, {36.0, 36.0}}
+        Button, 0x108727340, {{22.3, 66.0}, {31.3, 36.0}}, identifier: 'gearshape', label: 'Settings'
+    Other, 0x1087270c0, {{346.0, 66.0}, {36.0, 36.0}}, identifier: 'plus', label: 'Add a link'
+      Other, 0x108724140, {{346.0, 66.0}, {36.0, 36.0}}
+        Button, 0x108726d00, {{350.3, 66.0}, {27.3, 36.0}}, identifier: 'plus', label: 'Add a link'
+Path to element:
+ →Application, 0x1087261c0, pid: 15411, label: 'Spine'
+  ↳Window (Main), 0x108727980, {{0.0, 0.0}, {402.0, 874.0}}
+   ↳Other, 0x108727ac0, {{0.0, 0.0}, {402.0, 874.0}}
+    ↳Other, 0x108727d40, {{0.0, 0.0}, {402.0, 874.0}}
+     ↳Other, 0x108727700, {{0.0, 0.0}, {402.0, 874.0}}
+      ↳Other, 0x1087275c0, {{0.0, 0.0}, {402.0, 874.0}}
+       ↳Other, 0x108727c00, {{0.0, 0.0}, {402.0, 874.0}}
+        ↳NavigationBar, 0x108727e80, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+Query chain:
+ →Find: Target Application 'com.cnxluc.spine'
+  Output: {
+    Application, 0x1086a0c80, pid: 15411, label: 'Spine'
+  }
+  ↪︎Find: Descendants matching type NavigationBar
+    Output: {
+      NavigationBar, 0x108732bc0, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+    }
+    ↪︎Find: First Match
+      Output: {
+        NavigationBar, 0x1086bc280, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+      }
+
+    t =   249.48s Press Target Application 'com.cnxluc.spine'[0.01, 0.50] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.85, 0.50] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   249.48s     Wait for com.cnxluc.spine to idle
+    t =   249.48s     Find the Target Application 'com.cnxluc.spine'
+    t =   249.53s     Check for interrupting elements affecting "Spine" Application
+    t =   249.60s     Synthesize event
+    t =   249.60s         Find the Target Application 'com.cnxluc.spine'
+    t =   249.64s         Find the Target Application 'com.cnxluc.spine'
+    t =   249.69s         Find the Target Application 'com.cnxluc.spine'
+    t =   249.73s         Find the Target Application 'com.cnxluc.spine'
+    t =   249.77s         Find the Target Application 'com.cnxluc.spine'
+    t =   250.83s     Wait for com.cnxluc.spine to idle
+    t =   252.77s Waiting 15.0s for Button (First Match) to exist
+    t =   253.81s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   253.81s         Checking existence of `Button (First Match)`
+    t =   255.19s Added attachment named 'ChatGPTJourney 20 library with the essay'
+    t =   255.20s Find the Button (First Match)
+JOURNEY 2026-12-03T09:35:09Z: Library row: paulgraham.com, Superlinear Returns, 15 min, ·, 8 min supercut
+JOURNEY 2026-12-03T09:35:09Z: Opening the essay again
+    t =   255.34s Tap "paulgraham.com, Superlinear Returns, 15 min, ·, 8 min supercut" Button
+    t =   255.34s     Wait for com.cnxluc.spine to idle
+    t =   255.35s     Find the "paulgraham.com, Superlinear Returns, 15 min, ·, 8 min supercut" Button
+    t =   255.47s     Check for interrupting elements affecting "paulgraham.com, Superlinear Returns, 15 min, ·, 8 min supercut" Button
+    t =   255.55s     Synthesize event
+    t =   255.87s     Wait for com.cnxluc.spine to idle
+    t =   257.50s Added attachment named 'ChatGPTJourney 21 opening it again'
+    t =   257.50s Waiting 10.0s for Button (First Match) to exist
+    t =   258.58s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   258.58s         Checking existence of `Button (First Match)`
+    t =   258.71s Find the Target Application 'com.cnxluc.spine'
+JOURNEY 2026-12-03T09:35:14Z: Opened again after 3 s: lenses [Read 15 minutes; Skim 5 minutes; Supercut 8 minutes, chosen; Outline 1 minutes] status []
+    t =   260.07s Added attachment named 'ChatGPTJourney 22 opened again'
+    t =   260.07s Waiting 4.0s for StaticText (First Match) to exist
+    t =   261.11s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   261.11s         Checking existence of `StaticText (First Match)`
+    t =   261.54s         Capturing element debug description
+    t =   262.08s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   262.08s         Checking existence of `StaticText (First Match)`
+    t =   262.42s         Capturing element debug description
+    t =   263.11s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   263.11s         Checking existence of `StaticText (First Match)`
+    t =   263.52s         Capturing element debug description
+    t =   264.08s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   264.08s         Checking existence of `StaticText (First Match)`
+    t =   264.32s         Capturing element debug description
+    t =   264.32s     Checking existence of `StaticText (First Match)`
+    t =   264.69s Collecting debug information to assist test failure triage
+    t =   264.69s     Requesting snapshot of accessibility hierarchy for app with pid 15411
+    t =   265.26s Find the Button (First Match)
+    t =   265.60s Added attachment named 'ChatGPTJourney 23 a few seconds after opening again'
+    t =   265.60s Waiting 10.0s for Button (First Match) to exist
+    t =   266.64s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   266.65s         Checking existence of `Button (First Match)`
+    t =   266.75s Checking existence of `Button (First Match)`
+    t =   266.82s Tap Button (First Match)
+    t =   266.82s     Wait for com.cnxluc.spine to idle
+    t =   266.83s     Find the Button (First Match)
+    t =   266.91s     Check for interrupting elements affecting "sparkles" Button
+    t =   267.10s     Synthesize event
+    t =   267.53s     Wait for com.cnxluc.spine to idle
+    t =   268.70s Waiting 8.0s for Any (First Match) to exist
+    t =   269.76s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   269.77s         Checking existence of `Any (First Match)`
+    t =   271.50s Added attachment named 'ChatGPTJourney 24 reading notes'
+    t =   271.50s Tap Target Application 'com.cnxluc.spine'[0.50, 0.15]
+    t =   271.51s     Wait for com.cnxluc.spine to idle
+    t =   271.51s     Find the Target Application 'com.cnxluc.spine'
+    t =   271.72s     Check for interrupting elements affecting "Spine" Application
+    t =   271.91s     Synthesize event
+    t =   271.94s         Find the Target Application 'com.cnxluc.spine'
+    t =   272.07s         Find the Target Application 'com.cnxluc.spine'
+    t =   272.30s         Find the Target Application 'com.cnxluc.spine'
+    t =   272.72s     Wait for com.cnxluc.spine to idle
+    t =   273.22s Waiting 2.0s for StaticText (First Match) to exist
+    t =   274.27s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   274.27s         Checking existence of `StaticText (First Match)`
+    t =   274.64s Press Target Application 'com.cnxluc.spine'[0.50, 0.42] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.98] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   274.64s     Wait for com.cnxluc.spine to idle
+    t =   274.64s     Find the Target Application 'com.cnxluc.spine'
+    t =   274.83s     Check for interrupting elements affecting "Spine" Application
+    t =   275.06s     Synthesize event
+    t =   275.09s         Find the Target Application 'com.cnxluc.spine'
+    t =   275.25s         Find the Target Application 'com.cnxluc.spine'
+    t =   275.39s         Find the Target Application 'com.cnxluc.spine'
+    t =   275.54s         Find the Target Application 'com.cnxluc.spine'
+    t =   275.73s         Find the Target Application 'com.cnxluc.spine'
+    t =   277.15s     Wait for com.cnxluc.spine to idle
+    t =   279.13s Waiting 5.0s for Button (First Match) to exist
+    t =   280.16s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   280.16s         Checking existence of `Button (First Match)`
+    t =   280.31s         Capturing element debug description
+    t =   281.14s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   281.14s         Checking existence of `Button (First Match)`
+    t =   281.28s         Capturing element debug description
+    t =   282.19s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   282.19s         Checking existence of `Button (First Match)`
+    t =   282.43s         Capturing element debug description
+    t =   283.14s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   283.15s         Checking existence of `Button (First Match)`
+    t =   283.32s         Capturing element debug description
+    t =   284.14s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   284.14s         Checking existence of `Button (First Match)`
+    t =   284.34s         Capturing element debug description
+    t =   284.34s     Checking existence of `Button (First Match)`
+    t =   284.54s Collecting debug information to assist test failure triage
+    t =   284.54s     Requesting snapshot of accessibility hierarchy for app with pid 15411
+JOURNEY 2026-12-03T09:35:38Z: No back button; swiping from the edge
+    t =   284.64s Requesting snapshot of accessibility hierarchy for app with pid 15411
+    t =   284.78s Requesting snapshot of accessibility hierarchy for app with pid 15411
+    t =   284.85s Requesting snapshot of accessibility hierarchy for app with pid 15411
+    t =   284.91s Find: Descendants matching type NavigationBar
+    t =   284.91s Requesting snapshot of accessibility hierarchy for app with pid 15411
+Attributes: NavigationBar, 0x108756bc0, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+Element subtree:
+ →NavigationBar, 0x108756bc0, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+    Other, 0x108756940, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'gearshape', label: 'Settings'
+      Other, 0x108756a80, {{20.0, 66.0}, {36.0, 36.0}}
+        Button, 0x108756800, {{22.3, 66.0}, {31.3, 36.0}}, identifier: 'gearshape', label: 'Settings'
+    Other, 0x108756080, {{346.0, 66.0}, {36.0, 36.0}}, identifier: 'plus', label: 'Add a link'
+      Other, 0x108756580, {{346.0, 66.0}, {36.0, 36.0}}
+        Button, 0x108756300, {{350.3, 66.0}, {27.3, 36.0}}, identifier: 'plus', label: 'Add a link'
+Path to element:
+ →Application, 0x108725e00, pid: 15411, label: 'Spine'
+  ↳Window (Main), 0x108725680, {{0.0, 0.0}, {402.0, 874.0}}
+   ↳Other, 0x108725400, {{0.0, 0.0}, {402.0, 874.0}}
+    ↳Other, 0x1087261c0, {{0.0, 0.0}, {402.0, 874.0}}
+     ↳Other, 0x1087252c0, {{0.0, 0.0}, {402.0, 874.0}}
+      ↳Other, 0x108755cc0, {{0.0, 0.0}, {402.0, 874.0}}
+       ↳Other, 0x1087566c0, {{0.0, 0.0}, {402.0, 874.0}}
+        ↳NavigationBar, 0x108756bc0, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+Query chain:
+ →Find: Target Application 'com.cnxluc.spine'
+  Output: {
+    Application, 0x1199f7ac0, pid: 15411, label: 'Spine'
+  }
+  ↪︎Find: Descendants matching type NavigationBar
+    Output: {
+      NavigationBar, 0x119a16f80, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+    }
+    ↪︎Find: First Match
+      Output: {
+        NavigationBar, 0x119a208c0, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI32NavigationStackHosting'
+      }
+
+    t =   285.01s Press Target Application 'com.cnxluc.spine'[0.01, 0.50] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.85, 0.50] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   285.01s     Wait for com.cnxluc.spine to idle
+    t =   285.01s     Find the Target Application 'com.cnxluc.spine'
+    t =   285.06s     Check for interrupting elements affecting "Spine" Application
+    t =   285.13s     Synthesize event
+    t =   285.13s         Find the Target Application 'com.cnxluc.spine'
+    t =   285.17s         Find the Target Application 'com.cnxluc.spine'
+    t =   285.22s         Find the Target Application 'com.cnxluc.spine'
+    t =   285.26s         Find the Target Application 'com.cnxluc.spine'
+    t =   285.31s         Find the Target Application 'com.cnxluc.spine'
+    t =   286.36s     Wait for com.cnxluc.spine to idle
+    t =   287.38s Waiting 10.0s for "Settings" Button to exist
+    t =   288.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Settings" Button`
+    t =   288.43s         Checking existence of `"Settings" Button`
+    t =   288.54s Tear Down
+Test Case '-[SpineUITests.ChatGPTJourney testA_SignsInWithChatGPTAndReadsAnEssay]' failed (289.136 seconds).
+Test Case '-[SpineUITests.ChatGPTJourney testB_FindsManageUsageSignsOutAndInAgain]' started.
+    t =     0.00s Start Test at 2026-12-03 09:35:43.385
+    t =     0.61s Set Up
+    t =     0.61s Setting device orientation to Portrait
+    t =     0.62s     Wait for com.cnxluc.spine to idle
+    t =     0.73s Open com.cnxluc.spine
+    t =     0.73s     Launch com.cnxluc.spine
+    t =     0.73s         Terminate com.cnxluc.spine:15411
+    t =     4.84s         Setting up automation session
+    t =    11.29s         Wait for com.cnxluc.spine to idle
+    t =    15.02s Waiting 30.0s for "Settings" Button to exist
+    t =    16.06s     Checking `Expect predicate `existsNoRetry == 1` for object "Settings" Button`
+    t =    16.06s         Checking existence of `"Settings" Button`
+    t =    17.58s Added attachment named 'ChatGPTJourney 01 library, later'
+    t =    17.59s Tap "Settings" Button
+    t =    17.59s     Wait for com.cnxluc.spine to idle
+    t =    17.59s     Find the "Settings" Button
+    t =    17.64s     Check for interrupting elements affecting "gearshape" Button
+    t =    17.69s     Synthesize event
+    t =    18.03s     Wait for com.cnxluc.spine to idle
+    t =    19.06s Waiting 15.0s for Any (First Match) to exist
+    t =    20.11s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    20.11s         Checking existence of `Any (First Match)`
+    t =    21.75s Added attachment named 'ChatGPTJourney 02 Settings'
+    t =    21.78s Requesting snapshot of accessibility hierarchy for app with pid 24398
+    t =    22.50s Requesting snapshot of accessibility hierarchy for app with pid 24398
+Optional(Attributes: Application, 0x10877cc80, pid: 24398, label: 'Spine'
+Element subtree:
+ →Application, 0x10877cc80, pid: 24398, label: 'Spine'
+    Window (Main), 0x10877d180, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10877cf00, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x10877d040, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x10877cdc0, {{-402.0, -874.0}, {1206.0, 2622.0}}
+          Other, 0x10877c640, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x10877cb40, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x10877c8c0, {{0.0, 0.0}, {402.0, 874.0}}
+                NavigationBar, 0x10877ca00, {{0.0, 62.0}, {402.0, 54.0}}, identifier: '_TtGC7SwiftUI29PresentationHosting'
+                  Other, 0x10877c780, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'gearshape', label: 'Settings'
+                    Other, 0x10877c3c0, {{20.0, 66.0}, {36.0, 36.0}}
+                      Button, 0x10877f200, {{22.3, 66.0}, {31.3, 36.0}}, identifier: 'gearshape', label: 'Settings'
+                  Other, 0x10877d400, {{346.0, 66.0}, {36.0, 36.0}}, identifier: 'plus', label: 'Add a link'
+                    Other, 0x10877d680, {{346.0, 66.0}, {36.0, 36.0}}
+                      Button, 0x10877d540, {{350.3, 66.0}, {27.3, 36.0}}, identifier: 'plus', label: 'Add a link'
+                Other, 0x10877d900, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10877f700, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x10877fac0, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x10877ea80, {{0.0, 0.0}, {402.0, 874.0}}
+                        CollectionView, 0x10877ed00, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x10877ef80, {{0.0, -1632.0}, {402.0, 3770.7}}
+                          Other, 0x10877fc00, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x10877e300, {{0.0, 0.0}, {402.0, 170.8}}
+                          Other, 0x10877fe80, {{0.0, 0.0}, {402.0, 874.0}}
+                          Cell, 0x10877ee40, {{0.0, 116.0}, {402.0, 73.0}}
+                            Other, 0x10877e440, {{0.0, 116.0}, {402.0, 73.0}}
+                              Other, 0x10877f980, {{0.0, 116.0}, {402.0, 73.0}}
+                                Other, 0x10877e800, {{0.0, 116.0}, {402.0, 73.0}}
+                            Other, 0x10877db80, {{0.0, 116.0}, {402.0, 73.0}}
+                              Other, 0x10877e6c0, {{0.0, 116.0}, {402.0, 73.0}}
+                                Other, 0x10877de00, {{0.0, 116.0}, {402.0, 73.0}}
+                                  StaticText, 0x10877e940, {{0.0, 116.0}, {402.0, 73.0}}, label: 'Spine, 1 piece to read'
+                                    StaticText, 0x10877e580, {{22.0, 120.0}, {96.0, 38.0}}, label: 'Spine'
+                                    StaticText, 0x10877e080, {{22.0, 162.0}, {94.7, 17.0}}, label: '1 piece to read'
+                          Cell, 0x10877e1c0, {{0.0, 189.0}, {402.0, 52.0}}
+                            Other, 0x10877dcc0, {{0.0, 189.0}, {402.0, 52.0}}
+                              Other, 0x10877df40, {{0.0, 189.0}, {402.0, 52.0}}
+                                Other, 0x10877ebc0, {{0.0, 189.0}, {402.0, 52.0}}
+                            Other, 0x115a38000, {{0.0, 189.0}, {402.0, 52.0}}
+                              Other, 0x115a38280, {{0.0, 189.0}, {402.0, 52.0}}
+                                Other, 0x115a383c0, {{0.0, 189.0}, {402.0, 52.0}}
+                                  StaticText, 0x115a38500, {{0.0, 189.0}, {402.0, 52.0}}, label: 'To read'
+                          Cell, 0x115a38640, {{0.0, 241.0}, {402.0, 97.7}}
+                            Other, 0x115a38780, {{0.0, 241.0}, {402.0, 97.7}}
+                              Other, 0x115a38f00, {{0.0, 241.0}, {402.0, 97.7}}
+                                Other, 0x115a388c0, {{0.0, 241.0}, {402.0, 97.7}}
+                            Other, 0x115a38a00, {{0.0, 241.0}, {402.0, 97.7}}
+                              Other, 0x115a38b40, {{0.0, 241.0}, {402.0, 97.7}}
+                                Other, 0x115a38c80, {{0.0, 241.0}, {402.0, 97.7}}
+                                  Button, 0x115a39040, {{0.0, 241.0}, {402.0, 97.7}}, label: 'paulgraham.com, Superlinear Returns, 15 min, ·, 8 min supercut'
+                                    StaticText, 0x115a39180, {{22.0, 257.0}, {15.0, 15.0}}, label: 'P'
+                                    StaticText, 0x115a392c0, {{44.0, 257.5}, {126.0, 14.0}}, label: 'paulgraham.com'
+                                    StaticText, 0x115a39400, {{22.0, 279.0}, {172.0, 20.0}}, label: 'Superlinear Returns'
+                                    StaticText, 0x115a39540, {{22.0, 307.0}, {42.0, 15.7}}, label: '15 min'
+                                    StaticText, 0x115a39680, {{70.0, 307.0}, {4.0, 15.7}}, label: '·'
+                                    Image, 0x115a3a440, {{81.0, 310.3}, {9.3, 9.3}}, identifier: 'sparkle', label: 'sparkle'
+                                    StaticText, 0x115a3aa80, {{94.3, 307.0}, {90.7, 15.7}}, label: '8 min supercut'
+                          Cell, 0x115a3a940, {{0.0, 338.7}, {402.0, 52.0}}
+                            Other, 0x115a3a800, {{0.0, 338.7}, {402.0, 52.0}}
+                              Other, 0x115a3a6c0, {{0.0, 338.7}, {402.0, 52.0}}
+                                Other, 0x115a3a580, {{0.0, 338.7}, {402.0, 52.0}}
+                            Other, 0x115a39cc0, {{0.0, 338.7}, {402.0, 52.0}}
+                              Other, 0x115a3a300, {{0.0, 338.7}, {402.0, 52.0}}
+                                Other, 0x115a3a1c0, {{0.0, 338.7}, {402.0, 52.0}}
+                                  Button, 0x115a3a080, {{0.0, 338.7}, {402.0, 52.0}}, label: 'Finished · 1'
+                                    StaticText, 0x115a39f40, {{22.0, 367.7}, {81.3, 14.0}}, label: 'FINISHED · 1'
+                                    Image, 0x115a39e00, {{370.2, 369.5}, {6.3, 10.7}}, identifier: 'chevron.down', label: 'Go Down'
+                          Other, 0x115a397c0, {{22.0, 337.7}, {364.0, 1.0}}
+                          Other, 0x115a39a40, {{369.0, 116.0}, {30.0, 696.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                            Other, 0x115a39b80, {{396.0, 802.0}, {3.0, 7.0}}
+                          Other, 0x115a39900, {{369.0, 116.0}, {30.0, 696.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                            Other, 0x115a3b480, {{396.0, 802.0}, {3.0, 7.0}}
+                Other, 0x115a3bc00, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x115a3be80, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x115a3b0c0, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x115a3bd40, {{-402.0, -874.0}, {1206.0, 2622.0}}
+        Other, 0x115a3b5c0, {{0.0, 62.0}, {402.0, 812.0}}
+          Other, 0x115a3abc0, {{0.0, 62.0}, {402.0, 812.0}}
+            Other, 0x115a3af80, {{0.0, 62.0}, {402.0, 812.0}}
+              Other, 0x115a3ae40, {{0.0, 62.0}, {402.0, 812.0}}
+                Other, 0x115a3b840, {{0.0, 62.0}, {402.0, 812.0}}
+                  Other, 0x115a3b700, {{0.0, 62.0}, {402.0, 812.0}}
+                    NavigationBar, 0x115a3b340, {{0.0, 78.0}, {402.0, 54.0}}, identifier: 'Settings'
+                      StaticText, 0x115a3ad00, {{167.7, 89.7}, {66.7, 20.7}}, label: 'Settings'
+                      Other, 0x115a38dc0, {{316.3, 82.0}, {65.7, 36.0}}, label: 'Done'
+                        Other, 0x115a3b980, {{316.3, 82.0}, {65.7, 36.0}}
+                          Button, 0x115a3b200, {{316.3, 82.0}, {65.7, 36.0}}, label: 'Done'
+                    Other, 0x115a3bac0, {{0.0, 62.0}, {402.0, 812.0}}
+                      Other, 0x104e87c00, {{0.0, 62.0}, {402.0, 812.0}}
+                        Other, 0x104e87840, {{0.0, 62.0}, {402.0, 812.0}}
+                          Other, 0x104e87e80, {{0.0, 62.0}, {402.0, 812.0}}
+                            CollectionView, 0x104e87980, {{0.0, 62.0}, {402.0, 812.0}}
+                              Other, 0x104e87d40, {{-16.0, -1492.0}, {434.0, 1933.7}}
+                              Other, 0x104e87ac0, {{0.0, 62.0}, {402.0, 812.0}}
+                                Other, 0x108727ac0, {{0.0, 62.0}, {402.0, 124.8}}
+                              Other, 0x108727d40, {{0.0, 62.0}, {402.0, 812.0}}
+                              Cell, 0x108727700, {{16.0, 132.0}, {370.0, 40.3}}
+                                Other, 0x1087275c0, {{16.0, 132.0}, {370.0, 40.3}}
+                                Other, 0x108727c00, {{16.0, 132.0}, {370.0, 40.3}}
+                                  Other, 0x108726e40, {{16.0, 132.0}, {370.0, 40.3}}
+                                    Other, 0x108726f80, {{16.0, 132.0}, {370.0, 40.3}}
+                                      StaticText, 0x108724500, {{16.0, 132.0}, {370.0, 40.3}}, label: 'Who reads'
+                              Cell, 0x108724000, {{16.0, 172.3}, {370.0, 207.7}}
+                                Other, 0x108724280, {{16.0, 172.3}, {370.0, 207.7}}
+                                  Other, 0x108725900, {{16.0, 172.3}, {370.0, 207.7}}
+                                Other, 0x108727480, {{16.0, 172.3}, {370.0, 207.7}}
+                                  Other, 0x108725a40, {{16.0, 172.3}, {370.0, 207.7}}
+                                    Other, 0x108725b80, {{16.0, 172.3}, {370.0, 207.7}}
+                                      StaticText, 0x108725f40, {{32.0, 193.3}, {184.3, 20.3}}, label: 'Use your ChatGPT plan'
+                                      StaticText, 0x108724b40, {{32.0, 225.7}, {323.0, 69.3}}, label: 'ChatGPT picks the sentences that carry each piece, folds the rest and writes a note for each section. Reading uses your ChatGPT Plus or Pro plan, with nothing extra to pay.'
+                                      Button, 0x108724dc0, {{32.0, 307.0}, {338.0, 52.0}}, label: 'Continue with ChatGPT'
+                                        Image, 0x1087243c0, {{95.3, 322.7}, {21.0, 21.0}}, label: 'ChatGPTLogo'
+                                        StaticText, 0x108724a00, {{128.3, 323.0}, {178.3, 20.0}}, label: 'Continue with ChatGPT'
+                              Cell, 0x108724f00, {{16.0, 380.0}, {370.0, 61.7}}
+                                Other, 0x1087257c0, {{16.0, 380.0}, {370.0, 61.7}}
+                                Other, 0x108726080, {{16.0, 380.0}, {370.0, 61.7}}
+                                  Other, 0x108724640, {{16.0, 380.0}, {370.0, 61.7}}
+                                    Other, 0x108724780, {{16.0, 380.0}, {370.0, 61.7}}
+                                      StaticText, 0x108724c80, {{16.0, 380.0}, {370.0, 61.7}}, label: 'Spine sends the text of the articles you open to OpenAI’s ChatGPT, and nothing else. Your sign-in stays in this phone’s Keychain.'
+                              Other, 0x108727200, {{-16.0, 441.7}, {434.0, 286.0}}
+                              Cell, 0x108726bc0, {{16.0, 441.7}, {370.0, 40.3}}
+                                Other, 0x108725040, {{16.0, 441.7}, {370.0, 40.3}}
+                                Other, 0x108726a80, {{16.0, 441.7}, {370.0, 40.3}}
+                                  Other, 0x108727e80, {{16.0, 441.7}, {370.0, 40.3}}
+                                    Other, 0x1087270c0, {{16.0, 441.7}, {370.0, 40.3}}
+                                      StaticText, 0x108724140, {{16.0, 441.7}, {370.0, 40.3}}, label: 'Reading'
+                              Cell, 0x108726d00, {{16.0, 482.0}, {370.0, 72.3}}
+                                Other, 0x108727840, {{16.0, 482.0}, {370.0, 72.3}}
+                                  Other, 0x1087248c0, {{16.0, 482.0}, {370.0, 72.3}}
+                                Other, 0x108727340, {{16.0, 482.0}, {370.0, 72.3}}
+                                  Other, 0x108725400, {{16.0, 482.0}, {370.0, 72.3}}
+                                    Other, 0x1087261c0, {{16.0, 482.0}, {370.0, 72.3}}
+                                      Switch, 0x1087252c0, {{16.0, 482.0}, {370.0, 72.3}}, label: 'Read with ChatGPT when I open an article', value: 1
+                                        StaticText, 0x108726440, {{32.0, 497.0}, {249.3, 42.3}}, label: 'Read with ChatGPT when I open an article'
+                                        Switch, 0x108725180, {{309.0, 504.3}, {63.0, 28.0}}, value: 1
+                              Cell, 0x108726580, {{16.0, 554.3}, {370.0, 52.0}}
+                                Other, 0x108726300, {{16.0, 554.3}, {370.0, 52.0}}
+                                  Other, 0x108727980, {{16.0, 554.3}, {370.0, 52.0}}
+                                Other, 0x1087266c0, {{16.0, 554.3}, {370.0, 52.0}}
+                                  Other, 0x108726800, {{16.0, 554.3}, {370.0, 52.0}}
+                                    Other, 0x108725540, {{16.0, 554.3}, {370.0, 52.0}}
+                                      Switch, 0x108725cc0, {{16.0, 554.3}, {370.0, 52.0}}, label: 'Send articles to ChatGPT', value: 1
+                                        StaticText, 0x108725e00, {{32.0, 570.2}, {192.0, 20.3}}, label: 'Send articles to ChatGPT'
+                                        Switch, 0x108725680, {{309.0, 566.3}, {63.0, 28.0}}, value: 1
+                              Other, 0x115b40000, {{32.0, 553.3}, {338.0, 1.0}}
+                              Cell, 0x115b40140, {{16.0, 606.3}, {370.0, 52.0}}
+                                Other, 0x115b40280, {{16.0, 606.3}, {370.0, 52.0}}
+                                  Other, 0x115b403c0, {{16.0, 606.3}, {370.0, 52.0}}
+                                Other, 0x115b40500, {{16.0, 606.3}, {370.0, 52.0}}
+                                  Other, 0x115b40640, {{16.0, 606.3}, {370.0, 52.0}}
+                                    Other, 0x115b40780, {{16.0, 606.3}, {370.0, 52.0}}
+                                      StaticText, 0x115b408c0, {{32.0, 622.2}, {54.7, 20.3}}, label: 'Start in'
+                                      Button, 0x115b40a00, {{32.0, 615.3}, {338.0, 34.3}}, label: 'Start in, Supercut'
+                                        StaticText, 0x115b40b40, {{284.3, 622.3}, {69.3, 20.3}}, label: 'Supercut'
+                              Other, 0x115b40c80, {{32.0, 605.3}, {338.0, 1.0}}
+                              Cell, 0x115b40dc0, {{16.0, 658.3}, {370.0, 52.0}}
+                                Other, 0x115b40f00, {{16.0, 658.3}, {370.0, 52.0}}
+                                  Other, 0x115b41040, {{16.0, 658.3}, {370.0, 52.0}}
+                                Other, 0x115b41180, {{16.0, 658.3}, {370.0, 52.0}}
+                                  Other, 0x115b412c0, {{16.0, 658.3}, {370.0, 52.0}}
+                                    Other, 0x115b41400, {{16.0, 658.3}, {370.0, 52.0}}
+                                      StaticText, 0x115b41540, {{32.0, 674.2}, {136.0, 20.3}}, label: 'Skip pieces under'
+                                      StaticText, 0x115b41680, {{186.3, 674.2}, {81.7, 20.3}}, label: '500 words'
+                                      Stepper, 0x115b417c0, {{32.0, 668.3}, {338.0, 32.0}}, label: 'Skip pieces under, 500 words', value: 500
+                                        Button, 0x115b41900, {{276.0, 668.3}, {47.0, 32.0}}, identifier: 'Decrement', label: 'Skip pieces under, 500 words, Decrement', value: 500
+                                        Button, 0x115b41a40, {{323.0, 668.3}, {47.0, 32.0}}, identifier: 'Increment', label: 'Skip pieces under, 500 words, Increment', value: 500
+                              Other, 0x115b41b80, {{32.0, 657.3}, {338.0, 1.0}}
+                              Other, 0x115b41cc0, {{-16.0, 727.7}, {434.0, 266.0}}
+                              Cell, 0x115b41e00, {{16.0, 727.7}, {370.0, 40.3}}
+                                Other, 0x115b41f40, {{16.0, 727.7}, {370.0, 40.3}}
+                                Other, 0x115b42080, {{16.0, 727.7}, {370.0, 40.3}}
+                                  Other, 0x115b421c0, {{16.0, 727.7}, {370.0, 40.3}}
+                                    Other, 0x115b42300, {{16.0, 727.7}, {370.0, 40.3}}
+                                      StaticText, 0x115b42440, {{16.0, 727.7}, {370.0, 40.3}}, label: 'Reading ideas'
+                              Cell, 0x115b42580, {{16.0, 768.3}, {370.0, 52.0}}
+                                Other, 0x115b426c0, {{16.0, 768.3}, {370.0, 52.0}}
+                                  Other, 0x115b42800, {{16.0, 768.3}, {370.0, 52.0}}
+                                Other, 0x115b42940, {{16.0, 768.3}, {370.0, 52.0}}
+                                  Other, 0x115b42a80, {{16.0, 768.3}, {370.0, 52.0}}
+                                    Other, 0x115b42bc0, {{16.0, 768.3}, {370.0, 52.0}}
+                                      Switch, 0x115b42d00, {{16.0, 768.3}, {370.0, 52.0}}, label: 'Accent the key sentences', value: 1
+                                        StaticText, 0x115b42e40, {{32.0, 784.2}, {195.7, 20.3}}, label: 'Accent the key sentences'
+                                        Switch, 0x115b42f80, {{309.0, 780.3}, {63.0, 28.0}}, value: 1
+                              Cell, 0x115b430c0, {{16.0, 820.3}, {370.0, 52.0}}
+                                Other, 0x115b43200, {{16.0, 820.3}, {370.0, 52.0}}
+                                  Other, 0x115b43340, {{16.0, 820.3}, {370.0, 52.0}}
+                                Other, 0x115b43480, {{16.0, 820.3}, {370.0, 52.0}}
+                                  Other, 0x115b435c0, {{16.0, 820.3}, {370.0, 52.0}}
+                                    Other, 0x115b43700, {{16.0, 820.3}, {370.0, 52.0}}
+                                      Switch, 0x115b43840, {{16.0, 820.3}, {370.0, 52.0}}, label: 'Bridges in folded text', value: 1
+                                        StaticText, 0x115b43980, {{32.0, 836.2}, {161.7, 20.3}}, label: 'Bridges in folded text'
+                                        Switch, 0x115b43ac0, {{309.0, 832.3}, {63.0, 28.0}}, value: 1
+                              Other, 0x115b43c00, {{32.0, 819.3}, {338.0, 1.0}}
+                              Cell, 0x115b43d40, {{16.0, 872.3}, {370.0, 52.0}}
+                                Other, 0x115b43e80, {{16.0, 872.3}, {370.0, 52.0}}
+                                  Other, 0x119a18000, {{16.0, 872.3}, {370.0, 52.0}}
+                                Other, 0x119a18140, {{16.0, 872.3}, {370.0, 52.0}}
+                                  Other, 0x119a18280, {{16.0, 872.3}, {370.0, 52.0}}
+                                    Other, 0x119a183c0, {{16.0, 872.3}, {370.0, 52.0}}
+                                      Switch, 0x119a18500, {{16.0, 872.3}, {370.0, 52.0}}, label: 'Group lists other ways', value: 1
+                                        StaticText, 0x119a18640, {{32.0, 888.2}, {168.7, 20.3}}, label: 'Group lists other ways'
+                                        Switch, 0x119a18780, {{309.0, 884.3}, {63.0, 28.0}}, value: 1
+                              Other, 0x119a188c0, {{32.0, 871.3}, {338.0, 1.0}}
+                              Other, 0x119a18a00, {{369.0, 132.0}, {30.0, 680.0}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                                Other, 0x119a18b40, {{396.0, 830.0}, {3.0, 7.0}}
+                              Other, 0x119a18c80, {{369.0, 132.0}, {30.0, 680.0}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                                Other, 0x119a18dc0, {{396.0, 830.0}, {3.0, 7.0}}
+                    Other, 0x119a18f00, {{0.0, 62.0}, {402.0, 812.0}}
+                      Other, 0x119a19040, {{0.0, 62.0}, {402.0, 812.0}}
+Path to element:
+ →Application, 0x10877cc80, pid: 24398, label: 'Spine'
+Query chain:
+ →Find: Target Application 'com.cnxluc.spine'
+  Output: {
+    Application, 0x119a19180, pid: 24398, label: 'Spine'
+  }
+)
+    t =    22.70s Get all elements bound by index for: Descendants matching type Button
+    t =    22.80s Checking existence of `Button (Element at index 0)`
+    t =    22.89s Find the Button (Element at index 0)
+    t =    23.11s Checking existence of `Button (Element at index 1)`
+    t =    23.20s Find the Button (Element at index 1)
+    t =    23.37s Checking existence of `Button (Element at index 2)`
+    t =    23.45s Find the Button (Element at index 2)
+    t =    23.57s Find the "Done" Button
+    t =    23.68s Checking existence of `Button (Element at index 3)`
+    t =    23.77s Find the Button (Element at index 3)
+    t =    23.92s Checking existence of `Button (Element at index 4)`
+    t =    24.01s Find the Button (Element at index 4)
+    t =    24.14s Checking existence of `Button (Element at index 5)`
+    t =    24.22s Find the Button (Element at index 5)
+    t =    24.34s Find the "Continue with ChatGPT" Button
+    t =    24.42s Checking existence of `Button (Element at index 6)`
+    t =    24.52s Find the Button (Element at index 6)
+    t =    24.65s Find the "Start in, Supercut" Button
+    t =    24.75s Checking existence of `Button (Element at index 7)`
+    t =    24.83s Find the Button (Element at index 7)
+    t =    24.95s Find the "Decrement" Button
+    t =    25.06s Checking existence of `Button (Element at index 8)`
+    t =    25.16s Find the Button (Element at index 8)
+    t =    25.29s Find the "Increment" Button
+    t =    25.37s Waiting 10.0s for Any (First Match) to exist
+    t =    26.40s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    26.41s         Checking existence of `Any (First Match)`
+    t =    26.79s         Capturing element debug description
+    t =    27.40s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    27.40s         Checking existence of `Any (First Match)`
+    t =    27.68s         Capturing element debug description
+    t =    28.37s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    28.37s         Checking existence of `Any (First Match)`
+    t =    28.63s         Capturing element debug description
+    t =    29.38s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    29.38s         Checking existence of `Any (First Match)`
+    t =    29.79s         Capturing element debug description
+    t =    30.38s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    30.38s         Checking existence of `Any (First Match)`
+    t =    30.69s         Capturing element debug description
+    t =    31.42s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    31.42s         Checking existence of `Any (First Match)`
+    t =    31.72s         Capturing element debug description
+    t =    32.46s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    32.46s         Checking existence of `Any (First Match)`
+    t =    32.80s         Capturing element debug description
+    t =    33.39s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    33.39s         Checking existence of `Any (First Match)`
+    t =    33.65s         Capturing element debug description
+    t =    34.39s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    34.39s         Checking existence of `Any (First Match)`
+    t =    34.65s         Capturing element debug description
+    t =    35.38s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    35.38s         Checking existence of `Any (First Match)`
+    t =    35.69s         Capturing element debug description
+    t =    35.70s     Checking existence of `Any (First Match)`
+    t =    36.22s Collecting debug information to assist test failure triage
+    t =    36.22s     Requesting snapshot of accessibility hierarchy for app with pid 24398
+/Users/runner/work/spine/spine/ios/SpineUITests/ChatGPTJourney.swift:162: error: -[SpineUITests.ChatGPTJourney testB_FindsManageUsageSignsOutAndInAgain] : XCTAssertTrue failed - Settings has no Manage usage
+    t =    36.40s Checking existence of `Any (First Match)`
+    t =    36.74s Waiting 10.0s for Button (First Match) to exist
+    t =    37.77s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    37.77s         Checking existence of `Button (First Match)`
+    t =    38.15s         Capturing element debug description
+    t =    38.77s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    38.77s         Checking existence of `Button (First Match)`
+    t =    39.11s         Capturing element debug description
+    t =    39.83s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    39.83s         Checking existence of `Button (First Match)`
+    t =    40.25s         Capturing element debug description
+    t =    40.77s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    40.77s         Checking existence of `Button (First Match)`
+    t =    41.08s         Capturing element debug description
+    t =    41.81s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    41.81s         Checking existence of `Button (First Match)`
+    t =    42.16s         Capturing element debug description
+    t =    42.78s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    42.78s         Checking existence of `Button (First Match)`
+    t =    43.30s         Capturing element debug description
+    t =    43.75s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    43.75s         Checking existence of `Button (First Match)`
+    t =    44.10s         Capturing element debug description
+    t =    44.82s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    44.82s         Checking existence of `Button (First Match)`
+    t =    45.13s         Capturing element debug description
+    t =    45.76s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    45.76s         Checking existence of `Button (First Match)`
+    t =    46.17s         Capturing element debug description
+    t =    46.75s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    46.75s         Checking existence of `Button (First Match)`
+    t =    47.05s         Capturing element debug description
+    t =    47.05s     Checking existence of `Button (First Match)`
+    t =    47.33s Collecting debug information to assist test failure triage
+    t =    47.33s     Requesting snapshot of accessibility hierarchy for app with pid 24398
+/Users/runner/work/spine/spine/ios/SpineUITests/Journey.swift:79: error: -[SpineUITests.ChatGPTJourney testB_FindsManageUsageSignsOutAndInAgain] : XCTAssertTrue failed - No button “Sign out of ChatGPT”
+    t =    47.55s Checking existence of `Button (First Match)`
+    t =    47.91s Waiting 10.0s for Button (First Match) to exist
+    t =    48.96s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    48.96s         Checking existence of `Button (First Match)`
+    t =    49.25s         Capturing element debug description
+    t =    49.97s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    49.97s         Checking existence of `Button (First Match)`
+    t =    50.28s         Capturing element debug description
+    t =    50.99s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    50.99s         Checking existence of `Button (First Match)`
+    t =    51.25s         Capturing element debug description
+    t =    51.96s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    51.96s         Checking existence of `Button (First Match)`
+    t =    52.22s         Capturing element debug description
+    t =    52.92s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    52.93s         Checking existence of `Button (First Match)`
+    t =    53.21s         Capturing element debug description
+    t =    53.92s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    53.92s         Checking existence of `Button (First Match)`
+    t =    54.18s         Capturing element debug description
+    t =    54.96s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    54.96s         Checking existence of `Button (First Match)`
+    t =    55.22s         Capturing element debug description
+    t =    55.93s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    55.93s         Checking existence of `Button (First Match)`
+    t =    56.23s         Capturing element debug description
+    t =    56.97s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    56.97s         Checking existence of `Button (First Match)`
+    t =    57.31s         Capturing element debug description
+    t =    57.92s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    57.92s         Checking existence of `Button (First Match)`
+    t =    58.23s         Capturing element debug description
+    t =    58.23s     Checking existence of `Button (First Match)`
+    t =    58.80s Collecting debug information to assist test failure triage
+    t =    58.80s     Requesting snapshot of accessibility hierarchy for app with pid 24398
+/Users/runner/work/spine/spine/ios/SpineUITests/ChatGPTJourney.swift:178: error: -[SpineUITests.ChatGPTJourney testB_FindsManageUsageSignsOutAndInAgain] : XCTAssertTrue failed - No Sign out to confirm
+    t =    60.29s Added attachment named 'ChatGPTJourney 03 sign-out question'
+    t =    60.29s Checking existence of `Button (First Match)`
+    t =    60.76s Waiting 15.0s for Any (First Match) to exist
+    t =    61.78s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    61.78s         Checking existence of `Any (First Match)`
+    t =    63.29s Added attachment named 'ChatGPTJourney 04 signed out'
+    t =    63.29s Waiting 10.0s for Button (First Match) to exist
+    t =    64.33s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    64.33s         Checking existence of `Button (First Match)`
+    t =    64.52s Checking existence of `Button (First Match)`
+    t =    64.63s Tap Button (First Match)
+    t =    64.63s     Wait for com.cnxluc.spine to idle
+    t =    64.64s     Find the Button (First Match)
+    t =    64.76s     Check for interrupting elements affecting "Done" Button
+    t =    64.90s     Synthesize event
+    t =    65.33s     Wait for com.cnxluc.spine to idle
+    t =    66.07s Waiting 10.0s for Button (First Match) to exist
+    t =    67.14s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    67.14s         Checking existence of `Button (First Match)`
+    t =    67.24s Tap Button (First Match)
+    t =    67.24s     Wait for com.cnxluc.spine to idle
+    t =    67.24s     Find the Button (First Match)
+    t =    67.37s     Check for interrupting elements affecting "paulgraham.com, Superlinear Returns, 15 min, ·, 8 min supercut" Button
+    t =    67.42s     Synthesize event
+    t =    67.76s     Wait for com.cnxluc.spine to idle
+    t =    68.92s Waiting 10.0s for Button (First Match) to exist
+    t =    69.96s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    69.96s         Checking existence of `Button (First Match)`
+    t =    72.14s         Capturing element debug description
+    t =    72.93s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    72.93s         Checking existence of `Button (First Match)`
+    t =    75.59s Added attachment named 'ChatGPTJourney 05 the essay, signed out'
+    t =    75.59s Find the Target Application 'com.cnxluc.spine'
+JOURNEY 2026-12-03T09:36:59Z: Signed out: lenses [Read 15 minutes; Skim 5 minutes; Supercut 8 minutes, chosen; Outline 1 minutes] status []
+    t =    76.21s Find the Button (First Match)
+    t =    76.32s Waiting 5.0s for Button (First Match) to exist
+    t =    77.35s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    77.36s         Checking existence of `Button (First Match)`
+    t =    77.43s Find the Button (First Match)
+    t =    77.53s Tap "BackButton" Button
+    t =    77.53s     Wait for com.cnxluc.spine to idle
+    t =    77.53s     Find the "BackButton" Button
+    t =    77.61s     Check for interrupting elements affecting "BackButton" Button
+    t =    77.76s     Synthesize event
+    t =    78.14s     Wait for com.cnxluc.spine to idle
+    t =    80.03s Waiting 10.0s for Button (First Match) to exist
+    t =    81.04s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    81.04s         Checking existence of `Button (First Match)`
+    t =    81.09s Checking existence of `Button (First Match)`
+    t =    81.16s Tap Button (First Match)
+    t =    81.16s     Wait for com.cnxluc.spine to idle
+    t =    81.17s     Find the Button (First Match)
+    t =    81.26s     Check for interrupting elements affecting "gearshape" Button
+    t =    81.34s     Synthesize event
+    t =    81.70s     Wait for com.cnxluc.spine to idle
+    t =    82.68s Waiting 10.0s for Any (First Match) to exist
+    t =    83.71s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    83.72s         Checking existence of `Any (First Match)`
+    t =    84.21s Waiting 10.0s for Button (First Match) to exist
+    t =    85.26s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    85.26s         Checking existence of `Button (First Match)`
+    t =    85.53s Checking existence of `Button (First Match)`
+    t =    85.78s Tap Button (First Match)
+    t =    85.78s     Wait for com.cnxluc.spine to idle
+    t =    85.78s     Find the Button (First Match)
+    t =    86.10s     Check for interrupting elements affecting "Continue with ChatGPT" Button
+    t =    86.24s     Synthesize event
+    t =    86.57s     Wait for com.cnxluc.spine to idle
+    t =    86.60s Waiting 20.0s for Alert (First Match) to exist
+    t =    87.64s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    87.64s         Checking existence of `Alert (First Match)`
+    t =    87.96s         Capturing element debug description
+    t =    88.60s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    88.60s         Checking existence of `Alert (First Match)`
+JOURNEY 2026-12-03T09:37:12Z: iOS asked before the sign-in sheet: true
+    t =    88.68s Waiting 5.0s for Alert (First Match) to exist
+    t =    89.69s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    89.69s         Checking existence of `Alert (First Match)`
+    t =    89.95s Added attachment named 'ChatGPTJourney 06 iOS asks to sign in'
+    t =    89.96s Checking existence of `"Continue" Button`
+    t =    90.03s Tap "Continue" Button
+    t =    90.03s     Wait for com.apple.springboard to idle
+    t =    90.03s     Find the "Continue" Button
+    t =    90.10s     Check for interrupting elements affecting "Continue" Button
+    t =    90.20s     Synthesize event
+    t =    90.58s     Wait for com.apple.springboard to idle
+    t =    91.70s Added attachment named 'ChatGPTJourney 07 sign-in sheet'
+    t =    92.21s Added attachment named 'ChatGPTJourney 08 signing in again'
+    t =    92.21s Waiting 30.0s for "Sign out of ChatGPT" Button to exist
+    t =    93.22s     Checking `Expect predicate `existsNoRetry == 1` for object "Sign out of ChatGPT" Button`
+    t =    93.24s         Checking existence of `"Sign out of ChatGPT" Button`
+    t =   101.44s Ignoring failure to get hierarchy for remote element in process 15892 (Error getting main window kAXErrorInvalidUIElement)
+    t =   101.53s Ignoring failure to get hierarchy for remote element in process 15892 (Error getting main window kAXErrorInvalidUIElement)
+    t =   101.53s         Capturing element debug description
+    t =   102.25s     Checking `Expect predicate `existsNoRetry == 1` for object "Sign out of ChatGPT" Button`
+    t =   102.25s         Checking existence of `"Sign out of ChatGPT" Button`
+    t =   103.61s Added attachment named 'ChatGPTJourney 09 signed in again'
+    t =   103.61s Waiting 4.0s for StaticText (First Match) to exist
+    t =   104.65s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   104.65s         Checking existence of `StaticText (First Match)`
+    t =   105.03s         Capturing element debug description
+    t =   105.62s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   105.62s         Checking existence of `StaticText (First Match)`
+    t =   105.95s         Capturing element debug description
+    t =   106.69s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   106.69s         Checking existence of `StaticText (First Match)`
+    t =   107.18s         Capturing element debug description
+    t =   107.62s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   107.62s         Checking existence of `StaticText (First Match)`
+    t =   107.91s         Capturing element debug description
+    t =   107.91s     Checking existence of `StaticText (First Match)`
+    t =   108.39s Collecting debug information to assist test failure triage
+    t =   108.39s     Requesting snapshot of accessibility hierarchy for app with pid 24398
+    t =   108.58s Waiting 10.0s for Button (First Match) to exist
+    t =   109.62s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   109.62s         Checking existence of `Button (First Match)`
+    t =   109.76s Checking existence of `Button (First Match)`
+    t =   109.85s Tap Button (First Match)
+    t =   109.85s     Wait for com.cnxluc.spine to idle
+    t =   109.85s     Find the Button (First Match)
+    t =   109.94s     Check for interrupting elements affecting "Done" Button
+    t =   110.09s     Synthesize event
+    t =   110.46s     Wait for com.cnxluc.spine to idle
+    t =   111.21s Waiting 10.0s for "gearshape" Button to exist
+    t =   112.25s     Checking `Expect predicate `existsNoRetry == 1` for object "gearshape" Button`
+    t =   112.25s         Checking existence of `"gearshape" Button`
+    t =   112.49s Added attachment named 'ChatGPTJourney 10 library at the end'
+    t =   112.49s Terminate com.cnxluc.spine:24398
+    t =   113.52s Setting device orientation to Portrait
+    t =   113.65s     Wait for com.apple.springboard to idle
+    t =   113.66s Open com.cnxluc.spine
+    t =   113.66s     Launch com.cnxluc.spine
+    t =   114.94s         Setting up automation session
+    t =   117.60s         Wait for com.cnxluc.spine to idle
+    t =   121.20s Terminate com.cnxluc.spine:29768
+    t =   122.26s Tear Down
+Test Case '-[SpineUITests.ChatGPTJourney testB_FindsManageUsageSignsOutAndInAgain]' failed (122.458 seconds).
+Test Suite 'ChatGPTJourney' failed at 2026-12-03 09:37:45.843.
+	 Executed 2 tests, with 6 failures (0 unexpected) in 411.594 (411.600) seconds
+Test Suite 'ReaderUITests' started at 2026-12-03 09:37:45.845.
+Test Case '-[SpineUITests.ReaderUITests testTouchingThePageKeepsTheAppRunning]' started.
+    t =     0.00s Start Test at 2026-12-03 09:37:45.848
+    t =     0.10s Set Up
+    t =     0.10s Open com.cnxluc.spine
+    t =     0.10s     Launch com.cnxluc.spine
+    t =     1.54s         Setting up automation session
+    t =     3.30s         Wait for com.cnxluc.spine to idle
+    t =     6.23s Waiting 10.0s for WebView (First Match) to exist
+    t =     7.25s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =     7.27s         Checking existence of `WebView (First Match)`
+    t =    11.34s Tap WebView (First Match)
+    t =    11.34s     Wait for com.cnxluc.spine to idle
+    t =    11.34s     Find the WebView (First Match)
+    t =    11.49s     Check for interrupting elements affecting WebView
+    t =    11.84s     Synthesize event
+    t =    12.16s     Wait for com.cnxluc.spine to idle
+    t =    15.76s Swipe up WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    15.76s     Wait for com.cnxluc.spine to idle
+    t =    15.77s     Find the WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    15.94s     Check for interrupting elements affecting WebView
+    t =    16.18s     Synthesize event
+    t =    16.72s     Wait for com.cnxluc.spine to idle
+    t =    19.98s Swipe up WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    19.99s     Wait for com.cnxluc.spine to idle
+    t =    20.22s     Find the WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    20.29s     Check for interrupting elements affecting WebView
+    t =    20.46s     Synthesize event
+    t =    20.98s     Wait for com.cnxluc.spine to idle
+    t =    25.27s Tear Down
+Test Case '-[SpineUITests.ReaderUITests testTouchingThePageKeepsTheAppRunning]' passed (25.594 seconds).
+Test Suite 'ReaderUITests' passed at 2026-12-03 09:38:11.442.
+	 Executed 1 test, with 0 failures (0 unexpected) in 25.594 (25.596) seconds
+Test Suite 'SmokeJourney' started at 2026-12-03 09:38:11.442.
+Test Case '-[SpineUITests.SmokeJourney testNewInstallOpensTheSampleEssay]' started.
+    t =     0.00s Start Test at 2026-12-03 09:38:11.443
+    t =     0.07s Set Up
+    t =     0.07s Setting device orientation to Portrait
+    t =     0.09s     Wait for com.cnxluc.spine to idle
+    t =     0.09s Open com.cnxluc.spine
+    t =     0.09s     Launch com.cnxluc.spine
+    t =     0.10s         Terminate com.cnxluc.spine:30173
+    t =     3.42s         Setting up automation session
+    t =     6.93s         Wait for com.cnxluc.spine to idle
+    t =    10.11s Terminate com.cnxluc.spine:31228
+    t =    11.17s Setting device orientation to Portrait
+    t =    11.18s     Wait for com.apple.springboard to idle
+    t =    11.19s Open com.cnxluc.spine
+    t =    11.19s     Launch com.cnxluc.spine
+    t =    11.82s         Setting up automation session
+    t =    13.80s         Wait for com.cnxluc.spine to idle
+    t =    16.10s Waiting 15.0s for StaticText (First Match) to exist
+    t =    17.16s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    17.16s         Checking existence of `StaticText (First Match)`
+    t =    19.05s Added attachment named 'SmokeJourney 01 library'
+    t =    19.05s Tap StaticText (First Match)
+    t =    19.05s     Wait for com.cnxluc.spine to idle
+    t =    19.06s     Find the StaticText (First Match)
+    t =    19.56s     Check for interrupting elements affecting "Self-Reliance" StaticText
+    t =    19.68s     Synthesize event
+    t =    20.03s     Wait for com.cnxluc.spine to idle
+    t =    20.42s Waiting 15.0s for WebView (First Match) to exist
+    t =    21.56s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    21.57s         Checking existence of `WebView (First Match)`
+    t =    24.27s Added attachment named 'SmokeJourney 02 sample essay'
+    t =    24.27s Tear Down
+Test Case '-[SpineUITests.SmokeJourney testNewInstallOpensTheSampleEssay]' passed (24.534 seconds).
+Test Suite 'SmokeJourney' passed at 2026-12-03 09:38:35.977.
+	 Executed 1 test, with 0 failures (0 unexpected) in 24.534 (24.535) seconds
+Test Suite 'SpineUITests.xctest' failed at 2026-12-03 09:38:35.978.
+	 Executed 4 tests, with 6 failures (0 unexpected) in 461.722 (461.735) seconds
+Test Suite 'All tests' failed at 2026-12-03 09:38:35.978.
+	 Executed 4 tests, with 6 failures (0 unexpected) in 461.722 (461.737) seconds
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/spine/spine/build/UITests.xcresult
+
+Testing started

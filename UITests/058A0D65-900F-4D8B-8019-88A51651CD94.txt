@@ -1,0 +1,4 @@
+Query chain:
+ →Find: Target Application 'com.cnxluc.spine'
+  ↪︎Find: Descendants matching type Button
+    ↪︎Find: Elements matching predicate '"Sign out of ChatGPT" IN identifiers'

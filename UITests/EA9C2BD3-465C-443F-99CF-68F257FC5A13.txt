@@ -1,0 +1,5 @@
+Query chain:
+ →Find: Target Application 'com.cnxluc.spine'
+  ↪︎Find: Descendants matching type StaticText
+    ↪︎Find: Elements matching predicate 'label CONTAINS[c] "ChatGPT is reading"'
+      ↪︎Find: First Match
