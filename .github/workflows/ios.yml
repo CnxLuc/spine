@@ -1,21 +1,41 @@
-# Spine for iPhone on GitHub's Macs. For now this only reports which Xcode and
-# iPhone simulators the runner has, so the build can be set up against them.
+# Spine for iPhone on GitHub's Macs: build the app and run its tests on an
+# iPhone simulator, for every push that touches the app or the reading engine
+# it bundles. The result bundle, with any screenshots the tests attach, is
+# kept as an artifact: download it with `gh run download <run id>`.
 name: iPhone
 on:
   push:
-    branches: [ios-app]
-    paths: ['ios/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/ios.yml']
   workflow_dispatch:
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  probe:
+  test:
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
-      - run: sw_vers
-      - run: ls -d /Applications/Xcode*.app
-      - run: xcodebuild -version
-      - run: xcodebuild -showsdks | grep -i ios
-      - run: xcrun simctl list runtimes
-      - run: xcrun simctl list devices available | grep -i iphone | head -20
-      - run: which node xcodegen || true; node --version
-      - run: df -h / | tail -1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Build and test on an iPhone simulator
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild test \
+            -project ios/Spine.xcodeproj -scheme Spine \
+            -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5' \
+            -resultBundlePath build/Spine.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build/xcodebuild.log \
+            | grep -E "error:|Error:|Test Case .*(passed|failed)|Executed|\*\* (BUILD|TEST) (SUCCEEDED|FAILED)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spine-iphone-${{ github.run_id }}
+          path: build/
+          retention-days: 14
