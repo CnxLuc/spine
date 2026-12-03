@@ -124,7 +124,7 @@ final class ReaderController: NSObject {
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.suppressesIncrementalRendering = false
         configuration.websiteDataStore = .default()
-        let webView = WKWebView(frame: UIScreen.main.bounds, configuration: configuration)
+        let webView = WKWebView(frame: Self.screenBounds, configuration: configuration)
         webView.isOpaque = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.keyboardDismissMode = .onDrag
@@ -138,7 +138,7 @@ final class ReaderController: NSObject {
         configuration.userContentController.add(MessageProxy(self), name: "spine")
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        webView.loadFileURL(WebBundle.page, allowingReadAccessTo: WebBundle.folder)
+        WebBundle.load(into: webView)
         offsetObservation = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] scrollView, _ in
             MainActor.assumeIsolated { self?.scrolled(scrollView) }
         }
@@ -148,8 +148,15 @@ final class ReaderController: NSObject {
         offsetObservation?.invalidate()
     }
 
+    /// The screen's size, to lay the reader out before it's on screen.
+    private static var screenBounds: CGRect {
+        let screen = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen }.first
+        return screen?.bounds ?? CGRect(x: 0, y: 0, width: 402, height: 874)
+    }
+
     func ready() async {
-        if isReady { return }
+        // A build without its reader never gets ready, and says so where it opens.
+        if isReady || WebBundle.folder == nil { return }
         await withCheckedContinuation { readyWaiters.append($0) }
     }
 
@@ -159,6 +166,10 @@ final class ReaderController: NSObject {
     @discardableResult
     func open(_ record: ArticleRecord, content: ArticleContent, notes: Any?, position: [String: Any]?,
               settings: [String: Any], access: [String: Any], insets: EdgeInsets) async -> Int? {
+        guard WebBundle.folder != nil else {
+            showToast(Toast(message: ExtractError.noReader.localizedDescription), for: 8)
+            return nil
+        }
         await ready()
         articleID = record.id
         let payload: [String: Any] = [
@@ -465,7 +476,7 @@ extension ReaderController: WKNavigationDelegate, WKUIDelegate {
         // The phone reclaimed the reader's memory; load it again.
         isReady = false
         isOpen = false
-        webView.loadFileURL(WebBundle.page, allowingReadAccessTo: WebBundle.folder)
+        WebBundle.load(into: webView)
     }
 }
 

@@ -36,7 +36,8 @@ struct WebViewHost: UIViewRepresentable {
     }
 }
 
-/// A web page in Safari's own sheet, for links out of the article.
+/// A web page in Safari's own sheet, for links out of the article. Since iOS 26
+/// Safari colours its own controls to suit its glass, so tint is ignored.
 struct SafariView: UIViewControllerRepresentable {
     let url: URL
     let tint: Color
@@ -45,7 +46,6 @@ struct SafariView: UIViewControllerRepresentable {
         let configuration = SFSafariViewController.Configuration()
         configuration.barCollapsingEnabled = true
         let controller = SFSafariViewController(url: url, configuration: configuration)
-        controller.preferredControlTintColor = UIColor(tint)
         controller.dismissButtonStyle = .close
         return controller
     }
