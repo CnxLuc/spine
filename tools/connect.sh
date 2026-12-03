@@ -108,12 +108,17 @@ uninstall() {
 }
 
 # Claude Code or Codex: on the PATH, or where their installers put them.
+# SPINE_SEARCH replaces those places, as it does for the connector, so the
+# tests look only in their own stand-in home.
 find_tool() {
-  local tool="$1" found candidate
+  local tool="$1" found dir places IFS=:
+  places=${SPINE_SEARCH-"$HOME/.local/bin:$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin:$HOME/.npm-global/bin:$HOME/.bun/bin"}
   found="$(command -v "$tool" 2>/dev/null || true)"
-  for candidate in "$HOME/.local/bin/$tool" "$HOME/.claude/local/$tool" "/opt/homebrew/bin/$tool" "/usr/local/bin/$tool" "$HOME/.npm-global/bin/$tool" "$HOME/.bun/bin/$tool"; do
-    if [ -z "$found" ] && [ -x "$candidate" ]; then found="$candidate"; fi
+  set -f
+  for dir in $places; do
+    if [ -z "$found" ] && [ -n "$dir" ] && [ -x "$dir/$tool" ]; then found="$dir/$tool"; fi
   done
+  set +f
   printf '%s' "$found"
 }
 
