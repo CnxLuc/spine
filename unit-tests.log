@@ -1,0 +1,88 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project ios/Spine.xcodeproj -scheme Spine -destination id=8670E6AF-5319-4748-8377-A0562972F623 -derivedDataPath build/DerivedData "-only-testing:SpineTests" -resultBundlePath build/UnitTests.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/spine/spine/build/UnitTests.xcresult
+
+2026-12-03 09:19:34.038110+0000 Spine[7409:28487] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-03 09:19:34.855349+0000 Spine[7409:28487] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-03 09:19:35.585983+0000 Spine[7409:28487] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-03 09:19:35.855139+0000 Spine[7409:28487] [Process] WebContent process (0x11d0e00c0) took 1.185737 seconds to launch
+2026-12-03 09:19:35.914960+0000 Spine[7409:28487] [Process] GPU process (0x11d1241e0) took 1.177989 seconds to launch
+2026-12-03 09:19:36.395880+0000 Spine[7409:28487] [Process] WebContent process (0x11d0e0680) took 1.545925 seconds to launch
+2026-12-03 09:19:37.076386+0000 Spine[7409:28868] [default] Failed to resolve host network app id to config: bundleID: com.apple.WebKit.Networking instance ID: Optional([_EXExtensionInstanceIdentifier: B5E926AF-B0D8-4FA8-AC88-B0B115E4928D])
+2026-12-03 09:19:39.074075+0000 Spine[7409:28487] [Process] 0x11d0e00c0 - [PID=7512] WebProcessProxy::didBecomeUnresponsive:
+2026-12-03 09:19:39.074292+0000 Spine[7409:28487] [Process] 0x107382318 - [pageProxyID=5, webPageID=6, PID=7512] WebPageProxy::processDidBecomeUnresponsive:
+2026-12-03 09:19:39.077748+0000 Spine[7409:28487] [ResourceLoadStatistics] Failed to request storage access user agent string quirks from WebPrivacy.
+2026-12-03 09:19:39.078298+0000 Spine[7409:28487] [ResourceLoadStatistics] Failed to request known fingerprinting scripts from WebPrivacy: Error Domain=WebPrivacyErrorDomain Code=1001 "List data not found" UserInfo={NSLocalizedDescription=List data not found}
+2026-12-03 09:19:39.078474+0000 Spine[7409:28487] [ResourceLoadStatistics] Failed to request storage access quirks from WebPrivacy.
+2026-12-03 09:19:39.086838+0000 Spine[7409:28487] [Process] Networking process (0x11d190190) took 3.224106 seconds to launch
+2026-12-03 09:19:39.088653+0000 Spine[7409:28487] [Process] WebContent process (0x11d0e1200) took 3.399840 seconds to launch
+Test Suite 'All tests' started at 2026-12-03 09:19:39.178.
+Test Suite 'SpineTests.xctest' started at 2026-12-03 09:19:39.179.
+Test Suite 'SpineTests' started at 2026-12-03 09:19:39.179.
+Test Case '-[SpineTests.SpineTests testAnUnavailablePlanIsATemporaryProblem]' started.
+Test Case '-[SpineTests.SpineTests testAnUnavailablePlanIsATemporaryProblem]' passed (0.005 seconds).
+Test Case '-[SpineTests.SpineTests testAPlanThatCantBeUsedSaysWhichCan]' started.
+Test Case '-[SpineTests.SpineTests testAPlanThatCantBeUsedSaysWhichCan]' passed (0.016 seconds).
+Test Case '-[SpineTests.SpineTests testCanonicalAddressDropsTrackingAndFragment]' started.
+Test Case '-[SpineTests.SpineTests testCanonicalAddressDropsTrackingAndFragment]' passed (0.008 seconds).
+Test Case '-[SpineTests.SpineTests testFormEncodingEscapesReservedCharacters]' started.
+Test Case '-[SpineTests.SpineTests testFormEncodingEscapesReservedCharacters]' passed (0.002 seconds).
+Test Case '-[SpineTests.SpineTests testIDTokenSignaturesAreChecked]' started.
+2026-12-03 09:19:39.276552+0000 Spine[7409:28487] [seckey] SecKeyVerifySignature failed: Error Domain=NSOSStatusErrorDomain Code=-67808 "RSA signature verification failed, no match" UserInfo={numberOfErrorsDeep=0, NSDescription=RSA signature verification failed, no match}
+Test Case '-[SpineTests.SpineTests testIDTokenSignaturesAreChecked]' passed (0.062 seconds).
+Test Case '-[SpineTests.SpineTests testLinksAreFoundInSharedText]' started.
+Test Case '-[SpineTests.SpineTests testLinksAreFoundInSharedText]' passed (0.160 seconds).
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenRenewalEndsTheSignIn]' started.
+2026-12-03 09:19:39.439233+0000 Spine[7409:28487] [Process] 0x11d0e0680 - [PID=7515] WebProcessProxy::didBecomeUnresponsive:
+2026-12-03 09:19:39.439331+0000 Spine[7409:28487] [Process] 0x107382a18 - [pageProxyID=17, webPageID=18, PID=7515] WebPageProxy::processDidBecomeUnresponsive:
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenRenewalEndsTheSignIn]' passed (0.049 seconds).
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenTurnedDownTwice]' started.
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenTurnedDownTwice]' passed (0.005 seconds).
+Test Case '-[SpineTests.SpineTests testModelsExplainOtherFailures]' started.
+Test Case '-[SpineTests.SpineTests testModelsExplainOtherFailures]' passed (0.006 seconds).
+Test Case '-[SpineTests.SpineTests testModelsRenewOnceAfterA401]' started.
+2026-12-03 09:19:40.142683+0000 Spine[7409:28487] [ResourceLoadStatistics] Failed to request query parameters from WebPrivacy.
+Test Case '-[SpineTests.SpineTests testModelsRenewOnceAfterA401]' passed (0.094 seconds).
+Test Case '-[SpineTests.SpineTests testOnlyTerminalRefreshErrorsSignOut]' started.
+Test Case '-[SpineTests.SpineTests testOnlyTerminalRefreshErrorsSignOut]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testPagesDecodeInTheirDeclaredEncoding]' started.
+Test Case '-[SpineTests.SpineTests testPagesDecodeInTheirDeclaredEncoding]' passed (0.004 seconds).
+Test Case '-[SpineTests.SpineTests testPKCEChallengeIsBase64URLWithoutPadding]' started.
+Test Case '-[SpineTests.SpineTests testPKCEChallengeIsBase64URLWithoutPadding]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testRSAKeysFromJWKMatchSecurity]' started.
+Test Case '-[SpineTests.SpineTests testRSAKeysFromJWKMatchSecurity]' passed (0.061 seconds).
+Test Case '-[SpineTests.SpineTests testThePhoneRegistersAsSpineForIPhone]' started.
+Test Case '-[SpineTests.SpineTests testThePhoneRegistersAsSpineForIPhone]' passed (0.003 seconds).
+Test Case '-[SpineTests.SpineTests testTheSignInListenerComesBackOnTheSamePort]' started.
+2026-12-03 09:19:40.450365+0000 Spine[7409:29027] [ResourceLoadStatistics] WebContent[7525] Unable to filter tracking query parameters (missing data)
+2026-12-03 09:19:40.451491+0000 Spine[7409:29027] [ResourceLoadStatistics] WebContent[7512] Unable to filter tracking query parameters (missing data)
+2026-12-03 09:19:40.457356+0000 Spine[7409:29027] [ResourceLoadStatistics] WebContent[7515] Unable to filter tracking query parameters (missing data)
+2026-12-03 09:19:40.461889+0000 Spine[7409:28868] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or d2026-12-03 09:19:40.532425+0000 Spine[7409:28487] [ResourceLoadStatistics] Failed to request allowed query parameters from WebPrivacy.
+2026-12-03 09:19:40.509393+0000 Spine[7409:29027] [ResourceLoadStatistics] WebContent[7525] Unable to hide query parameters from script (missing data)
+irectory]
+2026-12-03 09:19:40.702293+0000 Spine[7409:29027] [ResourceLoadStatistics] WebContent[7512] Unable to hide query parameters from script (missing data)
+2026-12-03 09:19:40.704763+0000 Spine[7409:29027] [ResourceLoadStatistics] WebContent[7515] Unable to hide query parameters from script (missing data)
+2026-12-03 09:19:40.902059+0000 Spine[7409:28847] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2026-12-03 09:19:40.917945+0000 Spine[7409:28487] [ResourceLoadStatistics] Failed to request restricted opener domains from WebPrivacy
+Test Case '-[SpineTests.SpineTests testTheSignInListenerComesBackOnTheSamePort]' passed (0.556 seconds).
+Test Case '-[SpineTests.SpineTests testTokenErrorsSayWhatWentWrong]' started.
+2026-12-03 09:19:40.991466+0000 Spine[7409:28847] [connection] [C3 127.0.0.1:52106 tcp, local: 127.0.0.1:34282, definite, attribution: developer, server, prohibit joining protocols] is already cancelled, ignoring cancel
+2026-12-03 09:19:41.364461+0000 Spine[7409:28847] [connection] [C5 127.0.0.1:52107 tcp, local: 127.0.0.1:34282, definite, attribution: developer, server, prohibit joining protocols] is already cancelled, ignoring cancel
+Test Case '-[SpineTests.SpineTests testTokenErrorsSayWhatWentWrong]' passed (0.386 seconds).
+Test Case '-[SpineTests.SpineTests testUsageLimitsAreExplained]' started.
+Test Case '-[SpineTests.SpineTests testUsageLimitsAreExplained]' passed (0.001 seconds).
+Test Suite 'SpineTests' passed at 2026-12-03 09:19:41.377.
+	 Executed 18 tests, with 0 failures (0 unexpected) in 1.419 (2.198) seconds
+Test Suite 'SpineTests.xctest' passed at 2026-12-03 09:19:41.377.
+	 Executed 18 tests, with 0 failures (0 unexpected) in 1.419 (2.198) seconds
+Test Suite 'All tests' passed at 2026-12-03 09:19:41.407.
+	 Executed 18 tests, with 0 failures (0 unexpected) in 1.419 (2.229) seconds
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/spine/spine/build/UnitTests.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

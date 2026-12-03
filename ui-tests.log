@@ -1,0 +1,92 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project ios/Spine.xcodeproj -scheme Spine -destination id=8670E6AF-5319-4748-8377-A0562972F623 -derivedDataPath build/DerivedData "-only-testing:SpineUITests" -resultBundlePath build/UITests.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/spine/spine/build/UITests.xcresult
+
+2026-12-03 09:20:19.847294+0000 SpineUITests-Runner[8615:31910] [Default] Running tests...
+objc[8615]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x108ebc310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x108ef0398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2026-12-03 09:20:30.076.
+Test Suite 'SpineUITests.xctest' started at 2026-12-03 09:20:30.077.
+Test Suite 'ReaderUITests' started at 2026-12-03 09:20:30.077.
+Test Case '-[SpineUITests.ReaderUITests testTouchingThePageKeepsTheAppRunning]' started.
+    t =     0.00s Start Test at 2026-12-03 09:20:30.079
+    t =     2.69s Set Up
+    t =     2.70s Open com.cnxluc.spine
+    t =     2.70s     Launch com.cnxluc.spine
+    t =    19.79s         Setting up automation session
+    t =    46.91s         Wait for com.cnxluc.spine to idle
+    t =    54.36s Waiting 10.0s for WebView (First Match) to exist
+    t =    55.41s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    55.41s         Checking existence of `WebView (First Match)`
+    t =    63.25s Tap WebView (First Match)
+    t =    63.25s     Wait for com.cnxluc.spine to idle
+    t =    63.26s     Find the WebView (First Match)
+    t =    63.45s     Check for interrupting elements affecting WebView
+    t =    63.87s     Synthesize event
+    t =    64.35s     Wait for com.cnxluc.spine to idle
+    t =    65.96s Swipe up WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    65.97s     Wait for com.cnxluc.spine to idle
+    t =    65.98s     Find the WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    69.16s     Check for interrupting elements affecting WebView
+    t =    69.44s     Synthesize event
+    t =    70.79s     Wait for com.cnxluc.spine to idle
+    t =    74.13s Swipe up WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    74.13s     Wait for com.cnxluc.spine to idle
+    t =    74.37s     Find the WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    76.94s     Check for interrupting elements affecting WebView
+    t =    77.62s     Synthesize event
+    t =    78.19s     Wait for com.cnxluc.spine to idle
+    t =    82.44s Tear Down
+Test Case '-[SpineUITests.ReaderUITests testTouchingThePageKeepsTheAppRunning]' passed (83.620 seconds).
+Test Suite 'ReaderUITests' passed at 2026-12-03 09:21:53.700.
+	 Executed 1 test, with 0 failures (0 unexpected) in 83.620 (83.622) seconds
+Test Suite 'SmokeJourney' started at 2026-12-03 09:21:53.700.
+Test Case '-[SpineUITests.SmokeJourney testNewInstallOpensTheSampleEssay]' started.
+    t =     0.00s Start Test at 2026-12-03 09:21:53.701
+    t =     0.19s Set Up
+    t =     0.19s Setting device orientation to Portrait
+    t =     0.21s     Device orientation changed to Portrait
+    t =     0.28s     Wait for com.cnxluc.spine to idle
+    t =     0.29s Open com.cnxluc.spine
+    t =     0.29s     Launch com.cnxluc.spine
+    t =     0.29s         Terminate com.cnxluc.spine:9348
+    t =     2.61s         Setting up automation session
+    t =     5.04s         Wait for com.cnxluc.spine to idle
+    t =     8.20s Terminate com.cnxluc.spine:11055
+    t =     9.26s Setting device orientation to Portrait
+    t =     9.27s     Wait for com.apple.springboard to idle
+    t =    52.85s Open com.cnxluc.spine
+    t =    52.85s     Launch com.cnxluc.spine
+    t =    55.01s         Setting up automation session
+    t =    63.42s         Wait for com.cnxluc.spine to idle
+    t =    66.99s Waiting 15.0s for StaticText (First Match) to exist
+    t =    68.02s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    68.02s         Checking existence of `StaticText (First Match)`
+    t =    70.77s Added attachment named 'SmokeJourney 01 library'
+    t =    70.77s Tap StaticText (First Match)
+    t =    70.78s     Wait for com.cnxluc.spine to idle
+    t =    70.86s     Find the StaticText (First Match)
+    t =    72.50s     Check for interrupting elements affecting "Self-Reliance" StaticText
+    t =    72.75s     Synthesize event
+    t =    73.32s     Wait for com.cnxluc.spine to idle
+    t =    74.22s Waiting 15.0s for WebView (First Match) to exist
+    t =    75.57s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    75.57s         Checking existence of `WebView (First Match)`
+    t =    83.83s Added attachment named 'SmokeJourney 02 sample essay'
+    t =    83.83s Tear Down
+Test Case '-[SpineUITests.SmokeJourney testNewInstallOpensTheSampleEssay]' passed (84.614 seconds).
+Test Suite 'SmokeJourney' passed at 2026-12-03 09:23:18.317.
+	 Executed 1 test, with 0 failures (0 unexpected) in 84.614 (84.617) seconds
+Test Suite 'SpineUITests.xctest' passed at 2026-12-03 09:23:18.318.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 168.234 (168.241) seconds
+Test Suite 'All tests' passed at 2026-12-03 09:23:18.319.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 168.234 (168.242) seconds
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/spine/spine/build/UITests.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
