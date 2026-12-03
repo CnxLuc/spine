@@ -952,9 +952,7 @@ function tidy(blocks, meta) {
     // Only small pictures and no words: an avatar or an icon.
     if (!text && block.querySelector('img') && !block.querySelector('img:not(.inline-img), video')) return false;
     if (block.querySelector('img, video')) return true;
-    // Debris can carry a symbol in front, like "▼ Read more…".
-    const words = text.replace(/^[^\p{L}\p{N}]+/u, '').replace(/[.:!…]+$/, '');
-    return Boolean(text) && !(wordCount(text) <= 4 && (JUNK.test(words) || READ_TIME.test(text)));
+    return Boolean(text) && !(wordCount(text) <= 4 && (JUNK.test(text.replace(/[.:!…]+$/, '')) || READ_TIME.test(text)));
   });
   // Some sites set the title as an image at the top, like Paul Graham's essays.
   const slug = text => squash(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -1047,12 +1045,6 @@ function lift(blocks, meta) {
     const readTime = text.match(/^\d+\s*min(ute)?s?\s*read\s*[·•|,-]?\s*(.*)$/i);
     if (readTime) {
       if (!meta.published && MONTHS.test(readTime[2]) && /\d/.test(readTime[2])) meta.published = squash(readTime[2]);
-      at++;
-      continue;
-    }
-    // A line with no words at all, like "--", is a divider, not a subtitle. A
-    // date in figures, like 2024-03-12, still goes in the header below.
-    if (text && !/\p{L}{2}/u.test(text) && !MONTHS.test(text)) {
       at++;
       continue;
     }
