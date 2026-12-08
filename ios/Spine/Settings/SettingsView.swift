@@ -88,7 +88,7 @@ struct SettingsView: View {
                         ForEach(Lens.allCases) { lens in Text(lens.label).tag(lens) }
                     }
                     Stepper(value: $settings.minWords, in: 0...3000, step: 100) {
-                        HStack {
+                        AdaptiveStack {
                             Text("Skip pieces under")
                             Spacer()
                             Text(settings.minWords == 0 ? "Never skip" : "\(settings.minWords) words")
@@ -117,7 +117,7 @@ struct SettingsView: View {
                         ForEach(ReaderFont.allCases) { font in Text(font.label).tag(font) }
                     }
                     Stepper(value: $settings.size, in: ReaderSettings.sizes) {
-                        HStack {
+                        AdaptiveStack {
                             Text("Text size")
                             Spacer()
                             Text("\(settings.size)").foregroundStyle(palette.ink2).monospacedDigit()
