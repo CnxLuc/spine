@@ -46,7 +46,7 @@ final class TroubleJourney: Journey {
         // The card's first action.
         if manage.exists {
             manage.tap()
-            sleep(10)
+            sleep(6)
             look("Manage usage opens")
             app.activate()
             sleep(2)
@@ -99,9 +99,21 @@ final class TroubleJourney: Journey {
         if rest > 0 { sleep(UInt32(rest.rounded(.up))) }
         print("TROUBLE adding the second essay \(Int(Date().timeIntervalSince(firstEnded))) s after the first read ended")
         addLink(Self.secondEssay, name: "a second essay, half a minute later")
-        let second = waitForRead()
+        var second = waitForRead()
         look("the second essay, read (\(second))")
         printChrome("short sign-ins, second read")
+
+        // If Spine says there's no article, she does what it offers: Try again.
+        if second == "no article" {
+            tapButton("Try again")
+            let notice = app.staticTexts["No article here"]
+            var waited = 0
+            while notice.exists, waited < 5 { sleep(1); waited += 1 }
+            look("trying the second essay again")
+            second = waitForRead(timeout: 120)
+            look("the second essay after trying again (\(second))")
+            printChrome("short sign-ins, second essay after trying again")
+        }
         XCTAssertTrue(["read", "ready"].contains(second), "The second read ended with \(second)")
         goBack()
         look("the library after both essays")
