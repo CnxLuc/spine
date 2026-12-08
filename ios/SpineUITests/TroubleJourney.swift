@@ -14,15 +14,28 @@ import XCTest
 /// 2 "Using ChatGPT plan", 3 the usage limit's words, 4 "hello" in Add,
 /// 5 Try again first, 6 the count of pieces, 7 YouTube, 8 the notes on a
 /// page with no article.
+///
+/// What the fixes after the first re-test should have made true gets a line
+/// too, "TROUBLE NOW <what>", saying HOLDS, FAILS, PARTLY or CANNOT TELL: the
+/// notes' words where Spine has no article, Try again's "Finding the
+/// article…", what a refused plan is offered above the lenses, its Settings
+/// switches, what VoiceOver says its lenses hold, and how a failed row names
+/// its site.
 final class TroubleJourney: Journey {
     /// Essays long enough for ChatGPT to read: Spine skips pieces under 500 words.
     private static let essay = "https://paulgraham.com/hwh.html"
     private static let secondEssay = "https://paulgraham.com/useful.html"
 
+    /// What the reading notes say where Spine has no article to give ChatGPT.
+    private static let couldntOpenNotes = "Spine couldn’t open this page, so there’s nothing for ChatGPT to read."
+    private static let noArticleNotes = "There’s no article here for ChatGPT to read."
+
     /// The case the screenshots belong to: a, b, c or d.
     private var scene = ""
     /// What Spine found for each link added in case d, in order.
     private var outcomes: [String] = []
+    /// The buttons on the reading notes the last time they opened.
+    private var notesButtons: [String] = []
 
     // MARK: a. Usage limit
 
@@ -59,11 +72,15 @@ final class TroubleJourney: Journey {
               gone: card.contains("Open this piece again") && card == notesSay,
               "The card says “\(card)”. The reading notes say “\(notesSay)”.")
 
-        // The card's first action.
+        // The card's first action. Safari opens over Spine: where does it lead?
         if manage.exists {
             manage.tap()
-            sleep(6)
+            let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+            let inSafari = safari.wait(for: .runningForeground, timeout: 15)
+            sleep(inSafari ? 6 : 1)
             look("Manage usage opens")
+            print("TROUBLE a Manage usage: Safari \(inSafari ? "came to the front" : "didn’t come to the front within 15 s")")
+            if inSafari { printOther(safari, "Safari after Manage usage") }
             app.activate()
             sleep(2)
             look("back in Spine")
@@ -143,7 +160,9 @@ final class TroubleJourney: Journey {
 
     // MARK: c. A plan that can't be used in other apps
 
-    /// The message should say Spine needs ChatGPT Plus or Pro.
+    /// The message should say Spine needs ChatGPT Plus or Pro. From then on,
+    /// nothing should offer to read with ChatGPT: not the line above the
+    /// lenses, not Settings' switches, not the lenses.
     @MainActor
     func testC_PlanThatCantBeUsed() throws {
         scene = "c"
@@ -153,13 +172,18 @@ final class TroubleJourney: Journey {
         let outcome = waitForReadTryingAgain("the essay")
         let refused = Self.clock()
         look("the reader once ChatGPT has tried (\(outcome))")
-        let texts = chrome().filter { $0.type == .staticText }.map(\.label)
+        let cardSeen = chrome()
+        let texts = cardSeen.filter { $0.type == .staticText }.map(\.label)
         let message = texts.filter { $0.hasPrefix("Spine needs ChatGPT Plus or Pro") || $0.contains("apps like Spine") }.joined(separator: " ")
         print("TROUBLE the plan message: “\(message)”")
         XCTAssertEqual(outcome, "plan", "Expected the message about her plan")
         XCTAssertTrue(message.contains("Plus") && message.contains("Pro"), "The message doesn't name Plus and Pro: \(message)")
         printChrome("ineligible plan, after the read")
         let nextStep = message.contains("sign in with Plus or Pro") || message.contains("Settings")
+        // What the line above the lenses offers, and what VoiceOver says the
+        // lenses hold, at each moment from here on.
+        var lines: [(moment: String, line: Line)] = [("the card, before OK", lineAbove(cardSeen))]
+        var lenses: [(moment: String, values: [String])] = [("the card", lensValues(cardSeen))]
 
         let notes = openReadingNotes("the reading notes with a plan that can't be used")
 
@@ -173,6 +197,9 @@ final class TroubleJourney: Journey {
             look("after OK")
             printChrome("ineligible plan, after OK")
         }
+        let afterOK = chrome()
+        lines.append(("after OK", lineAbove(afterOK)))
+        lenses.append(("after OK", lensValues(afterOK)))
         let goneAfterOK = !planCardShows()
 
         // Can she put the message away? She reads on, then comes back up.
@@ -186,9 +213,14 @@ final class TroubleJourney: Journey {
             sleep(1)
             look("back at the top")
             printChrome("ineligible plan, back at the top")
-            let inReader = chrome().contains { $0.label == "Reading notes" }
+            let top = chrome()
+            let inReader = top.contains { $0.label == "Reading notes" }
             goneAtTop = inReader ? !planCardShows() : nil
-            if !inReader { print("TROUBLE c the swipes left the reader, so the top of the essay wasn't seen") }
+            if inReader {
+                lines.append(("back at the top", lineAbove(top)))
+            } else {
+                print("TROUBLE c the swipes left the reader, so the top of the essay wasn't seen")
+            }
         }
 
         // What Settings says about her plan, then the essay once more.
@@ -197,13 +229,20 @@ final class TroubleJourney: Journey {
         sleep(2)
         look("Settings with a plan that can't be used")
         printChrome("Settings with a plan that can't be used")
-        let settings = words()
+        let settingsSeen = chrome()
+        let settings = settingsSeen.filter { $0.type == .staticText }.map(\.label)
         let settingsUsing = settings.contains("Using ChatGPT plan")
         let settingsSay = settings.filter { $0.hasPrefix("Spine needs ChatGPT Plus or Pro") || $0.contains("can’t be used") }.joined(separator: " ")
         let notesUsing = notes.contains("Using ChatGPT plan")
         check(2, "Settings and the notes say the plan can’t be used",
               gone: !settingsUsing && !notesUsing && !settingsSay.isEmpty,
               "Settings \(settingsUsing ? "shows" : "doesn’t show") “Using ChatGPT plan” and says “\(settingsSay)”. The reading notes \(notesUsing ? "show" : "don’t show") “Using ChatGPT plan” and say “\(notes.prefix(2).joined(separator: " / "))”.")
+        let names = ["Send articles to ChatGPT", "Read with ChatGPT when I open an article"]
+        let switches = names.compactMap { name in settingsSeen.first { $0.type == .switch && $0.label == name } }
+        point("with a plan OpenAI turned down, Settings shows both ChatGPT switches off and greyed out",
+              Self.verdict(switches.count == 2 ? switches.allSatisfy { $0.value == "0" && !$0.enabled } : nil),
+              (switches.map { "“\($0.label)” is \($0.value == "0" ? "off" : "on (\($0.value))") and \($0.enabled ? "can be changed" : "greyed out")" }
+                + (switches.count < 2 ? ["only \(switches.count) of the 2 switches were on screen"] : [])).joined(separator: "; ") + ".")
         tapButton("Done")
         sleep(1)
         tapButton("How to Work Hard")
@@ -211,6 +250,9 @@ final class TroubleJourney: Journey {
         let again = waitForRead()
         look("the essay opened again (\(again))")
         printChrome("ineligible plan, the essay opened again")
+        let againSeen = chrome()
+        lines.append(("the essay opened again", lineAbove(againSeen)))
+        lenses.append(("the essay opened again", lensValues(againSeen)))
         let cardAgain = planCardShows()
         let quiet = words().filter { $0.hasPrefix("Spine needs ChatGPT Plus or Pro") }.joined(separator: " ")
 
@@ -218,6 +260,48 @@ final class TroubleJourney: Journey {
               gone: nextStep && hadOK && goneAfterOK && goneAtTop != false && !cardAgain,
               "Next step in the card: \(nextStep ? "yes" : "no"). OK: \(hadOK ? "yes" : "no"). The card after OK: \(goneAfterOK ? "gone" : "still there"). Back at the top: \(goneAtTop.map { $0 ? "gone" : "back" } ?? "not seen"). Opening the essay again: \(cardAgain ? "the card again" : "no card, a quiet line “\(quiet)”").")
         print("TROUBLE CHECK 1 asks OpenAI again? ChatGPT refused the plan at about \(refused) UTC and she opened the essay again at \(reopened) UTC. stand-in-8768.log should show one responses line, before \(refused), and none after.")
+
+        // The quiet line goes after 8 seconds. Nothing should take its place.
+        sleep(9)
+        look("the essay a little later")
+        printChrome("ineligible plan, the essay a little later")
+        lines.append(("the essay a little later", lineAbove(chrome())))
+
+        // A short page: on a plan that can read, Spine offers “Read it anyway”.
+        goBack()
+        addLink("example.com", name: "a short page")
+        let short = waitForArticle()
+        if short == "opened" { waitForLine() } else { sleep(1) }
+        look("a short page with a plan that can't be used (\(short))")
+        printChrome("ineligible plan, a short page")
+        var notesOffer: [String] = []
+        var shortNotes: [String] = []
+        if short == "opened" {
+            let shortSeen = chrome()
+            lines.append(("a short page", lineAbove(shortSeen)))
+            lenses.append(("a short page", lensValues(shortSeen)))
+            shortNotes = openReadingNotes("the reading notes on a short page with a plan that can't be used")
+            notesOffer = notesButtons.filter { Self.offering.contains($0) }
+            sleep(6)
+            look("the short page a little later")
+            printChrome("ineligible plan, the short page a little later")
+            lines.append(("the short page a little later", lineAbove(chrome())))
+        }
+
+        let offered = lines.filter { !$0.line.offers.isEmpty }
+        let shortNote = short == "opened"
+            ? "The short page’s reading notes say “\(shortNotes.prefix(2).joined(separator: " / "))” and offer \(notesOffer.isEmpty ? "nothing to read with" : notesOffer.joined(separator: ", "))."
+            : "The short page didn’t open (\(short)), so a short piece wasn’t tried."
+        point("with a plan OpenAI turned down, the line above the lenses never offers “Read with ChatGPT” or “Read it anyway”, before or after OK",
+              Self.verdict(offered.isEmpty && notesOffer.isEmpty),
+              lines.map { "\($0.moment): \(Self.describe($0.line))" }.joined(separator: ". ") + ". " + shortNote)
+        let values = lenses.flatMap(\.values)
+        let lensVerdict = values.allSatisfy { $0 == "missing" } ? "CANNOT TELL"
+            : values.contains("Not available yet") ? "FAILS"
+            : values.allSatisfy { $0 == "Needs ChatGPT Plus or Pro" } ? "HOLDS" : "PARTLY"
+        point("with a plan OpenAI turned down, VoiceOver says Skim, Supercut and Outline need ChatGPT Plus or Pro, not “Not available yet”",
+              lensVerdict,
+              lenses.map { "\($0.moment): Skim, Supercut and Outline = \($0.values.map { "“\($0)”" }.joined(separator: ", "))" }.joined(separator: ". ") + ".")
     }
 
     // MARK: d. Things in Add that aren't articles
@@ -270,7 +354,16 @@ final class TroubleJourney: Journey {
               gone: missing == "timeout" ? nil : missingScreen.title == "No article here" && missingScreen.first == "Open in Safari",
               "Spine found: \(missing). The screen: \(missingScreen.summary).")
         let missingNotes = openReadingNotes("the reading notes on a page with no article")
-        checkNotes(missingNotes, on: "a page with no article")
+        if missingScreen.title == "No article here" {
+            checkNotes(missingNotes, on: "a page with no article", expect: Self.noArticleNotes,
+                       point: "the reading notes on a page with no article say “\(Self.noArticleNotes)”, without “yet”")
+        } else {
+            checkNotes(missingNotes, on: "a page that isn’t there (\(missing))",
+                       expect: missingScreen.title.isEmpty ? Self.noArticleNotes : Self.couldntOpenNotes,
+                       point: "the reading notes on the page that isn’t there, which ended “\(missingScreen.title)”")
+            point("the reading notes on a page with no article say “\(Self.noArticleNotes)”, without “yet”", "CANNOT TELL",
+                  "The page that isn’t there ended \(missingScreen.summary), not “No article here”.")
+        }
         goBack()
 
         // The PDF: she takes the screen's own advice and opens it in Safari.
@@ -299,34 +392,42 @@ final class TroubleJourney: Journey {
         quickAdd("http://127.0.0.1:9/nothing")
         let nothing = outcome(of: "an address that never answers", leave: false)
         let before = failureScreen()
-        tapButton("Try again")
+        let trying = tryAgainWatching()
         sleep(1)
-        look("trying again")
-        let retried = waitForArticle()
-        sleep(1)
-        look("after trying again (\(retried))")
+        look("after trying again (\(trying.outcome))")
         let after = failureScreen()
         func unreachable(_ screen: FailureScreen) -> Bool {
             screen.title == "Couldn’t open this page" && screen.first == "Try again" && screen.message.contains("connection")
         }
         check(0, "a page Spine can’t reach says so, with Try again first",
-              gone: nothing == "timeout" ? nil : unreachable(before) && (retried == "timeout" || unreachable(after)),
-              "Spine found: \(nothing). The screen: \(before.summary). After Try again (\(retried)): \(after.summary).")
-        let notes = openReadingNotes("the reading notes with no article")
-        checkNotes(notes, on: "a page Spine couldn’t reach")
+              gone: nothing == "timeout" ? nil : unreachable(before) && (trying.outcome == "timeout" || unreachable(after)),
+              "Spine found: \(nothing). The screen: \(before.summary). After Try again (\(trying.outcome)): \(after.summary).")
+        point("Try again shows “Finding the article…” for about 2 seconds before the failure comes back",
+              nothing == "couldn't open" ? trying.verdict : "CANNOT TELL",
+              "The page first ended \(nothing). \(trying.summary)")
+        let notes = openReadingNotes("the reading notes on a page Spine couldn't reach")
+        checkNotes(notes, on: "a page Spine couldn’t reach", expect: Self.couldntOpenNotes,
+                   point: "the reading notes on a page Spine couldn’t reach say “\(Self.couldntOpenNotes)”")
         goBack()
 
         look("the library after everything she tried")
         printChrome("the library after everything she tried")
-        let line = libraryLine()
-        let count = line.hasPrefix("Nothing") ? 0 : Int(line.prefix { $0.isNumber })
+        let library = chrome()
+        let line = libraryLine(library)
+        let count = line.hasPrefix("Nothing") || line.hasPrefix("All read") ? 0 : Int(line.prefix { $0.isNumber })
         let opened = outcomes.filter { $0 == "opened" }.count
         let failed = outcomes.filter { $0 == "no article" || $0 == "couldn't open" }.count
         // A new install adds the sample essay, which she can read too.
         let readable = opened + 1
-        check(6, "failed links don’t count as pieces to read",
-              gone: outcomes.contains("timeout") ? nil : count.map { $0 <= readable },
-              "The library says “\(line)”. Of the \(outcomes.count) links she added, Spine opened \(opened) and couldn’t open \(failed). With the sample essay, \(readable) can be read.")
+        let rows = libraryRows(library)
+        let failedRows = rows.filter(Self.isFailedRow)
+        let counted: Bool? = outcomes.contains("timeout") ? nil : count.map { $0 <= readable }
+        let rowsSay = "Under To read: \(rows.count) rows, \(failedRows.count) of them links Spine couldn’t open."
+        check(6, "failed links don’t count as pieces to read", gone: counted,
+              "The library says “\(line)”. Of the \(outcomes.count) links she added, Spine opened \(opened) and couldn’t open \(failed). With the sample essay, \(readable) can be read. \(rowsSay)")
+        point("failed links don’t count as pieces to read", Self.verdict(counted),
+              "The library says “\(line)”, and \(readable) pieces can be read. \(rowsSay)")
+        checkFailedRowsNameTheirSite(library, rows: failedRows)
         app.swipeUp()
         sleep(1)
         look("the rest of the library")
@@ -486,10 +587,11 @@ final class TroubleJourney: Journey {
     }
 
     /// Opens the reading notes, looks, and puts them away. Returns the words
-    /// on the sheet, its title first.
+    /// on the sheet, its title first, and keeps its buttons in notesButtons.
     @MainActor
     @discardableResult
     private func openReadingNotes(_ name: String) -> [String] {
+        notesButtons = []
         let notes = app.buttons["Reading notes"]
         guard notes.waitForExistence(timeout: 5) else {
             printChrome("no Reading notes button")
@@ -498,10 +600,11 @@ final class TroubleJourney: Journey {
         notes.tap()
         sleep(2)
         look(name)
-        let seen = words()
+        let seen = chrome()
+        notesButtons = seen.filter { $0.type == .button }.map(\.label)
         printChrome(name)
         closeSheet()
-        return seen
+        return seen.filter { $0.type == .staticText }.map(\.label)
     }
 
     /// A tap on the dimmed page above a sheet puts it away; a swipe down if not.
@@ -526,20 +629,67 @@ final class TroubleJourney: Journey {
     /// down at the very top can close the reader, as its zoom transition lets
     /// a person do: two earlier runs ended up in the library that way. The
     /// bars hide only below the top, and the time left shows only past the
-    /// title, so she swipes while either says she's below it.
+    /// title, so she swipes while either says she's below it. The time left
+    /// can read “12 min left”, “End of preview” or “Finished”, then “Contents”.
     @MainActor
     private func backToTop(_ page: XCUIElement) {
         var swipes = 0
         while swipes < 4 {
             let seen = chrome()
             let barsShow = seen.contains { $0.identifier == "BackButton" }
-            let pastTitle = seen.contains { $0.type == .button && ($0.label.hasSuffix("left. Contents") || $0.label == "Finished. Contents") }
+            let pastTitle = seen.contains { $0.type == .button && $0.label.hasSuffix(". Contents") }
             if barsShow && !pastTitle { break }
             page.swipeDown()
             sleep(1)
             swipes += 1
         }
         print("TROUBLE \(scene) back at the title after \(swipes) swipes down")
+    }
+
+    /// Waits up to 6 seconds for the line above the lenses to say something.
+    @MainActor
+    private func waitForLine() {
+        for _ in 0..<12 {
+            if !lineAbove(chrome()).words.isEmpty { return }
+            usleep(500_000)
+        }
+    }
+
+    /// Taps Try again on a page Spine couldn't open and watches the screen
+    /// until Spine says how it went, timing each thing from the tap.
+    @MainActor
+    private func tryAgainWatching() -> Trying {
+        var trying = Trying()
+        let button = app.buttons["Try again"].firstMatch
+        guard button.waitForExistence(timeout: 10) else {
+            XCTFail("No button “Try again”")
+            return trying
+        }
+        let start = Date()
+        button.tap()
+        trying.tapTook = Date().timeIntervalSince(start)
+        look("trying again")
+        while Date().timeIntervalSince(start) < 75 {
+            let labels = chrome().filter { $0.type == .staticText }.map(\.label)
+            let at = Date().timeIntervalSince(start)
+            if trying.firstLook == nil { trying.firstLook = at }
+            if labels.contains("Finding the article…") {
+                if trying.findingFirst == nil { trying.findingFirst = at }
+                trying.findingLast = at
+            }
+            var found: String?
+            if labels.contains("No article here") { found = "no article" }
+            if labels.contains("Couldn’t open this page") { found = "couldn't open" }
+            if labels.contains("Supercut") { found = "opened" }
+            if let found {
+                trying.outcome = found
+                trying.back = at
+                break
+            }
+            usleep(150_000)
+        }
+        print("TROUBLE \(scene) Try again: \(trying.summary)")
+        return trying
     }
 
     // MARK: Checks
@@ -550,14 +700,24 @@ final class TroubleJourney: Journey {
         print("TROUBLE CHECK \(number) \(problem): \(verdict). \(detail)")
     }
 
-    /// The reading notes on a page Spine has no article for shouldn't say
-    /// ChatGPT hasn't read it yet.
-    private func checkNotes(_ notes: [String], on page: String) {
-        let hasntRead = notes.contains { $0.contains("hasn’t read") }
-        let noArticle = notes.contains { $0.localizedCaseInsensitiveContains("no article") }
-        check(8, "the reading notes on \(page)",
-              gone: notes.isEmpty ? nil : !hasntRead && noArticle,
-              "The notes say “\(notes.prefix(2).joined(separator: " / "))”.")
+    /// One plain line in the log for something that should now be true.
+    private func point(_ what: String, _ verdict: String, _ detail: String) {
+        print("TROUBLE NOW \(what): \(verdict). \(detail)")
+    }
+
+    private static func verdict(_ holds: Bool?) -> String {
+        holds.map { $0 ? "HOLDS" : "FAILS" } ?? "CANNOT TELL"
+    }
+
+    /// The reading notes on a page Spine has no article for: they shouldn't
+    /// say ChatGPT hasn't read it yet, and should say why it has nothing to
+    /// read, as the page's failure calls for.
+    private func checkNotes(_ notes: [String], on page: String, expect: String, point what: String) {
+        let yet = notes.contains { $0.contains("hasn’t read") || $0.contains("read yet") }
+        let said = "The notes say “\(notes.prefix(2).joined(separator: " / "))”."
+        check(8, "the reading notes on \(page) don’t say ChatGPT hasn’t read it yet",
+              gone: notes.isEmpty ? nil : !yet, said)
+        point(what, Self.verdict(notes.isEmpty ? nil : notes.contains(expect) && !yet), said)
     }
 
     /// Whether the plan card is up: its advice or its OK.
@@ -575,9 +735,40 @@ final class TroubleJourney: Journey {
     }
 
     /// The line under the library's title, such as “3 pieces to read”.
-    @MainActor
-    private func libraryLine() -> String {
-        words().first { ($0.contains("to read") || $0.hasPrefix("Nothing")) && !$0.hasPrefix("Spine") } ?? ""
+    private func libraryLine(_ seen: [Seen]) -> String {
+        seen.filter { $0.type == .staticText }.map(\.label).first {
+            ($0.contains("to read") || $0.hasPrefix("Nothing") || $0.hasPrefix("All read")) && !$0.hasPrefix("Spine")
+        } ?? ""
+    }
+
+    /// The rows under the library's To read heading.
+    private func libraryRows(_ seen: [Seen]) -> [Seen] {
+        guard let heading = seen.first(where: { $0.type == .staticText && $0.label == "To read" }) else { return [] }
+        let finished = seen.first { $0.type == .button && $0.label.hasPrefix("Finished") }?.frame.minY ?? .infinity
+        return seen.filter { $0.type == .button && $0.frame.minY >= heading.frame.maxY - 1 && $0.frame.minY < finished }
+    }
+
+    /// The words a library row has when Spine couldn't open its link.
+    private static func isFailedRow(_ row: Seen) -> Bool {
+        ["couldn’t", "aren’t supported", "didn’t let Spine in"].contains { row.label.contains($0) }
+    }
+
+    /// A failed row names its site once, and VoiceOver with it: they said
+    /// “127.0.0.1” twice, as the source line and as the title.
+    private func checkFailedRowsNameTheirSite(_ seen: [Seen], rows: [Seen]) {
+        var said: [String] = []
+        var once = true
+        for row in rows {
+            let words = seen.filter { $0.type == .staticText && row.frame.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }.map(\.label)
+            // The site, as VoiceOver hears it first: “127.0.0.1, Spine couldn’t…”.
+            let site = (row.label.components(separatedBy: ", ").first ?? "").lowercased()
+            let inLabel = site.isEmpty ? 0 : row.label.lowercased().components(separatedBy: site).count - 1
+            let onScreen = words.filter { $0.lowercased() == site }.count
+            if inLabel != 1 || onScreen != 1 { once = false }
+            said.append("“\(row.label)”: VoiceOver names “\(site)” \(inLabel) time\(inLabel == 1 ? "" : "s"), the row shows it \(onScreen) time\(onScreen == 1 ? "" : "s"), its words \(words.map { "“\($0)”" }.joined(separator: ", "))")
+        }
+        point("a failed row names the site once", Self.verdict(rows.isEmpty ? nil : once),
+              rows.isEmpty ? "No failed row was on screen." : said.joined(separator: ". ") + ".")
     }
 
     /// The screen Spine shows when it has no article: its title, its message,
@@ -605,6 +796,33 @@ final class TroubleJourney: Journey {
         return screen
     }
 
+    /// What Try again showed, in seconds from the tap: when “Finding the
+    /// article…” was first and last seen, and when Spine said how it went.
+    private struct Trying {
+        var outcome = "timeout"
+        var tapTook: TimeInterval = 0
+        var firstLook: TimeInterval?
+        var findingFirst: TimeInterval?
+        var findingLast: TimeInterval?
+        var back: TimeInterval?
+
+        /// About 2 seconds: Spine holds it 2 seconds from the tap, and the
+        /// tap and each look take a moment of their own.
+        var verdict: String {
+            guard findingFirst != nil else {
+                // Spine may have shown it and taken it down before the first look.
+                return (firstLook ?? .infinity) < 1.8 ? "FAILS" : "CANNOT TELL"
+            }
+            guard let back else { return "FAILS" }
+            return back >= 1.5 && back <= 8 ? "HOLDS" : "FAILS"
+        }
+
+        var summary: String {
+            func at(_ time: TimeInterval?) -> String { time.map { String(format: "%.1f s", $0) } ?? "never" }
+            return "The tap took \(at(tapTook)) and the first look came \(at(firstLook)) after it. “Finding the article…” was seen from \(at(findingFirst)) to \(at(findingLast)). Spine said how it went (\(outcome)) at \(at(back))."
+        }
+    }
+
     /// The time in UTC, as the stand-ins' logs write it.
     private static func clock() -> String {
         let formatter = DateFormatter()
@@ -623,6 +841,35 @@ final class TroubleJourney: Journey {
         let identifier: String
         let enabled: Bool
         let frame: CGRect
+    }
+
+    /// The words and buttons in the line above the lenses, and those among
+    /// them that offer to read with ChatGPT or to try again.
+    private typealias Line = (words: [String], offers: [String])
+
+    /// What offers reading on a refused plan: a button, or the title of the
+    /// card or line that holds one.
+    private static let offering: Set = ["Read with ChatGPT", "Read it anyway", "Try again", "Read with ChatGPT?", "A short piece"]
+
+    private func lineAbove(_ seen: [Seen]) -> Line {
+        let lenses = seen.filter { $0.type == .button && ["Read", "Skim", "Supercut", "Outline"].contains($0.label) }
+        guard let top = lenses.map(\.frame.minY).min() else { return ([], []) }
+        let line = seen.filter {
+            ($0.type == .staticText || $0.type == .button) && !$0.label.isEmpty && $0.frame.minY > 120 && $0.frame.maxY <= top + 1
+        }.map(\.label)
+        return (line, line.filter { Self.offering.contains($0) })
+    }
+
+    private static func describe(_ line: Line) -> String {
+        if !line.offers.isEmpty { return "offers \(line.offers.map { "“\($0)”" }.joined(separator: ", ")) (\(line.words.map { "“\($0)”" }.joined(separator: " / ")))" }
+        return line.words.isEmpty ? "nothing" : "offers nothing, says \(line.words.map { "“\($0)”" }.joined(separator: " / "))"
+    }
+
+    /// What VoiceOver says Skim, Supercut and Outline hold.
+    private func lensValues(_ seen: [Seen]) -> [String] {
+        ["Skim", "Supercut", "Outline"].map { name in
+            seen.first { $0.type == .button && $0.label == name }?.value ?? "missing"
+        }
     }
 
     /// Everything on screen but the article's page, from one look at the app.
@@ -742,6 +989,34 @@ final class TroubleJourney: Journey {
             return line
         }
         print("TROUBLE \(scene) \(moment):\n" + lines.joined(separator: "\n"))
+    }
+
+    /// What another app shows, such as Safari: its address first, then up to
+    /// 40 buttons, fields, links and words.
+    @MainActor
+    private func printOther(_ other: XCUIApplication, _ moment: String) {
+        guard let root = try? other.snapshot() else {
+            print("TROUBLE \(scene) \(moment): no look at it")
+            return
+        }
+        var nodes: [XCUIElementSnapshot] = []
+        func walk(_ node: XCUIElementSnapshot) {
+            guard nodes.count < 3000 else { return }
+            nodes.append(node)
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        func line(_ node: XCUIElementSnapshot) -> String {
+            let value = (node.value as? String) ?? ""
+            return "  \(Self.name(of: node.elementType)) “\(node.label)”\(value.isEmpty ? "" : " = \(value)")\(node.identifier.isEmpty ? "" : " #\(node.identifier)")"
+        }
+        let address = nodes.filter {
+            $0.elementType == .textField || $0.label.localizedCaseInsensitiveContains("address") || $0.identifier.localizedCaseInsensitiveContains("url")
+        }
+        let shown = nodes.filter {
+            [.button, .link, .staticText].contains($0.elementType) && !$0.label.isEmpty
+        }.prefix(40)
+        print("TROUBLE \(scene) \(moment):\n" + (address.map(line) + shown.map(line)).joined(separator: "\n"))
     }
 
     private static func name(of type: XCUIElement.ElementType) -> String {
