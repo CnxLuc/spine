@@ -39,7 +39,8 @@ final class AddLinkJourney: Journey {
         XCTAssertTrue(open.waitForExistence(timeout: 15), "The library has no Add a link button")
         open.tap()
         let field = app.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "Add a link has no field")
+        // The test's first look at the sheet at the largest size took 9 seconds in CI.
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "Add a link has no field")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The keyboard didn't come up")
         field.typeText("hello")
         shot("\(size): hello typed")
