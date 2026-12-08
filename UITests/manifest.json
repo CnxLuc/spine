@@ -1,0 +1,26 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8670E6AF-5319-4748-8377-A0562972F623",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "CB530DB2-5C28-43B1-ADC6-ABAB21CABAB4.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SmokeJourney 02 sample essay_0_52AA51CA-1B9C-441B-8580-CB5A18829EDF.jpg",
+        "timestamp" : 1796724125.63
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8670E6AF-5319-4748-8377-A0562972F623",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "93CB0D8A-78D2-4B11-BFD6-7BBF7799FF0F.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SmokeJourney 01 library_0_47C08845-09BE-4927-B980-92971B8031C8.jpg",
+        "timestamp" : 1796724121.47
+      }
+    ],
+    "testIdentifier" : "SmokeJourney/testNewInstallOpensTheSampleEssay()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/SmokeJourney/testNewInstallOpensTheSampleEssay"
+  }
+]

@@ -1,0 +1,128 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project ios/Spine.xcodeproj -scheme Spine -destination id=8670E6AF-5319-4748-8377-A0562972F623 -derivedDataPath build/DerivedData "-only-testing:SpineTests" -resultBundlePath build/UnitTests.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/spine/spine/build/UnitTests.xcresult
+
+2026-12-08 09:59:02.876906+0000 Spine[10666:35387] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-08 09:59:04.765286+0000 Spine[10666:35387] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-08 09:59:05.691990+0000 Spine[10666:35387] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-08 09:59:06.037498+0000 Spine[10666:35387] [Process] GPU process (0x11b1281e0) took 1.548643 seconds to launch
+2026-12-08 09:59:06.046233+0000 Spine[10666:35387] [Process] WebContent process (0x11b0e40c0) took 1.675114 seconds to launch
+2026-12-08 09:59:06.811421+0000 Spine[10666:35387] [Process] WebContent process (0x11b0e4680) took 2.050425 seconds to launch
+2026-12-08 09:59:07.977299+0000 Spine[10666:36185] [default] Failed to resolve host network app id to config: bundleID: com.apple.WebKit.Networking instance ID: Optional([_EXExtensionInstanceIdentifier: 76DF79DB-A856-484B-92B9-5CA9F3081C59])
+2026-12-08 09:59:08.469733+0000 Spine[10666:35387] [ResourceLoadStatistics] Failed to request storage access quirks from WebPrivacy.
+2026-12-08 09:59:08.470396+0000 Spine[10666:35387] [ResourceLoadStatistics] Failed to request known fingerprinting scripts from WebPrivacy: Error Domain=WebPrivacyErrorDomain Code=1001 "List data not found" UserInfo={NSLocalizedDescription=List data not found}
+2026-12-08 09:59:08.470850+0000 Spine[10666:35387] [ResourceLoadStatistics] Failed to request storage access user agent string quirks from WebPrivacy.
+2026-12-08 09:59:10.164600+0000 Spine[10666:35387] [Process] 0x11b0e40c0 - [PID=10965] WebProcessProxy::didBecomeUnresponsive:
+2026-12-08 09:59:10.164778+0000 Spine[10666:35387] [Process] 0x105b7e318 - [pageProxyID=5, webPageID=6, PID=10965] WebPageProxy::processDidBecomeUnresponsive:
+2026-12-08 09:59:10.166209+0000 Spine[10666:35387] [Process] 0x11b0e4680 - [PID=10971] WebProcessProxy::didBecomeUnresponsive:
+2026-12-08 09:59:10.166378+0000 Spine[10666:35387] [Process] 0x105b7ea18 - [pageProxyID=17, webPageID=18, PID=10971] WebPageProxy::processDidBecomeUnresponsive:
+2026-12-08 09:59:10.172683+0000 Spine[10666:35387] [Process] WebContent process (0x11b0e6340) took 4.248034 seconds to launch
+2026-12-08 09:59:10.176312+0000 Spine[10666:35387] [Process] Networking process (0x11b1a4190) took 4.123953 seconds to launch
+Test Suite 'All tests' started at 2026-12-08 09:59:10.243.
+Test Suite 'SpineTests.xctest' started at 2026-12-08 09:59:10.243.
+Test Suite 'LibraryTests' started at 2026-12-08 09:59:10.244.
+Test Case '-[SpineTests.LibraryTests testAnIndexSavedBeforeStillLoads]' started.
+Test Case '-[SpineTests.LibraryTests testAnIndexSavedBeforeStillLoads]' passed (0.012 seconds).
+Test Case '-[SpineTests.LibraryTests testAPageSpineCantReachSaysSo]' started.
+Test Case '-[SpineTests.LibraryTests testAPageSpineCantReachSaysSo]' passed (0.014 seconds).
+Test Case '-[SpineTests.LibraryTests testAPreviewIsNeverMarkedFinished]' started.
+Test Case '-[SpineTests.LibraryTests testAPreviewIsNeverMarkedFinished]' passed (0.007 seconds).
+Test Case '-[SpineTests.LibraryTests testLinksThatFailedArentPiecesToRead]' started.
+Test Case '-[SpineTests.LibraryTests testLinksThatFailedArentPiecesToRead]' passed (0.003 seconds).
+Test Case '-[SpineTests.LibraryTests testPiecesAddedTogetherKeepTheirOrderWhenSpineOpensAgain]' started.
+Test Case '-[SpineTests.LibraryTests testPiecesAddedTogetherKeepTheirOrderWhenSpineOpensAgain]' passed (0.004 seconds).
+Test Case '-[SpineTests.LibraryTests testTheRendererFailsWhenWebKitWontLoadThePage]' started.
+2026-12-08 09:59:11.905622+0000 Spine[10666:35387] [Process] WebContent process (0x11b0e4c40) took 1.599691 seconds to launch
+2026-12-08 09:59:13.178242+0000 Spine[10666:35387] [Process] 0x11b0e6340 - [PID=10981] WebProcessProxy::didBecomeUnresponsive:
+2026-12-08 09:59:13.178464+0000 Spine[10666:35387] [Process] 0x13ea22a18 - [pageProxyID=83, webPageID=84, PID=10981] WebPageProxy::processDidBecomeUnresponsive:
+2026-12-08 09:59:14.132624+0000 Spine[10666:35387] [ResourceLoadStatistics] Failed to request query parameters from WebPrivacy.
+2026-12-08 09:59:14.188844+0000 Spine[10666:35387] [ResourceLoadStatistics] Failed to request query parameters from WebPrivacy.
+2026-12-08 09:59:14.252310+0000 Spine[10666:36475] [ResourceLoadStatistics] WebContent[10971] Unable to filter tracking query parameters (missing data)
+2026-12-08 09:59:14.252512+0000 Spine[10666:36475] [ResourceLoadStatistics] WebContent[10981] Unable to filter tracking query parameters (missing data)
+2026-12-08 09:59:14.261863+0000 Spine[10666:36475] [ResourceLoadStatistics] WebContent[10987] Unable to hide query parameters from script (missing data)
+2026-12-08 09:59:14.315408+0000 Spine[10666:35387] [ResourceLoadStatistics] Failed to request allowed query parameters from WebPrivacy.
+2026-12-08 09:59:14.315690+0000 Spine[10666:35387] [ResourceLoadStatistics] Failed to request restricted opener domains from WebPrivacy
+2026-12-08 09:59:14.333235+0000 Spine[10666:36475] [ResourceLoadStatistics] WebContent[10965] Unable to filter tracking query parameters (missing data)
+2026-12-08 09:59:14.356190+0000 Spine[10666:36475] [ResourceLoadStatistics] WebContent[10971] Unable to hide query parameters from script (missing data)
+2026-12-08 09:59:14.360671+0000 Spine[10666:35387] [ResourceLoadStatistics] Failed to request allowed query parameters from WebPrivacy.
+2026-12-08 09:59:15.302720+0000 Spine[10666:36475] [ResourceLoadStatistics] WebContent[10981] Unable to hide query parameters from script (missing data)
+2026-12-08 09:59:15.317837+0000 Spine[10666:35387] [ResourceLoadStatistics] Failed to request allowed query parameters from WebPrivacy.
+2026-12-08 09:59:15.351555+0000 Spine[10666:36475] [ResourceLoadStatistics] WebContent[10965] Unable to hide query parameters from script (missing data)
+2026-12-08 09:59:15.354895+0000 Spine[10666:35387] [Process] WebContent process (0x11b0e5200) took 1.049162 seconds to launch
+2026-12-08 09:59:15.377804+0000 Spine[10666:35387] [ResourceLoadStatistics] Failed to request allowed query parameters from WebPrivacy.
+2026-12-08 09:59:15.487084+0000 Spine[10666:36475] [ResourceLoadStatistics] WebContent[11075] Unable to hide query parameters from script (missing data)
+2026-12-08 09:59:16.740967+0000 Spine[10666:36475] [ProcessSuspension] WebContent[11075] 0x10f060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+Test Case '-[SpineTests.LibraryTests testTheRendererFailsWhenWebKitWontLoadThePage]' passed (6.452 seconds).
+Test Case '-[SpineTests.LibraryTests testUndoPutsAPieceBackWhereItWas]' started.
+Test Case '-[SpineTests.LibraryTests testUndoPutsAPieceBackWhereItWas]' passed (0.009 seconds).
+Test Case '-[SpineTests.LibraryTests testUpNextGivesTheTimeLeftOfAPieceAlreadyBegun]' started.
+Test Case '-[SpineTests.LibraryTests testUpNextGivesTheTimeLeftOfAPieceAlreadyBegun]' passed (0.002 seconds).
+Test Suite 'LibraryTests' passed at 2026-12-08 09:59:16.755.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 6.503 (6.512) seconds
+Test Suite 'SpineTests' started at 2026-12-08 09:59:16.756.
+Test Case '-[SpineTests.SpineTests testAnUnavailablePlanIsATemporaryProblem]' started.
+Test Case '-[SpineTests.SpineTests testAnUnavailablePlanIsATemporaryProblem]' passed (0.022 seconds).
+Test Case '-[SpineTests.SpineTests testAPlanThatCantBeUsedSaysWhichCan]' started.
+Test Case '-[SpineTests.SpineTests testAPlanThatCantBeUsedSaysWhichCan]' passed (0.014 seconds).
+Test Case '-[SpineTests.SpineTests testAPlanTurnedDownIsNotAskedAgain]' started.
+2026-12-08 09:59:16.847815+0000 Spine[10666:36182] [assertion] Error acquiring assertion: <Error Domain=RBSServiceErrorDomain Code=1 "((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))" UserInfo={NSLocalizedFailureReason=((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))}>
+2026-12-08 09:59:16.848398+0000 Spine[10666:36182] [ProcessSuspension] 0x11b180300 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=11075, error: (null)
+2026-12-08 09:59:16.850407+0000 Spine[10666:36182] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 11075 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 11075 does not exist}>
+2026-12-08 09:59:16.932198+0000 Spine[10666:36182] [ProcessSuspension] 0x11b1806c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=11075, error: (null)
+Test Case '-[SpineTests.SpineTests testAPlanTurnedDownIsNotAskedAgain]' passed (0.160 seconds).
+Test Case '-[SpineTests.SpineTests testCanonicalAddressDropsTrackingAndFragment]' started.
+Test Case '-[SpineTests.SpineTests testCanonicalAddressDropsTrackingAndFragment]' passed (0.002 seconds).
+Test Case '-[SpineTests.SpineTests testFormEncodingEscapesReservedCharacters]' started.
+Test Case '-[SpineTests.SpineTests testFormEncodingEscapesReservedCharacters]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testIDTokenSignaturesAreChecked]' started.
+2026-12-08 09:59:17.188146+0000 Spine[10666:35387] [seckey] SecKeyVerifySignature failed: Error Domain=NSOSStatusErrorDomain Code=-67808 "RSA signature verification failed, no match" UserInfo={numberOfErrorsDeep=0, NSDescription=RSA signature verification failed, no match}
+Test Case '-[SpineTests.SpineTests testIDTokenSignaturesAreChecked]' passed (0.112 seconds).
+Test Case '-[SpineTests.SpineTests testLinksAreFoundInSharedText]' started.
+Test Case '-[SpineTests.SpineTests testLinksAreFoundInSharedText]' passed (0.016 seconds).
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenRenewalEndsTheSignIn]' started.
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenRenewalEndsTheSignIn]' passed (0.004 seconds).
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenTurnedDownTwice]' started.
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenTurnedDownTwice]' passed (0.004 seconds).
+Test Case '-[SpineTests.SpineTests testModelsExplainOtherFailures]' started.
+Test Case '-[SpineTests.SpineTests testModelsExplainOtherFailures]' passed (0.005 seconds).
+Test Case '-[SpineTests.SpineTests testModelsRenewOnceAfterA401]' started.
+Test Case '-[SpineTests.SpineTests testModelsRenewOnceAfterA401]' passed (0.004 seconds).
+Test Case '-[SpineTests.SpineTests testOneMinuteIsSpokenInTheSingular]' started.
+Test Case '-[SpineTests.SpineTests testOneMinuteIsSpokenInTheSingular]' passed (0.039 seconds).
+Test Case '-[SpineTests.SpineTests testOnlyTerminalRefreshErrorsSignOut]' started.
+Test Case '-[SpineTests.SpineTests testOnlyTerminalRefreshErrorsSignOut]' passed (0.002 seconds).
+Test Case '-[SpineTests.SpineTests testPagesDecodeInTheirDeclaredEncoding]' started.
+Test Case '-[SpineTests.SpineTests testPagesDecodeInTheirDeclaredEncoding]' passed (0.003 seconds).
+Test Case '-[SpineTests.SpineTests testPKCEChallengeIsBase64URLWithoutPadding]' started.
+Test Case '-[SpineTests.SpineTests testPKCEChallengeIsBase64URLWithoutPadding]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testReadingSizesFollowThePhonesTextSize]' started.
+Test Case '-[SpineTests.SpineTests testReadingSizesFollowThePhonesTextSize]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testRSAKeysFromJWKMatchSecurity]' started.
+Test Case '-[SpineTests.SpineTests testRSAKeysFromJWKMatchSecurity]' passed (0.155 seconds).
+Test Case '-[SpineTests.SpineTests testThePhoneRegistersAsSpineForIPhone]' started.
+Test Case '-[SpineTests.SpineTests testThePhoneRegistersAsSpineForIPhone]' passed (0.000 seconds).
+Test Case '-[SpineTests.SpineTests testTheSignInListenerComesBackOnTheSamePort]' started.
+2026-12-08 09:59:17.496082+0000 Spine[10666:36185] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2026-12-08 09:59:17.669276+0000 Spine[10666:36181] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+Test Case '-[SpineTests.SpineTests testTheSignInListenerComesBackOnTheSamePort]' passed (0.1952026-12-08 09:59:17.683416+0000 Spine[10666:36181] [connection] [C3 127.0.0.1:53462 tcp, local: 127.0.0.1:44038, definite, attribution: developer, server, prohibit joining protocols] is already cancelled, ignoring cancel
+ seconds).
+2026-12-08 09:59:17.745574+0000 Spine[10666:36181] [connection] [C5 127.0.0.1:53466 tcp, local: 127.0.0.1:44038, definite, attribution: developer, server, prohibit joining protocols] is already cancelled, ignoring cancel
+Test Case '-[SpineTests.SpineTests testTokenErrorsSayWhatWentWrong]' started.
+Test Case '-[SpineTests.SpineTests testTokenErrorsSayWhatWentWrong]' passed (0.005 seconds).
+Test Case '-[SpineTests.SpineTests testUsageLimitsAreExplained]' started.
+Test Case '-[SpineTests.SpineTests testUsageLimitsAreExplained]' passed (0.001 seconds).
+Test Suite 'SpineTests' passed at 2026-12-08 09:59:17.753.
+	 Executed 21 tests, with 0 failures (0 unexpected) in 0.746 (0.997) seconds
+Test Suite 'SpineTests.xctest' passed at 2026-12-08 09:59:17.810.
+	 Executed 29 tests, with 0 failures (0 unexpected) in 7.249 (7.567) seconds
+Test Suite 'All tests' passed at 2026-12-08 09:59:17.810.
+	 Executed 29 tests, with 0 failures (0 unexpected) in 7.249 (7.568) seconds
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/spine/spine/build/UnitTests.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
