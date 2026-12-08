@@ -199,7 +199,7 @@ struct ReaderView: View {
             }
             .buttonStyle(.plain)
             .disabled(!controller.pastTitle)
-            .accessibilityLabel(controller.meter.finished ? "Finished. Contents" : "\(controller.meter.left) minutes left. Contents")
+            .accessibilityLabel(controller.meter.finished ? "Finished. Contents" : "\(Minutes.spoken(controller.meter.left)) left. Contents")
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button { sheet = .appearance } label: {

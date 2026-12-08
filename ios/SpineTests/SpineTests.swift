@@ -247,6 +247,13 @@ final class SpineTests: XCTestCase {
         }
     }
 
+    /// VoiceOver says “1 minute”, not “1 minutes”.
+    func testOneMinuteIsSpokenInTheSingular() {
+        XCTAssertEqual(Minutes.spoken(1), "1 minute")
+        XCTAssertEqual(Minutes.spoken(0), "0 minutes")
+        XCTAssertEqual(Minutes.spoken(15), "15 minutes")
+    }
+
     /// The DER Spine builds from a JWK must be the key Security itself writes.
     func testRSAKeysFromJWKMatchSecurity() throws {
         let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits as String: 2048]
