@@ -147,7 +147,7 @@ struct ReaderStatus: View {
                     }
                     Text(lapsed
                         ? "ChatGPT signed Spine out. Sign in again to keep reading on your ChatGPT plan."
-                        : "Spine picks out the sentences that carry the piece and folds the rest, on your ChatGPT plan. It sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.")
+                        : "Spine picks out the sentences that carry the piece and folds the rest, on your ChatGPT Plus or Pro plan. ChatGPT Free can’t be used. Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.")
                         .font(.system(size: 14))
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
