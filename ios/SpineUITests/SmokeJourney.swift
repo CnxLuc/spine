@@ -10,9 +10,15 @@ final class SmokeJourney: Journey {
         XCTAssertTrue(sample.waitForExistence(timeout: 15), "The library has no sample essay")
         shot("library")
         sample.tap()
-        let page = app.webViews.firstMatch
-        XCTAssertTrue(page.waitForExistence(timeout: 15), "The sample didn't open")
-        sleep(2)
+        // The reader's web view is there from the first moment, under
+        // “Opening…”, so waiting for it proved nothing: the test passed on a
+        // screenshot of “Opening…” (TroubleJourney run 1, AA01CAE5). Wait for
+        // the essay's words, and for “Opening…” to go.
+        let words = app.webViews.firstMatch.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "eminent painter")).firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 20), "The sample's words never showed")
+        XCTAssertTrue(app.staticTexts["Opening…"].waitForNonExistence(timeout: 15), "The sample still says “Opening…”")
+        // The paper over the page fades out.
+        sleep(1)
         shot("sample essay")
     }
 
