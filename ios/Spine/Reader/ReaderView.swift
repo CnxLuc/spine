@@ -235,9 +235,11 @@ struct ReaderView: View {
                 Button { controller.link = url } label: { Label("Open the original", systemImage: "safari") }
             }
         } label: {
-            Image(systemName: "ellipsis")
+            // A named label, not a label added outside the menu: the menu's
+            // own button takes its name from here.
+            Label("More", systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
         }
-        .accessibilityLabel("More")
     }
 
     /// Paper behind the top controls, then a short fade, so text never runs
