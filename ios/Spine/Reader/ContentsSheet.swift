@@ -59,9 +59,9 @@ struct ContentsSheet: View {
                 }
                 .padding(.vertical, 3)
             VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                AdaptiveStack(alignment: .firstTextBaseline, spacing: 6) {
                     if section.synthetic {
-                        Text("✦").font(.system(size: 11)).foregroundStyle(palette.accent)
+                        Text("✦").font(.caption2).foregroundStyle(palette.accent)
                             .accessibilityLabel("Suggested chapter")
                     }
                     Text(section.heading)
@@ -80,7 +80,7 @@ struct ContentsSheet: View {
                         .font(.serif(15.5, relativeTo: .subheadline))
                         .foregroundStyle(palette.ink2)
                         .lineSpacing(2)
-                        .lineLimit(section.current ? nil : 4)
+                        .lineLimit(usually: section.current ? nil : 4)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
