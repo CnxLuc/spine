@@ -127,6 +127,14 @@ export class MobileReader {
     this.quietUntil = 0;
     this.reset();
     window.addEventListener('scroll', () => this.onScroll(), { passive: true });
+    // Her own touch or wheel ends at once the reader's hold on the page after
+    // a change of lens or of the page's size: what she scrolls then is hers.
+    const hers = () => {
+      this.settling?.disconnect();
+      this.quietUntil = this.relaidAt = 0;
+    };
+    document.addEventListener('touchstart', hers, { passive: true });
+    window.addEventListener('wheel', hers, { passive: true });
     document.addEventListener('click', event => this.onClick(event));
     // The choice above a list opens the app's own sheet, before the list's
     // dropdown hears the tap.
