@@ -133,7 +133,7 @@ struct NotesSheet: View {
             // OpenAI asks apps to say when they use a ChatGPT plan, and where to manage it.
             AdaptiveStack(spacing: 8) {
                 HStack(spacing: 8) {
-                    Image("ChatGPTLogo").resizable().frame(width: 16, height: 16).foregroundStyle(palette.ink)
+                    Image(decorative: "ChatGPTLogo").resizable().frame(width: 16, height: 16).foregroundStyle(palette.ink)
                     Text("Using ChatGPT plan")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(palette.ink)

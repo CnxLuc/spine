@@ -16,6 +16,23 @@ final class SmokeJourney: Journey {
         shot("sample essay")
     }
 
+    /// VoiceOver reads no picture on the first run's ChatGPT page by its
+    /// file's name: it said “ChatGPTLogo” and “gauge.with.dots.needle.33percent”
+    /// (FirstRunJourney run 2, log lines 105 and 113).
+    @MainActor
+    func testTheChatGPTPageNamesNoPictureByItsFile() throws {
+        launchAsNewInstall()
+        let next = app.buttons["Continue"]
+        XCTAssertTrue(next.waitForExistence(timeout: 30), "The first screen has no Continue")
+        next.tap()
+        waitFor("Let ChatGPT read with you")
+        shot("the ChatGPT page")
+        let pictures = app.images.allElementsBoundByIndex.map(\.label)
+        for name in ["ChatGPTLogo", "gauge.with.dots.needle.33percent", "Plain Text Document", "Lock"] {
+            XCTAssertFalse(pictures.contains(name), "VoiceOver reads a picture on the ChatGPT page as “\(name)”: \(pictures)")
+        }
+    }
+
     /// The contents open at the chapter being read, not at the first: they
     /// went to the chapter the sheet opened with, before the reader said
     /// where it was (FirstRunJourney run 2, 94BA4C55).

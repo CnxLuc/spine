@@ -19,7 +19,7 @@ struct SettingsView: View {
                 Section {
                     if account.signedIn {
                         HStack(spacing: 12) {
-                            Image("ChatGPTLogo").resizable().frame(width: 22, height: 22).foregroundStyle(palette.ink)
+                            Image(decorative: "ChatGPTLogo").resizable().frame(width: 22, height: 22).foregroundStyle(palette.ink)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(account.name.isEmpty ? "ChatGPT" : account.name)
                                     .font(.callout.weight(.semibold))

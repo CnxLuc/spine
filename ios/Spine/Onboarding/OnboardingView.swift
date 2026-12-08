@@ -68,7 +68,7 @@ struct OnboardingView: View {
         OnboardingPage {
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 20)
-                Image("ChatGPTLogo")
+                Image(decorative: "ChatGPTLogo")
                     .resizable()
                     .frame(width: 40, height: 40)
                     .foregroundStyle(palette.ink)
@@ -209,10 +209,12 @@ private struct Point: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
+            // A bullet: VoiceOver read it by its symbol's name.
             Image(systemName: icon)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(palette.accent)
                 .frame(minWidth: 20)
+                .accessibilityHidden(true)
             Text(words)
                 .font(.subheadline)
                 .foregroundStyle(palette.ink2)

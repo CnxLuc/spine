@@ -46,7 +46,7 @@ struct ReaderStatus: View {
                 // OpenAI's usage-limit card: ChatGPT named, Manage usage first.
                 card {
                     HStack(spacing: 8) {
-                        Image("ChatGPTLogo").resizable().frame(width: 18, height: 18).foregroundStyle(palette.ink)
+                        Image(decorative: "ChatGPTLogo").resizable().frame(width: 18, height: 18).foregroundStyle(palette.ink)
                         Text("Usage limit reached")
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(palette.ink)
@@ -70,7 +70,7 @@ struct ReaderStatus: View {
                 if !account.refusalSeen {
                     card {
                         HStack(spacing: 8) {
-                            Image("ChatGPTLogo").resizable().frame(width: 18, height: 18).foregroundStyle(palette.ink)
+                            Image(decorative: "ChatGPTLogo").resizable().frame(width: 18, height: 18).foregroundStyle(palette.ink)
                             Text("Spine needs ChatGPT Plus or Pro")
                                 .font(.callout.weight(.semibold))
                                 .foregroundStyle(palette.ink)
