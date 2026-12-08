@@ -56,37 +56,6 @@ final class SmokeJourney: Journey {
         shot("contents near the end")
     }
 
-    /// The appearance sheet leaves the page live behind it, but VoiceOver
-    /// can't reach the lenses it covers. It could press Read, Skim, Supercut
-    /// and Outline, which the reader couldn't see (skeptic review of 3bcb500).
-    @MainActor
-    func testTheAppearanceSheetHidesTheLensesItCoversFromVoiceOver() throws {
-        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineOpen", "first"])
-        let lenses = ["Read", "Skim", "Supercut", "Outline"]
-        XCTAssertTrue(app.buttons["Skim"].waitForExistence(timeout: 20), "The reader has no lenses")
-        app.buttons["Appearance"].tap()
-        XCTAssertTrue(app.buttons["Paper theme"].waitForExistence(timeout: 10), "The appearance sheet never opened")
-        // The sheet settles at its first height.
-        sleep(1)
-        shot("the appearance sheet")
-        for lens in lenses {
-            XCTAssertFalse(app.buttons[lens].exists, "VoiceOver can press \(lens), under the appearance sheet: \(app.buttons[lens].debugDescription)")
-        }
-        // Above the sheet, the reader's own buttons stay.
-        XCTAssertTrue(app.buttons["Reading notes"].exists, "VoiceOver lost the reader’s buttons above the appearance sheet")
-
-        // Put away, the lenses come back.
-        let grabber = app.buttons["Sheet Grabber"]
-        XCTAssertTrue(grabber.exists, "The appearance sheet has no grabber")
-        grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
-        XCTAssertTrue(app.buttons["Paper theme"].waitForNonExistence(timeout: 10), "The appearance sheet didn’t go")
-        for lens in lenses {
-            XCTAssertTrue(app.buttons[lens].waitForExistence(timeout: 5), "\(lens) didn’t come back after the appearance sheet")
-        }
-        shot("the appearance sheet put away")
-    }
-
     /// At the accessibility text sizes a chapter is taller than the contents,
     /// 1,056 to 1,237 points in a list 450 tall, and centring the one being
     /// read left its heading about 300 points above the list's top edge

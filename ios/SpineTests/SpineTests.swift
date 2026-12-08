@@ -204,9 +204,8 @@ final class SpineTests: XCTestCase {
 
     /// While the appearance sheet is up, VoiceOver reaches neither the lenses
     /// nor the line above them, which the sheet covers, and with the sheet
-    /// down it reads them, still without the spark. Hidden only from outside
-    /// the glass they sit in, the four lenses stayed in reach (UI test, run
-    /// 48097287828).
+    /// down it reads them, still without the spark. A UI test can't check
+    /// this: XCUITest lists hidden buttons too (run 48105469427).
     func testWhatTheAppearanceSheetCoversIsOutOfVoiceOversReach() async throws {
         let account = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture))
         let lenses = ["Read", "Skim", "Supercut", "Outline"]
