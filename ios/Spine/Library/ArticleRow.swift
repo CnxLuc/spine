@@ -108,11 +108,18 @@ struct ArticleRow: View {
                 }
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(palette.ink3)
-                if record.inProgress || record.previewRead {
+                if Self.showsBar(record) {
                     ProgressBar(value: record.progress)
                         .frame(maxWidth: 160)
                 }
             }
         }
+    }
+
+    /// Whether the row has a bar for how far the reader is: a piece under
+    /// way, or a preview read as far as it goes. A finished row has none,
+    /// even a preview the reader marked finished.
+    static func showsBar(_ record: ArticleRecord) -> Bool {
+        !record.isFinished && (record.inProgress || record.previewRead)
     }
 }

@@ -269,6 +269,28 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(whole.isFinished)
     }
 
+    /// A finished row has no bar. A preview read to its end and then marked
+    /// finished showed “Finished” over a full bar (skeptic review of 3bcb500).
+    func testAFinishedRowHasNoBar() throws {
+        var preview = ArticleRecord.placeholder(for: URL(string: "https://www.lemonde.fr/economie/article/data-centers")!, title: nil)
+        preview.fill(from: try content(#"{"html":"<p>Le début.</p>","words":238,"meta":{"title":"Data centers","preview":true}}"#))
+        preview.read(to: 0.5)
+        XCTAssertTrue(ArticleRow.showsBar(preview), "A preview under way has no bar")
+        preview.read(to: 1)
+        XCTAssertTrue(ArticleRow.showsBar(preview), "A preview read as far as it goes has no bar")
+        // As the row's swipe and long press do, through Library.setFinished.
+        preview.finishedAt = Date()
+        XCTAssertFalse(ArticleRow.showsBar(preview), "A preview marked finished has a bar")
+
+        var whole = ArticleRecord.placeholder(for: URL(string: "https://example.com/essay")!, title: "An essay")
+        whole.state = .ready
+        XCTAssertFalse(ArticleRow.showsBar(whole), "A piece never opened has a bar")
+        whole.read(to: 0.5)
+        XCTAssertTrue(ArticleRow.showsBar(whole), "A piece under way has no bar")
+        whole.read(to: 1)
+        XCTAssertFalse(ArticleRow.showsBar(whole), "A finished piece has a bar")
+    }
+
     /// At the end of a preview the top bar says so, not “0 min left”
     /// (LibraryJourney run 1, 97B982D3, 9EDC3EC0, D89C17FB).
     func testTheTopBarSaysWhereAPreviewEnds() {
