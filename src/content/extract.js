@@ -326,9 +326,9 @@ function readMeta(doc, parsed, page, base) {
 }
 
 // Some sites write their description in Markdown, as the Ethereum blog does:
-// its *emphasis* would show as stars.
+// its *emphasis* would show as stars. Underscores stay, as in __init__.
 function unmark(text) {
-  return text.replace(/(^|[\s(“"‘'])(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\2(?=$|[\s.,;:!?)”"’'…])/g, '$1$3');
+  return text.replace(/(^|[\s(“"‘'])(\*{1,3})(?=\S)(.+?)(?<=\S)\2(?=$|[\s.,;:!?)”"’'…])/g, '$1$3');
 }
 
 function formatDate(value, lang) {

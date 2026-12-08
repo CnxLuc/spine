@@ -295,8 +295,20 @@ await check('A whole tutorial whose declared count includes its code is no previ
   assert.equal(hugo.texts.filter(text => /^def handler_0/.test(text)).length, 7);
 });
 
+// No description: the first paragraph is the summary, code names and all.
+const dunder = await extract(
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Packages, explained</title><meta property="og:site_name" content="Py Notes"></head>
+<body><main><article><h1>Packages, explained</h1><p>How Python’s __init__.py files decide what a package exports, and why the order matters.</p>${paragraphs('Section', 8)}</article></main></body></html>`,
+  'https://pynotes.example/packages-explained',
+);
+await check('A summary keeps the underscores in __init__.py', () => {
+  assert.equal(dunder.excerpt, 'How Python’s __init__.py files decide what a package exports, and why the order matters.');
+  assert.equal(dunder.texts[0], 'How Python’s __init__.py files decide what a package exports, and why the order matters.');
+  assert.equal(dunder.dek, '');
+});
+
 await check('Every result says whether it is a preview, as true or false', () => {
-  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, ...stopped, hugo]) {
+  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, ...stopped, hugo, dunder]) {
     assert.equal(typeof found?.preview, 'boolean');
   }
 });
