@@ -551,10 +551,13 @@ export class MobileReader {
   }
 
   // Reading again, from the reader's own choice. The notes on the page stay
-  // until a new read can start: signed in, with the reader's agreement.
+  // until a new read can start: signed in, with the reader's agreement. If
+  // that read fails before any new notes arrive, as when OpenAI turns the
+  // plan down, the notes it cleared come back.
   read(force = true) {
     if (!this.article) return;
     this.analysis?.cancel();
+    const shown = this.notes && this.keys.size ? { notes: this.notes, saved: this.savedNotes, bridges: this.bridges, summaries: new Map(this.outline.summaries) } : null;
     if (force && this.access.ready && this.access.consent) {
       clearRuns(this.runs, this.article.root);
       this.runs = [];
@@ -565,8 +568,14 @@ export class MobileReader {
       for (const section of this.article.sections) section.el.classList.remove('foldable', 'open');
       this.savedNotes = null;
     }
-    this.analysis = new Analysis(this);
-    this.analysis.start({ force, approved: true });
+    const analysis = (this.analysis = new Analysis(this));
+    analysis.start({ force, approved: true }).then(() => {
+      if (!shown || this.analysis !== analysis || this.ai.state !== 'error' || this.keys.size || this.outline.summaries.size) return;
+      this.savedNotes = shown.saved;
+      this.bridges = shown.bridges;
+      this.applyNotes(shown.notes, { settled: true });
+      for (const [index, summary] of shown.summaries) this.applySection(index, summary);
+    });
   }
 
   stop() {
