@@ -14,7 +14,7 @@ final class SignedInNotesJourney: Journey {
         // that asks never shows (skeptic review of 3bcb500).
         let signIn = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Continue with ChatGPT")).firstMatch
         XCTAssertTrue(signIn.waitForExistence(timeout: 15), "Settings has no Continue with ChatGPT")
-        let disclosure = app.staticTexts["Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else."]
+        let disclosure = app.staticTexts["Once you sign in, Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else."]
         XCTAssertTrue(disclosure.exists, "Signed out, Settings doesn’t say what Spine sends to ChatGPT")
         XCTAssertLessThan(disclosure.frame.maxY, signIn.frame.minY, "Settings says what Spine sends after Continue with ChatGPT")
         let saidSignedOut = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Spine sends")).count

@@ -71,7 +71,7 @@ struct SettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             // Signing in here agrees to sending, so the
                             // reader's card that asks never shows.
-                            Text("Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.")
+                            Text("Once you sign in, Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.")
                                 .font(.subheadline)
                                 .foregroundStyle(palette.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
