@@ -195,7 +195,7 @@ struct NotesSheet: View {
             let when = ai.at.map { $0.formatted(.dateTime.day().month(.wide)) }
             return when.map { "Read by ChatGPT on \($0)" } ?? "Read by ChatGPT"
         case "error" where ai.code == "chatgpt-plan":
-            return "Your ChatGPT plan can’t be used in apps like Spine. Read still works. To read with ChatGPT, sign out in Settings, then sign in with Plus or Pro."
+            return ReadError.planAdvice
         case "error":
             return ai.message ?? "Something went wrong."
         case "no-key" where account.lapsed:

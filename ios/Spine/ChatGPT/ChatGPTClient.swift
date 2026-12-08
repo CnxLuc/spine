@@ -34,6 +34,9 @@ nonisolated struct ReadError: LocalizedError {
     static let usageLimit = ReadError(code: "limit", message: "You’ve reached a ChatGPT usage limit, for your plan or for Spine. Read still works. Open this piece again later and Spine will read it.")
     /// The sign-in's words too, when OpenAI turns the plan down there.
     static let notEligible = ReadError(code: "chatgpt-plan", message: "Spine needs ChatGPT Plus or Pro. Your ChatGPT plan can’t be used in apps like Spine.")
+    /// Under that title, on the reader's card and in the reading notes: what
+    /// still works, and how to read with ChatGPT.
+    static let planAdvice = "Your ChatGPT plan can’t be used in apps like Spine. Read still works. To read with ChatGPT, sign out in Settings, then sign in with Plus or Pro."
 
     static func explain(status: Int?, body: Any?) -> ReadError {
         let json = body as? [String: Any]

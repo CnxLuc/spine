@@ -74,7 +74,7 @@ struct ReaderStatus: View {
                                 .font(.callout.weight(.semibold))
                                 .foregroundStyle(palette.ink)
                         }
-                        Text("Your ChatGPT plan can’t be used in apps like Spine, so ChatGPT can’t read with you here. Read still works.")
+                        Text(ReadError.planAdvice)
                             .font(.subheadline)
                             .foregroundStyle(palette.ink2)
                             .fixedSize(horizontal: false, vertical: true)
