@@ -81,7 +81,7 @@ export class Analysis {
       return;
     }
     if (!access.ready) {
-      reader.setAI('no-key');
+      reader.setAI('no-key', { force });
       return;
     }
     if (!access.consent) {

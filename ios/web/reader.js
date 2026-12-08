@@ -549,11 +549,12 @@ export class MobileReader {
     this.updateDock();
   }
 
-  // Reading again, from the reader's own choice.
+  // Reading again, from the reader's own choice. The notes on the page stay
+  // until a new read can start: signed in, with the reader's agreement.
   read(force = true) {
     if (!this.article) return;
     this.analysis?.cancel();
-    if (force) {
+    if (force && this.access.ready && this.access.consent) {
       clearRuns(this.runs, this.article.root);
       this.runs = [];
       this.runKeys = null;
@@ -572,11 +573,12 @@ export class MobileReader {
     this.setAI('paused');
   }
 
-  // The app signed in, or the reader agreed: read now if it was waiting for that.
+  // The app signed in, or the reader agreed: read now if it was waiting for
+  // that, afresh if that's what the reader asked for.
   setAccess(access) {
     Object.assign(this.access, access);
     if (!this.article) return;
-    if (['no-key', 'consent'].includes(this.ai.state) && this.access.ready && this.access.consent) this.read(false);
+    if (['no-key', 'consent'].includes(this.ai.state) && this.access.ready && this.access.consent) this.read(Boolean(this.ai.force));
   }
 
   toast(message, options = {}) {
