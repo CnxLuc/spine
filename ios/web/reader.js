@@ -395,7 +395,7 @@ export class MobileReader {
         const line = [...target.getClientRects()].find(rect => rect.bottom > y) ?? target.getBoundingClientRect();
         const letter = this.firstLetter(target, line.left + 1, Math.min(Math.max(y, line.top + 2), line.bottom - 2));
         const offset = target.getBoundingClientRect().top;
-        return { sentence, element: target, section: target.closest('.sec'), offset, line: letter?.top ?? line.top, letter };
+        return { sentence, element: target, section: target.closest('.sec'), offset, line: letter?.top ?? line.top + this.inset(target), letter };
       }
     }
     return null;
@@ -433,6 +433,12 @@ export class MobileReader {
     return box;
   }
 
+  // How far below its edge a pill's line of words sits: its padding, 13
+  // points deep at the largest size.
+  inset(element) {
+    return element.matches('.pill') ? parseFloat(getComputedStyle(element).paddingTop) : 0;
+  }
+
   // Puts the anchor back where it was: the letter that began its line at the
   // top, or the same sentence if this lens shows it, or else the nearest
   // thing it shows in the same section, never one from another chapter.
@@ -463,7 +469,8 @@ export class MobileReader {
       target = (this.lens === 'outline' && [section.headingEl, section.callout].find(shown)) || words || section.el;
       offset = Math.max(anchor.line, this.insets.top + 16);
     }
-    if (target) this.scrollBy(target.getBoundingClientRect().top - offset);
+    // A pill that stands for the words puts its line of words where theirs was.
+    if (target) this.scrollBy(target.getBoundingClientRect().top + (target === anchor.element ? 0 : this.inset(target)) - offset);
   }
 
   scrollBy(top) {

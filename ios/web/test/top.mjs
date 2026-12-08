@@ -77,14 +77,15 @@ function measure(insets) {
         const offset = node?.nodeType === 3 && body.contains(node) && node.length ? Math.min(caret.startOffset, node.length - 1) : -1;
         const box = offset > -1 && letterBox(node, offset);
         const element = box && owner(node);
-        if (element && box.bottom > line && box.top <= bottomLine && box.top <= y + 2 && box.bottom >= y - 2) {
+        if (element && !element.matches('.pill') && box.bottom > line && box.top <= bottomLine && box.top <= y + 2 && box.bottom >= y - 2) {
           return { mark: { node, offset }, ...describe(element), y: Math.round(box.top), text: node.textContent.slice(offset, offset + 30).replace(/\s+/g, ' ') };
         }
-        // The caret skips a pill's words, which a finger can't select: the
-        // pill itself, by its line there.
+        // The caret mostly skips a pill's words, which a finger can't select,
+        // and its dots are drawn above their line: the pill itself, by where
+        // the words on its line there sit, inside its padding.
         const pill = document.elementFromPoint(x, y)?.closest('.pill');
         const pillLine = pill && body.contains(pill) && [...pill.getClientRects()].find(rect => rect.top <= y + 2 && rect.bottom >= y - 2);
-        if (pillLine) return { mark: null, ...describe(pill), y: Math.round(pillLine.top), text: pill.textContent.trim().slice(0, 30) };
+        if (pillLine) return { mark: null, ...describe(pill), y: Math.round(pillLine.top + parseFloat(getComputedStyle(pill).paddingTop)), text: pill.textContent.trim().slice(0, 30) };
       }
     }
     return null;

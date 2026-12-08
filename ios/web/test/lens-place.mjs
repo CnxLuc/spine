@@ -2,10 +2,11 @@
 // top of the screen stay there, within 8 points, in every direction between
 // Read, Skim, Supercut and Outline. When the new lens hides those words, as
 // Supercut folds some into a pill and Outline folds a section under its note,
-// what stands for them comes to the top instead: the pill, the words before
-// them, or the section's heading and note, never a later passage or another
-// chapter. Where the page can't scroll far enough, near the end of a short
-// lens, the words stay on the screen.
+// what stands for them comes to the top instead: the pill, with its words
+// where theirs were, the words before them, or the section's heading and note,
+// never a later passage or another chapter. A pill opening into its words puts
+// them where its own were. Where the page can't scroll far enough, near the
+// end of a short lens, the words stay on the screen.
 //
 // From inside each chapter, and from the notes at the end, of the sample
 // essay and of Dario Amodei's “Machines of Loving Grace” (dario.mjs), a long
@@ -75,6 +76,10 @@ function judge(from, to, { before, after, same, clamped, onScreen, bottomLine })
   } else {
     // Hidden by the new lens: what stands for them, from the same section.
     if (after.sec !== before.sec && !(clamped && onScreen)) problems.push(`the top is now in section ${after.sec}, not ${before.sec}`);
+    // Words folded into a pill: the pill's words where theirs were.
+    if (from !== 'outline' && before.kind === 'sentence' && after.kind === 'pill' && !clamped && Math.abs(after.y - before.y) > 8) {
+      problems.push(`the pill at the top is at y ${after.y}, not ${before.y}`);
+    }
     if (from !== 'outline' && to !== 'outline' && after.n !== null && before.n !== null) {
       if (after.n - before.n > 3) problems.push(`the top is now ${after.n - before.n} sentences ahead`);
       if (before.n - after.n > 25) problems.push(`the top is now ${before.n - after.n} sentences back`);
