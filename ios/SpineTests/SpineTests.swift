@@ -32,6 +32,10 @@ final class SpineTests: XCTestCase {
     func testUsageLimitsAreExplained() {
         let limit = ReadError.explain(status: 429, body: ["error": ["code": "subscription_sharing_usage_limit_exceeded"]])
         XCTAssertEqual(limit.code, "limit")
+        // The card and the reading notes show these words: which limit, and
+        // when Spine reads the piece.
+        XCTAssertEqual(limit.message, "You’ve reached a ChatGPT usage limit, for your plan or for Spine. Read still works. Open this piece again later and Spine will read it.")
+        XCTAssertEqual(ReadError.explain(status: nil, body: ["error": ["code": "subscription_sharing_usage_limit_exceeded"]]).message, limit.message)
         let plan = ReadError.explain(status: 403, body: ["error": ["code": "subscription_sharing_user_not_eligible"]])
         XCTAssertEqual(plan.code, "chatgpt-plan")
         let signIn = ReadError.explain(status: 401, body: ["detail": "nope"])
@@ -51,11 +55,12 @@ final class SpineTests: XCTestCase {
         XCTAssertEqual(ReadError.explain(status: 401, body: nil).message, "Sign in to ChatGPT again to keep reading.")
     }
 
-    /// The plan's own limit stays the plan's: no link to buy another.
+    /// The plan's own limit stays the plan's: no link to buy another. Reading
+    /// and signing in say it the same way.
     func testAPlanThatCantBeUsedSaysWhichCan() {
         let plan = ReadError.explain(status: 403, body: ["error": ["code": "subscription_sharing_user_not_eligible"]])
-        XCTAssertEqual(plan.message, "Your ChatGPT plan can’t be used in other apps. ChatGPT Plus and Pro can.")
-        XCTAssertEqual(SignInError.plan.localizedDescription, "Spine needs ChatGPT Plus or Pro. Your plan can’t be used in other apps.")
+        XCTAssertEqual(plan.message, "Spine needs ChatGPT Plus or Pro. Your ChatGPT plan can’t be used in apps like Spine.")
+        XCTAssertEqual(SignInError.plan.localizedDescription, plan.message)
     }
 
     /// A failed sign-in shows OpenAI's reason, not "The operation couldn't be

@@ -29,20 +29,25 @@ nonisolated struct ReadError: LocalizedError {
     /// ChatGPT signed Spine out, or turned its sign-in down even once renewed.
     static let signInAgain = ReadError(code: "chatgpt-signin", message: "Sign in to ChatGPT again to keep reading.")
     static let unreachable = ReadError(code: "network", message: "ChatGPT couldn’t be reached. Check your connection and try again.")
+    /// The limit may be the plan's or one set for Spine, as OpenAI warns. The
+    /// usage-limit card and the reading notes both say this.
+    static let usageLimit = ReadError(code: "limit", message: "You’ve reached a ChatGPT usage limit, for your plan or for Spine. Read still works. Open this piece again later and Spine will read it.")
+    /// The sign-in's words too, when OpenAI turns the plan down there.
+    static let notEligible = ReadError(code: "chatgpt-plan", message: "Spine needs ChatGPT Plus or Pro. Your ChatGPT plan can’t be used in apps like Spine.")
 
     static func explain(status: Int?, body: Any?) -> ReadError {
         let json = body as? [String: Any]
         let error = json?["error"] as? [String: Any] ?? [:]
         let code = (error["code"] as? String) ?? (error["type"] as? String) ?? (json?["detail"] as? String) ?? ""
         if code.contains("usage_limit_exceeded") || status == 429 {
-            return ReadError(code: "limit", message: "Usage limit reached. Review your plan or Spine’s limit in ChatGPT settings.")
+            return usageLimit
         }
         // OpenAI's side, for a while: worth trying again, not signing in again.
         if code.contains("usage_unavailable") || code.contains("user_unavailable") {
             return ReadError(code: "network", message: "Your ChatGPT plan isn’t available to Spine right now. Try again in a few minutes.")
         }
         if code.contains("user_not_eligible") {
-            return ReadError(code: "chatgpt-plan", message: "Your ChatGPT plan can’t be used in other apps. ChatGPT Plus and Pro can.")
+            return notEligible
         }
         if code.contains("invalid_user") || status == 401 {
             return signInAgain

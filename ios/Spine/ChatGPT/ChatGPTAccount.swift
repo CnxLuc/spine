@@ -469,7 +469,7 @@ nonisolated enum SignInError: LocalizedError {
         switch self {
         case .cancelled: "You closed the ChatGPT sign-in."
         case .denied: "You didn’t allow Spine to use your ChatGPT plan."
-        case .plan: "Spine needs ChatGPT Plus or Pro. Your plan can’t be used in other apps."
+        case .plan: ReadError.notEligible.message
         case .window: "Spine couldn’t open the ChatGPT sign-in."
         case .interrupted: "Spine stopped listening while you were away. Try again."
         case .failed(let message): message
