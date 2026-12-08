@@ -5,6 +5,8 @@ import SwiftUI
 struct NotesSheet: View {
     let ai: AIStatus
     let lens: Lens
+    /// Why Spine has no article to show, when finding it failed.
+    var failure: ArticleRecord.Failure?
     let onSignIn: () -> Void
     let onRead: (_ force: Bool) -> Void
     /// The reader agreed to send articles to ChatGPT.
@@ -224,7 +226,16 @@ struct NotesSheet: View {
             return "Spine waits for you before asking ChatGPT to read. It uses your ChatGPT plan."
         default:
             // Before the reader opens an article, or where Spine found none.
-            return "There’s no article here for ChatGPT to read yet."
+            return Self.nothingToRead(failure)
+        }
+    }
+
+    /// Why ChatGPT has nothing to read, as the page itself says it.
+    static func nothingToRead(_ failure: ArticleRecord.Failure?) -> String {
+        switch failure {
+        case .temporary, .unreadable: "Spine couldn’t open this page, so there’s nothing for ChatGPT to read."
+        case .noArticle: "There’s no article here for ChatGPT to read."
+        case nil: "There’s no article here for ChatGPT to read yet."
         }
     }
 

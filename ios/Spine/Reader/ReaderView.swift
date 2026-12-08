@@ -391,6 +391,7 @@ struct ReaderView: View {
             NotesSheet(
                 ai: controller.ai,
                 lens: controller.lens,
+                failure: record?.state == .failed ? record?.failureKind ?? .temporary : nil,
                 onSignIn: { self.sheet = nil; signIn() },
                 onRead: { force in self.sheet = nil; controller.send("read", ["force": force]) },
                 onConsent: { self.sheet = nil; agree() },
