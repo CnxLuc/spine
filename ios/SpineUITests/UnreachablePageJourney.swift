@@ -14,5 +14,15 @@ final class UnreachablePageJourney: Journey {
         let why = app.staticTexts["Spine couldn’t open this page, so there’s nothing for ChatGPT to read."]
         XCTAssertTrue(why.waitForExistence(timeout: 10), "The reading notes don’t say Spine couldn’t open the page")
         shot("the reading notes")
+
+        // In the library the row names the site once, and VoiceOver with it:
+        // it said “127.0.0.1, 127.0.0.1” (TroubleJourney run 1, E78612E5).
+        app.terminate()
+        launch(["-SpineOnboarded", "YES"], reset: false)
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Spine couldn’t reach the site")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "The library has no row for the page Spine couldn’t open")
+        shot("the library")
+        XCTAssertEqual(row.label.components(separatedBy: "127.0.0.1").count - 1, 1, "VoiceOver names the site more than once: \(row.label)")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "127.0.0.1")).count, 1, "The row shows the site more than once")
     }
 }
