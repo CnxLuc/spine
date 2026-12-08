@@ -63,7 +63,8 @@ struct ReaderStatus: View {
                             .buttonStyle(PressStyle())
                     }
                 }
-            case "error" where ai.code == "chatgpt-plan" && dismissedFor != "chatgpt-plan":
+            case "error" where ai.code == "chatgpt-plan" && dismissedFor != "chatgpt-plan",
+                 _ where refusedPlan && dismissedFor != "chatgpt-plan":
                 // OpenAI: explain the restriction. Spine won't ask again until
                 // the next sign-in, so once put away it's only a quiet line.
                 if !account.refusalSeen {
@@ -199,6 +200,10 @@ struct ReaderStatus: View {
             }
         }
     }
+
+    /// The line would offer reading, but OpenAI turned this account's plan
+    /// down and Spine sends nothing on it: it says what the reading notes say.
+    private var refusedPlan: Bool { account.planRefused && ["consent", "short"].contains(ai.state) }
 
     private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 8) { content() }
