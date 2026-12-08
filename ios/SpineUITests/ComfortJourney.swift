@@ -60,6 +60,17 @@ final class ComfortJourney: Journey {
     /// Each contents summary whose end was read off the screen: full, cut
     /// short, or unclear.
     private var summaries: [String: String] = [:]
+    private var displayFrame: CGRect?
+
+    /// The screen, asked of the app once. Each ask is a query that takes a
+    /// fifth of a second, too slow for every element of a long page.
+    @MainActor
+    private var display: CGRect {
+        if let displayFrame { return displayFrame }
+        let frame = app.frame
+        if !frame.isEmpty { displayFrame = frame }
+        return frame
+    }
 
     // MARK: Journeys
 
@@ -296,6 +307,8 @@ final class ComfortJourney: Journey {
         look("contents sheet")
         checkChapterMarks()
         checkSummaryHeights()
+        // The first title, which pulling the sheet up scrolls away.
+        readChapters()
         drag(from: 0.7, to: 0.15) // Pulls the sheet up to its full height.
         sleep(2)
         shot("contents sheet, pulled up")
@@ -496,8 +509,8 @@ final class ComfortJourney: Journey {
     /// indicator.
     @MainActor
     private func wholly(_ frame: CGRect, below top: CGFloat = 54) -> Bool {
-        !frame.isEmpty && frame.minY >= top && frame.maxY <= app.frame.height - 16
-            && frame.minX >= -1 && frame.maxX <= app.frame.width + 1
+        !frame.isEmpty && frame.minY >= top && frame.maxY <= display.height - 16
+            && frame.minX >= -1 && frame.maxX <= display.width + 1
     }
 
     /// The top of what an open sheet shows, just below its grabber, or the
@@ -512,7 +525,7 @@ final class ComfortJourney: Journey {
     /// indicator.
     @MainActor
     private func onScreen(_ frame: CGRect) -> CGRect {
-        frame.intersection(CGRect(x: 0, y: 54, width: app.frame.width, height: app.frame.height - 70))
+        frame.intersection(CGRect(x: 0, y: 54, width: display.width, height: display.height - 70))
     }
 
     // MARK: Checks of what Eve found on 8 December
@@ -741,9 +754,11 @@ final class ComfortJourney: Journey {
     private func checkFade(_ lens: String) {
         guard let root = try? app.snapshot() else { return }
         var sentences: [(words: String, frame: CGRect)] = []
+        // Clear of the top bar and the lens bar.
+        let band = CGRect(x: 0, y: 130, width: display.width, height: display.height - 240)
         func visit(_ node: any XCUIElementSnapshot, inPage: Bool) {
             let page = inPage || node.elementType == .webView
-            let part = onScreen(node.frame).intersection(CGRect(x: 0, y: 130, width: app.frame.width, height: app.frame.height - 240))
+            let part = onScreen(node.frame).intersection(band)
             if page, node.elementType == .staticText, node.label.count > 40, !part.isNull, part.height >= 60 {
                 sentences.append((node.label, part))
             }
@@ -1018,7 +1033,7 @@ final class ComfortJourney: Journey {
         }
         for row in rows {
             guard let words = row.summary, let frame = row.summaryFrame, summaries[row.title] == nil,
-                  frame.maxY > top + 60, frame.maxY <= app.frame.height - 16 else { continue }
+                  frame.maxY > top + 30, frame.maxY <= display.height - 16 else { continue }
             // Its last lines, up to about four.
             let from = max(frame.minY, frame.maxY - 240, top + 4)
             let end = CGRect(x: frame.minX, y: from, width: frame.width, height: frame.maxY - from)
@@ -1126,8 +1141,8 @@ final class ComfortJourney: Journey {
     @MainActor
     private func crop(_ frame: CGRect, of screenshot: XCUIScreenshot) -> CGImage? {
         guard let image = screenshot.image.cgImage else { return nil }
-        let scale = CGFloat(image.width) / app.frame.width
-        let area = frame.intersection(app.frame)
+        let scale = CGFloat(image.width) / display.width
+        let area = frame.intersection(display)
         guard !area.isNull, area.width >= 4, area.height >= 4 else { return nil }
         return image.cropping(to: CGRect(x: area.minX * scale, y: area.minY * scale, width: area.width * scale, height: area.height * scale).integral)
     }
