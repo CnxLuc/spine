@@ -61,6 +61,39 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Library.failure(ExtractError.notReady).kind, .temporary)
     }
 
+    /// The extractor flags a preview with meta.preview (src/content/extract.js).
+    /// The record keeps the flag, and reading to the end of a preview doesn't
+    /// mark it Finished: Stratechery's 603 words were 1 sentence of 2,425
+    /// (LibraryJourney, run 2). A whole piece still finishes.
+    func testAPreviewIsNeverMarkedFinished() throws {
+        let url = URL(string: "https://stratechery.com/2026/aws-reinvent-structural-security-containing-agents/")!
+        var preview = ArticleRecord.placeholder(for: url, title: nil)
+        preview.fill(from: try content(#"{"html":"<p>One sentence.</p>","words":603,"meta":{"title":"AWS re:Invent, Structural Security, Ergo","siteName":"Stratechery","preview":true}}"#))
+        XCTAssertTrue(preview.isPreview)
+        XCTAssertEqual(preview.state, .ready)
+        XCTAssertEqual(preview.title, "AWS re:Invent, Structural Security, Ergo")
+        preview.read(to: 1)
+        XCTAssertEqual(preview.progress, 1)
+        XCTAssertNil(preview.finishedAt, "A preview read to the end isn't finished")
+        XCTAssertFalse(preview.isFinished)
+
+        // The flag outlives Spine opening again.
+        let reopened = try XCTUnwrap(Library.decodeIndex(Library.encodeIndex([preview])).first)
+        XCTAssertTrue(reopened.isPreview)
+
+        // The whole piece, shared from Safari signed in, replaces the preview.
+        var whole = reopened
+        whole.fill(from: try content(#"{"html":"<p>All of it.</p>","words":2425,"meta":{"title":"AWS re:Invent, Structural Security, Ergo"}}"#))
+        XCTAssertFalse(whole.isPreview)
+        whole.read(to: 1)
+        XCTAssertNotNil(whole.finishedAt)
+    }
+
+    /// An article as the reader's JSON brings it, booleans as NSNumber.
+    private func content(_ json: String) throws -> ArticleContent {
+        ArticleContent(json: try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]))
+    }
+
     /// An index saved before keeps its dates as ISO 8601 text, without the
     /// fields added since. It still loads.
     func testAnIndexSavedBeforeStillLoads() throws {

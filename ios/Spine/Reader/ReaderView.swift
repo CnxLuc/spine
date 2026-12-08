@@ -313,9 +313,10 @@ struct ReaderView: View {
         .animation(.spring(duration: 0.4, bounce: 0.12), value: controller.ai)
     }
 
-    /// What to read after this: the newest piece not read yet.
+    /// What to read after this: the newest piece not read yet. A preview read
+    /// as far as it goes stays unfinished, but has nothing more to offer.
     private var upNext: ArticleRecord? {
-        library.reading.first { $0.id != id && $0.state == .ready }
+        library.reading.first { $0.id != id && $0.state == .ready && $0.progress < 0.97 }
     }
 
     @ViewBuilder

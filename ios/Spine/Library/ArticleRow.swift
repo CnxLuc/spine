@@ -67,6 +67,11 @@ struct ArticleRow: View {
                     if let minutes = record.minutes {
                         Text("\(minutes) min")
                     }
+                    // Only the part the site shows everyone: it never counts as read.
+                    if record.isPreview {
+                        Text("·").foregroundStyle(palette.ink4)
+                        Text("Preview").foregroundStyle(palette.ink2)
+                    }
                     if let supercut = record.supercutMinutes {
                         Text("·").foregroundStyle(palette.ink4)
                         HStack(spacing: 3) {
