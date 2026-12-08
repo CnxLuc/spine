@@ -360,9 +360,10 @@ final class ComfortJourney: Journey {
 
     /// Further in. Another Emerson essay waits in her library, so the sample
     /// ends on an Up next card. She goes to chapter 7 from the contents,
-    /// where a numbered passage opens the chapter, and changes lens there in
-    /// turn. She opens the contents again, goes back to her library and
-    /// returns, then reads to the end in Outline and goes on to the next essay.
+    /// where a numbered passage opens the chapter, and opens the contents
+    /// again there. She changes lens there in turn, goes back to her library
+    /// and returns, then reads to the end in Outline and goes on to the next
+    /// essay.
     @MainActor
     func test6ReadingFurtherIn() throws {
         inDarkMode()
@@ -372,8 +373,11 @@ final class ComfortJourney: Journey {
         guard openSample() else { return }
         shot("sample, before going further in")
         guard let passage = goToChapterSeven() else { return }
-        changeLenses(at: passage)
+        // While she's sure to be in chapter 7: in run 1 of the final check a
+        // change of lens had taken her to the last chapter by the time the
+        // contents opened.
         checkContentsOpenAtHerChapter()
+        changeLenses(at: passage)
         guard leaveAndComeBack(passage) else { return }
         readToTheEnd(next: next)
         if let next { goOnTo(next) }
@@ -382,13 +386,15 @@ final class ComfortJourney: Journey {
 
     // MARK: Steps
 
-    /// After the last of Eve's journeys, the theme goes back to Auto, as a
-    /// new install has it, for the tests after hers.
+    /// After the last of Eve's journeys, the theme goes back to Auto and the
+    /// lens to Skim, as a new install has them, for the tests after hers. A
+    /// reset keeps both: in run 1 of the final check the smoke journey's
+    /// sample opened in Outline, the lens she left, and its words weren't found.
     @MainActor
     private func themeBackToAuto() {
         addTeardownBlock { @MainActor in
             let spine = XCUIApplication()
-            spine.launchArguments = ComfortJourney.autoTheme
+            spine.launchArguments = ComfortJourney.autoTheme + ComfortJourney.inSkim
             spine.launch()
             spine.terminate()
         }
@@ -698,6 +704,7 @@ final class ComfortJourney: Journey {
         let label = app.staticTexts.matching(NSPredicate(format: "label == %@", "Skip pieces under")).firstMatch
         let bar = app.navigationBars.firstMatch
         let below = bar.exists ? bar.frame.maxY : 132
+        bringUp(stepper, below: below)
         guard stepper.exists, label.exists, wholly(stepper.frame, below: below), wholly(label.frame, below: below) else { return false }
         // The value beside or under the label, not some other count of words.
         let values = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@ OR label == %@", " words", "Never skip")).allElementsBoundByIndex
@@ -720,6 +727,26 @@ final class ComfortJourney: Journey {
         return true
     }
 
+    /// A short, slow drag that brings up a row whose top shows but whose foot
+    /// is under the screen's edge, when the whole row fits. The page-down
+    /// strides of Settings left “Skip pieces under” cut by the edge, then
+    /// above the top, in run 1 of the final check.
+    @MainActor
+    private func bringUp(_ element: XCUIElement, below top: CGFloat) {
+        guard element.exists else { return }
+        let frame = element.frame
+        let bottom = display.height - 16
+        guard frame.minY >= top, frame.minY < bottom - 60, frame.maxY > bottom, frame.height < bottom - top - 24 else { return }
+        let distance = min(frame.maxY - bottom + 28, frame.minY - top - 4)
+        guard distance > 8 else { return }
+        let start = display.height * 0.7
+        let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: display.width / 2, dy: start))
+        let to = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: display.width / 2, dy: start - distance))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: XCUIGestureVelocity(rawValue: 300), thenHoldForDuration: 0.5)
+        sleep(1)
+        print("EVE STEP brought “\(element.label.prefix(30))” up \(Int(distance)) points, from \(Self.place(frame)) to \(Self.place(element.frame))")
+    }
+
     /// How far apart two frames are, by their centres.
     private static func distance(_ one: CGRect, _ other: CGRect) -> CGFloat {
         hypot(one.midX - other.midX, one.midY - other.midY)
@@ -739,6 +766,7 @@ final class ComfortJourney: Journey {
     private func checkSizeStepper() -> Bool {
         let stepper = app.steppers.matching(NSPredicate(format: "label BEGINSWITH %@", "Text size")).firstMatch
         let bar = app.navigationBars.firstMatch
+        bringUp(stepper, below: bar.exists ? bar.frame.maxY : 132)
         guard stepper.exists, wholly(stepper.frame, below: bar.exists ? bar.frame.maxY : 132) else { return false }
         let plus = stepper.buttons["Increment"]
         let size = Self.number(stepper.value) ?? Self.number(stepper.label) ?? 0
@@ -1431,14 +1459,22 @@ final class ComfortJourney: Journey {
     /// change should keep the words at the top of the screen where they
     /// were or, where the new lens folds them away, put what stands for
     /// them there: a pill in Supercut, the chapter's heading and note in
-    /// Outline. No change should mark the essay finished.
+    /// Outline. No change should mark the essay finished. After a change
+    /// that loses chapter 7, she goes back to it from the contents, so the
+    /// next change starts there too: in run 1 of the final check the change
+    /// to Supercut took her to the end, and the last two changes started there.
     @MainActor
     private func changeLenses(at passage: String) {
         var results: [String] = []
         var lost = 0
         var moved = 0
         var finished = false
+        var away = false
         for lens in ["Read", "Supercut", "Outline", "Skim"] {
+            if away {
+                backToChapterSeven(before: lens)
+                away = false
+            }
             let segment = button(lens)
             if !(segment.exists && segment.isHittable) {
                 drag(from: 0.45, to: 0.55) // A small pull up shows the lenses.
@@ -1461,6 +1497,11 @@ final class ComfortJourney: Journey {
             let ours = seen.filter { Self.inChapterSeven($0.label) && $0.frame.maxY > Self.pageTop - 10 && $0.frame.minY < Self.pageTop + 320 }
                 .min { $0.frame.minY < $1.frame.minY }
             let heading = ours.map { Self.bare($0.label) == Self.chapterSeven || Self.bare($0.label).hasPrefix(Self.chapterSevenNote) } ?? false
+            // The essay's closing lines or its Up next card on screen: she's at its end.
+            let atEnd = seen.contains { item in
+                let words = Self.bare(item.label)
+                return onScreen(item.frame).height > 0 && (words == "⁂" || words == "Reading ideas from" || words.uppercased().hasPrefix("UP NEXT"))
+            }
             let outcome: String
             if lens == "Outline", heading, let ours {
                 outcome = "folded under the chapter, whose \(Self.describe(ours)) is at the top"
@@ -1468,15 +1509,19 @@ final class ComfortJourney: Journey {
                 outcome = "kept, \(Int(shift)) points from where they were"
             } else if same == nil, let ours {
                 outcome = "folded away, and chapter 7 stands in at the top: \(Self.describe(ours))"
-            } else if same == nil, lens == "Supercut", after?.type == .button {
+            } else if same == nil, lens == "Supercut", after?.type == .button, !atEnd {
                 outcome = "folded into the pill at the top"
             } else if let shift {
                 moved += 1
-                if abs(shift) > 400 && ours == nil { lost += 1 }
-                outcome = "moved \(Int(shift)) points\(ours.map { ", with chapter 7 still at the top: \(Self.describe($0))" } ?? "")"
+                if abs(shift) > 400 && ours == nil {
+                    lost += 1
+                    away = true
+                }
+                outcome = "moved \(Int(shift)) points\(ours.map { ", with chapter 7 still at the top: \(Self.describe($0))" } ?? "")\(atEnd ? ", to the end of the essay" : "")"
             } else {
                 lost += 1
-                outcome = "gone from the top"
+                away = true
+                outcome = "gone from the top\(atEnd ? ": she is at the end of the essay, its closing lines on screen" : "")"
             }
             let line = "\(lens): before, \(Self.describe(before)); after, \(Self.describe(after)); the words from the top \(outcome)"
             results.append(line)
@@ -1489,12 +1534,59 @@ final class ComfortJourney: Journey {
         print("EVE CHECK changing lens at the largest reading size keeps the numbered passage at the top and never marks the essay finished: \(verdict). \(results.joined(separator: " | ")). The top bar: \(topBar.joined(separator: "; "))")
     }
 
+    /// Chapter 7 again, from the contents, after a change of lens took her
+    /// away from it. The contents open at the chapter she's in, so she
+    /// scrolls the list up or down to chapter 7 and taps its name.
+    @MainActor
+    private func backToChapterSeven(before lens: String) {
+        guard openContents("before the change to \(lens)") else { return }
+        let marked = app.buttons.matching(NSPredicate(format: "selected == true AND label CONTAINS %@", " min, ")).firstMatch
+        let opened = marked.exists ? "“\(marked.label.prefix(50))…” marked as hers" : "no chapter marked as hers"
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.chapterSeven)).firstMatch
+        guard row.exists else {
+            print("EVE STEP the contents have no “\(Self.chapterSeven)” before the change to \(lens)")
+            closeSheet(showing: button("Sheet Grabber"), called: "The contents")
+            return
+        }
+        // Up to full height, then along the list to the chapter's name.
+        drag(from: 0.7, to: 0.15)
+        sleep(1)
+        var drags = 0
+        while drags < 10 {
+            let frame = row.frame
+            if frame.minY < sheetTop() + 10 {
+                drag(from: 0.3, to: 0.75)
+            } else if frame.minY > display.height * 0.55 {
+                drag(from: 0.8, to: 0.35)
+            } else {
+                break
+            }
+            drags += 1
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        let place = row.frame
+        guard place.minY > sheetTop(), place.minY < display.height - 120 else {
+            shot("contents, chapter 7 out of reach before the change to \(lens)")
+            print("EVE STEP back to chapter 7 before the change to \(lens): the contents opened with \(opened), and after \(drags) drags “\(Self.chapterSeven)” was still out of reach, at \(Self.place(place))")
+            closeSheet(showing: button("Sheet Grabber"), called: "The contents")
+            return
+        }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.minX + 90, dy: place.minY + 34)).tap()
+        sleep(3)
+        shot("chapter 7 again, before the change to \(lens)")
+        noteTopBar("back at chapter 7, before \(lens)")
+        print("EVE STEP back to chapter 7 before the change to \(lens): the contents opened with \(opened); after \(drags) drags along the list and a tap on its name, at the top: \(Self.describe(topOfPage(pageElements())))")
+    }
+
     /// The contents, opened in chapter 7. At the accessibility text sizes a
     /// chapter is taller than the sheet: they should open with its heading
     /// at the top, not centred with the heading scrolled off above.
     @MainActor
     private func checkContentsOpenAtHerChapter() {
         let check = "at the accessibility text sizes the contents open with her chapter's heading at the top"
+        // Where she is, from the page: chapter 7's words on screen.
+        let page = pageElements().filter { Self.inChapterSeven($0.label) && onScreen($0.frame).height > 0 }
+        let inSeven = !page.isEmpty
         guard openContents("in chapter 7") else {
             print("EVE CHECK \(check): CANNOT TELL, the contents didn't open")
             return
@@ -1510,11 +1602,12 @@ final class ComfortJourney: Journey {
             let hers = current.label.contains(Self.chapterSeven)
             let atTop = frame.minY >= top - 1 && frame.minY < top + 100
             let shown = words.minY >= top - 1 && words.maxY <= display.height - 16
-            let verdict = !hers ? "FAILS, the contents mark another chapter as hers"
+            let verdict = !inSeven ? "CANNOT TELL, chapter 7's words weren't on the page when the contents opened"
+                : !hers ? "FAILS, the contents mark another chapter as hers"
                 : atTop && shown ? "HOLDS"
                 : shown ? "PARTLY, her chapter's heading shows, but not at the top"
                 : "FAILS, her chapter's heading is off the sheet"
-            print("EVE CHECK \(check): \(verdict). The chapter marked as hers is “\(current.label.prefix(60))…” at \(Self.place(frame)), its heading at \(Self.place(words)), and the list starts at y=\(Int(top))")
+            print("EVE CHECK \(check): \(verdict). On the page, \(page.first.map { Self.describe($0) } ?? "no words of chapter 7"). The chapter marked as hers is “\(current.label.prefix(60))…” at \(Self.place(frame)), its heading at \(Self.place(words)), and the list starts at y=\(Int(top))")
         } else {
             print("EVE CHECK \(check): FAILS, no chapter is marked as the one she's reading")
         }
@@ -1584,7 +1677,8 @@ final class ComfortJourney: Journey {
         }
         outline.tap()
         sleep(3)
-        shot("Outline, from chapter 7")
+        shot("Outline, before reading to the end")
+        print("EVE STEP Outline, before reading to the end: at the top, \(Self.describe(topOfPage(pageElements())))")
         // Until two strokes in a row leave the screen as it was.
         var before = XCUIScreen.main.screenshot().pngRepresentation
         var strokes = 0
