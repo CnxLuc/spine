@@ -38,6 +38,10 @@ const PLACES = [
   // The room under a note's words, at the top, with the next section's
   // heading below it.
   ['dario', 19, 0, 0.85, 'outline', ['read', 'skim', 'supercut']],
+  // A note's last line, which starts with its "Read the section" pill, at the
+  // top: the note, not the next section's heading below it.
+  ['dario', 19, 1, 0.85, 'outline', ['read', 'skim', 'supercut']],
+  ['sample', 30, 4, 0.85, 'outline', ['read', 'skim', 'supercut']],
 ];
 
 const browser = await webkit.launch();

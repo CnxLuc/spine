@@ -405,9 +405,13 @@ export class MobileReader {
         // A pill stands for the first sentence it holds.
         const run = target.matches('.pill') ? this.runs.find(entry => entry.id === target.dataset.run) : null;
         const sentence = target.closest('.s')?.dataset.s ?? run?.hidden[0]?.n;
-        // Its line at the top of the screen, and the first letter on it.
+        // Its line at the top of the screen, and the first letter on it. A
+        // note's last line starts with its "Read the section" pill, which the
+        // caret doesn't enter from the note's edge: there, the letter the scan
+        // is on.
         const line = lineOf(target) ?? target.getBoundingClientRect();
-        const letter = this.firstLetter(target, line.left + 1, Math.min(Math.max(y, line.top + 2), line.bottom - 2));
+        const at = Math.min(Math.max(y, line.top + 2), line.bottom - 2);
+        const letter = this.firstLetter(target, line.left + 1, at) ?? (target.matches('.callout') ? this.firstLetter(target, x, at) : null);
         // A note counts by its words, not the space around them.
         if (target.matches('.callout') && !letter) continue;
         const offset = target.getBoundingClientRect().top;
