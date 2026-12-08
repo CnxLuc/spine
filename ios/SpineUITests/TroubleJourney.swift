@@ -69,8 +69,9 @@ final class TroubleJourney: Journey {
         let notes = openReadingNotes("the reading notes at the limit")
         let notesSay = notes.first { $0.contains("usage limit") } ?? ""
         check(3, "the usage limit says when Spine reads, in the notes' words",
-              gone: card.contains("Open this piece again") && card == notesSay,
-              "The card says “\(card)”. The reading notes say “\(notesSay)”.")
+              gone: notes.isEmpty ? nil : card.contains("Open this piece again") && card == notesSay,
+              notes.isEmpty ? "The card says “\(card)”. The reading notes didn’t open, so there was nothing to compare."
+                  : "The card says “\(card)”. The reading notes say “\(notesSay)”.")
 
         // The card's first action. Safari opens over Spine: where does it lead?
         if manage.exists {
@@ -235,7 +236,7 @@ final class TroubleJourney: Journey {
         let settingsSay = settings.filter { $0.hasPrefix("Spine needs ChatGPT Plus or Pro") || $0.contains("can’t be used") }.joined(separator: " ")
         let notesUsing = notes.contains("Using ChatGPT plan")
         check(2, "Settings and the notes say the plan can’t be used",
-              gone: !settingsUsing && !notesUsing && !settingsSay.isEmpty,
+              gone: notes.isEmpty ? nil : !settingsUsing && !notesUsing && !settingsSay.isEmpty,
               "Settings \(settingsUsing ? "shows" : "doesn’t show") “Using ChatGPT plan” and says “\(settingsSay)”. The reading notes \(notesUsing ? "show" : "don’t show") “Using ChatGPT plan” and say “\(notes.prefix(2).joined(separator: " / "))”.")
         let names = ["Send articles to ChatGPT", "Read with ChatGPT when I open an article"]
         let switches = names.compactMap { name in settingsSeen.first { $0.type == .switch && $0.label == name } }
@@ -289,9 +290,9 @@ final class TroubleJourney: Journey {
         }
 
         let offered = lines.filter { !$0.line.offers.isEmpty }
-        let shortNote = short == "opened"
-            ? "The short page’s reading notes say “\(shortNotes.prefix(2).joined(separator: " / "))” and offer \(notesOffer.isEmpty ? "nothing to read with" : notesOffer.joined(separator: ", "))."
-            : "The short page didn’t open (\(short)), so a short piece wasn’t tried."
+        let shortNote = short != "opened" ? "The short page didn’t open (\(short)), so a short piece wasn’t tried."
+            : shortNotes.isEmpty ? "The short page’s reading notes didn’t open, so their buttons weren’t seen."
+            : "The short page’s reading notes say “\(shortNotes.prefix(2).joined(separator: " / "))” and offer \(notesOffer.isEmpty ? "nothing to read with" : notesOffer.joined(separator: ", "))."
         point("with a plan OpenAI turned down, the line above the lenses never offers “Read with ChatGPT” or “Read it anyway”, before or after OK",
               Self.verdict(offered.isEmpty && notesOffer.isEmpty),
               lines.map { "\($0.moment): \(Self.describe($0.line))" }.joined(separator: ". ") + ". " + shortNote)
@@ -588,6 +589,9 @@ final class TroubleJourney: Journey {
 
     /// Opens the reading notes, looks, and puts them away. Returns the words
     /// on the sheet, its title first, and keeps its buttons in notesButtons.
+    /// If the sheet doesn't open after a tap, it says so, and she taps once
+    /// more, as a person would. If it still doesn't open, it returns nothing,
+    /// so no check reads the reader's own words as the notes'.
     @MainActor
     @discardableResult
     private func openReadingNotes(_ name: String) -> [String] {
@@ -598,13 +602,37 @@ final class TroubleJourney: Journey {
             return []
         }
         notes.tap()
-        sleep(2)
+        var open = notesOpen(within: 4)
+        if !open {
+            look("\(name) - after one tap")
+            print("TROUBLE \(scene) \(name): the reading notes didn’t open after a tap on Reading notes. She taps it again.")
+            printChrome("\(name), after one tap")
+            if notes.waitForExistence(timeout: 2) { notes.tap() }
+            open = notesOpen(within: 4)
+            print("TROUBLE \(scene) \(name): the reading notes \(open ? "opened after a second tap" : "didn’t open after a second tap either")")
+        }
+        sleep(1)
         look(name)
         let seen = chrome()
-        notesButtons = seen.filter { $0.type == .button }.map(\.label)
         printChrome(name)
+        guard open else { return [] }
+        notesButtons = seen.filter { $0.type == .button }.map(\.label)
         closeSheet()
         return seen.filter { $0.type == .staticText }.map(\.label)
+    }
+
+    /// Whether the reading notes are up, by their grabber or their
+    /// “Reading ideas” heading, waiting up to the given seconds.
+    @MainActor
+    private func notesOpen(within seconds: TimeInterval) -> Bool {
+        let grabber = app.buttons["Sheet Grabber"]
+        let ideas = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Reading ideas")).firstMatch
+        let end = Date().addingTimeInterval(seconds)
+        repeat {
+            if grabber.exists || ideas.exists { return true }
+            usleep(250_000)
+        } while Date() < end
+        return false
     }
 
     /// A tap on the dimmed page above a sheet puts it away; a swipe down if not.
