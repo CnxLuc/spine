@@ -22,9 +22,9 @@ final class ComfortJourney: Journey {
     private static let inSkim = ["-SpineLens", "skim"]
     /// A new install's theme, which follows the phone between light and dark.
     private static let autoTheme = ["-SpineTheme", "auto"]
-    /// The theme Auto picks in dark mode. The first run showed the light theme
-    /// on a phone told to go dark, so the later journeys choose this one, as
-    /// Eve would in the appearance sheet, to see the screens dark.
+    /// The theme Auto picks in dark mode. On CI, XCUIDevice's dark mode leaves
+    /// the phone light, so the journeys that don't turn the phone dark in iOS's
+    /// Settings choose this theme, as Eve could in the appearance sheet.
     private static let dusk = ["-SpineTheme", "dusk"]
 
     // MARK: Journeys
@@ -33,7 +33,8 @@ final class ComfortJourney: Journey {
     @MainActor
     func test1FirstRunPages() throws {
         inDarkMode()
-        lookAtThePhone()
+        addTeardownBlock { @MainActor in ComfortJourney.choosePhoneLook("Light")?.terminate() }
+        turnThePhone("Dark")
         launchAsNewInstall(Self.largestText + Self.autoTheme)
 
         let start = button("Continue")
@@ -240,6 +241,35 @@ final class ComfortJourney: Journey {
         backToLight()
     }
 
+    /// Eve's phone turns dark in the evening while she reads. Spine, on Auto,
+    /// should turn dark with it, in the reader, in the library and when it
+    /// opens next.
+    @MainActor
+    func test6AutoFollowsThePhone() throws {
+        addTeardownBlock { @MainActor in ComfortJourney.choosePhoneLook("Light")?.terminate() }
+        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim + Self.autoTheme)
+        guard openSample() else { return }
+        shot("sample on Auto, the phone light")
+
+        guard turnThePhone("Dark") else { return }
+        app.activate()
+        sleep(3)
+        shot("sample on Auto, back after the phone turned dark")
+
+        let back = button("Back")
+        if back.waitForExistence(timeout: 5), reach(back, on: "the reader's top bar") {
+            back.tap()
+            sleep(2)
+        }
+        shot("library on Auto, the phone dark")
+
+        app.terminate()
+        launch(Self.largestText + Self.onboarded + Self.autoTheme, reset: false)
+        _ = text("Self-Reliance").waitForExistence(timeout: 15)
+        sleep(2)
+        shot("library on Auto, opened with the phone dark")
+    }
+
     // MARK: Steps
 
     /// Dark mode for this journey, and light again after it even if it stops
@@ -251,15 +281,47 @@ final class ComfortJourney: Journey {
         sleep(2)
     }
 
-    /// iOS's own Settings app, to see whether the phone itself went dark.
+    /// Light or dark for the whole phone, chosen the way a person does it, in
+    /// iOS's Settings under Display & Brightness, with a screenshot of
+    /// Settings afterwards to show the phone changed.
     @MainActor
-    private func lookAtThePhone() {
-        print("EVE STEP the phone's appearance reads \(XCUIDevice.shared.appearance.rawValue) (1 light, 2 dark)")
+    @discardableResult
+    private func turnThePhone(_ look: String) -> Bool {
+        guard let settings = Self.choosePhoneLook(look) else { return false }
+        shot("iOS Settings, the phone set to \(look)")
+        settings.terminate()
+        return true
+    }
+
+    /// iOS's Settings, left open at Display & Brightness after choosing Light
+    /// or Dark, or nil when it couldn't be done. Without a screenshot, so a
+    /// teardown can use it.
+    @MainActor
+    private static func choosePhoneLook(_ look: String) -> XCUIApplication? {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.launch()
-        sleep(3)
-        shot("iOS Settings, to see whether the phone went dark")
-        settings.terminate()
+        let option = settings.descendants(matching: .any).matching(NSPredicate(format: "label == %@", look)).firstMatch
+        // Settings can reopen where it was left, at Display & Brightness.
+        if !option.waitForExistence(timeout: 3) {
+            let row = settings.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Display & Brightness")).firstMatch
+            for _ in 0..<8 where !(row.exists && row.isHittable) {
+                settings.swipeUp()
+            }
+            guard row.exists, row.isHittable else {
+                print("EVE STEP iOS Settings shows no Display & Brightness:\n\(settings.debugDescription)")
+                settings.terminate()
+                return nil
+            }
+            row.tap()
+        }
+        guard option.waitForExistence(timeout: 5) else {
+            print("EVE STEP Display & Brightness has no \(look):\n\(settings.debugDescription)")
+            settings.terminate()
+            return nil
+        }
+        option.tap()
+        sleep(2)
+        return settings
     }
 
     @MainActor
@@ -370,14 +432,17 @@ final class ComfortJourney: Journey {
         sleep(2)
     }
 
-    /// Swipes a sheet down, from inside it, until the element in it has gone.
+    /// Swipes a sheet down, from inside it, until the element in it has gone,
+    /// with a look after each swipe. It waits for the sheet to go before
+    /// swiping again: a swipe down on the page at its top leaves the reader.
     @MainActor
     private func closeSheet(showing element: XCUIElement, called name: String) {
-        for _ in 1...5 where element.exists {
+        for swipe in 1...3 where element.exists {
             let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0)
-            sleep(1)
+            _ = element.waitForNonExistence(timeout: 4)
+            shot("\(name.lowercased()), after swipe \(swipe) down")
         }
         XCTAssertFalse(element.exists, "\(name) didn't close when swiped down")
     }
@@ -461,7 +526,8 @@ final class ComfortJourney: Journey {
                     flags.append("NO NAME")
                 }
                 if !flags.isEmpty { flagged += 1 }
-                if !page, visible, type == .staticText || control { native.append((label, frame)) }
+                // Words inside a named control are part of it, not drawn over it.
+                if !page, visible, !insideNamedControl, type == .staticText || control { native.append((label, frame)) }
                 let words = label.replacingOccurrences(of: "\n", with: " / ")
                 let shortened = words.count > 90 ? String(words.prefix(90)) + "…" : words
                 let value = (node.value as? String).map { $0.isEmpty || $0 == label ? "" : " = \($0.prefix(40))" } ?? ""
@@ -500,7 +566,7 @@ final class ComfortJourney: Journey {
     private func names(_ screen: String) {
         let started = Date()
         let count = app.buttons.count
-        if count > 60 {
+        if count > 100 {
             print("EVE NAMES \(screen): \(count) buttons, too many to check one at a time; LOOK flagged any on screen without a name")
             return
         }
