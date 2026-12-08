@@ -6,15 +6,22 @@ import XCTest
 /// trying the lenses as it goes. He closes the essay and opens it again. Then,
 /// with Spine still open, he looks for his usage in Settings, signs out and
 /// signs in again. That evening, on a train with a bad signal, he adds
-/// another essay, and its page never loads.
+/// another essay, and its page never loads. He tries again, twice. Later that
+/// week he has used his plan a lot, and ChatGPT turns a read away.
 ///
-/// The three tests are one afternoon and evening, in order. Each picks up the
-/// Spine the one before left running, rather than launching it again: on CI,
-/// which builds without signing, Spine launched again had lost the sign-in.
+/// The first three tests are one afternoon and evening, in order. Each picks
+/// up the Spine the one before left running, rather than launching it again:
+/// on CI, which builds without signing, Spine launched again had lost the
+/// sign-in. The fourth starts Spine again, with his library, reading through
+/// the stand-in that answers every read with ChatGPT's usage limit.
 ///
-/// Lines in ui-tests.log with "CHECK" say whether a problem testers found on
-/// 8 December is still there: a page that didn't load called "No article
-/// here", the sign-out question over his account, and "1 minutes".
+/// Lines in ui-tests.log with "CHECK" say whether what testers found on
+/// 8 December is still there (GONE or STILL THERE), and whether what the
+/// fixes since promise holds (HOLDS or FAILS): a page that didn't load called
+/// "No article here", the sign-out question over his account, "1 minutes",
+/// "Ask ChatGPT to read again" cut in half, Settings saying twice what goes
+/// to ChatGPT, a failed row naming its site twice, Try again with no sign of
+/// trying, and the usage-limit card and notes in different words.
 final class ChatGPTJourney: Journey {
     static let essay = "http://www.paulgraham.com/superlinear.html"
     static let title = "Superlinear Returns"
@@ -171,6 +178,7 @@ final class ChatGPTJourney: Journey {
         sleep(1)
         shot("reading notes")
         checkCredit()
+        checkReadAgainWhole("when the notes open on his essay")
         let usage = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Manage usage")).firstMatch
         note("Manage usage in the reading notes: \(usage.exists)")
         closeNotesIfOpen()
@@ -194,6 +202,7 @@ final class ChatGPTJourney: Journey {
         sleep(1)
         shot("Settings")
         print(app.debugDescription)
+        checkSettingsSaysOnce("signed in")
         checkButtonsHaveNames("Settings")
         if !app.buttons["Sign out of ChatGPT"].exists {
             XCTFail("Settings shows him signed out before he signed out")
@@ -246,6 +255,7 @@ final class ChatGPTJourney: Journey {
         XCTAssertTrue(app.staticTexts["Use your ChatGPT plan"].waitForExistence(timeout: 15), "Settings doesn't show him signed out")
         sleep(1)
         shot("signed out")
+        checkSettingsSaysOnce("signed out")
 
         // The notes Spine saved stay, as the question promised.
         tapButton("Done")
@@ -275,6 +285,7 @@ final class ChatGPTJourney: Journey {
         signInFromSettings()
         sleep(1)
         shot("signed in again")
+        checkSettingsSaysOnce("signed in again")
         // OpenAI's notice is once only.
         XCTAssertFalse(app.buttons["Got it"].waitForExistence(timeout: 4), "OpenAI's notice showed a second time")
         tapButton("Done")
@@ -288,19 +299,12 @@ final class ChatGPTJourney: Journey {
     /// the connection and never replies, as a stalled site does. On 8 December
     /// Spine showed “Finding the article…” for about 50 seconds, then said
     /// “No article here”. It should say it couldn't open the page, with Try
-    /// again first.
+    /// again first. He tries again while the site still says nothing, then
+    /// once more when it turns him away at once, as with no signal at all:
+    /// Try again should show “Finding the article…” for about 2 seconds, then
+    /// the failure again.
     @MainActor
     func testC_AddsAnEssayWhosePageNeverLoads() throws {
-        // Leave the simulator as the tests after this one expect: nothing
-        // saved, signed out. Whatever happens here.
-        addTeardownBlock { @MainActor in
-            let spine = XCUIApplication()
-            spine.terminate()
-            let server = "http://127.0.0.1:\(StandIn.normal.rawValue)"
-            spine.launchArguments = ["-SpineReset", "YES", "-SpineOpenAIIssuer", server, "-SpineOpenAIAPI", "\(server)/v1"]
-            spine.launch()
-            spine.terminate()
-        }
         guard let silent = SilentServer() else {
             XCTFail("Couldn't start the server that never answers")
             return
@@ -359,7 +363,24 @@ final class ChatGPTJourney: Journey {
         XCTAssertTrue(seen.tryAgainFirst, "Try again isn't the first way out of a page that never loaded")
         checkButtonsHaveNames("the reader, the page that never loaded")
 
-        // Back in the library, the row says what happened.
+        // He tries again. The signal is no better: the site still says nothing.
+        let slow = tryAgainAndWatch("with the site still silent", limit: 100, shotsEvery: 10)
+        let slowSeen = describeFailure("the page that never loads, tried again")
+        note("CHECK Try again on the page that never loads, the site still silent: “Finding the article…” last seen \(Self.format(slow.lastFinding)) s after the tap, then “\(slowSeen.heading)” at \(Self.format(slow.failedAgain)) s, with Try again first: \(slowSeen.tryAgainFirst): \(slow.failedAgain == nil ? "FAILS, Spine said nothing" : slowSeen.heading == Self.couldntOpen && slowSeen.tryAgainFirst ? "HOLDS, the same failure again" : "FAILS")")
+        XCTAssertNotNil(slow.failedAgain, "Spine said nothing 100 s after Try again on a page that never answers")
+
+        // Then the signal goes altogether: the site turns him away at once.
+        silent.stop()
+        note("The server that never answered has stopped: the site now turns Spine away at once")
+        let fast = tryAgainAndWatch("with the site turning him away", limit: 30)
+        let fastSeen = describeFailure("the page, tried again with the site turning him away")
+        let aboutTwo = fast.lastFinding != nil && (fast.failedAgain.map { $0 >= 1 && $0 <= 5 } ?? false)
+        let fastHolds = aboutTwo && fastSeen.heading == Self.couldntOpen
+        note("CHECK Try again shows “Finding the article…” for about 2 s, then the failure again: “Finding the article…” last seen \(Self.format(fast.lastFinding)) s after the tap, then “\(fastSeen.heading)” at \(Self.format(fast.failedAgain)) s, with Try again first: \(fastSeen.tryAgainFirst): \(fastHolds ? "HOLDS" : fast.lastFinding == nil ? "FAILS, no sign of trying" : "FAILS")")
+        XCTAssertNotNil(fast.lastFinding, "Try again showed no sign of trying on a page that fails at once")
+        XCTAssertTrue(fastHolds, "Try again on a page that fails at once didn't show “Finding the article…” for about 2 s, then the failure")
+
+        // Back in the library, the row says what happened, and names the site once.
         closeArticle()
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "127.0.0.1")).firstMatch
         if row.waitForExistence(timeout: 10) {
@@ -368,13 +389,256 @@ final class ChatGPTJourney: Journey {
             let blames = row.label.contains("find an article")
             note("CHECK the library row for the page that never loaded: “\(row.label)”: \(blames ? "STILL THERE, it blames the page" : "GONE")")
             XCTAssertFalse(blames, "The library row says the page that never loaded has no article")
+            let times = row.label.components(separatedBy: "127.0.0.1").count - 1
+            let alone = app.staticTexts.matching(NSPredicate(format: "label == %@", "127.0.0.1")).count
+            note("CHECK the failed library row names the site once: VoiceOver hears “\(row.label)”, with the site \(times) time(s); texts on screen that say only the site: \(alone): \(times == 1 ? "HOLDS" : "FAILS")")
+            XCTAssertEqual(times, 1, "The failed row names the site \(times) times: \(row.label)")
         } else {
             shot("library, no row for the page that never loaded")
             XCTFail("The page that never loaded isn't in the library")
         }
     }
 
+    /// Later that week he has used his plan a lot. He opens the essay and
+    /// asks ChatGPT to read it again, and ChatGPT turns the read away at a
+    /// usage limit. Spine starts again to read through the stand-in that
+    /// answers every read so (8766), with his library kept. The card above
+    /// the lenses and the reading notes should say which limit, in the same
+    /// words, and keep the notes he had.
+    @MainActor
+    func testD_ReachesAUsageLimitLaterThatWeek() throws {
+        // Leave the simulator as the tests after this one expect: nothing
+        // saved, signed out. Whatever happens here.
+        addTeardownBlock { @MainActor in
+            let spine = XCUIApplication()
+            spine.terminate()
+            let server = "http://127.0.0.1:\(StandIn.normal.rawValue)"
+            spine.launchArguments = ["-SpineReset", "YES", "-SpineOpenAIIssuer", server, "-SpineOpenAIAPI", "\(server)/v1"]
+            spine.launch()
+            spine.terminate()
+        }
+        XCUIApplication().terminate()
+        launch(["-SpineOnboarded", "YES"], standIn: .limit, reset: false)
+        note("Started Spine again, reading through the stand-in at the usage limit (8766), with his library kept")
+        let settingsButton = app.buttons["Settings"]
+        guard settingsButton.waitForExistence(timeout: 20) else {
+            shot("no library later that week")
+            XCTFail("The library has no Settings")
+            return
+        }
+        sleep(1)
+        shot("library, later that week")
+
+        // Started again on CI, Spine may have lost his sign-in: he signs in again.
+        settingsButton.tap()
+        XCTAssertTrue(app.staticTexts["Who reads"].waitForExistence(timeout: 15), "Settings didn't open")
+        sleep(1)
+        if app.buttons["Sign out of ChatGPT"].exists {
+            note("Still signed in after Spine started again")
+        } else {
+            note("Spine started again without his sign-in, as it does on CI, which builds without signing: he signs in again")
+            shot("Settings, signed out after starting again")
+            signInFromSettings()
+            let gotIt = app.buttons["Got it"]
+            if gotIt.waitForExistence(timeout: 4) {
+                note("OpenAI's notice showed again")
+                shot("OpenAI's notice again")
+                gotIt.tap()
+            }
+        }
+        sleep(1)
+        shot("Settings, later that week")
+        tapButton("Done")
+
+        // He opens the essay, then the reading notes, and asks ChatGPT to read it again.
+        let row = essayRow
+        guard row.waitForExistence(timeout: 10) else {
+            shot("library, no essay")
+            XCTFail("The essay isn't in the library")
+            return
+        }
+        row.tap()
+        guard lens("Supercut").waitForExistence(timeout: 15) else {
+            shot("the essay didn't open later that week")
+            XCTFail("The essay didn't open later that week")
+            return
+        }
+        sleep(2)
+        shot("the essay, later that week")
+        note("The essay, later that week: \(glance())")
+        tapButton("Reading notes")
+        XCTAssertTrue(app.staticTexts["Notes saved from before"].waitForExistence(timeout: 10), "The reading notes don't say the notes were saved from before")
+        sleep(1)
+        shot("reading notes, later that week")
+        checkReadAgainWhole("later that week")
+        let again = readAgain
+        guard again.exists else {
+            closeNotesIfOpen()
+            closeArticle()
+            return
+        }
+        again.tap()
+        let asked = Date()
+        note("Asked ChatGPT to read the essay again")
+
+        // ChatGPT turns the read away.
+        let reached = app.staticTexts["Usage limit reached"]
+        guard reached.waitForExistence(timeout: 30) else {
+            shot("no usage-limit card")
+            note("No usage-limit card \(seconds(since: asked)) s after asking: \(glance())")
+            XCTFail("Spine never said he had reached a usage limit")
+            closeArticle()
+            return
+        }
+        sleep(1)
+        shot("usage-limit card")
+        note("The usage-limit card, \(seconds(since: asked)) s after asking: \(glance())")
+        let cardSays = limitWords()
+        let manage = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Manage usage")).firstMatch
+        let ok = exactButton("OK")
+        note("The usage-limit card says: \(cardSays.map { "“\($0)”" }.joined(separator: " | ")). Manage usage at \(manage.exists ? "\(manage.frame)" : "nowhere"), OK at \(ok.exists ? "\(ok.frame)" : "nowhere")")
+        XCTAssertTrue(manage.exists, "The usage-limit card has no Manage usage")
+        XCTAssertTrue(ok.exists, "The usage-limit card has no OK")
+        checkButtonsHaveNames("the usage-limit card")
+        // The notes he had stay: the lenses keep their times.
+        checkMinutes("at the usage limit")
+
+        // He says OK, then looks in the reading notes.
+        if ok.exists {
+            ok.tap()
+            sleep(1)
+            shot("after OK on the usage-limit card")
+        }
+        tapButton("Reading notes")
+        XCTAssertTrue(reached.waitForExistence(timeout: 10), "The reading notes don't say he reached a usage limit")
+        sleep(1)
+        shot("reading notes at the usage limit")
+        let notesSay = limitWords()
+        let named = cardSays.first?.contains("ChatGPT usage limit") == true
+        let same = !cardSays.isEmpty && cardSays == notesSay
+        note("CHECK the usage-limit card and the reading notes say which limit, in the same words: the card says \(cardSays.map { "“\($0)”" }.joined(separator: " | ")), the notes say \(notesSay.map { "“\($0)”" }.joined(separator: " | ")): \(same && named ? "HOLDS" : !same ? "FAILS, they differ" : "FAILS, neither says which limit")")
+        XCTAssertEqual(cardSays, notesSay, "The usage-limit card and the reading notes say different things")
+        XCTAssertTrue(named, "The usage-limit card doesn't say which limit")
+        closeNotesIfOpen()
+        closeArticle()
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 10), "Didn't get back to the library")
+        shot("library at the end of the week")
+    }
+
     // MARK: Helpers
+
+    /// The reading notes' offer to read the piece again.
+    @MainActor
+    var readAgain: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ask ChatGPT to read")).firstMatch
+    }
+
+    /// The reading notes show their offer to read again whole at their first
+    /// height. On 8 December (recheck run 1, A3BCFA79) the sheet's foot cut
+    /// “Ask ChatGPT to read again” in half.
+    @MainActor
+    func checkReadAgainWhole(_ moment: String) {
+        let again = readAgain
+        guard again.waitForExistence(timeout: 5) else {
+            note("CHECK the reading notes show “Ask ChatGPT to read again” whole at their first height, \(moment): they don't offer it at all: FAILS")
+            XCTFail("The reading notes don't offer to read again, \(moment)")
+            return
+        }
+        // The sheet floats 8 points above the foot of the screen.
+        let foot = app.windows.firstMatch.frame.maxY - 8
+        let frame = again.frame
+        let whole = frame.minY >= 0 && frame.maxY <= foot
+        note("CHECK the reading notes show “\(again.label)” whole at their first height, \(moment): the button at \(frame), the sheet's foot at \(foot), hittable: \(again.isHittable): \(whole ? "HOLDS" : "FAILS, the sheet's foot cuts it")")
+        XCTAssertTrue(whole, "“\(again.label)” runs past the sheet's foot, \(moment): \(frame), foot \(foot)")
+    }
+
+    /// What Settings says goes to ChatGPT. On 8 December (recheck run 1,
+    /// FA7F30CB) it said it under Who reads and again under Reading. It
+    /// should say it once: signed in under Reading, signed out above
+    /// Continue with ChatGPT.
+    @MainActor
+    func checkSettingsSaysOnce(_ moment: String) {
+        let signedIn = app.buttons["Sign out of ChatGPT"].exists
+        let lines = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@", "sends", "goes to ChatGPT", "Keychain"))
+            .allElementsBoundByIndex.map(\.label)
+        let sends = lines.filter { $0.localizedCaseInsensitiveContains("sends") }
+        var holds = sends.count == 1
+        var place = ""
+        if !signedIn, let line = sends.first {
+            let text = app.staticTexts[line]
+            let button = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Continue with ChatGPT")).firstMatch
+            let above = text.exists && button.exists && text.frame.maxY <= button.frame.minY
+            holds = holds && above
+            place = ", above Continue with ChatGPT: \(above)"
+        }
+        note("CHECK Settings, \(moment), says once what goes to ChatGPT: \(sends.count) line(s) say what Spine sends\(place). Its lines about ChatGPT: \(lines.map { "“\($0)”" }.joined(separator: " | ")): \(holds ? "HOLDS" : "FAILS")")
+        XCTAssertEqual(sends.count, 1, "Settings, \(moment), says what goes to ChatGPT \(sends.count) times: \(sends)")
+    }
+
+    /// What Spine says about the usage limit, beyond the heading, each once.
+    @MainActor
+    func limitWords() -> [String] {
+        var words: [String] = []
+        for label in app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "usage limit")).allElementsBoundByIndex.map(\.label)
+        where label != "Usage limit reached" && !words.contains(label) {
+            words.append(label)
+        }
+        return words
+    }
+
+    /// What the reader did after Try again: when “Finding the article…” was
+    /// last seen, and when it had given up again, in seconds after the tap.
+    struct Retry {
+        var lastFinding: Double?
+        var failedAgain: Double?
+    }
+
+    /// Taps Try again on a page the reader gave up on and watches, a look
+    /// about every quarter second, until the reader gives up again or `limit`
+    /// seconds pass. A screenshot at once, then every `shotsEvery` seconds,
+    /// and once it gives up again.
+    @MainActor
+    func tryAgainAndWatch(_ moment: String, limit: TimeInterval, shotsEvery: TimeInterval? = nil) -> Retry {
+        var retry = Retry()
+        let button = exactButton("Try again")
+        guard button.waitForExistence(timeout: 5) else {
+            shot("no Try again \(moment)")
+            XCTFail("No Try again \(moment)")
+            return retry
+        }
+        let finding = app.staticTexts["Finding the article…"]
+        let gaveUp = failureHeading
+        let start = Date()
+        button.tap()
+        let tapped = Date().timeIntervalSince(start)
+        func now() -> Double { Date().timeIntervalSince(start) }
+        if finding.exists { retry.lastFinding = now() }
+        shot("Try again \(moment), at once")
+        note("Tapped Try again \(moment), the tap took \(Self.format(tapped)) s: \(glance())")
+        var nextShot = shotsEvery ?? .infinity
+        while now() < limit {
+            if finding.exists {
+                retry.lastFinding = now()
+            } else if gaveUp.exists, retry.lastFinding != nil || now() > 3 {
+                retry.failedAgain = now()
+                break
+            }
+            if now() >= nextShot {
+                shot("\(Int(now())) s after Try again \(moment)")
+                note("\(Int(now())) s after Try again \(moment): \(glance())")
+                nextShot += shotsEvery ?? .infinity
+            }
+            usleep(150_000)
+        }
+        sleep(1)
+        shot("after Try again \(moment)")
+        note("After Try again \(moment): “Finding the article…” last seen \(Self.format(retry.lastFinding)) s after the tap, the reader gave up again at \(Self.format(retry.failedAgain)) s: \(glance())")
+        return retry
+    }
+
+    static func format(_ seconds: Double?) -> String {
+        seconds.map { String(format: "%.1f", $0) } ?? "never"
+    }
 
     /// The essay's row in the library, by its title or its site: a row that
     /// couldn't find its article has no title.
@@ -629,6 +893,7 @@ final class ChatGPTJourney: Journey {
 final class SilentServer {
     let port: UInt16
     private let descriptor: Int32
+    private var stopped = false
 
     init?() {
         let descriptor = socket(AF_INET, SOCK_STREAM, 0)
@@ -656,7 +921,11 @@ final class SilentServer {
         port = UInt16(bigEndian: address.sin_port)
     }
 
+    /// Closes the socket, once: after that, Spine is turned away at once.
+    /// Closing it twice could close a descriptor the system has reused.
     func stop() {
+        guard !stopped else { return }
+        stopped = true
         close(descriptor)
     }
 }
