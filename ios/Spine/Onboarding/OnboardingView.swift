@@ -78,7 +78,7 @@ struct OnboardingView: View {
                     .foregroundStyle(palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 14)
-                Text("ChatGPT reads each article once, picks the sentences that carry it, folds the rest and writes a note for each section. It runs on your ChatGPT Plus or Pro plan, with nothing extra to pay.")
+                Text("ChatGPT reads each article once, picks the sentences that carry it, folds the rest and writes a note for each section. It runs on your ChatGPT Plus or Pro plan, with nothing extra to pay. ChatGPT Free can’t be used. The sample essay works without signing in.")
                     .font(.serif(18, relativeTo: .body))
                     .foregroundStyle(palette.ink2)
                     .lineSpacing(3)
