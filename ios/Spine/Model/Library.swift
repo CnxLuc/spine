@@ -124,6 +124,8 @@ final class Library {
                     var page: Fetcher.Page?
                     // What kept the fetch from the page, when nothing answered it.
                     var unreachable: Error?
+                    // The address is gone or isn't a web page, so rendering it can't help.
+                    var gone = false
                     do {
                         page = try await Fetcher.page(for: record.url)
                     } catch FetchError.status(let code) where [401, 402, 403, 429].contains(code) || code >= 500 {
@@ -137,6 +139,13 @@ final class Library {
                         refused = shared == nil
                     } catch let error as FetchError where shared == nil {
                         throw error
+                    } catch let error as FetchError {
+                        // Any other answer: a 404 or 410, another error, a PDF
+                        // or an empty page. Safari's page had no article, and
+                        // the renderer could only find the site's own "not
+                        // found" page, then keep that as one.
+                        log.notice("The fetch found no page (\(error.localizedDescription, privacy: .public)), so no article")
+                        gone = true
                     } catch {
                         // Some sites only answer a browser, and http pages were
                         // asked for over https: the renderer below is a browser,
@@ -150,7 +159,7 @@ final class Library {
                         content = try await Extractor.shared.extract(html: page.html, url: page.url)
                     }
                     // Pages that build their article with scripts: let them run.
-                    if content == nil {
+                    if content == nil, !gone {
                         if let rendered = try? await Renderer.shared.render(address) {
                             content = try await Extractor.shared.extract(html: rendered, url: address)
                         } else if let unreachable, shared == nil {

@@ -370,11 +370,18 @@ final class SpineTests: XCTestCase {
 final class Stub: URLProtocol {
     struct Reply: Sendable {
         let status: Int
+        var type = "application/json"
         let body: Data
 
         init(status: Int, json: [String: Any]) {
             self.status = status
             body = (try? JSONSerialization.data(withJSONObject: json)) ?? Data()
+        }
+
+        init(status: Int, type: String, body: Data) {
+            self.status = status
+            self.type = type
+            self.body = body
         }
     }
 
@@ -401,7 +408,7 @@ final class Stub: URLProtocol {
         Self.seen.withLock { $0.append(request.value(forHTTPHeaderField: "Authorization") ?? "") }
         let reply = Self.replies.withLock { $0.isEmpty ? Reply(status: 599, json: [:]) : $0.removeFirst() }
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1",
-                                       headerFields: ["Content-Type": "application/json"])!
+                                       headerFields: ["Content-Type": reply.type])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: reply.body)
         client?.urlProtocolDidFinishLoading(self)
