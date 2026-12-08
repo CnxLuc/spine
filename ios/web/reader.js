@@ -691,7 +691,10 @@ export class MobileReader {
 
   jump(index) {
     const section = this.article?.sections.find(s => s.index === index);
-    const target = section?.headingEl ?? section?.el;
+    // Its heading, unless the lens hides it, as every lens but Outline hides
+    // the chapters ChatGPT suggests: then the section's first words.
+    const heading = section?.headingEl;
+    const target = heading?.getClientRects().length ? heading : section?.el;
     if (!target) return;
     const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 16;
     this.quiet(900);
