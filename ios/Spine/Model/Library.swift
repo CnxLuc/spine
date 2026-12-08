@@ -151,8 +151,8 @@ final class Library {
                     if content == nil {
                         if let rendered = try? await Renderer.shared.render(address) {
                             content = try await Extractor.shared.extract(html: rendered, url: address)
-                        } else if let unreachable {
-                            // Neither got the page, so nobody knows if it has an article.
+                        } else if let unreachable, shared == nil {
+                            // Nothing got the page, so nobody knows if it has an article.
                             throw unreachable
                         }
                     }
