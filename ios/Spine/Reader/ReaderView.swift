@@ -415,7 +415,9 @@ struct ReaderView: View {
             )
             // Tall enough, signed in, for “Ask ChatGPT to read again” whole
             // below the plan: at 0.64 it was cut in half (ChatGPTJourney run 1).
-            .presentationDetents([.fraction(0.72), .large])
+            // From one size above the usual text the notes grow by 75 pt or
+            // more and the button falls below 0.72, so they open full height.
+            .presentationDetents(type > .large ? [.large] : [.fraction(0.72), .large])
             .presentationDragIndicator(.visible)
         case .contents:
             ContentsLoader(controller: controller, title: record?.title ?? "") { index in
