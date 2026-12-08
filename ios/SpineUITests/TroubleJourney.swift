@@ -46,7 +46,7 @@ final class TroubleJourney: Journey {
         // The card's first action.
         if manage.exists {
             manage.tap()
-            sleep(5)
+            sleep(10)
             look("Manage usage opens")
             app.activate()
             sleep(2)
@@ -69,6 +69,12 @@ final class TroubleJourney: Journey {
         }
         goBack()
         look("the library after the limit")
+
+        // The card said Spine can read this later: she opens the essay again.
+        tapButton("How to Work Hard")
+        let again = waitForRead()
+        look("the essay opened again (\(again))")
+        printChrome("usage limit, the essay opened again")
     }
 
     // MARK: b. Sign-ins that run out
@@ -136,6 +142,18 @@ final class TroubleJourney: Journey {
             sleep(1)
             look("back at the top")
         }
+
+        // What Settings says about her plan, then the essay once more.
+        goBack()
+        tapButton("Settings")
+        sleep(2)
+        look("Settings with a plan that can't be used")
+        printChrome("Settings with a plan that can't be used")
+        tapButton("Done")
+        sleep(1)
+        tapButton("How to Work Hard")
+        let again = waitForRead()
+        look("the essay opened again (\(again))")
     }
 
     // MARK: d. Things in Add that aren't articles
@@ -171,17 +189,37 @@ final class TroubleJourney: Journey {
         addButton().tap()
         outcome(of: "example.com")
 
-        for (link, name) in [
-            ("https://paulgraham.com/this-page-does-not-exist.html", "a page that isn't there"),
-            ("https://arxiv.org/pdf/1706.03762", "a PDF"),
-            ("https://www.youtube.com/watch?v=dQw4w9WgXcQ", "a YouTube video"),
-            ("http://127.0.0.1:9/nothing", "an address that never answers"),
-        ] {
-            openAddSheet()
-            type(link)
-            addButton().tap()
-            outcome(of: name)
-        }
+        quickAdd("https://paulgraham.com/this-page-does-not-exist.html")
+        outcome(of: "a page that isn't there")
+
+        // The PDF: she takes the screen's own advice and opens it in Safari.
+        quickAdd("https://arxiv.org/pdf/1706.03762")
+        outcome(of: "a PDF", leave: false)
+        tapButton("Open in Safari")
+        sleep(5)
+        look("the PDF in Safari")
+        closeSafari()
+        look("back from Safari")
+        goBack()
+
+        quickAdd("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        outcome(of: "a YouTube video")
+
+        // Nothing answers there: she tries again, then looks at the notes.
+        quickAdd("http://127.0.0.1:9/nothing")
+        outcome(of: "an address that never answers", leave: false)
+        tapButton("Try again")
+        sleep(1)
+        look("trying again")
+        let retried = waitForArticle()
+        sleep(1)
+        look("after trying again (\(retried))")
+        tapButton("Reading notes")
+        sleep(2)
+        look("the reading notes with no article")
+        printChrome("the reading notes with no article")
+        closeSheet()
+        goBack()
 
         look("the library after everything she tried")
         printChrome("the library after everything she tried")
@@ -288,14 +326,38 @@ final class TroubleJourney: Journey {
         addButton().tap()
     }
 
+    /// Puts a link in Add and adds it, without stopping to look.
+    @MainActor
+    private func quickAdd(_ link: String) {
+        openAddSheet()
+        type(link)
+        addButton().tap()
+    }
+
     /// What the reader shows once Spine has looked for the article.
     @MainActor
-    private func outcome(of name: String) {
+    private func outcome(of name: String, leave: Bool = true) {
         let found = waitForArticle()
         sleep(1)
         look("\(name) - \(found)")
         printChrome(name)
-        goBack()
+        if leave { goBack() }
+    }
+
+    /// Closes the Safari sheet Spine opened over the reader.
+    @MainActor
+    private func closeSafari() {
+        for label in ["Close", "Done"] {
+            let button = app.buttons[label]
+            if button.waitForExistence(timeout: 3) {
+                button.tap()
+                sleep(2)
+                return
+            }
+        }
+        print("TROUBLE no way out of Safari found:\n\(app.debugDescription)")
+        app.swipeDown()
+        sleep(2)
     }
 
     @MainActor
