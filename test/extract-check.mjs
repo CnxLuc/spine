@@ -115,6 +115,46 @@ await check('Stratechery: a preview, ending before the line that offers the rest
   assert.ok(!strat.texts.some(text => /subscri|gift/i.test(text)), strat.texts.find(text => /subscri|gift/i.test(text)));
 });
 
+// Stratechery as its paid pages are: a one-line teaser, the line, then an
+// offer far longer than the teaser: the price, what a subscription brings,
+// and the answers to a dozen questions. With and without a declared count.
+const plans = ['Daily Brief', 'Interviews', 'Weekly Podcast', 'Tech Talk', 'Asia Talk', 'Sports Talk', 'Long Reads']
+  .map(
+    name =>
+      `<div class="wp-block-columns"><div class="wp-block-column"><figure class="wp-block-image"><a href="https://stratechery.com/${name.toLowerCase().replace(' ', '-')}/"><img src="https://stratechery.com/img/${name.length}.png" width="80" height="80" alt=""></a></figure></div><div class="wp-block-column"><p><strong>${name}</strong><br>What the ${name} brings each week, delivered by email, as a podcast in your own player, or on this site.</p></div></div>`,
+  )
+  .join('\n');
+const questions = Array.from(
+  { length: 8 },
+  (_, i) =>
+    `<p>Question ${i + 1}: can I change how my subscription reaches me?</p><p>Answer ${i + 1}: yes, open your account page, choose the subscriptions tab and pick email, podcast or the web, and the change applies from the next issue on.</p>`,
+).join('\n');
+const paidPage = extra =>
+  `${head({ title: 'Encryption and AI, a primer', site: 'Stratechery by Ben Thompson', extra })}
+<body><main><article class="post"><h1>Encryption and AI, a primer</h1>
+<div class="entry-content"><p>A primer on what we know and do not know about recent breakthroughs, and why one agency’s privileged position is changing.</p>
+<div class="wp-block-group passport-marketing-page"><hr class="wp-block-separator"><h1 class="wp-block-heading"><img src="https://stratechery.com/img/plus.png" width="300" height="60" alt=""></h1>
+<div class="wp-block-passport-restricted-content"><div class="wp-block-passport-logged-out-view"><p class="has-text-align-center"><strong>Subscribe to Stratechery Plus for full access.</strong></p>
+<div class="wp-block-group"><p>Already subscribed?&nbsp;</p><div class="wp-block-passport-login-link"><a href="https://stratechery.com/login">Log in</a></div></div></div></div>
+<div class="wp-block-group"><p class="has-text-align-center"><strong>$15</strong> / month <em>or</em> <strong>$150</strong> / year</p><div class="wp-block-buttons"><a class="wp-block-button__link" href="https://stratechery.com/plan/1">Subscribe to Stratechery Plus</a></div></div>
+<p>With Stratechery Plus you get the subscriber-only daily brief and interviews, and every podcast the site makes, in one subscription.</p>
+${plans}
+<p>Daily briefs are also available by text message, by feed, or on this site; the schedule page says when each one goes out.</p>
+<h2>Frequently asked questions</h2>
+${questions}
+</div></div></article></main></body></html>`;
+const paid = [
+  ['no count', await extract(paidPage(''), 'https://stratechery.com/2026/encryption-and-ai-a-primer/')],
+  ['a declared count', await extract(paidPage('<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","wordCount":4210}</script>'), 'https://stratechery.com/2026/encryption-and-ai-a-primer/')],
+];
+for (const [name, found] of paid) {
+  await check(`Stratechery’s paid page, ${name}: a preview of its teaser, without the longer offer after the line`, () => {
+    assert.ok(found, 'no article');
+    assert.equal(found.preview, true);
+    assert.deepEqual(found.texts, ['A primer on what we know and do not know about recent breakthroughs, and why one agency’s privileged position is changing.']);
+  });
+}
+
 // Substack: no line, but the page says how many words the whole piece has.
 const substack = `${head({ title: 'Humanity was hitting a wall', site: 'Noahpinion' })}
 <body><script>window._preloads = JSON.parse("{\\"post\\":{\\"id\\":1,\\"title\\":\\"Humanity was hitting a wall\\",\\"wordcount\\":WORDS}}")</script>
@@ -290,25 +330,28 @@ for (const [site, tag, line, offer] of stops) {
   });
 }
 
-// Free pieces with such a line and more of the piece after it: a site asking
-// subscribers to sign in under the byline, a heading that is word for word a
-// site's line, and a site's offer in the middle. They read whole.
+// Free pieces with such a line and more of the piece after it. A site asking
+// subscribers to sign in under the byline, before any of the text, ends
+// nothing: the piece reads whole. A heading that is word for word a site's
+// line, or a site's offer, in the middle ends the piece there, as on a paid
+// page: what follows a paid piece's line can be as long as a free piece's
+// second half, so nothing tells the two apart.
 const nudge = '<p>Already a subscriber? <a href="https://city.example/login">Sign in</a></p>';
 const nudges = [
-  ['“Already a subscriber? Sign in” under the byline', `<p class="byline">By A. Writer</p>${nudge}${paragraphs('Story', 9)}`, 9],
-  ['a heading “Sign up to keep reading” in the middle', `${paragraphs('Story', 4)}<h2>Sign up to keep reading</h2>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 10],
-  ['an offer “Subscribe now for full access” in the middle', `${paragraphs('Story', 4)}<h3>Subscribe now for full access</h3><p>Grid Weekly Pro has the data behind every chart.</p>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 10],
+  ['“Already a subscriber? Sign in” under the byline', `<p class="byline">By A. Writer</p>${nudge}${paragraphs('Story', 9)}`, 9, false],
+  ['a heading “Sign up to keep reading” in the middle', `${paragraphs('Story', 4)}<h2>Sign up to keep reading</h2>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 4, true],
+  ['an offer “Subscribe now for full access” in the middle', `${paragraphs('Story', 4)}<h3>Subscribe now for full access</h3><p>Grid Weekly Pro has the data behind every chart.</p>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 4, true],
 ];
 const nudged = [];
-for (const [name, body, count] of nudges) {
+for (const [name, body, count, cut] of nudges) {
   const found = await extract(
     `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${body}</article></main></body></html>`,
     'https://city.example/2026/12/keepers-log',
   );
   nudged.push(found);
-  await check(`A free piece with ${name} reads whole, and is no preview`, () => {
+  await check(`A free piece with ${name} ${cut ? 'ends before it, as a preview' : 'reads whole, and is no preview'}`, () => {
     assert.ok(found, 'no article');
-    assert.equal(found.preview, false);
+    assert.equal(found.preview, cut);
     assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, count);
     assert.match(found.texts.at(-1), new RegExp(`^Story, paragraph ${count}:`));
   });
@@ -375,7 +418,7 @@ await check('A summary keeps the underscores in __init__.py', () => {
 });
 
 await check('Every result says whether it is a preview, as true or false', () => {
-  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, ...stopped, ...nudged, ending, asksThenStops, hugo, dunder]) {
+  for (const found of [ars, strat, ...paid.map(([, found]) => found), noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, ...stopped, ...nudged, ending, asksThenStops, hugo, dunder]) {
     assert.equal(typeof found?.preview, 'boolean');
   }
 });

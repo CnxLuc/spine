@@ -987,15 +987,16 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   // everyone, without the line that stops it or the offer after it. The line
   // is a paragraph or a heading: a quotation or a caption only quotes it. It
   // is short, and the rule only reads short blocks: on a long one it can
-  // backtrack for minutes. It ends the piece only where less of the piece
-  // follows it than comes before: with more after it, as under the byline,
-  // it only asks subscribers to sign in.
+  // backtrack for minutes. It ends the piece only where some of the piece
+  // comes before it: with none, as under the byline, it only asks
+  // subscribers to sign in. The offer after a paid piece's line can be
+  // longer than the part before it, as Stratechery's is.
   const paywall = blocks.findIndex(
     (block, index) =>
       /^(P|H\d)$/.test(block.nodeName) &&
       wordCount(block.textContent) <= 30 &&
       PAYWALL.test(squash(block.textContent)) &&
-      prose(blocks.slice(index + 1)) < prose(blocks.slice(0, index)),
+      prose(blocks.slice(0, index)) > 0,
   );
   if (paywall > -1) blocks = blocks.slice(0, paywall);
   blocks = tidy(blocks, meta);
