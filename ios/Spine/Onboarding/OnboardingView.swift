@@ -289,12 +289,18 @@ struct LensDemo: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(palette.line, lineWidth: 0.5))
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
             // The same lens bar the reader uses, so it's already familiar.
             LensBar(lens: lens, info: [:], compact: true, onSelect: { _ in }, onUnavailable: { _ in }, onXray: { _ in })
                 .frame(maxWidth: 360)
                 .allowsHitTesting(false)
                 .animation(.spring(duration: 0.45, bounce: 0.15), value: lens)
         }
+        // Nothing here can be tapped, so VoiceOver hears one description
+        // instead of the page's words and four buttons that do nothing.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("A sample page, shown in Read, Skim, Supercut and Outline in turn")
+        .accessibilityAddTraits(.isImage)
         .task {
             await controller.ready()
             var appearance = settings.appearance(scheme)
