@@ -26,6 +26,27 @@ const END = 0.985;
 const RELAID_MS = 300;
 const sameSet = (a, b) => a.size === b.size && [...a].every(value => b.has(value));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// DEBUG, on the chapter-lens branches only: what the page did around a jump
+// and a change of lens, in an element ChapterThenLensJourney reads.
+const debugLines = [];
+let debugBox = null;
+let debugScrolls = 0;
+const debug = line => {
+  if (!debugBox) {
+    debugBox = document.createElement('div');
+    debugBox.setAttribute('role', 'note');
+    debugBox.style.cssText = 'position:fixed;left:0;bottom:0;width:100%;height:6px;overflow:hidden;font-size:3px;opacity:0.05;pointer-events:none;z-index:2147483647';
+    document.body.append(debugBox);
+  }
+  debugLines.push(`${Math.round(performance.now())} ${line}`);
+  debugBox.textContent = `DEBUG ${debugLines.slice(-30).join(' | ')}`;
+};
+const debugMax = () => Math.round(document.scrollingElement.scrollHeight - innerHeight);
+const debugLater = (label, reader) => {
+  for (const ms of [120, 400, 1000, 2500]) {
+    setTimeout(() => debug(`${label} +${ms}: y ${Math.round(scrollY)} max ${debugMax()} placed ${reader.placed} finished ${reader.finished}`), ms);
+  }
+};
 
 export const DEFAULTS = {
   theme: 'paper',
@@ -314,6 +335,12 @@ export class MobileReader {
     if (!LENSES.includes(lens)) lens = 'skim';
     if (remember) this.wantedLens = null;
     const keep = anchor && this.article ? this.captureAnchor() : null;
+    if (anchor && this.article) {
+      const said = keep
+        ? `s${keep.sentence} sec ${keep.section?.dataset.sec} ${keep.element.tagName}.${keep.element.className} “${keep.element.textContent.trim().slice(0, 18)}” line ${Math.round(keep.line)} offset ${Math.round(keep.offset)}`
+        : 'no anchor';
+      debug(`lens ${this.lens}→${lens} at y ${Math.round(scrollY)} max ${debugMax()} anchor ${said}`);
+    }
     this.closeRuns();
     this.lens = lens;
     this.root.dataset.lens = lens;
@@ -326,7 +353,12 @@ export class MobileReader {
     if (anchor && this.article) this.quiet();
     if (keep) {
       this.restoreAnchor(keep);
+      debug(`restored to y ${Math.round(scrollY)} max ${debugMax()}`);
       this.settle(keep);
+    }
+    if (anchor && this.article) {
+      debugScrolls = 8;
+      debugLater('lens', this);
     }
     if (remember) {
       this.settings.lens = lens;
@@ -893,7 +925,10 @@ export class MobileReader {
     this.quiet(900);
     // The person chose where to go: a short last chapter is the end, read.
     this.placed = false;
+    debug(`jump ${index} from y ${Math.round(scrollY)} to ${Math.round(top)} max ${debugMax()}`);
     window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+    debugScrolls = 6;
+    debugLater('jump', this);
   }
 
   scrollToTop() {
@@ -906,6 +941,10 @@ export class MobileReader {
   /* Scrolling */
 
   onScroll() {
+    if (debugScrolls > 0) {
+      debugScrolls--;
+      debug(`scroll y ${Math.round(scrollY)} max ${debugMax()} quiet ${performance.now() < this.quietUntil}`);
+    }
     // A page laid out again before the observer hears of it.
     if (document.scrollingElement.scrollHeight !== this.height) this.relaid();
     const quiet = performance.now() < Math.max(this.quietUntil, this.relaidAt + RELAID_MS);

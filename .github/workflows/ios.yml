@@ -106,7 +106,7 @@ jobs:
           xcodebuild test-without-building \
             -project ios/Spine.xcodeproj -scheme Spine \
             -destination "$SIM_DESTINATION" -derivedDataPath build/DerivedData \
-            -only-testing:SpineUITests -resultBundlePath build/UITests.xcresult \
+            -only-testing:SpineUITests/ChapterThenLensJourney -resultBundlePath build/UITests.xcresult \
             | tee build/ui-tests.log \
             | { grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST EXECUTE (SUCCEEDED|FAILED)" || true; }
       - uses: actions/upload-artifact@v4

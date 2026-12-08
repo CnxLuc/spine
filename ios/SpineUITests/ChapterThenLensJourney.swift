@@ -1,0 +1,166 @@
+import XCTest
+
+/// She chooses a chapter from the contents, then another lens. The chapter
+/// stays at the top of the screen, and the sample isn't marked finished.
+/// The first testers, at reading sizes 21 and 54, were thrown to the end of
+/// Outline and Supercut instead, and at 21 the top bar said Finished.
+/// Playwright's WebKit never showed this: only the iPhone's web view does.
+final class ChapterThenLensJourney: Journey {
+    /// Each change starts from a chapter chosen in the contents. Outline
+    /// shows the chapter's heading, Supercut its first words.
+    private let changes: [(from: String, chapter: String, words: String, to: String)] = [
+        ("Skim", "Who is the Trustee?", "The magnetism which all original action", "Outline"),
+        ("Skim", "Insist on yourself; never imitate", "for want of self-culture", "Supercut"),
+        ("Read", "Insist on yourself; never imitate", "for want of self-culture", "Outline"),
+        ("Read", "Who is the Trustee?", "The magnetism which all original action", "Supercut"),
+    ]
+
+    @MainActor
+    func testAtTheUsualSize() throws {
+        guard openSample() else { return }
+        for change in changes { check(change) }
+    }
+
+    /// As the first tester had it: Night, and the text two sizes larger.
+    @MainActor
+    func testInNightTwoSizesLarger() throws {
+        guard openSample() else { return }
+        tapButton("Appearance")
+        let night = button("Night theme")
+        guard night.waitForExistence(timeout: 10) else { return XCTFail("Appearance opened no sheet") }
+        night.tap()
+        sleep(1)
+        let larger = button("Larger text")
+        XCTAssertTrue(larger.waitForExistence(timeout: 5), "The appearance sheet has no Larger text")
+        larger.tap()
+        sleep(1)
+        larger.tap()
+        sleep(2)
+        shot("Night, two sizes larger")
+        pullDown(night)
+        for change in changes { check(change) }
+    }
+
+    @MainActor
+    private func openSample() -> Bool {
+        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineLens", "skim"])
+        let sample = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Self-Reliance")).firstMatch
+        guard sample.waitForExistence(timeout: 20) else {
+            XCTFail("The library has no sample essay")
+            return false
+        }
+        sample.tap()
+        guard button("Skim").waitForExistence(timeout: 20) else {
+            XCTFail("The sample essay never showed its lenses")
+            return false
+        }
+        sleep(2)
+        return true
+    }
+
+    @MainActor
+    private func check(_ change: (from: String, chapter: String, words: String, to: String)) {
+        let name = "\(change.from), “\(change.chapter)” from the contents, then \(change.to)"
+        tapLens(change.from)
+        guard choose(change.chapter) else { return }
+        shot("\(change.from), after choosing \(change.chapter)")
+        let before = topBar()
+        tapLens(change.to)
+        sleep(2)
+        shot("\(change.to), from \(change.from) in \(change.chapter)")
+        let after = topBar()
+        // DEBUG, on the chapter-lens branches only.
+        let debug = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "DEBUG")).firstMatch
+        print("CHAPTER-LENS \(name): top bar \(before) → \(after). \(debug.exists ? debug.label : "no DEBUG on the page")")
+        let place = change.to == "Outline" ? change.chapter : change.words
+        let shown = onScreen(place)
+        XCTAssertTrue(shown, "\(name): “\(place)” isn't near the top. Top bar before: \(before); after: \(after).")
+        XCTAssertFalse(after.hasPrefix("Finished"), "\(name): the top bar says “\(after)”.")
+    }
+
+    /// More, Contents, then the chapter: a person pulls the sheet up or
+    /// scrolls it when the chapter is out of view.
+    @MainActor
+    private func choose(_ title: String) -> Bool {
+        let more = button("More")
+        guard more.waitForExistence(timeout: 10) else {
+            XCTFail("The reader has no More button")
+            return false
+        }
+        more.tap()
+        let contents = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Contents")).firstMatch
+        guard contents.waitForExistence(timeout: 5) else {
+            XCTFail("More has no Contents")
+            return false
+        }
+        contents.tap()
+        let chapter = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", title)).firstMatch
+        guard chapter.waitForExistence(timeout: 10) else {
+            XCTFail("The contents never listed “\(title)”")
+            return false
+        }
+        sleep(1)
+        if !chapter.isHittable {
+            let grabber = button("Sheet Grabber")
+            if grabber.exists { drag(grabber, by: -500) }
+            sleep(1)
+        }
+        for _ in 1...3 where !chapter.isHittable {
+            app.swipeUp(velocity: .slow)
+            sleep(1)
+        }
+        guard chapter.isHittable else {
+            XCTFail("“\(title)” can't be tapped in the contents")
+            return false
+        }
+        chapter.tap()
+        sleep(3)
+        return true
+    }
+
+    @MainActor
+    private func tapLens(_ name: String) {
+        let lens = button(name)
+        guard lens.waitForExistence(timeout: 5), lens.isHittable else { return XCTFail("No \(name) lens to tap") }
+        lens.tap()
+        sleep(2)
+    }
+
+    /// The top bar's time: “4 min left. Contents”, or “Finished. Contents”.
+    @MainActor
+    private func topBar() -> String {
+        let time = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ". Contents")).firstMatch
+        return time.exists ? time.label : "no time in the top bar"
+    }
+
+    /// Words on the page, between the top buttons and three quarters down.
+    @MainActor
+    private func onScreen(_ words: String) -> Bool {
+        let found = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words))
+        let height = app.frame.height
+        return found.allElementsBoundByIndex.contains { $0.frame.minY > 60 && $0.frame.minY < height * 0.75 }
+    }
+
+    @MainActor
+    private func button(_ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    @MainActor
+    private func pullDown(_ marker: XCUIElement) {
+        let grabber = button("Sheet Grabber")
+        guard grabber.exists else { return XCTFail("The appearance sheet has no grabber") }
+        drag(grabber, by: app.frame.height)
+        XCTAssertTrue(marker.waitForNonExistence(timeout: 5), "The appearance sheet didn't close")
+        sleep(1)
+    }
+
+    @MainActor
+    private func drag(_ element: XCUIElement, by distance: CGFloat) {
+        let frame = element.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let start = origin.withOffset(CGVector(dx: frame.midX, dy: frame.midY))
+        let end = origin.withOffset(CGVector(dx: frame.midX, dy: min(max(frame.midY + distance, 60), app.frame.maxY - 6)))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+    }
+}
