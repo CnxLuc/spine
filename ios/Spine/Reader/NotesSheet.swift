@@ -5,6 +5,8 @@ import SwiftUI
 struct NotesSheet: View {
     let ai: AIStatus
     let lens: Lens
+    /// Why Spine has no article to show, when finding it failed.
+    var failure: ArticleRecord.Failure?
     let onSignIn: () -> Void
     let onRead: (_ force: Bool) -> Void
     /// The reader agreed to send articles to ChatGPT.
@@ -84,6 +86,8 @@ struct NotesSheet: View {
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                 .frame(width: 40, height: 40)
+                // A picture only: VoiceOver read it as “Sparkle”.
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(headline)
                         .font(.serif(21, weight: .semibold, relativeTo: .title3))
@@ -109,7 +113,7 @@ struct NotesSheet: View {
             ContinueWithChatGPT(busy: account.signingIn, action: onSignIn)
         case "error" where ai.code == "limit":
             Link(destination: ChatGPTAccount.manageUsage) { label("Manage usage", primary: true) }
-        case "error" where ai.code == "chatgpt-plan" || ai.code == "too-long":
+        case "error" where ai.code == "chatgpt-plan" || ai.code == "too-long", _ where refusedPlan:
             // Trying again can't help: the message says what can.
             EmptyView()
         case "error":
@@ -129,22 +133,26 @@ struct NotesSheet: View {
     private var plan: some View {
         VStack(alignment: .leading, spacing: 12) {
             // OpenAI asks apps to say when they use a ChatGPT plan, and where to manage it.
-            HStack(spacing: 8) {
-                Image("ChatGPTLogo").resizable().frame(width: 16, height: 16).foregroundStyle(palette.ink)
-                Text("Using ChatGPT plan")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(palette.ink)
-                Spacer()
+            AdaptiveStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(decorative: "ChatGPTLogo").resizable().frame(width: 16, height: 16).foregroundStyle(palette.ink)
+                    Text("Using ChatGPT plan")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(palette.ink)
+                }
+                // Not when stacked: two rows that stretch would share the
+                // card's height evenly, and cut the taller one short.
+                Spacer().separatorInLine()
                 Link("Manage usage", destination: ChatGPTAccount.manageUsage)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.accent)
             }
             if account.models.count > 1 {
-                HStack {
+                AdaptiveStack {
                     Text("Model")
                         .font(.subheadline)
                         .foregroundStyle(palette.ink2)
-                    Spacer()
+                    Spacer().separatorInLine()
                     Menu {
                         ForEach(account.models) { model in
                             Button {
@@ -164,6 +172,7 @@ struct NotesSheet: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(palette.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
@@ -173,6 +182,10 @@ struct NotesSheet: View {
     /// other notes on the phone name a Claude model.
     private var cameWithSpine: Bool { ai.model?.hasPrefix("claude") == true }
 
+    /// The notes would offer reading, but OpenAI turned this account's plan
+    /// down and Spine sends nothing on it: they say what the plan card says.
+    private var refusedPlan: Bool { account.planRefused && ["consent", "paused", "short"].contains(ai.state) }
+
     private var headline: String {
         switch ai.state {
         case "reading": "ChatGPT is reading"
@@ -180,7 +193,7 @@ struct NotesSheet: View {
         case "ready" where cameWithSpine: "Notes that come with Spine"
         case "ready": ai.cached ? "Notes saved from before" : "Notes ready"
         case "error" where ai.code == "limit": "Usage limit reached"
-        case "error" where ai.code == "chatgpt-plan": "Spine needs ChatGPT Plus or Pro"
+        case "error" where ai.code == "chatgpt-plan", _ where refusedPlan: "Spine needs ChatGPT Plus or Pro"
         case "error": "ChatGPT couldn’t read this"
         case "no-key": account.lapsed ? "Sign in to ChatGPT again" : "Let ChatGPT read with you"
         case "consent": "Read this with ChatGPT?"
@@ -199,7 +212,7 @@ struct NotesSheet: View {
         case "ready":
             let when = ai.at.map { $0.formatted(.dateTime.day().month(.wide)) }
             return when.map { "Read by ChatGPT on \($0)" } ?? "Read by ChatGPT"
-        case "error" where ai.code == "chatgpt-plan":
+        case "error" where ai.code == "chatgpt-plan", _ where refusedPlan:
             return ReadError.planAdvice
         case "error":
             return ai.message ?? "Something went wrong."
@@ -215,7 +228,16 @@ struct NotesSheet: View {
             return "Spine waits for you before asking ChatGPT to read. It uses your ChatGPT plan."
         default:
             // Before the reader opens an article, or where Spine found none.
-            return "There’s no article here for ChatGPT to read yet."
+            return Self.nothingToRead(failure)
+        }
+    }
+
+    /// Why ChatGPT has nothing to read, as the page itself says it.
+    static func nothingToRead(_ failure: ArticleRecord.Failure?) -> String {
+        switch failure {
+        case .temporary, .unreadable: "Spine couldn’t open this page, so there’s nothing for ChatGPT to read."
+        case .noArticle: "There’s no article here for ChatGPT to read."
+        case nil: "There’s no article here for ChatGPT to read yet."
         }
     }
 

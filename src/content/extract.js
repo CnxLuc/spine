@@ -26,8 +26,9 @@ const READ_TIME = /^\d+\s*(min|minute)s?\s*(read|reading)?$/i;
 const JUNK = /^(advertisement|sponsored|share( this( article| story| post)?)?|subscribe( now)?|sign up( now)?|read more|related( articles| stories)?|continue reading|follow us|click to share|loading\.*|subscribers? only|article réservé aux abonnés)$/i;
 // The line where a site stops the part of a piece it shows everyone and offers
 // the rest to subscribers, as Stratechery, Substack and Le Monde do. Only a
-// short block counts, so an article that quotes such a line reads on.
-const PAYWALL = /subscri(be|ption).* for full access|(subscribe|sign up|sign in|log in)( now)? to (continue|keep) reading|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article/i;
+// block that is such a line and nothing else counts, so an article that
+// mentions a subscription, or says it unlocked a paid post, reads on.
+const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|sign up|sign in|log in)( or (subscribe|sign up|sign in|log in))?( now)? to (continue|keep) reading( this (post|article|story))?|already a subscriber\? (sign|log) in( to (continue|keep) reading)?|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
 // Where a box laid over the piece sends you: signing in or subscribing.
 const SIGN_IN = /log-?in|sign-?in|sign-?up|register|subscribe|connexion|abonn/i;
 
@@ -325,9 +326,9 @@ function readMeta(doc, parsed, page, base) {
 }
 
 // Some sites write their description in Markdown, as the Ethereum blog does:
-// its *emphasis* would show as stars.
+// its *emphasis* would show as stars. Underscores stay, as in __init__.
 function unmark(text) {
-  return text.replace(/(^|[\s(“"‘'])(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\2(?=$|[\s.,;:!?)”"’'…])/g, '$1$3');
+  return text.replace(/(^|[\s(“"‘'])(\*{1,3})(?=\S)(.+?)(?<=\S)\2(?=$|[\s.,;:!?)”"’'…])/g, '$1$3');
 }
 
 function formatDate(value, lang) {
@@ -979,20 +980,37 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   cleanTitle(meta, doc);
   const rebuilder = new Rebuilder(base, page.href);
   let blocks = rebuilder.blocks(root);
+  // The piece's text: its paragraphs, lists and quotations.
+  const prose = list =>
+    list.reduce((sum, block) => sum + (/^(P|UL|OL|BLOCKQUOTE)$/.test(block.nodeName) ? wordCount(block.textContent) : 0), 0);
   // A piece the site keeps for subscribers: Spine keeps the part it shows
-  // everyone, without the line that stops it or the offer after it.
-  const paywall = blocks.findIndex(block => wordCount(block.textContent) <= 30 && PAYWALL.test(squash(block.textContent)));
+  // everyone, without the line that stops it or the offer after it. The line
+  // is a paragraph or a heading: a quotation or a caption only quotes it. It
+  // is short, and the rule only reads short blocks: on a long one it can
+  // backtrack for minutes. It ends the piece only where less of the piece
+  // follows it than comes before: with more after it, as under the byline,
+  // it only asks subscribers to sign in.
+  const paywall = blocks.findIndex(
+    (block, index) =>
+      /^(P|H\d)$/.test(block.nodeName) &&
+      wordCount(block.textContent) <= 30 &&
+      PAYWALL.test(squash(block.textContent)) &&
+      prose(blocks.slice(index + 1)) < prose(blocks.slice(0, index)),
+  );
   if (paywall > -1) blocks = blocks.slice(0, paywall);
   blocks = tidy(blocks, meta);
   blocks = lift(blocks, meta);
-  const words = blocks.reduce(
-    (sum, block) => sum + (/^(P|UL|OL|BLOCKQUOTE)$/.test(block.nodeName) ? wordCount(block.textContent) : 0),
-    0,
-  );
+  const words = prose(blocks);
   // Only a preview: the site says where it stops, or Spine has well short of
-  // the words the page says the piece has.
+  // the words the page says the piece has. A page counts every word, in code,
+  // tables, headings and captions too, so this counts them all. A line after
+  // the last paragraph still makes a preview: a whole piece only comes near
+  // the count a page declares, as a paid one showing most of itself does, and
+  // isAccessibleForFree says whether a piece is free, not whether the page
+  // holds it all.
   const declared = declaredWords(doc);
-  meta.preview = paywall > -1 || Boolean(declared && words < declared * 0.6 && declared - words >= 200);
+  const all = blocks.reduce((sum, block) => sum + wordCount(block.textContent), 0);
+  meta.preview = paywall > -1 || Boolean(declared && all < declared * 0.6 && declared - all >= 200);
   if (!force && words < (meta.preview ? 20 : 80)) return null;
   return { meta, blocks, words };
 }

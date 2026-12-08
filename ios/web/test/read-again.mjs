@@ -1,8 +1,10 @@
 // Checks that asking ChatGPT to read again keeps the notes on the page until
 // a new read can start: signed out, or without the reader's agreement, the
 // sample keeps its lenses; once signed in and agreed, the new read starts
-// from the text alone. In WebKit at iPhone size, with the sample essay and
-// its saved notes. Requests to ChatGPT are recorded and never answered.
+// from the text alone, and if OpenAI turns it down before any notes arrive,
+// the old notes come back. In WebKit at iPhone size, with the sample essay
+// and its saved notes. Requests to ChatGPT are recorded, and answered only
+// with that refusal.
 //
 //   node ios/web/build.mjs --dev && node ios/web/test/read-again.mjs
 import assert from 'node:assert/strict';
@@ -34,6 +36,7 @@ const state = () =>
     const { reader } = window.spine;
     return {
       ai: last('ai')?.state,
+      cached: last('ai')?.cached,
       lens: reader.lens,
       lenses: Object.fromEntries(Object.entries(last('lenses').lenses).map(([lens, info]) => [lens, info.unavailable ? 'unavailable' : info.minutes])),
       keys: reader.keys.size,
@@ -101,6 +104,57 @@ await check('once she agrees, ChatGPT reads it again from the start', () => {
   assert.equal(agreed.keys, 0);
   assert.ok(!agreed.saved, 'the old notes are still kept for this read');
   assert.ok(agreed.asks.includes('notes'), `asked for ${agreed.asks}`);
+});
+
+// OpenAI turns her plan down before ChatGPT has sent anything back.
+await page.evaluate(() => {
+  const ask = window.__posts.filter(post => post.type === 'ask').at(-1);
+  window.spineNative.deliver(ask.id, { type: 'error', code: 'chatgpt-plan', message: 'ChatGPT Free can’t be used in other apps.' });
+});
+await page.waitForTimeout(300);
+const refused = await state();
+await check('when that read fails before any new notes arrive, the notes it cleared come back', () => {
+  assert.equal(refused.ai, 'error');
+  assert.equal(refused.lens, 'skim');
+  assert.equal(refused.keys, opened.keys);
+  assert.equal(refused.summaries, opened.summaries);
+  assert.ok(refused.saved, 'the saved notes were dropped');
+  assert.deepEqual(refused.lenses, opened.lenses);
+});
+
+// She presses Try again on the error: the read she asked for starts again.
+await command('read', { force: false });
+await page.waitForTimeout(300);
+const retried = await state();
+await check('trying again after that failed read, ChatGPT reads it again from the start', () => {
+  assert.equal(retried.ai, 'reading');
+  assert.equal(retried.keys, 0);
+  assert.ok(!retried.saved, 'the old notes are still kept for this read');
+  assert.ok(retried.asks.slice(refused.asks.length).includes('notes'), `asked for ${retried.asks}`);
+});
+
+// Opened again, signed in and agreed, she asks ChatGPT to read again and
+// presses Stop before it sends anything back.
+await command('open', { content, notes, settings: { lens: 'skim' }, access: { ready: true, consent: true }, insets: { top: 110, bottom: 104 } });
+await page.waitForTimeout(300);
+await command('read', { force: true });
+await page.waitForTimeout(300);
+const reading = await state();
+await command('stop');
+await page.waitForTimeout(300);
+const stopped = await state();
+await check('stopping a new read before any notes arrive leaves the notes it cleared', () => {
+  assert.equal(reading.ai, 'reading');
+  assert.equal(reading.keys, 0);
+  assert.equal(stopped.lens, 'skim');
+  assert.equal(stopped.keys, opened.keys);
+  assert.equal(stopped.summaries, opened.summaries);
+  assert.ok(stopped.saved, 'the saved notes were dropped');
+  assert.deepEqual(stopped.lenses, opened.lenses);
+});
+await check('after Stop, those notes are ready as they were, not waiting to be read', () => {
+  assert.equal(stopped.ai, 'ready');
+  assert.equal(stopped.cached, true);
 });
 
 await browser.close();
