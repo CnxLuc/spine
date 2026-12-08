@@ -61,6 +61,22 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Library.failure(ExtractError.notReady).kind, .temporary)
     }
 
+    /// A link Spine couldn't open isn't a piece to read. Cleo's library said
+    /// "6 pieces to read" with 3 of them failed (TroubleJourney d, run 3).
+    func testLinksThatFailedArentPiecesToRead() {
+        func record(_ name: String, _ state: ArticleRecord.State) -> ArticleRecord {
+            var record = ArticleRecord.placeholder(for: URL(string: "https://\(name).example/")!, title: name)
+            record.state = state
+            return record
+        }
+        let reading = [record("127", .failed), record("youtube", .ready), record("arxiv", .failed),
+                       record("paulgraham", .failed), record("example", .ready), record("self-reliance", .ready)]
+        XCTAssertEqual(LibraryView.summary(reading), "3 pieces to read")
+        XCTAssertEqual(LibraryView.summary(reading + [record("new", .finding)]), "4 pieces to read")
+        XCTAssertEqual(LibraryView.summary(reading.filter { $0.state == .failed }), "Nothing to read yet.")
+        XCTAssertEqual(LibraryView.summary([]), "All read. Share an article to Spine to add it.")
+    }
+
     /// The extractor flags a preview with meta.preview (src/content/extract.js).
     /// The record keeps the flag, and reading to the end of a preview doesn't
     /// mark it Finished: Stratechery's 603 words were 1 sentence of 2,425

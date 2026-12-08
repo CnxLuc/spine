@@ -24,7 +24,7 @@ struct ArticleRow: View {
                 }
                 Text(record.title)
                     .font(.serif(20, weight: .semibold, relativeTo: .headline))
-                    .foregroundStyle(record.isFinished ? palette.ink2 : palette.ink)
+                    .foregroundStyle(record.isFinished || record.state == .failed ? palette.ink2 : palette.ink)
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -57,9 +57,10 @@ struct ArticleRow: View {
             .font(.system(size: 13))
             .foregroundStyle(palette.ink3)
         case .failed:
-            Text(record.failure ?? "Spine couldn’t find an article here.")
+            // Set apart from the pieces to read, with what went wrong.
+            Label(record.failure ?? "Spine couldn’t find an article here.", systemImage: "exclamationmark.circle")
                 .font(.system(size: 13))
-                .foregroundStyle(palette.ink3)
+                .foregroundStyle(palette.ink2)
                 .lineLimit(2)
         case .ready:
             VStack(alignment: .leading, spacing: 8) {
