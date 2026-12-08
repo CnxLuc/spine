@@ -9,6 +9,7 @@ struct ContentsSheet: View {
     let onTop: () -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -38,8 +39,13 @@ struct ContentsSheet: View {
                 .padding(.top, 28)
                 .padding(.bottom, 30)
             }
-            .onAppear {
-                if let current = sections.first(where: \.current) { proxy.scrollTo(current.index, anchor: .center) }
+            // The sections the sheet opens with may be old: the reader's own,
+            // asked for as it opens, can name another chapter. Each time the
+            // chapter being read changes, the list goes to it: centred, or at
+            // the accessibility sizes, where a chapter is taller than the
+            // sheet, from its heading.
+            .onChange(of: sections.first(where: \.current)?.index, initial: true) { _, current in
+                if let current { proxy.scrollTo(current, anchor: type.isAccessibilitySize ? .top : .center) }
             }
         }
     }

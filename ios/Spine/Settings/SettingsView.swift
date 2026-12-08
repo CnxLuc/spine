@@ -19,7 +19,7 @@ struct SettingsView: View {
                 Section {
                     if account.signedIn {
                         HStack(spacing: 12) {
-                            Image("ChatGPTLogo").resizable().frame(width: 22, height: 22).foregroundStyle(palette.ink)
+                            Image(decorative: "ChatGPTLogo").resizable().frame(width: 22, height: 22).foregroundStyle(palette.ink)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(account.name.isEmpty ? "ChatGPT" : account.name)
                                     .font(.callout.weight(.semibold))
@@ -41,7 +41,7 @@ struct SettingsView: View {
                             }
                             .padding(.vertical, 2)
                         } else {
-                            HStack {
+                            AdaptiveStack {
                                 Text("Using ChatGPT plan").foregroundStyle(palette.ink)
                                 Spacer()
                                 Link("Manage usage", destination: ChatGPTAccount.manageUsage)
@@ -69,6 +69,12 @@ struct SettingsView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(palette.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
+                            // Signing in here agrees to sending, so the
+                            // reader's card that asks never shows.
+                            Text("Once you sign in, Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.")
+                                .font(.subheadline)
+                                .foregroundStyle(palette.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
                             ContinueWithChatGPT(busy: account.signingIn) { signIn() }
                         }
                         .padding(.vertical, 6)
@@ -76,14 +82,19 @@ struct SettingsView: View {
                 } header: {
                     Text("Who reads")
                 } footer: {
-                    Text("Spine sends the text of the articles you open to OpenAI’s ChatGPT, and nothing else. Your sign-in stays in this phone’s Keychain.")
+                    // Signed in, what goes to ChatGPT is said once, under
+                    // Reading, as the switches there have it.
+                    Text("Your sign-in stays in this phone’s Keychain.")
                 }
 
                 Section {
-                    // Sending comes first: reading when you open an article needs it.
-                    Toggle("Send articles to ChatGPT", isOn: $consent)
-                    Toggle("Read with ChatGPT when I open an article", isOn: $settings.autoRead)
-                        .disabled(!consent)
+                    // Sending comes first: reading when you open an article
+                    // needs it. On a plan OpenAI turned down, both are off.
+                    let refused = account.planRefused
+                    Toggle("Send articles to ChatGPT", isOn: refused ? .constant(false) : $consent)
+                        .disabled(refused)
+                    Toggle("Read with ChatGPT when I open an article", isOn: refused ? .constant(false) : $settings.autoRead)
+                        .disabled(!consent || refused)
                     Picker("Start in", selection: $settings.lens) {
                         ForEach(Lens.allCases) { lens in Text(lens.label).tag(lens) }
                     }

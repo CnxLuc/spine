@@ -17,7 +17,7 @@ struct ContinueWithChatGPT: View {
                         .tint(palette.isDark ? .black : .white)
                         .controlSize(.small)
                 } else {
-                    Image("ChatGPTLogo")
+                    Image(decorative: "ChatGPTLogo")
                         .resizable()
                         .frame(width: 21, height: 21)
                 }
