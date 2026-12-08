@@ -594,8 +594,8 @@ export class MobileReader {
 
   // Reading again, from the reader's own choice. The notes on the page stay
   // until a new read can start: signed in, with the reader's agreement. If
-  // that read fails before any new notes arrive, as when OpenAI turns the
-  // plan down, the notes it cleared come back.
+  // that read fails or is stopped before any new notes arrive, as when OpenAI
+  // turns the plan down, the notes it cleared come back.
   read(force = true) {
     if (!this.article) return;
     // Trying again after a read failed tries that read again: afresh, if
@@ -614,18 +614,29 @@ export class MobileReader {
       this.savedNotes = null;
     }
     const analysis = (this.analysis = new Analysis(this));
+    analysis.cleared = shown;
     analysis.start({ force, approved: true }).then(() => {
-      if (!shown || this.analysis !== analysis || this.ai.state !== 'error' || this.keys.size || this.outline.summaries.size) return;
-      this.savedNotes = shown.saved;
-      this.bridges = shown.bridges;
-      this.applyNotes(shown.notes, { settled: true });
-      for (const [index, summary] of shown.summaries) this.applySection(index, summary);
+      if (this.analysis === analysis && this.ai.state === 'error') this.putBack(analysis);
     });
   }
 
+  // Puts back the notes a read cleared, if none of its own have arrived.
+  putBack(analysis) {
+    const shown = analysis?.cleared;
+    if (!shown || this.keys.size || this.outline.summaries.size) return false;
+    this.savedNotes = shown.saved;
+    this.bridges = shown.bridges;
+    this.applyNotes(shown.notes, { settled: true });
+    for (const [index, summary] of shown.summaries) this.applySection(index, summary);
+    return true;
+  }
+
+  // Stopped before any new notes arrive, the piece keeps the notes it had,
+  // ready as they were.
   stop() {
     this.analysis?.cancel();
-    this.setAI('paused');
+    if (this.putBack(this.analysis)) this.setAI('ready', { model: this.savedNotes?.model, at: this.savedNotes?.createdAt, cached: true });
+    else this.setAI('paused');
   }
 
   // The app signed in, or the reader agreed: read now if it was waiting for

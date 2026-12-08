@@ -36,6 +36,7 @@ const state = () =>
     const { reader } = window.spine;
     return {
       ai: last('ai')?.state,
+      cached: last('ai')?.cached,
       lens: reader.lens,
       lenses: Object.fromEntries(Object.entries(last('lenses').lenses).map(([lens, info]) => [lens, info.unavailable ? 'unavailable' : info.minutes])),
       keys: reader.keys.size,
@@ -130,6 +131,30 @@ await check('trying again after that failed read, ChatGPT reads it again from th
   assert.equal(retried.keys, 0);
   assert.ok(!retried.saved, 'the old notes are still kept for this read');
   assert.ok(retried.asks.slice(refused.asks.length).includes('notes'), `asked for ${retried.asks}`);
+});
+
+// Opened again, signed in and agreed, she asks ChatGPT to read again and
+// presses Stop before it sends anything back.
+await command('open', { content, notes, settings: { lens: 'skim' }, access: { ready: true, consent: true }, insets: { top: 110, bottom: 104 } });
+await page.waitForTimeout(300);
+await command('read', { force: true });
+await page.waitForTimeout(300);
+const reading = await state();
+await command('stop');
+await page.waitForTimeout(300);
+const stopped = await state();
+await check('stopping a new read before any notes arrive leaves the notes it cleared', () => {
+  assert.equal(reading.ai, 'reading');
+  assert.equal(reading.keys, 0);
+  assert.equal(stopped.lens, 'skim');
+  assert.equal(stopped.keys, opened.keys);
+  assert.equal(stopped.summaries, opened.summaries);
+  assert.ok(stopped.saved, 'the saved notes were dropped');
+  assert.deepEqual(stopped.lenses, opened.lenses);
+});
+await check('after Stop, those notes are ready as they were, not waiting to be read', () => {
+  assert.equal(stopped.ai, 'ready');
+  assert.equal(stopped.cached, true);
 });
 
 await browser.close();
