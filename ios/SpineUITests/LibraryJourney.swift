@@ -1078,12 +1078,15 @@ final class LibraryJourney: Journey {
     }
 
     /// Scrolls the list until the row with one of the words is in full view,
-    /// below the floating buttons and above where the Undo toast shows: a
-    /// row to read, or with finished, a row under Finished.
+    /// below the floating buttons and above the Undo toast while it shows: a
+    /// row to read, or with finished, a row under Finished. The list's last
+    /// row can't rise above the home indicator's inset, so a row that stays
+    /// put after a drag and is whole on screen counts as in view.
     @MainActor
     func showRow(_ words: [String], finished: Bool = false) -> XCUIElement? {
         scrollListToTop()
         let height = app.frame.height
+        var last: CGRect?
         for _ in 0..<8 {
             let label = visibleRows().first { label in
                 !label.hasPrefix("Continue reading") && Self.parts(label).contains("Finished") == finished
@@ -1091,12 +1094,19 @@ final class LibraryJourney: Journey {
             }
             guard let label else {
                 dragList(by: height * 0.45)
+                last = nil
                 continue
             }
             let row = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
             let frame = row.frame
-            if frame.minY >= 110, frame.maxY <= height - 100 { return row }
-            dragList(by: frame.maxY > height - 100 ? frame.maxY - (height - 160) : frame.minY - 160)
+            let floor = app.buttons["Undo"].exists ? height - 100 : height - 40
+            if frame.minY >= 110, frame.maxY <= floor { return row }
+            if let last, abs(last.minY - frame.minY) < 2, frame.minY >= 110, frame.maxY <= height {
+                note("“\(label)” is the list's last row: its foot stays at \(Int(frame.maxY)) of \(Int(height)) points")
+                return row
+            }
+            last = frame
+            dragList(by: frame.maxY > floor ? frame.maxY - (height - 160) : frame.minY - 160)
         }
         return nil
     }
