@@ -1,8 +1,9 @@
 import XCTest
 
-/// The reading notes, signed in, on the sample essay. They open with the last
-/// thing in them, “Ask ChatGPT to read it”, whole: at their first height it
-/// was cut in half by the sheet's foot (ChatGPTJourney run 1, polish review).
+/// Signed in with the stand-in, Settings, then the reading notes on the
+/// sample essay. The notes open with the last thing in them, “Ask ChatGPT to
+/// read it”, whole: at their first height it was cut in half by the sheet's
+/// foot (ChatGPTJourney run 1, polish review).
 final class SignedInNotesJourney: Journey {
     @MainActor
     func testTheNotesOpenWithTheirLastButtonWhole() throws {
@@ -15,6 +16,10 @@ final class SignedInNotesJourney: Journey {
         if gotIt.waitForExistence(timeout: 45) { gotIt.tap() }
         XCTAssertTrue(app.buttons["Sign out of ChatGPT"].waitForExistence(timeout: 30), "Signing in from Settings didn’t sign in")
         shot("Settings, signed in")
+        // Settings says once what goes to ChatGPT: it said it under Who
+        // reads and again under Reading (ChatGPTJourney run 1, FA7F30CB).
+        let sends = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Spine sends")).allElementsBoundByIndex.map(\.label)
+        XCTAssertEqual(sends.count, 1, "Settings says what goes to ChatGPT more than once: \(sends)")
         tapButton("Done")
 
         let sample = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Self-Reliance")).firstMatch
