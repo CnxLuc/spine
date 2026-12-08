@@ -50,7 +50,7 @@ struct ReaderView: View {
             .overlay(alignment: .bottom) {
                 // The appearance sheet leaves the page live behind it, and
                 // covers the lenses: VoiceOver can't press what isn't seen.
-                bottom(proxy).accessibilityHidden(sheet == .appearance)
+                bottom(proxy).hiddenUnderSheet(sheet == .appearance)
             }
             .onChange(of: proxy.size) {
                 insets = Self.chromeInsets()
@@ -543,5 +543,31 @@ struct ToastView: View {
         .padding(.vertical, 12)
         .background(palette.ink, in: Capsule())
         .shadow(color: palette.shadow, radius: 16, y: 8)
+    }
+}
+
+private struct CoveredBySheetKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// A sheet covers this part of the reader.
+    var coveredBySheet: Bool {
+        get { self[CoveredBySheetKey.self] }
+        set { self[CoveredBySheetKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Out of VoiceOver's reach while a sheet covers it. Hidden only from
+    /// outside the glass they sit in, the four lenses stayed in reach (run
+    /// 48097287828), so what sits in glass hides itself inside it too, with
+    /// coveredBySheet. A container of its own, because uncovered,
+    /// accessibilityHidden(false) on a plain stack brings back every picture
+    /// hidden inside it.
+    func hiddenUnderSheet(_ covered: Bool) -> some View {
+        accessibilityElement(children: .contain)
+            .accessibilityHidden(covered)
+            .environment(\.coveredBySheet, covered)
     }
 }

@@ -13,6 +13,7 @@ struct LensBar: View {
     let onXray: (Bool) -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(\.coveredBySheet) private var coveredBySheet
     @Environment(ChatGPTAccount.self) private var account
     @Namespace private var thumb
     @State private var holding = false
@@ -31,6 +32,7 @@ struct LensBar: View {
                 segment(item)
             }
         }
+        .hiddenUnderSheet(coveredBySheet)
         .padding(4)
         .glassEffect(.regular.tint(palette.bg.opacity(0.45)), in: .capsule)
         .shadow(color: palette.shadow.opacity(0.5), radius: 18, y: 8)

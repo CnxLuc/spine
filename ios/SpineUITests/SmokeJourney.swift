@@ -70,7 +70,7 @@ final class SmokeJourney: Journey {
         sleep(1)
         shot("the appearance sheet")
         for lens in lenses {
-            XCTAssertFalse(app.buttons[lens].exists, "VoiceOver can press \(lens), under the appearance sheet")
+            XCTAssertFalse(app.buttons[lens].exists, "VoiceOver can press \(lens), under the appearance sheet: \(app.buttons[lens].debugDescription)")
         }
         // Above the sheet, the reader's own buttons stay.
         XCTAssertTrue(app.buttons["Reading notes"].exists, "VoiceOver lost the reader’s buttons above the appearance sheet")
