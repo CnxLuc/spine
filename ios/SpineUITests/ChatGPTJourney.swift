@@ -13,6 +13,7 @@ import XCTest
 final class ChatGPTJourney: Journey {
     static let essay = "http://www.paulgraham.com/superlinear.html"
     static let title = "Superlinear Returns"
+    static let site = "paulgraham.com"
     static let lensNames = ["Read", "Skim", "Supercut", "Outline"]
     static let readingLines = ["ChatGPT is reading", "Writing section notes", "Writing bridges for the folds"]
 
@@ -89,22 +90,40 @@ final class ChatGPTJourney: Journey {
         // He watches ChatGPT read, with a look every 3 seconds, and tries each
         // lens as soon as the lenses are there.
         var toTry = ["Supercut", "Outline", "Read", "Skim"]
-        for tick in 0..<8 {
-            pause(until: added.addingTimeInterval(Double(tick * 3)))
+        watch(since: added, "after adding", trying: &toTry)
+        note("After watching: \(glance())")
+
+        // No essay yet: he gives Spine longer, and if it gives up, he takes
+        // its offer to try again.
+        if !lens("Supercut").exists {
+            let noArticle = app.staticTexts["No article here"]
+            waitForEither(lens("Supercut"), noArticle, timeout: 45)
             shot("\(seconds(since: added)) s after adding")
-            guard tick > 0, let name = toTry.first else { continue }
-            let segment = lens(name)
-            if segment.exists {
-                segment.tap()
-                toTry.removeFirst()
-                note("Chose \(name) \(seconds(since: added)) s after adding")
-            } else {
-                note("No lenses yet \(seconds(since: added)) s after adding")
+            note("Still waiting \(seconds(since: added)) s after adding: \(glance()), No article here: \(noArticle.exists)")
+            if noArticle.exists {
+                XCTFail("Spine found no article at the essay's address, \(seconds(since: added)) s after adding")
+                note("The reader says: \(app.staticTexts.allElementsBoundByIndex.map { $0.label }.joined(separator: " | "))")
+                checkButtonsHaveNames("the reader with no article")
+                tapButton("Try again")
+                let retried = Date()
+                note("Tapped Try again")
+                sleep(3)
+                shot("3 s after trying again")
+                waitForEither(lens("Supercut"), noArticle, timeout: 60)
+                note("\(seconds(since: retried)) s after trying again: \(glance()), No article here: \(noArticle.exists)")
+                if lens("Supercut").exists {
+                    watch(since: Date(), "after it opened", trying: &toTry)
+                } else {
+                    shot("\(seconds(since: retried)) s after trying again")
+                }
             }
         }
-        note("After watching: \(glance())")
-        if app.staticTexts["No article here"].exists {
-            XCTFail("Spine found no article at the essay's address")
+        guard lens("Supercut").exists else {
+            XCTFail("The essay never opened")
+            closeArticle()
+            shot("library, the essay unread")
+            let row = essayRow
+            note("Library row: \(row.waitForExistence(timeout: 10) ? row.label : "none")")
             return
         }
         if !toTry.isEmpty { XCTFail("Never got to try \(toTry.joined(separator: ", ")) while ChatGPT read") }
@@ -249,10 +268,37 @@ final class ChatGPTJourney: Journey {
 
     // MARK: Helpers
 
-    /// The essay's row in the library.
+    /// The essay's row in the library, by its title or its site: a row that
+    /// couldn't find its article has no title.
     @MainActor
     var essayRow: XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.title)).firstMatch
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR label BEGINSWITH %@", Self.title, Self.site)).firstMatch
+    }
+
+    /// A look every 3 seconds for about 20 seconds, trying each lens still to
+    /// try as soon as the lenses are there.
+    @MainActor
+    func watch(since start: Date, _ moment: String, trying toTry: inout [String]) {
+        for tick in 0..<8 {
+            pause(until: start.addingTimeInterval(Double(tick * 3)))
+            shot("\(seconds(since: start)) s \(moment)")
+            guard tick > 0, let name = toTry.first else { continue }
+            let segment = lens(name)
+            if segment.exists {
+                segment.tap()
+                toTry.removeFirst()
+                note("Chose \(name) \(seconds(since: start)) s \(moment)")
+            } else {
+                note("No lenses yet \(seconds(since: start)) s \(moment)")
+            }
+        }
+    }
+
+    /// Waits until either element is there, looking once a second.
+    @MainActor
+    func waitForEither(_ one: XCUIElement, _ other: XCUIElement, timeout: TimeInterval) {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end, !one.exists, !other.exists { sleep(1) }
     }
 
     /// The Spine the first test left running, as he left it. Launched again,
