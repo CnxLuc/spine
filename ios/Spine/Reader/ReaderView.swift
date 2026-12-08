@@ -18,6 +18,7 @@ struct ReaderView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @Environment(\.openArticle) private var openArticle
+    @Environment(\.dynamicTypeSize) private var type
 
     @State private var controller = ReaderPool.take()
     @State private var sheet: ReaderSheet?
@@ -354,9 +355,12 @@ struct ReaderView: View {
     private func sheetContent(_ sheet: ReaderSheet) -> some View {
         switch sheet {
         case .appearance:
+            // At the accessibility text sizes its choices stand one above
+            // the other, so the sheet opens taller, can be pulled up, and
+            // scrolls.
             AppearanceSheet()
-                .presentationDetents([.height(300)])
-                .presentationBackgroundInteraction(.enabled(upThrough: .height(300)))
+                .presentationDetents(type.isAccessibilitySize ? [.medium, .large] : [.height(300)])
+                .presentationBackgroundInteraction(.enabled(upThrough: type.isAccessibilitySize ? .medium : .height(300)))
                 .presentationDragIndicator(.visible)
         case .notes:
             NotesSheet(

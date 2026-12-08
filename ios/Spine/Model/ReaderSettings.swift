@@ -37,11 +37,13 @@ enum ReaderFont: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    func preview(_ size: CGFloat) -> Font {
+    /// The font's name in the font itself, at 16 points, growing with the
+    /// phone's text size.
+    var preview: Font {
         switch self {
-        case .newsreader: .serif(size)
-        case .charter: .custom("Charter-Roman", size: size)
-        case .sans: .system(size: size)
+        case .newsreader: .serif(16, relativeTo: .callout)
+        case .charter: .custom("Charter-Roman", size: 16, relativeTo: .callout)
+        case .sans: .callout
         }
     }
 }
