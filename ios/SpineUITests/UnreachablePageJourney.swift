@@ -5,16 +5,19 @@ import XCTest
 final class UnreachablePageJourney: Journey {
     @MainActor
     func testAPageSpineCantReachSaysSo() throws {
-        launch(["-SpineOnboarded", "YES", "-SpineAdd", "http://127.0.0.1:9/essay", "-SpineOpen", "first"])
+        // “Finding the article…” stays up 8 seconds here, not 2: CI looked
+        // for it 1.12 seconds after the tap (run 48060192593), and a slower
+        // runner could look after it had gone.
+        launch(["-SpineOnboarded", "YES", "-SpineAdd", "http://127.0.0.1:9/essay", "-SpineOpen", "first", "-SpineRetryHold", "8"])
         XCTAssertTrue(app.staticTexts["Couldn’t open this page"].waitForExistence(timeout: 30), "Spine never said it couldn’t open the page")
         shot("couldn't open the page")
 
         // Try again shows Spine trying. The page fails at once, and the screen
         // didn't change at all (TroubleJourney run 1, D9A0FEF9, 152B84D6).
         app.buttons["Try again"].tap()
-        XCTAssertTrue(app.staticTexts["Finding the article…"].exists, "Try again showed no sign of trying")
+        XCTAssertTrue(app.staticTexts["Finding the article…"].waitForExistence(timeout: 2), "Try again showed no sign of trying")
         shot("trying again")
-        XCTAssertTrue(app.staticTexts["Couldn’t open this page"].waitForExistence(timeout: 15), "After trying again, Spine didn’t say it couldn’t open the page")
+        XCTAssertTrue(app.staticTexts["Couldn’t open this page"].waitForExistence(timeout: 20), "After trying again, Spine didn’t say it couldn’t open the page")
 
         // The reading notes say why ChatGPT has nothing to read.
         app.buttons["Reading notes"].tap()
