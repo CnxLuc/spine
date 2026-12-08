@@ -980,24 +980,34 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   cleanTitle(meta, doc);
   const rebuilder = new Rebuilder(base, page.href);
   let blocks = rebuilder.blocks(root);
+  // The piece's text: its paragraphs, lists and quotations.
+  const prose = list =>
+    list.reduce((sum, block) => sum + (/^(P|UL|OL|BLOCKQUOTE)$/.test(block.nodeName) ? wordCount(block.textContent) : 0), 0);
   // A piece the site keeps for subscribers: Spine keeps the part it shows
   // everyone, without the line that stops it or the offer after it. The line
   // is a paragraph or a heading: a quotation or a caption only quotes it. It
   // is short, and the rule only reads short blocks: on a long one it can
-  // backtrack for minutes.
+  // backtrack for minutes. It ends the piece only where less of the piece
+  // follows it than comes before: with more after it, as under the byline,
+  // it only asks subscribers to sign in.
   const paywall = blocks.findIndex(
-    block => /^(P|H\d)$/.test(block.nodeName) && wordCount(block.textContent) <= 30 && PAYWALL.test(squash(block.textContent)),
+    (block, index) =>
+      /^(P|H\d)$/.test(block.nodeName) &&
+      wordCount(block.textContent) <= 30 &&
+      PAYWALL.test(squash(block.textContent)) &&
+      prose(blocks.slice(index + 1)) < prose(blocks.slice(0, index)),
   );
   if (paywall > -1) blocks = blocks.slice(0, paywall);
   blocks = tidy(blocks, meta);
   blocks = lift(blocks, meta);
-  const words = blocks.reduce(
-    (sum, block) => sum + (/^(P|UL|OL|BLOCKQUOTE)$/.test(block.nodeName) ? wordCount(block.textContent) : 0),
-    0,
-  );
+  const words = prose(blocks);
   // Only a preview: the site says where it stops, or Spine has well short of
   // the words the page says the piece has. A page counts every word, in code,
-  // tables, headings and captions too, so this counts them all.
+  // tables, headings and captions too, so this counts them all. A line after
+  // the last paragraph still makes a preview: a whole piece only comes near
+  // the count a page declares, as a paid one showing most of itself does, and
+  // isAccessibleForFree says whether a piece is free, not whether the page
+  // holds it all.
   const declared = declaredWords(doc);
   const all = blocks.reduce((sum, block) => sum + wordCount(block.textContent), 0);
   meta.preview = paywall > -1 || Boolean(declared && all < declared * 0.6 && declared - all >= 200);

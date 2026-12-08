@@ -1,7 +1,8 @@
 // Checks the extractor on small pages shaped like real ones: Ars Technica's
 // text split in two around an ad, pieces a site keeps for subscribers (cut
 // short by a line that offers the rest, or well short of the words the page
-// declares), whole pieces that must not count as previews, a box laid over
+// declares), whole pieces that must not count as previews, free pieces that
+// ask subscribers to sign in, a box laid over
 // the piece that asks you to sign in, the authors' names above the text, and
 // a description written in Markdown. In WebKit, with src/content/extract.js
 // bundled as Spine for iPhone bundles it.
@@ -289,6 +290,54 @@ for (const [site, tag, line, offer] of stops) {
   });
 }
 
+// Free pieces with such a line and more of the piece after it: a site asking
+// subscribers to sign in under the byline, a heading that is word for word a
+// site's line, and a site's offer in the middle. They read whole.
+const nudge = '<p>Already a subscriber? <a href="https://city.example/login">Sign in</a></p>';
+const nudges = [
+  ['“Already a subscriber? Sign in” under the byline', `<p class="byline">By A. Writer</p>${nudge}${paragraphs('Story', 9)}`, 9],
+  ['a heading “Sign up to keep reading” in the middle', `${paragraphs('Story', 4)}<h2>Sign up to keep reading</h2>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 10],
+  ['an offer “Subscribe now for full access” in the middle', `${paragraphs('Story', 4)}<h3>Subscribe now for full access</h3><p>Grid Weekly Pro has the data behind every chart.</p>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 10],
+];
+const nudged = [];
+for (const [name, body, count] of nudges) {
+  const found = await extract(
+    `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${body}</article></main></body></html>`,
+    'https://city.example/2026/12/keepers-log',
+  );
+  nudged.push(found);
+  await check(`A free piece with ${name} reads whole, and is no preview`, () => {
+    assert.ok(found, 'no article');
+    assert.equal(found.preview, false);
+    assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, count);
+    assert.match(found.texts.at(-1), new RegExp(`^Story, paragraph ${count}:`));
+  });
+}
+
+// The same nudge after a free piece's last paragraph: it keeps every
+// paragraph, but nothing on the page tells it from a paid piece the site stops
+// there, so it stays a preview.
+const ending = await extract(
+  `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${paragraphs('Story', 9)}<p>Enjoyed this? Our journalism is funded by readers like you.</p>${nudge}</article></main></body></html>`,
+  'https://city.example/2026/12/keepers-log',
+);
+await check('A free piece with “Already a subscriber? Sign in” after its last paragraph keeps it all, as a preview', () => {
+  assert.equal(ending.texts.filter(text => /^Story, paragraph/.test(text)).length, 9);
+  assert.ok(!ending.texts.some(text => /subscriber/.test(text)), ending.texts.find(text => /subscriber/.test(text)));
+  assert.equal(ending.preview, true);
+});
+
+// A paid piece that asks subscribers to sign in under its byline, then stops
+// where the free part ends.
+const asksThenStops = await extract(
+  `${head({ title: 'A piece for subscribers', site: 'The City Paper' })}<body><main><article><h1>A piece for subscribers</h1><p class="byline">By A. Writer</p>${nudge}${paragraphs('Free part', 4)}<p>Subscribe to continue reading.</p><p>Get unlimited access from $1 a week.</p></article></main></body></html>`,
+  'https://city.example/2026/12/a-piece-for-subscribers',
+);
+await check('A paid piece that asks subscribers to sign in under its byline is a preview that ends before “Subscribe to continue reading.”', () => {
+  assert.equal(asksThenStops.preview, true);
+  assert.match(asksThenStops.texts.at(-1), /^Free part, paragraph 4:/);
+});
+
 // A tutorial built with Hugo: its declared count is every word of the post,
 // code included.
 const snippet = Array.from(
@@ -326,7 +375,7 @@ await check('A summary keeps the underscores in __init__.py', () => {
 });
 
 await check('Every result says whether it is a preview, as true or false', () => {
-  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, ...stopped, hugo, dunder]) {
+  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, ...stopped, ...nudged, ending, asksThenStops, hugo, dunder]) {
     assert.equal(typeof found?.preview, 'boolean');
   }
 });
