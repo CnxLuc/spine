@@ -134,11 +134,17 @@ struct LibraryView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private var summary: String {
-        let waiting = library.reading.count
-        let started = library.reading.filter(\.inProgress).count
-        if waiting == 0 { return "All read. Share an article to Spine to add it." }
-        let left = waiting == 1 ? "1 piece to read" : "\(waiting) pieces to read"
+    private var summary: String { Self.summary(library.reading) }
+
+    /// The line under the title. A link Spine couldn't open isn't a piece to
+    /// read: its row says what went wrong.
+    static func summary(_ reading: [ArticleRecord]) -> String {
+        let readable = reading.filter { $0.state != .failed }
+        let started = readable.filter(\.inProgress).count
+        if readable.isEmpty {
+            return reading.isEmpty ? "All read. Share an article to Spine to add it." : "Nothing to read yet."
+        }
+        let left = readable.count == 1 ? "1 piece to read" : "\(readable.count) pieces to read"
         return started > 0 ? "\(left) · \(started) under way" : left
     }
 
