@@ -169,6 +169,19 @@ final class FirstRunJourney: Journey {
         shot("Skim again")
         expectNotes(after: "trying every lens")
 
+        // A few flicks down at the usual text size, then Outline to see where
+        // she is, and back to Skim.
+        for _ in 1...3 { app.swipeUp(velocity: .fast) }
+        sleep(2)
+        bringBackChrome()
+        sleep(1)
+        shot("Skim, partway down")
+        note("Partway down in Skim, the first line on screen: \(firstLineOnScreen()). The top bar says \(topBarTime().map { "“\($0)”" } ?? "nothing").")
+        changeLens(to: "Outline")
+        shot("Outline, from partway down in Skim")
+        changeLens(to: "Skim")
+        shot("Skim, back from Outline")
+
         // Lens changes alone: the sample isn't finished.
         closeArticle()
         guard button("Settings").waitForExistence(timeout: 10) else {
@@ -521,7 +534,8 @@ final class FirstRunJourney: Journey {
         // far enough to put the chapter at the top.
         changeLens(to: "Outline", in: fourth == true ? insist : nil)
         shot("Outline, from Read in \(insist)")
-        changeLens(to: "Read", in: fourth == true ? insist : nil)
+        // Back to Read from wherever Outline put her: judged against Outline's top.
+        changeLens(to: "Read")
         shot("Read, back from Outline in \(insist)")
     }
 
