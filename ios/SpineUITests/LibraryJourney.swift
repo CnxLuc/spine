@@ -127,8 +127,14 @@ final class LibraryJourney: Journey {
         shot("back in the library")
         note("Library: \(visibleRows())")
 
-        // Later still, he picks it up again.
+        // Later still, he picks it up again. The card is at the top of the
+        // list, above where he left it if he opened the piece further down.
         let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue reading")).firstMatch
+        if !resume.waitForExistence(timeout: 2) {
+            scrollListToTop()
+            shot("the top of the library")
+            note("Library, from the top: \(visibleRows())")
+        }
         if resume.waitForExistence(timeout: 5) {
             note("Continue reading: \(resume.label)")
             resume.tap()
