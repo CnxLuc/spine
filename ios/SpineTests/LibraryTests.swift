@@ -41,6 +41,26 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Library.newestFirst(records).map(\.title), before)
     }
 
+    /// A page Spine can't reach says so, with trying again first, not that
+    /// it has no article (TroubleJourney d, ChatGPTJourney run 3). A PDF or a
+    /// page that's gone isn't worth another try: Safari comes first.
+    func testAPageSpineCantReachSaysSo() {
+        for code in [URLError.Code.cannotConnectToHost, .timedOut, .cannotFindHost, .notConnectedToInternet] {
+            let failure = Library.failure(URLError(code))
+            XCTAssertEqual(failure.message, "Spine couldn’t reach the site. Check your connection and try again.", "\(code)")
+            XCTAssertEqual(failure.kind, .temporary, "\(code)")
+        }
+        let pdf = Library.failure(FetchError.unsupported("Spine reads web pages. PDFs aren’t supported yet."))
+        XCTAssertEqual(pdf.message, "Spine reads web pages. PDFs aren’t supported yet.")
+        XCTAssertEqual(pdf.kind, .unreadable)
+        XCTAssertEqual(Library.failure(FetchError.status(404)).message, "This page doesn’t exist any more.")
+        XCTAssertEqual(Library.failure(FetchError.status(404)).kind, .unreadable)
+        XCTAssertEqual(Library.failure(FetchError.status(400)).kind, .temporary)
+        XCTAssertEqual(Library.failure(FetchError.empty).kind, .temporary)
+        XCTAssertEqual(Library.failure(ExtractError.notReady).message, "Spine couldn’t get ready to read this page. Try again.")
+        XCTAssertEqual(Library.failure(ExtractError.notReady).kind, .temporary)
+    }
+
     /// An index saved before keeps its dates as ISO 8601 text, without the
     /// fields added since. It still loads.
     func testAnIndexSavedBeforeStillLoads() throws {

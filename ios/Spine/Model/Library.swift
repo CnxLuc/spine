@@ -109,7 +109,7 @@ final class Library {
     func find(_ id: String) {
         guard !working.contains(id), let record = record(id) else { return }
         working.insert(id)
-        update(id) { $0.state = .finding; $0.failure = nil }
+        update(id) { $0.state = .finding; $0.failure = nil; $0.failureKind = nil }
         Task {
             defer { working.remove(id) }
             do {
@@ -121,10 +121,11 @@ final class Library {
                 }
                 if content == nil {
                     var address = record.url
+                    var page: Fetcher.Page?
+                    // What kept the fetch from the page, when nothing answered it.
+                    var unreachable: Error?
                     do {
-                        let page = try await Fetcher.page(for: record.url)
-                        address = page.url
-                        content = try await Extractor.shared.extract(html: page.html, url: page.url)
+                        page = try await Fetcher.page(for: record.url)
                     } catch FetchError.status(let code) where [401, 402, 403, 429].contains(code) || code >= 500 {
                         // Bot walls, like Cloudflare's, and rate limits turn a
                         // plain request away but often let a browser in: the
@@ -136,12 +137,24 @@ final class Library {
                     } catch let error as FetchError {
                         throw error
                     } catch {
-                        // Some sites only answer a browser: the renderer below is one.
+                        // Some sites only answer a browser, and http pages were
+                        // asked for over https: the renderer below is a browser,
+                        // and asks for the address as given.
                         log.notice("Fetching failed, rendering instead: \(error.localizedDescription, privacy: .public)")
+                        unreachable = error
+                    }
+                    if let page {
+                        address = page.url
+                        content = try await Extractor.shared.extract(html: page.html, url: page.url)
                     }
                     // Pages that build their article with scripts: let them run.
-                    if content == nil, let rendered = try? await Renderer.shared.render(address) {
-                        content = try await Extractor.shared.extract(html: rendered, url: address)
+                    if content == nil {
+                        if let rendered = try? await Renderer.shared.render(address) {
+                            content = try await Extractor.shared.extract(html: rendered, url: address)
+                        } else if let unreachable {
+                            // Neither got the page, so nobody knows if it has an article.
+                            throw unreachable
+                        }
                     }
                 }
                 guard let content else {
@@ -150,6 +163,7 @@ final class Library {
                         $0.failure = refused
                             ? "This site didn’t let Spine in. Open the article in Safari, then share it to Spine."
                             : "Spine couldn’t find an article on this page."
+                        $0.failureKind = refused ? .unreadable : .noArticle
                     }
                     return
                 }
@@ -168,11 +182,29 @@ final class Library {
                 }
             } catch {
                 log.error("Finding \(record.url.absoluteString, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                let failure = Self.failure(error)
                 update(id) {
                     $0.state = .failed
-                    $0.failure = (error as? LocalizedError)?.errorDescription ?? "Spine couldn’t open this page. Check your connection and try again."
+                    $0.failure = failure.message
+                    $0.failureKind = failure.kind
                 }
             }
+        }
+    }
+
+    /// What the reader is told when finding the article failed with error.
+    static func failure(_ error: Error) -> (message: String, kind: ArticleRecord.Failure) {
+        let description = (error as? LocalizedError)?.errorDescription
+        switch error {
+        case is URLError:
+            // No connection, or the site didn't answer. URLError has no
+            // description of its own.
+            return ("Spine couldn’t reach the site. Check your connection and try again.", .temporary)
+        case FetchError.unsupported, FetchError.status(404), FetchError.status(410):
+            // A PDF, or a page that's gone: trying again finds the same.
+            return (description ?? "Spine can’t read this link.", .unreadable)
+        default:
+            return (description ?? "Spine couldn’t open this page. Try again.", .temporary)
         }
     }
 
