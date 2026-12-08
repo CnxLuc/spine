@@ -9,6 +9,13 @@ final class UnreachablePageJourney: Journey {
         XCTAssertTrue(app.staticTexts["Couldn’t open this page"].waitForExistence(timeout: 30), "Spine never said it couldn’t open the page")
         shot("couldn't open the page")
 
+        // Try again shows Spine trying. The page fails at once, and the screen
+        // didn't change at all (TroubleJourney run 1, D9A0FEF9, 152B84D6).
+        app.buttons["Try again"].tap()
+        XCTAssertTrue(app.staticTexts["Finding the article…"].exists, "Try again showed no sign of trying")
+        shot("trying again")
+        XCTAssertTrue(app.staticTexts["Couldn’t open this page"].waitForExistence(timeout: 15), "After trying again, Spine didn’t say it couldn’t open the page")
+
         // The reading notes say why ChatGPT has nothing to read.
         app.buttons["Reading notes"].tap()
         let why = app.staticTexts["Spine couldn’t open this page, so there’s nothing for ChatGPT to read."]
