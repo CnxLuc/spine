@@ -28,7 +28,11 @@ const JUNK = /^(advertisement|sponsored|share( this( article| story| post)?)?|su
 // the rest to subscribers, as Stratechery, Substack and Le Monde do. Only a
 // block that is such a line and nothing else counts, so an article that
 // mentions a subscription, or says it unlocked a paid post, reads on.
-const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|sign up|sign in|log in)( or (subscribe|sign up|sign in|log in))?( now)? to (continue|keep) reading( this (post|article|story))?|already a subscriber\? (sign|log) in( to (continue|keep) reading)?|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
+const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|sign up|sign in|log in)( or (subscribe|sign up|sign in|log in))?( now)? to (continue|keep) reading( this (post|article|story))?|already a subscriber\? (sign|log) in to (continue|keep) reading|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
+// A site asking subscribers to sign in, and no more. Free pieces carry it too,
+// under the byline, in the middle or at the end, so it ends nothing: Spine
+// only drops the line.
+const NUDGE = /^already a subscriber\? (sign|log) in[.!]?$/i;
 // Where a box laid over the piece sends you: signing in or subscribing.
 const SIGN_IN = /log-?in|sign-?in|sign-?up|register|subscribe|connexion|abonn/i;
 
@@ -987,16 +991,10 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   // everyone, without the line that stops it or the offer after it. The line
   // is a paragraph or a heading: a quotation or a caption only quotes it. It
   // is short, and the rule only reads short blocks: on a long one it can
-  // backtrack for minutes. It ends the piece only where some of the piece
-  // comes before it: with none, as under the byline, it only asks
-  // subscribers to sign in. The offer after a paid piece's line can be
-  // longer than the part before it, as Stratechery's is.
+  // backtrack for minutes.
   const paywall = blocks.findIndex(
-    (block, index) =>
-      /^(P|H\d)$/.test(block.nodeName) &&
-      wordCount(block.textContent) <= 30 &&
-      PAYWALL.test(squash(block.textContent)) &&
-      prose(blocks.slice(0, index)) > 0,
+    block =>
+      /^(P|H\d)$/.test(block.nodeName) && wordCount(block.textContent) <= 30 && PAYWALL.test(squash(block.textContent)),
   );
   if (paywall > -1) blocks = blocks.slice(0, paywall);
   blocks = tidy(blocks, meta);
@@ -1025,7 +1023,11 @@ function tidy(blocks, meta) {
     // Only small pictures and no words: an avatar or an icon.
     if (!text && block.querySelector('img') && !block.querySelector('img:not(.inline-img), video')) return false;
     if (block.querySelector('img, video')) return true;
-    return Boolean(text) && !(wordCount(text) <= 4 && (JUNK.test(text.replace(/[.:!…]+$/, '')) || READ_TIME.test(text)));
+    return (
+      Boolean(text) &&
+      !(wordCount(text) <= 4 && (JUNK.test(text.replace(/[.:!…]+$/, '')) || READ_TIME.test(text))) &&
+      !NUDGE.test(text)
+    );
   });
   // Some sites set the title as an image at the top, like Paul Graham's essays.
   const slug = text => squash(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');

@@ -312,7 +312,6 @@ const stops = [
   ['Noahpinion', 'h2', 'Keep reading with a 7-day free trial', '<p>Subscribe to Noahpinion to keep reading this post and get 7 days of free access to the full post archives.</p>'],
   ['A city paper', 'p', 'Sign in or subscribe to continue reading.', '<p>Already a subscriber? Sign in</p><p>Get unlimited access from $1 a week.</p>'],
   ['A city paper', 'p', 'Already a subscriber? Sign in to continue reading.', '<p>Get unlimited access from $1 a week.</p>'],
-  ['A city paper', 'p', 'Already a subscriber? Sign in.', '<p>Get unlimited access from $1 a week.</p>'],
   ['Le Monde.fr', 'p', 'Il vous reste 76% de cet article à lire.', signIn],
   ['Le Monde.fr', 'p', 'La suite est réservée aux abonnés.', signIn],
 ];
@@ -330,15 +329,19 @@ for (const [site, tag, line, offer] of stops) {
   });
 }
 
-// Free pieces with such a line and more of the piece after it. A site asking
-// subscribers to sign in under the byline, before any of the text, ends
-// nothing: the piece reads whole. A heading that is word for word a site's
-// line, or a site's offer, in the middle ends the piece there, as on a paid
-// page: what follows a paid piece's line can be as long as a free piece's
-// second half, so nothing tells the two apart.
+// Free pieces with such a line and more of the piece after it. “Already a
+// subscriber? Sign in” alone only asks subscribers to sign in, and free pieces
+// carry it under the byline, under a date or in the middle: it ends nothing,
+// and the piece reads whole without it. A heading that is word for word a
+// site's stop line, or a site's offer, in the middle ends the piece there, as
+// on a paid page: what follows a paid piece's line can be as long as a free
+// piece's second half, so nothing tells the two apart.
 const nudge = '<p>Already a subscriber? <a href="https://city.example/login">Sign in</a></p>';
+const renumber = (html, by) => html.replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + by}`);
 const nudges = [
   ['“Already a subscriber? Sign in” under the byline', `<p class="byline">By A. Writer</p>${nudge}${paragraphs('Story', 9)}`, 9, false],
+  ['“Already a subscriber? Sign in” under a date line', `<p>8 December 2026</p>${nudge}${paragraphs('Story', 9)}`, 9, false],
+  ['“Already a subscriber? Sign in” after paragraph 3', `${paragraphs('Story', 3)}${nudge}${renumber(paragraphs('Story', 6), 3)}`, 9, false],
   ['a heading “Sign up to keep reading” in the middle', `${paragraphs('Story', 4)}<h2>Sign up to keep reading</h2>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 4, true],
   ['an offer “Subscribe now for full access” in the middle', `${paragraphs('Story', 4)}<h3>Subscribe now for full access</h3><p>Grid Weekly Pro has the data behind every chart.</p>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 4, true],
 ];
@@ -354,20 +357,20 @@ for (const [name, body, count, cut] of nudges) {
     assert.equal(found.preview, cut);
     assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, count);
     assert.match(found.texts.at(-1), new RegExp(`^Story, paragraph ${count}:`));
+    assert.ok(!found.texts.some(text => /subscriber/.test(text)), found.texts.find(text => /subscriber/.test(text)));
   });
 }
 
-// The same nudge after a free piece's last paragraph: it keeps every
-// paragraph, but nothing on the page tells it from a paid piece the site stops
-// there, so it stays a preview.
+// The same nudge after a free piece's last paragraph: the piece keeps every
+// paragraph and is no preview, and the line goes.
 const ending = await extract(
   `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${paragraphs('Story', 9)}<p>Enjoyed this? Our journalism is funded by readers like you.</p>${nudge}</article></main></body></html>`,
   'https://city.example/2026/12/keepers-log',
 );
-await check('A free piece with “Already a subscriber? Sign in” after its last paragraph keeps it all, as a preview', () => {
+await check('A free piece with “Already a subscriber? Sign in” after its last paragraph keeps it all, and is no preview', () => {
   assert.equal(ending.texts.filter(text => /^Story, paragraph/.test(text)).length, 9);
   assert.ok(!ending.texts.some(text => /subscriber/.test(text)), ending.texts.find(text => /subscriber/.test(text)));
-  assert.equal(ending.preview, true);
+  assert.equal(ending.preview, false);
 });
 
 // A paid piece that asks subscribers to sign in under its byline, then stops
