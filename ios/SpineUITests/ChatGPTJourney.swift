@@ -380,6 +380,18 @@ final class ChatGPTJourney: Journey {
         XCTAssertNotNil(fast.lastFinding, "Try again showed no sign of trying on a page that fails at once")
         XCTAssertTrue(fastHolds, "Try again on a page that fails at once didn't show “Finding the article…” for about 2 s, then the failure")
 
+        // What ChatGPT can do here, in the reading notes. On 8 December they
+        // said there was no article here “yet”.
+        tapButton("Reading notes")
+        let why = app.staticTexts["Spine couldn’t open this page, so there’s nothing for ChatGPT to read."]
+        let explained = why.waitForExistence(timeout: 10)
+        sleep(1)
+        shot("reading notes on the page that never loaded")
+        let notesSay = app.staticTexts.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }.prefix(4).joined(separator: " | ")
+        note("CHECK the reading notes on the page that never loaded say Spine couldn't open it: they say “\(notesSay)”: \(explained ? "HOLDS" : "FAILS")")
+        XCTAssertTrue(explained, "The reading notes on the page that never loaded don't say Spine couldn't open it")
+        closeNotesIfOpen()
+
         // Back in the library, the row says what happened, and names the site once.
         closeArticle()
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "127.0.0.1")).firstMatch
