@@ -61,6 +61,51 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Library.failure(ExtractError.notReady).kind, .temporary)
     }
 
+    /// Safari sent the page and Spine found no article in it, so the reader
+    /// is told that, with Open in Safari first, whatever Spine's own fetch of
+    /// the address then meets. A refused fetch said "This site didn’t let
+    /// Spine in", and a 404 "This page doesn’t exist any more", about a page
+    /// Safari had just shown (app review of 8a985c0). A link shared without
+    /// its page still says what the fetch met.
+    func testASharedPageWithNoArticleSaysSoWhateverTheFetchMeets() async throws {
+        let home = "<html><head><title>Home</title></head><body><nav><a href='/'>Home</a> <a href='/about'>About</a></nav><p>Welcome to the site.</p></body></html>"
+        let noArticle = "Spine couldn’t find an article on this page."
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+        // Status 200 comes back as JSON, which isn't a web page.
+        let cases: [(status: Int, shared: Bool, kind: ArticleRecord.Failure, message: String)] = [
+            (403, true, .noArticle, noArticle), (429, true, .noArticle, noArticle), (503, true, .noArticle, noArticle),
+            (404, true, .noArticle, noArticle), (400, true, .noArticle, noArticle), (200, true, .noArticle, noArticle),
+            (403, false, .unreadable, "This site didn’t let Spine in. Open the article in Safari, then share it to Spine."),
+            (404, false, .unreadable, "This page doesn’t exist any more."),
+        ]
+        for (status, shared, kind, message) in cases {
+            Fetcher.session = Stub.session([.init(status: status, json: [:])])
+            // WebKit won't load port 9, so the renderer fails at once, offline.
+            let url = URL(string: "http://127.0.0.1:9/\(shared ? "shared" : "linked")-\(status)")!
+            let id = library.add(url: url, page: shared ? home : nil).id
+            defer { library.remove(id) }
+            let record = try await found(id)
+            XCTAssertEqual(Stub.tokens().count, 1, "Spine’s fetch should have reached the stand-in (\(status))")
+            XCTAssertEqual(record.state, .failed, "\(status), shared \(shared)")
+            XCTAssertEqual(record.failureKind, kind, "\(status), shared \(shared)")
+            XCTAssertEqual(record.failure, message, "\(status), shared \(shared)")
+        }
+    }
+
+    /// The record once Spine has stopped looking for its article.
+    private func found(_ id: String) async throws -> ArticleRecord {
+        for _ in 0..<300 {
+            if let record = Library.shared.record(id), record.state != .finding { return record }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return try XCTUnwrap(Library.shared.record(id))
+    }
+
     /// WebKit won't connect to port 9 and shows an empty page instead of
     /// failing. The renderer took that page for the site's, so 127.0.0.1:9
     /// said "No article here" (TroubleJourney d, fix-library run 1).
