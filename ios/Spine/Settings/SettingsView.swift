@@ -30,20 +30,32 @@ struct SettingsView: View {
                             }
                         }
                         .padding(.vertical, 4)
-                        HStack {
-                            Text("Using ChatGPT plan").foregroundStyle(palette.ink)
-                            Spacer()
-                            Link("Manage usage", destination: ChatGPTAccount.manageUsage)
-                                .foregroundStyle(palette.accent)
-                        }
-                        if !account.models.isEmpty {
-                            Picker("Model", selection: Binding(
-                                get: { account.chosenModel ?? account.models.first?.slug ?? "" },
-                                set: { account.chosenModel = $0 }
-                            )) {
-                                ForEach(account.models) { model in Text(model.name).tag(model.slug) }
+                        if account.planRefused {
+                            // OpenAI turned this account's plan down: Spine isn't using it.
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Spine needs ChatGPT Plus or Pro").font(.body).foregroundStyle(palette.ink)
+                                Text("This account’s plan can’t be used in apps like Spine. To read with ChatGPT, sign out, then sign in with Plus or Pro.")
+                                    .font(.footnote)
+                                    .foregroundStyle(palette.ink2)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                            .foregroundStyle(palette.ink)
+                            .padding(.vertical, 2)
+                        } else {
+                            HStack {
+                                Text("Using ChatGPT plan").foregroundStyle(palette.ink)
+                                Spacer()
+                                Link("Manage usage", destination: ChatGPTAccount.manageUsage)
+                                    .foregroundStyle(palette.accent)
+                            }
+                            if !account.models.isEmpty {
+                                Picker("Model", selection: Binding(
+                                    get: { account.chosenModel ?? account.models.first?.slug ?? "" },
+                                    set: { account.chosenModel = $0 }
+                                )) {
+                                    ForEach(account.models) { model in Text(model.name).tag(model.slug) }
+                                }
+                                .foregroundStyle(palette.ink)
+                            }
                         }
                         Button("Sign out of ChatGPT", role: .destructive) { confirmSignOut = true }
                     } else {
