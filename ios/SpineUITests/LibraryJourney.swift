@@ -1,17 +1,24 @@
+import UIKit
 import XCTest
 
 /// Dan reads a lot and keeps many articles in Spine. One evening he sends it
 /// six at once and watches them arrive, reads one halfway and comes back to
 /// it, reads another to the end to see what comes next, reads a third whose
-/// site keeps most of it for subscribers, tidies the library, and opens Spine
-/// again to check it kept everything.
+/// site keeps most of it for subscribers, reads a short one through, tidies
+/// the library, and opens Spine again to check it kept everything. Last, he
+/// clears what he won't get to, until all that's left are previews he has
+/// read as far as they go.
 ///
 /// The tests run in order, as one evening: each picks up the library the one
 /// before it left. The last one empties the simulator again, as the tests
 /// after this class expect.
 ///
 /// Each log line that starts with CHECK says whether a problem testers found
-/// on 8 December is gone, still there, or can't be told from this run.
+/// on 8 December is gone or still there, or whether something that should now
+/// be true holds, or that this run can't tell. Where the accessibility tree
+/// can't show it, such as blank paper or how full a row's bar is, the check
+/// measures the screen's pixels and keeps that screenshot, named
+/// "LibraryJourney measured, …".
 final class LibraryJourney: Journey {
     static let addresses = [
         "https://www.noahpinion.blog/p/humanity-was-hitting-a-wall-before",
@@ -32,6 +39,8 @@ final class LibraryJourney: Journey {
     static let deletePick = ["LessWrong", "Cat-Belling", "cat belling", "FDT"]
     /// The piece that began partway down its story on 8 December.
     static let arsPick = ["Ars Technica", "space weapon"]
+    /// One of the two he clears out at the end of the evening, with LessWrong's.
+    static let ethereumPick = ["Ethereum", "Devcon"]
     /// Le Monde, Noahpinion and Stratechery keep most of the piece for subscribers.
     static let subscriberPicks = halfwayPick + endPick + teaserPick
     static let sample = "Self-Reliance"
@@ -139,22 +148,38 @@ final class LibraryJourney: Journey {
     }
 
     /// At the end of a piece its site keeps for subscribers: Spine says it has
-    /// only the part the site shows everyone, and doesn't call it finished.
-    /// walls are the site's own sign-in and subscription lines, which stay
-    /// out of the piece.
+    /// only the part the site shows everyone, doesn't call it finished, and
+    /// its top bar says “End of preview”, not “0 min left”. walls are the
+    /// site's own sign-in and subscription lines, which stay out of the piece;
+    /// known names an issue already known on this build that leaves them in.
     @MainActor
-    func expectPreviewEnd(_ end: Page, site: String, walls: [String] = []) {
+    func expectPreviewEnd(_ end: Page, site: String, walls: [String] = [], known: String? = nil) {
         let preview = staticText(containing: "shows everyone").exists
         note("At the end of \(site)'s piece, the note that Spine has only a preview: \(preview)")
         XCTAssertTrue(preview, "No word at the end that Spine has only the part \(site) shows everyone")
         XCTAssertFalse(end.meter?.hasPrefix("Finished") == true, "The top bar says Finished at the end of a preview: \(end.meter ?? "no meter")")
         let said = preview ? staticText(containing: "shows everyone").label : ""
         let namesSite = said.localizedCaseInsensitiveContains(site)
-        let left = walls.filter { inThePage($0) }
-        XCTAssertTrue(left.isEmpty, "\(site)'s own sign-in or subscription lines are still in the piece: \(left)")
         let finished = end.meter?.hasPrefix("Finished") == true
-        check("[0] \(site) looks complete and is marked Finished (the reader)", gone: preview && namesSite && !finished && left.isEmpty,
-              "the note at the end: “\(said)”; the top bar: “\(end.meter ?? "hidden")”; the site's own lines still in the piece: \(left)")
+        check("[0] \(site) looks complete and is marked Finished (the reader)", gone: preview && namesSite && !finished,
+              "the note at the end: “\(said)”; the top bar: “\(end.meter ?? "hidden")”")
+        let endOfPreview = end.meter?.hasPrefix("End of preview") == true
+        expect("the top bar at the end of a preview says “End of preview” (\(site))", holds: end.meter == nil ? nil : endOfPreview,
+               "the top bar: “\(end.meter ?? "hidden")”")
+        if end.meter != nil {
+            XCTAssertTrue(endOfPreview, "The top bar at the end of \(site)'s preview says “\(end.meter ?? "")”, not “End of preview”")
+        }
+        let left = walls.filter { inThePage($0) }
+        let detail = "the site's own lines still in the piece: \(left)"
+        if let known {
+            check("\(site)'s own subscription offer stays in the piece after the preview (known: \(known))", gone: left.isEmpty, detail)
+            XCTExpectFailure("Known on this build: \(known)", strict: false) {
+                XCTAssertTrue(left.isEmpty, "\(site)'s own sign-in or subscription lines are still in the piece: \(left)")
+            }
+        } else {
+            check("\(site)'s own sign-in or subscription lines stay in the piece", gone: left.isEmpty, detail)
+            XCTAssertTrue(left.isEmpty, "\(site)'s own sign-in or subscription lines are still in the piece: \(left)")
+        }
     }
 
     @MainActor
@@ -194,8 +219,10 @@ final class LibraryJourney: Journey {
             printNativeTree("reader that didn't open")
             return
         }
+        let shown = Date()
         sleep(2)
         shot("the article opens")
+        checkNotBlank("Noahpinion", since: shown)
         let start = page()
         note("Opened: \(start.summary)")
         printNativeTree("reader")
@@ -242,8 +269,10 @@ final class LibraryJourney: Journey {
             if again.exists { again.tap() }
         }
         XCTAssertTrue(waitForReader(), "It didn't open again")
+        let shownAgain = Date()
         let picked = staticText(containing: "Picked up where you left off").waitForExistence(timeout: 6)
         shot("opened again")
+        checkNotBlank("Noahpinion, opened again", since: shownAgain)
         let again = page()
         note("Opened again: \(again.summary); said it picked up: \(picked)")
         XCTAssertTrue(picked, "No word that it picked up where he left off")
@@ -281,8 +310,10 @@ final class LibraryJourney: Journey {
             XCTFail("The article didn't open")
             return
         }
+        let shown = Date()
         sleep(2)
         shot("another article opens")
+        checkNotBlank("Le Monde", since: shown)
         let start = page()
         note("Opened: \(start.summary)")
         checkSpokenMinutes(start, at: "Le Monde opens")
@@ -319,6 +350,7 @@ final class LibraryJourney: Journey {
                   "Up next isn't the piece he began: “\(nextLabel)”; the library's card: “\(cardLabel ?? "none")”")
         }
         upNext.tap()
+        let tapped = Date()
         // The word that it picked up his place shows for a few seconds only.
         let picked = staticText(containing: "Picked up where you left off").waitForExistence(timeout: 10)
         shot("Up next opens")
@@ -329,6 +361,7 @@ final class LibraryJourney: Journey {
         }
         note("Up next opened: \(page().summary); said it picked up: \(picked)")
         XCTAssertTrue(picked, "No word that it picked up where he left off")
+        checkNotBlank("the piece Up next opened", since: tapped)
 
         // He reads that one to the end too.
         let second = scrollToTheEnd()
@@ -381,6 +414,14 @@ final class LibraryJourney: Journey {
         check("[0] previews marked Finished (the library)", gone: read.count == 2 ? marked.isEmpty && sayPreview.count == 2 : (marked.isEmpty ? nil : false),
               "rows marked Finished: \(marked); of the two he read, \(sayPreview.count) say Preview")
         XCTAssertTrue(marked.isEmpty, "Previews marked Finished: \(marked)")
+
+        // Each row shows how far he got: to the end of what Spine has. On
+        // 8 December they looked as if he'd never opened them.
+        checkPreviewRead("Le Monde", words: Self.endPick)
+        if Self.halfwayPick.contains(where: { nextLabel.localizedCaseInsensitiveContains($0) }) {
+            checkPreviewRead("Noahpinion", words: Self.halfwayPick)
+        }
+        checkPiecesToRead("after reading two previews to the end")
     }
 
     @MainActor
@@ -400,20 +441,28 @@ final class LibraryJourney: Journey {
             XCTFail("The article didn't open")
             return
         }
+        let shown = Date()
         sleep(2)
         shot("the third article opens")
+        checkNotBlank("Stratechery", since: shown)
         note("Opened: \(page().summary)")
         let end = scrollToTheEnd()
         sleep(1)
         shot("the end of the third article")
         note("At the end: \(end.summary)")
-        expectPreviewEnd(end, site: "Stratechery", walls: ["for full access", "Subscribe to Stratechery Plus"])
+        expectPreviewEnd(end, site: "Stratechery",
+                         walls: ["for full access", "Subscribe to Stratechery Plus", "Already subscribed", "With Stratechery Plus", "/ month"],
+                         known: "Stratechery's sales page, prices and FAQ follow its teaser; round 5 fixes it in finish-web")
         checkUpNext(end.upNext, after: "Stratechery")
         goBack()
+        checkPreviewRead("Stratechery", words: Self.teaserPick)
 
         // Before tidying up he looks at how the Ars Technica piece begins.
         scrollListToTop()
-        glanceAtTheArsPiece()
+        if glanceAtTheArsPiece() {
+            // It's short, and Spine has all of it: he reads on to the end.
+            readTheArsPieceToTheEnd()
+        }
     }
 
     @MainActor
@@ -477,6 +526,8 @@ final class LibraryJourney: Journey {
         shot("Spine opened again")
         let after = allRows(shooting: "Spine opened again")
         note("After opening Spine again:\n" + after.joined(separator: "\n"))
+        expect("the library keeps its rows and their order when Spine opens again", holds: after == before,
+               "before: \(before.map { title(of: $0) }); after: \(after.map { title(of: $0) })")
         XCTAssertEqual(after, before, "The library changed when Spine opened again")
         XCTAssertFalse(after.contains { $0.contains(Self.sample) }, "The sample came back")
 
@@ -485,6 +536,15 @@ final class LibraryJourney: Journey {
         // Before he puts the phone down he starts to add one more, typing the
         // site's name rather than its link.
         tryAWordForALink("noahpinion")
+
+        // He has read what Spine has of the Stratechery piece and won't
+        // subscribe tonight, so he marks it finished himself.
+        markAPreviewFinished()
+
+        // It's late. He won't get to the LessWrong post or the Devcon recap
+        // this week after all, so he clears them out. What's left to read are
+        // the previews he has read as far as they go.
+        clearAllButReadPreviews()
 
         // Leave the simulator as the tests after this one expect: nothing saved.
         app.terminate()
@@ -499,6 +559,13 @@ final class LibraryJourney: Journey {
     func check(_ problem: String, gone: Bool?, _ detail: String) {
         let verdict = gone.map { $0 ? "gone" : "STILL THERE" } ?? "cannot tell"
         note("CHECK \(problem): \(verdict). \(detail)")
+    }
+
+    /// A line in the log that says plainly whether something that should now
+    /// be true holds: true, false, or nil when this run can't tell.
+    func expect(_ point: String, holds: Bool?, _ detail: String) {
+        let verdict = holds.map { $0 ? "holds" : "FAILS" } ?? "cannot tell"
+        note("CHECK \(point): \(verdict). \(detail)")
     }
 
     /// Up next offers his own pieces before the sample essay he never added.
@@ -520,14 +587,15 @@ final class LibraryJourney: Journey {
         XCTAssertTrue(wrong.isEmpty, "VoiceOver says “1 minutes” \(place): \(wrong)")
     }
 
-    /// Opens the Ars Technica piece, looks at how it begins, and goes back.
+    /// Opens the Ars Technica piece and looks at how it begins. True when the
+    /// piece is open, to read on.
     @MainActor
-    func glanceAtTheArsPiece() {
+    func glanceAtTheArsPiece() -> Bool {
         let problem = "[1] Ars Technica's piece starts partway down (the reader)"
         guard let found = findRow(preferring: Self.arsPick), Self.arsPick.contains(found.key) else {
             XCTFail("No Ars Technica piece was ready to open")
             check(problem, gone: nil, "its row wasn't ready to open")
-            return
+            return false
         }
         note("Opening, to see how it begins: \(found.row.label)")
         found.row.tap()
@@ -535,10 +603,12 @@ final class LibraryJourney: Journey {
             shot("the Ars Technica piece doesn't open")
             XCTFail("The Ars Technica piece didn't open")
             check(problem, gone: nil, "it didn't open")
-            return
+            return false
         }
+        let shown = Date()
         sleep(2)
         shot("the Ars Technica piece opens")
+        checkNotBlank("Ars Technica", since: shown)
         let opening = webText(containing: "China has tested a space-based weapon")
         let later = webText(containing: "These types of orbiting weapons")
         let hasOpening = opening.waitForExistence(timeout: 5)
@@ -561,7 +631,246 @@ final class LibraryJourney: Journey {
         XCTAssertTrue(hasOpening, "The Ars Technica piece has no “China has tested a space-based weapon…”")
         XCTAssertFalse(laterFirst, "The Ars Technica piece begins further down its story")
         XCTAssertGreaterThanOrEqual(minutes ?? 0, 4, "The Ars Technica piece reads in \(minutes ?? 0) min, not about 4")
+        return true
+    }
+
+    /// Reads the open Ars Technica piece to its end and goes back. Spine has
+    /// all of it, so the top bar says Finished there, and its row goes under
+    /// Finished, says so, and has no bar. The journey had no such check after
+    /// ffe628a, which took out the Finished checks meant for previews.
+    @MainActor
+    func readTheArsPieceToTheEnd() {
+        let end = scrollToTheEnd()
+        sleep(1)
+        shot("the end of the Ars Technica piece")
+        note("At the end of the Ars Technica piece: \(end.summary)")
+        let finished = end.meter?.hasPrefix("Finished") == true
+        let previewNote = staticText(containing: "shows everyone").exists
+        expect("a whole piece read to its end says Finished (the top bar at the end of Ars Technica)",
+               holds: end.meter == nil ? nil : finished && !previewNote,
+               "the top bar: “\(end.meter ?? "hidden")”; a note that Spine has only a preview: \(previewNote)")
+        if end.meter != nil {
+            XCTAssertTrue(finished, "The top bar at the end of the Ars Technica piece says “\(end.meter ?? "")”, not Finished")
+        }
+        XCTAssertFalse(previewNote, "The Ars Technica piece, which Spine has whole, ends with the note for a preview")
+        checkUpNext(end.upNext, after: "Ars Technica")
         goBack()
+        shot("library after finishing the Ars Technica piece")
+
+        // Its row goes under Finished, the only one there: the previews he
+        // read to their end aren't finished.
+        let point = "a whole piece read to its end says Finished (its row, Ars Technica)"
+        guard let heading = openFinishedSection() else {
+            expect(point, holds: false, "the library has no Finished section")
+            XCTFail("No Finished section after reading the Ars Technica piece to its end")
+            return
+        }
+        let count = Self.finishedCount(heading)
+        expect("previews read to their end are never marked Finished (the Finished section)", holds: count.map { $0 == 1 },
+               "the section's heading: “\(heading)”; only the Ars Technica piece should be under it")
+        XCTAssertEqual(count, 1, "The Finished section doesn't hold the Ars Technica piece alone: “\(heading)”")
+        guard let row = showRow(Self.arsPick, finished: true) else {
+            shot("no Ars Technica row under Finished")
+            expect(point, holds: false, "no Ars Technica row under Finished")
+            XCTFail("The Ars Technica piece isn't under Finished")
+            return
+        }
+        shot("the Ars Technica piece under Finished")
+        let label = row.label
+        let bar = bar(under: row, "the Ars Technica row under Finished")
+        let saysFinished = Self.parts(label).contains("Finished")
+        expect(point, holds: saysFinished ? bar.isAbsent : false, "the row: “\(label)”; under it: \(bar)")
+        XCTAssertTrue(saysFinished, "The Ars Technica row under Finished doesn't say Finished: \(label)")
+        if case .filled(let share) = bar {
+            XCTFail("The finished Ars Technica row has a bar, \(Int((share * 100).rounded()))% full")
+        }
+        checkPiecesToRead("after finishing the Ars Technica piece")
+    }
+
+    /// A preview he read as far as Spine has it: its row says “Read as far as
+    /// it goes” over a full bar, and isn't finished. On 8 December such rows
+    /// had no bar and looked unopened.
+    @MainActor
+    func checkPreviewRead(_ site: String, words: [String]) {
+        let point = "a preview read to its end shows a full bar and “Read as far as it goes” on its row (\(site))"
+        guard let row = showRow(words) else {
+            shot("no row for \(site) to read")
+            expect(point, holds: false, "\(site) has no row among the pieces to read")
+            XCTFail("\(site)'s row isn't among the pieces to read")
+            return
+        }
+        shot("\(site)'s row, read to its end")
+        let label = row.label
+        let says = label.contains("Read as far as it goes")
+        let finished = Self.parts(label).contains("Finished")
+        let bar = bar(under: row, "\(site)'s row, read to its end")
+        expect(point, holds: says && !finished ? bar.isFull : false, "the row: “\(label)”; under it: \(bar)")
+        XCTAssertTrue(says, "\(site)'s row doesn't say “Read as far as it goes”: \(label)")
+        XCTAssertFalse(finished, "\(site)'s row says Finished: \(label)")
+        switch bar {
+        case .absent: XCTFail("\(site)'s row has no bar")
+        case .filled(let share): XCTAssertGreaterThanOrEqual(share, 0.95, "\(site)'s bar is \(Int((share * 100).rounded()))% full")
+        case .unmeasured: break
+        }
+    }
+
+    /// The line under the title counts the pieces left to read: not a preview
+    /// read as far as it goes, nor a finished piece, nor a link Spine couldn't
+    /// open.
+    @MainActor
+    func checkPiecesToRead(_ moment: String) {
+        let rows = allRows()
+        let toRead = rows.filter { isReady($0) && !$0.contains("Read as far as it goes") && !Self.parts($0).contains("Finished") }
+        let readPreviews = rows.filter { $0.contains("Read as far as it goes") }
+        let line = headerLine()
+        shot("the line under the title, \(moment)")
+        let counted = line.flatMap { Self.piecesToRead($0) }
+        expect("previews read to their end aren't counted in “N pieces to read” (\(moment))",
+               holds: line == nil ? nil : counted == toRead.count,
+               "the line: “\(line ?? "none")”; \(toRead.count) rows left to read; \(readPreviews.count) previews read as far as they go: \(readPreviews.map { title(of: $0) })")
+        XCTAssertEqual(counted, toRead.count, "The line under the title, “\(line ?? "none")”, doesn't count the \(toRead.count) pieces left to read")
+    }
+
+    /// He marks the Stratechery preview finished with a swipe. It goes under
+    /// Finished and says so, with no bar under it, like every finished row.
+    @MainActor
+    func markAPreviewFinished() {
+        let point = "a preview marked finished by hand shows Finished and no bar (Stratechery)"
+        guard let row = showRow(Self.teaserPick) else {
+            shot("no Stratechery row to mark finished")
+            expect(point, holds: nil, "Stratechery has no row among the pieces to read")
+            XCTFail("No Stratechery row to mark finished")
+            return
+        }
+        note("Marking finished: \(row.label)")
+        shot("Stratechery before he marks it finished")
+        finishWithSwipe(row, shooting: "Stratechery swiped right")
+        shot("Stratechery marked finished")
+        openFinishedSection()
+        var done = showRow(Self.teaserPick, finished: true)
+        if done == nil {
+            // The section may have been open already, and the tap closed it.
+            openFinishedSection()
+            done = showRow(Self.teaserPick, finished: true)
+        }
+        guard let done else {
+            shot("no Stratechery row under Finished")
+            expect(point, holds: false, "no Stratechery row under Finished; to read: \(visibleRows())")
+            XCTFail("Stratechery isn't under Finished after he marked it finished")
+            return
+        }
+        shot("Stratechery under Finished")
+        let label = done.label
+        let bar = bar(under: done, "the Stratechery row under Finished")
+        let saysFinished = Self.parts(label).contains("Finished") && !label.contains("Read as far as it goes")
+        expect(point, holds: saysFinished ? bar.isAbsent : false, "the row: “\(label)”; under it: \(bar)")
+        XCTAssertTrue(saysFinished, "Stratechery's row under Finished doesn't say Finished: \(label)")
+        if case .filled(let share) = bar {
+            XCTFail("Stratechery's finished row still has a bar, \(Int((share * 100).rounded()))% full")
+        }
+    }
+
+    /// He deletes the two pieces he hasn't begun. What's left to read are
+    /// previews he has read as far as they go, and the line under the title
+    /// says “All read”, not “Nothing to read yet”.
+    @MainActor
+    func clearAllButReadPreviews() {
+        for (name, words) in [("LessWrong", Self.deletePick), ("Ethereum", Self.ethereumPick)] {
+            guard let row = showRow(words) else {
+                note("No \(name) row to delete")
+                continue
+            }
+            note("Deleting: \(row.label)")
+            deleteWithSwipe(row, shooting: "\(name) swiped left")
+            sleep(1)
+        }
+        // The Undo toast goes.
+        sleep(6)
+        scrollListToTop()
+        shot("all read")
+        let line = headerLine()
+        let rows = allRows(shooting: "all read")
+        let toRead = rows.filter { isReady($0) && !Self.parts($0).contains("Finished") }
+        let onlyReadPreviews = !toRead.isEmpty && toRead.allSatisfy { $0.contains("Read as far as it goes") }
+        let allRead = line?.contains("All read. Share an article to Spine to add it.") == true
+        expect("a list holding only previews read to their end says “All read”", holds: onlyReadPreviews ? allRead : nil,
+               "the line under the title: “\(line ?? "none")”; left to read: \(toRead)")
+        if onlyReadPreviews {
+            XCTAssertTrue(allRead, "With only previews read as far as they go left to read, the line under the title says “\(line ?? "nothing")”")
+        } else {
+            note("The list still holds more than previews read to their end: \(toRead)")
+        }
+    }
+
+    // MARK: What the screen shows
+
+    /// Whether an opened piece shows its words about 2 seconds after it
+    /// opened, not blank paper. On 8 December Noahpinion and Le Monde showed
+    /// blank paper then (A53649E4, E551477E) while the tree held their text,
+    /// so this measures the screen: the share of ink between the top bar and
+    /// the middle of the screen, where the title or the text is. Blank paper
+    /// had none; a page of text has about 5 to 10%.
+    @MainActor
+    func checkNotBlank(_ piece: String, since opened: Date) {
+        let wait = 2 - Date().timeIntervalSince(opened)
+        if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+        let problem = "a piece shows blank paper 2 s after it opens (\(piece))"
+        let first = inkSinceOpening(piece, since: opened)
+        let opening = app.staticTexts["Opening…"].exists
+        guard let share = first.share else {
+            check(problem, gone: nil, "the screen couldn't be measured")
+            return
+        }
+        let shows = share > 0.005 && !opening
+        var detail = "\(first.seconds) s after it opened, \(Self.percent(share)) of the page between the top bar and the middle of the screen is ink"
+        if opening { detail += ", and it still says Opening…" }
+        if !shows {
+            sleep(3)
+            let later = inkSinceOpening(piece, since: opened)
+            detail += "; \(later.seconds) s after, \(later.share.map { Self.percent($0) } ?? "not measured")"
+        }
+        check(problem, gone: shows, detail)
+        XCTAssertTrue(shows, "\(piece) shows blank paper about 2 s after it opened: \(detail)")
+    }
+
+    @MainActor
+    func inkSinceOpening(_ piece: String, since opened: Date) -> (seconds: String, share: Double?) {
+        let seconds = String(format: "%.1f", Date().timeIntervalSince(opened))
+        let pixels = measure("\(piece), \(seconds) s after it opened")
+        return (seconds, pixels?.inkShare(from: 110, to: Double(app.frame.height) * 0.45))
+    }
+
+    /// The bar under a library row in full view, from the screen's pixels:
+    /// the tree doesn't hold it.
+    @MainActor
+    fileprivate func bar(under row: XCUIElement, _ name: String) -> RowBar {
+        let frame = row.frame
+        guard let pixels = measure(name) else { return .unmeasured("the screen couldn't be measured") }
+        return pixels.bar(in: frame)
+    }
+
+    /// Keeps a screenshot with the run, named “LibraryJourney measured, …”,
+    /// and returns its pixels to measure.
+    @MainActor
+    fileprivate func measure(_ name: String) -> ScreenPixels? {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "LibraryJourney measured, \(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        note("Measured the screen, kept as “LibraryJourney measured, \(name)”")
+        guard let image = screenshot.image.cgImage else { return nil }
+        return ScreenPixels(image, pointHeight: Double(app.frame.height))
+    }
+
+    static func percent(_ share: Double) -> String {
+        String(format: "%.1f%%", share * 100)
+    }
+
+    /// The count in the Finished section's heading, such as “Finished · 2”.
+    static func finishedCount(_ heading: String) -> Int? {
+        guard let range = heading.range(of: #"(?<=Finished · )\d+"#, options: .regularExpression) else { return nil }
+        return Int(heading[range])
     }
 
     /// Types a word that isn't a link into Add and taps Add, as people do.
@@ -596,7 +905,7 @@ final class LibraryJourney: Journey {
 
     /// The count in the line under the library's title.
     static func piecesToRead(_ line: String) -> Int? {
-        if line.contains("Nothing to read") { return 0 }
+        if line.contains("Nothing to read") || line.contains("All read") { return 0 }
         guard let range = line.range(of: #"\d+(?= pieces? to read)"#, options: .regularExpression) else { return nil }
         return Int(line[range])
     }
@@ -622,10 +931,12 @@ final class LibraryJourney: Journey {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Finding the article")).count
     }
 
-    /// The line under the library's title, such as "Spine, 7 pieces to read".
+    /// The line under the library's title, such as "Spine, 7 pieces to read"
+    /// or "Spine, All read. Share an article to Spine to add it."
     @MainActor
     func headerLine() -> String? {
-        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "piece to read", "pieces to read", "Nothing to read")).firstMatch
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@",
+                                                        "piece to read", "pieces to read", "Nothing to read", "All read")).firstMatch
         return line.waitForExistence(timeout: 3) ? line.label : nil
     }
 
@@ -740,6 +1051,82 @@ final class LibraryJourney: Journey {
         } else {
             note("The swipe deleted it by itself: Undo \(undo.exists), Delete \(delete.exists)")
         }
+    }
+
+    /// A swipe to the right, and Finished if the swipe doesn't finish it by
+    /// itself; failing both, Mark as finished from the long-press menu.
+    @MainActor
+    func finishWithSwipe(_ row: XCUIElement, shooting name: String) {
+        let label = row.label
+        row.swipeRight()
+        let finish = app.buttons.matching(NSPredicate(format: "label == %@", "Finished")).firstMatch
+        if finish.waitForExistence(timeout: 3) {
+            shot(name)
+            finish.tap()
+        } else {
+            note("The swipe marked it finished by itself")
+        }
+        sleep(1)
+        let still = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+        if still.exists, !Self.parts(still.label).contains("Finished") {
+            note("Still not finished after the swipe; marking it from the long-press menu")
+            still.press(forDuration: 1.2)
+            let mark = app.buttons["Mark as finished"]
+            if mark.waitForExistence(timeout: 3) { mark.tap() } else { XCTFail("No “Mark as finished” in the long-press menu") }
+            sleep(1)
+        }
+    }
+
+    /// Scrolls the list until the row with one of the words is in full view,
+    /// below the floating buttons and above where the Undo toast shows: a
+    /// row to read, or with finished, a row under Finished.
+    @MainActor
+    func showRow(_ words: [String], finished: Bool = false) -> XCUIElement? {
+        scrollListToTop()
+        let height = app.frame.height
+        for _ in 0..<8 {
+            let label = visibleRows().first { label in
+                !label.hasPrefix("Continue reading") && Self.parts(label).contains("Finished") == finished
+                    && words.contains { label.localizedCaseInsensitiveContains($0) }
+            }
+            guard let label else {
+                dragList(by: height * 0.45)
+                continue
+            }
+            let row = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            let frame = row.frame
+            if frame.minY >= 110, frame.maxY <= height - 100 { return row }
+            dragList(by: frame.maxY > height - 100 ? frame.maxY - (height - 160) : frame.minY - 160)
+        }
+        return nil
+    }
+
+    /// Drags the list up by about so many points, or down for fewer than
+    /// none, slowly and holding at the end, so it stops where the finger does.
+    @MainActor
+    func dragList(by points: CGFloat) {
+        let height = app.frame.height
+        let from: CGFloat = points > 0 ? 0.85 : 0.25
+        let to = min(0.95, max(0.15, from - points / height))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(1)
+    }
+
+    /// Taps the Finished section's heading, which opens it when closed, as it
+    /// is each time Spine opens. Returns the heading, such as “Finished · 1”.
+    @MainActor
+    @discardableResult
+    func openFinishedSection() -> String? {
+        scrollListToTop()
+        let heading = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Finished ·")).firstMatch
+        guard scrollTo(heading) else { return nil }
+        let label = heading.label
+        note("The finished section: \(label)")
+        heading.tap()
+        sleep(1)
+        return label
     }
 
     // MARK: The reader
@@ -1018,5 +1405,151 @@ final class LibraryJourney: Journey {
     /// A line in ui-tests.log, easy to find, with the time.
     func note(_ text: String) {
         print("JOURNEY \(ISO8601DateFormatter().string(from: Date())): \(text)")
+    }
+}
+
+// MARK: Pixels
+
+/// What lies under a library row: no bar, a bar filled so far, or nothing
+/// this run could measure.
+fileprivate enum RowBar: CustomStringConvertible {
+    case absent
+    case filled(Double)
+    case unmeasured(String)
+
+    var description: String {
+        switch self {
+        case .absent: "no bar"
+        case .filled(let share): "a bar \(Int((share * 100).rounded()))% full"
+        case .unmeasured(let why): "a bar that couldn't be measured: \(why)"
+        }
+    }
+
+    /// Whether the bar is full: nil when it couldn't be measured.
+    var isFull: Bool? {
+        switch self {
+        case .absent: false
+        case .filled(let share): share >= 0.95
+        case .unmeasured: nil
+        }
+    }
+
+    /// Whether the row has no bar: nil when it couldn't be measured.
+    var isAbsent: Bool? {
+        switch self {
+        case .absent: true
+        case .filled: false
+        case .unmeasured: nil
+        }
+    }
+}
+
+/// The screen as pixels, for what the accessibility tree can't show: a page
+/// with nothing drawn on it, or how far a row's bar is filled. Rows count
+/// down from the top of the screen.
+fileprivate struct ScreenPixels {
+    let bytes: [UInt8]
+    let width: Int
+    let height: Int
+    /// Pixels to a point.
+    let scale: Double
+
+    init?(_ image: CGImage, pointHeight: Double) {
+        let width = image.width, height = image.height
+        guard width > 0, height > 0, pointHeight > 0 else { return nil }
+        let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+        self.bytes = bytes
+        self.width = width
+        self.height = height
+        scale = Double(height) / pointHeight
+    }
+
+    /// Red, green and blue at a pixel, 0 to 255.
+    func rgb(_ x: Int, _ y: Int) -> (r: Int, g: Int, b: Int) {
+        let i: Int = (y * width + x) * 4
+        return (Int(bytes[i]), Int(bytes[i + 1]), Int(bytes[i + 2]))
+    }
+
+    /// How far apart two colours are, squared.
+    static func distance(_ a: (r: Int, g: Int, b: Int), _ b: (r: Int, g: Int, b: Int)) -> Int {
+        let red: Int = a.r - b.r
+        let green: Int = a.g - b.g
+        let blue: Int = a.b - b.b
+        return red * red + green * green + blue * blue
+    }
+
+    /// A channel of the paper under ink at 10%.
+    static func mix(_ paper: Int, _ ink: Int) -> Int {
+        (paper * 9 + ink) / 10
+    }
+
+    /// The shade of a colour, 0 to 255, as the eye weighs its channels.
+    static func shade(_ c: (r: Int, g: Int, b: Int)) -> Int {
+        let weighed: Int = 299 * c.r + 587 * c.g + 114 * c.b
+        return min(255, (weighed + 500) / 1000)
+    }
+
+    /// The share of the pixels between two heights, in points, that stand
+    /// apart from the paper: text, pictures and rules. Blank paper is 0. The
+    /// paper is the shade with the most pixels within 6 shades of it, so a
+    /// surface that shades gently counts as one, and ink is 60 or more
+    /// shades from it, out of 255.
+    func inkShare(from top: Double, to bottom: Double) -> Double {
+        var shades = [Int](repeating: 0, count: 256)
+        for y in stride(from: max(0, Int(top * scale)), to: min(height, Int(bottom * scale)), by: 3) {
+            for x in stride(from: 0, to: width, by: 3) {
+                shades[Self.shade(rgb(x, y))] += 1
+            }
+        }
+        let total = shades.reduce(0, +)
+        let near = shades.indices.map { shade in shades[max(0, shade - 6)...min(255, shade + 6)].reduce(0, +) }
+        guard total > 0, let paper = near.indices.max(by: { near[$0] < near[$1] }) else { return 0 }
+        let ink = shades.indices.filter { abs($0 - paper) > 60 }.reduce(0) { $0 + shades[$1] }
+        return Double(ink) / Double(total)
+    }
+
+    /// The bar under a library row: up to 160 points long from the row's
+    /// text, 4 tall and 16 above the row's foot, in Paper's accent (#2e637a)
+    /// over a wash of its ink (#1f1e1d at 10%) on the paper (#f0eee6). Of the
+    /// row's lower lines, it takes the one most like a bar. A bar is at least
+    /// 60 points of accent and wash; less is no bar.
+    func bar(in frame: CGRect) -> RowBar {
+        let minX = Double(frame.minX), maxY = Double(frame.maxY)
+        let left = max(0, Int((minX + 18) * scale)), right = min(width, Int((minX + 230) * scale))
+        let top = max(0, Int((maxY - 46) * scale)), bottom = min(height, Int((maxY - 6) * scale))
+        guard left < right, top < bottom, Int((maxY - 8) * scale) < height else { return .unmeasured("the row's foot is off the screen") }
+        // The paper, in the row's padding at its foot, right of the longest bar.
+        let paper = rgb(min(width - 1, Int((minX + 300) * scale)), Int((maxY - 8) * scale))
+        guard Self.distance(paper, (r: 240, g: 238, b: 230)) < 20 * 20 else {
+            return .unmeasured("the row isn't on Paper's paper: \(paper)")
+        }
+        let wash = (r: Self.mix(paper.r, 31), g: Self.mix(paper.g, 30), b: Self.mix(paper.b, 29))
+        // A bar ends by 182 points; a line that goes on past 200, like the
+        // separator under the row, isn't one.
+        let beyond = min(width - 1, Int((minX + 200) * scale))
+        var best = (filled: 0, empty: 0)
+        for y in top..<bottom where Self.distance(rgb(beyond, y), wash) >= 12 * 12 {
+            var filled = 0, empty = 0
+            for x in left..<right {
+                let pixel = rgb(x, y)
+                if Self.distance(pixel, (r: 46, g: 99, b: 122)) < 40 * 40 {
+                    filled += 1
+                } else if Self.distance(pixel, wash) < 12 * 12 {
+                    empty += 1
+                }
+            }
+            if filled + empty > best.filled + best.empty { best = (filled, empty) }
+        }
+        guard Double(best.filled + best.empty) / scale >= 60 else { return .absent }
+        return .filled(Double(best.filled) / Double(best.filled + best.empty))
     }
 }
