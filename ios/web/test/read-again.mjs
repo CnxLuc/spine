@@ -121,6 +121,17 @@ await check('when that read fails before any new notes arrive, the notes it clea
   assert.deepEqual(refused.lenses, opened.lenses);
 });
 
+// She presses Try again on the error: the read she asked for starts again.
+await command('read', { force: false });
+await page.waitForTimeout(300);
+const retried = await state();
+await check('trying again after that failed read, ChatGPT reads it again from the start', () => {
+  assert.equal(retried.ai, 'reading');
+  assert.equal(retried.keys, 0);
+  assert.ok(!retried.saved, 'the old notes are still kept for this read');
+  assert.ok(retried.asks.slice(refused.asks.length).includes('notes'), `asked for ${retried.asks}`);
+});
+
 await browser.close();
 for (const line of results) console.log(line);
 if (results.some(line => line.startsWith('✗'))) process.exit(1);

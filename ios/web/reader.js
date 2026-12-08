@@ -598,6 +598,9 @@ export class MobileReader {
   // plan down, the notes it cleared come back.
   read(force = true) {
     if (!this.article) return;
+    // Trying again after a read failed tries that read again: afresh, if
+    // that's what the reader asked for.
+    if (this.ai.state === 'error' && this.ai.force) force = true;
     this.analysis?.cancel();
     const shown = this.notes && this.keys.size ? { notes: this.notes, saved: this.savedNotes, bridges: this.bridges, summaries: new Map(this.outline.summaries) } : null;
     if (force && this.access.ready && this.access.consent) {
