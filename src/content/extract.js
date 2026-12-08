@@ -173,12 +173,15 @@ function copyOf(element, into) {
 
 // Where some sites keep the article, for when Readability picks the wrong part
 // of the page: forums built on ForumMagnum (LessWrong and its siblings) put
-// long comment threads next to the post. X shows an article inside the post's
+// long comment threads next to the post. Ars Technica splits the text into
+// blocks around its ads, and Readability keeps only the longest, so Spine
+// reads all of them in turn. X shows an article inside the post's
 // conversation, with its cover, title and author outside the text; the text
 // comes clean, and Readability would drop its headings, whose class names say
 // "header", so Spine reads it as it is.
 const SITE_RULES = [
   { hosts: /(^|\.)(lesswrong\.com|alignmentforum\.org|forum\.effectivealtruism\.org|progressforum\.org)$/, selector: '#postContent, .PostsPage-postContent' },
+  { hosts: /(^|\.)arstechnica\.com$/, selector: '.post-content', all: true },
   {
     hosts: /(^|\.)(x|twitter)\.com$/,
     selector: '[data-testid="twitterArticleRichTextView"]',
@@ -904,7 +907,11 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   // A site whose article Spine knows where to find, or a page where
   // Readability found little: read the article's own container instead.
   const rule = SITE_RULES.find(entry => entry.hosts.test(page.hostname));
-  const ruled = rule && doc.querySelector(rule.selector);
+  let ruled = rule && doc.querySelector(rule.selector);
+  if (ruled && rule.all) {
+    ruled = doc.createElement('div');
+    for (const part of doc.querySelectorAll(rule.selector)) ruled.append(part.cloneNode(true));
+  }
   if (ruled && wordCount(ruled.textContent) >= 150) {
     const part = rule.asIs ? { content: copyOf(ruled, document) } : readPart(doc, ruled);
     const cover = rule.cover && doc.querySelector(rule.cover);
