@@ -9,6 +9,17 @@ final class SignedInNotesJourney: Journey {
     func testTheNotesOpenWithTheirLastButtonWhole() throws {
         launchAsNewInstall(["-SpineOnboarded", "YES"])
         tapButton("Settings", timeout: 20)
+        // Signed out, Settings says once what Spine sends, before Continue
+        // with ChatGPT: signing in there agrees to it, so the reader's card
+        // that asks never shows (skeptic review of 3bcb500).
+        let signIn = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Continue with ChatGPT")).firstMatch
+        XCTAssertTrue(signIn.waitForExistence(timeout: 15), "Settings has no Continue with ChatGPT")
+        let disclosure = app.staticTexts["Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else."]
+        XCTAssertTrue(disclosure.exists, "Signed out, Settings doesn’t say what Spine sends to ChatGPT")
+        XCTAssertLessThan(disclosure.frame.maxY, signIn.frame.minY, "Settings says what Spine sends after Continue with ChatGPT")
+        let saidSignedOut = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Spine sends")).count
+        XCTAssertEqual(saidSignedOut, 1, "Signed out, Settings says what goes to ChatGPT more than once")
+        shot("Settings, signed out")
         tapButton("Continue with ChatGPT", timeout: 15)
         allowSignInSheet(timeout: 20)
         // OpenAI's notice, once, after signing in.
