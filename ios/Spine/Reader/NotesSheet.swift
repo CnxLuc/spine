@@ -31,13 +31,15 @@ struct NotesSheet: View {
                     Divider().overlay(palette.line.opacity(0.6))
                     IdeaToggle(title: "Lists as cards", detail: "Chunky lists become cards you slide through", isOn: $settings.cards)
                 }
-                if account.signedIn {
+                // Spine isn't using a plan OpenAI turned down.
+                if account.signedIn, !account.planRefused {
                     plan
                 }
-                if ai.state == "ready" {
-                    // Reading again uses the plan, so it's offered, not pressed on the reader.
+                // Reading again uses the plan, so it's offered, not pressed on
+                // the reader, and only to a reader whose plan can read.
+                if ai.state == "ready", account.signedIn, !account.planRefused {
                     Button { onRead(true) } label: {
-                        Label("Ask ChatGPT to read again", systemImage: "arrow.clockwise")
+                        Label(cameWithSpine ? "Ask ChatGPT to read it" : "Ask ChatGPT to read again", systemImage: "arrow.clockwise")
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(palette.ink2)
                             .frame(maxWidth: .infinity)
@@ -113,10 +115,9 @@ struct NotesSheet: View {
             button("Read with ChatGPT", primary: true) { onRead(false) }
         case "short":
             button("Read it anyway", primary: true) { onRead(true) }
-        case "ready":
-            EmptyView()
         default:
-            if account.signedIn { button("Read with ChatGPT", primary: true) { onRead(false) } }
+            // Ready, or no article here to read.
+            EmptyView()
         }
     }
 
@@ -162,11 +163,19 @@ struct NotesSheet: View {
         .background(palette.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
+    /// The sample's notes came with Spine: Claude wrote them through the
+    /// browser extension. Spine for iPhone reads only with ChatGPT, so no
+    /// other notes on the phone name a Claude model.
+    private var cameWithSpine: Bool { ai.model?.hasPrefix("claude") == true }
+
     private var headline: String {
         switch ai.state {
         case "reading": "ChatGPT is reading"
         case "bridging": "Writing bridges"
+        case "ready" where cameWithSpine: "Notes that come with Spine"
         case "ready": ai.cached ? "Notes saved from before" : "Notes ready"
+        case "error" where ai.code == "limit": "Usage limit reached"
+        case "error" where ai.code == "chatgpt-plan": "Spine needs ChatGPT Plus or Pro"
         case "error": "ChatGPT couldn’t read this"
         case "no-key": account.lapsed ? "Sign in to ChatGPT again" : "Let ChatGPT read with you"
         case "consent": "Read this with ChatGPT?"
@@ -180,20 +189,19 @@ struct NotesSheet: View {
         switch ai.state {
         case "reading", "bridging":
             return "Key sentences light up as they’re chosen. You can keep reading."
+        case "ready" where cameWithSpine:
+            return "This essay comes with its notes, so reading it sends nothing to ChatGPT."
         case "ready":
             let when = ai.at.map { $0.formatted(.dateTime.day().month(.wide)) }
-            // Notes can also come from the browser extension, written by Claude.
-            if let model = ai.model, model.hasPrefix("claude") {
-                return when.map { "Read by \(Self.claudeName(model)) on \($0)" } ?? "Read by \(Self.claudeName(model))"
-            }
-            return when.map { "Read on \($0)" } ?? "Read by ChatGPT"
-
+            return when.map { "Read by ChatGPT on \($0)" } ?? "Read by ChatGPT"
+        case "error" where ai.code == "chatgpt-plan":
+            return "Your ChatGPT plan can’t be used in apps like Spine. Read still works. To read with ChatGPT, sign out in Settings, then sign in with Plus or Pro."
         case "error":
             return ai.message ?? "Something went wrong."
         case "no-key" where account.lapsed:
             return "ChatGPT signed Spine out. Sign in again to keep reading on your ChatGPT plan."
         case "no-key":
-            return "Spine picks out the sentences that carry the piece, folds the rest and writes a note for each section, on your ChatGPT plan. It sends OpenAI’s ChatGPT the text of the articles you open, and nothing else."
+            return "Spine picks out the sentences that carry the piece, folds the rest and writes a note for each section, on your ChatGPT Plus or Pro plan. ChatGPT Free can’t be used. Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else."
         case "consent":
             return "When you open an article, Spine sends its text to OpenAI’s ChatGPT so it can pick the key sentences and write the notes. It runs on your ChatGPT plan and counts toward its usage limits. Spine sends nothing else."
         case "short":
@@ -201,17 +209,9 @@ struct NotesSheet: View {
         case "paused":
             return "Spine waits for you before asking ChatGPT to read. It uses your ChatGPT plan."
         default:
-            return "ChatGPT hasn’t read this piece yet."
+            // Before the reader opens an article, or where Spine found none.
+            return "There’s no article here for ChatGPT to read yet."
         }
-    }
-
-    /// claude-opus-5-5 as Claude Opus 5.5.
-    private static func claudeName(_ id: String) -> String {
-        var parts = id.split(separator: "-").map(String.init)
-        guard parts.count >= 3 else { return id }
-        parts.removeFirst()
-        let family = parts.removeFirst().capitalized
-        return "Claude \(family) \(parts.joined(separator: "."))"
     }
 
     private func button(_ title: String, primary: Bool, action: @escaping () -> Void) -> some View {
