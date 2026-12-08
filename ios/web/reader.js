@@ -375,7 +375,9 @@ export class MobileReader {
     const xs = [docBox.left + Math.min(40, docBox.width / 3), docBox.left + docBox.width / 2];
     for (let y = this.insets.top + 24; y < innerHeight * 0.6; y += 18) {
       for (const x of xs) {
-        const hit = document.elementFromPoint(x, y);
+        // A pill's tap area reaches over the lines around it: through it, the
+        // line there, and the pill only on its own line of words.
+        const hit = document.elementsFromPoint(x, y).find(element => !element.matches('.pill') || this.onWords(element, y));
         let target =
           hit?.closest?.('.s, .pill, .callout, figure, h2, h3, h4, .tb, pre') ??
           hit?.closest?.('.spine[data-lens="outline"] .sec.foldable:not(.open) > .sec-fold') ??
@@ -437,6 +439,11 @@ export class MobileReader {
   // points deep at the largest size.
   inset(element) {
     return element.matches('.pill') ? parseFloat(getComputedStyle(element).paddingTop) : 0;
+  }
+
+  // Whether a pill's words are at this height.
+  onWords(pill, y) {
+    return [...pill.getClientRects()].some(rect => y >= rect.top + this.inset(pill) && y <= rect.bottom);
   }
 
   // Puts the anchor back where it was: the letter that began its line at the
