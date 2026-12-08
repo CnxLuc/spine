@@ -194,4 +194,32 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(records.first?.addedAt, try Date("2026-12-03T10:15:30Z", strategy: .iso8601))
         XCTAssertEqual(records.first?.progress, 0.5)
     }
+
+    /// An index Spine can't read, such as a newer build's, is kept under a
+    /// dated name, not left for the next save to empty. An older build read
+    /// 8a985c0's index as nothing and saved an empty library over every
+    /// piece in it (app review of 8a985c0).
+    func testAnIndexSpineCantReadIsKeptAside() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let index = folder.appendingPathComponent("index.json")
+
+        // Dates in a shape this build doesn't know.
+        let newer = Data(#"[{"id":"55fd6f37363dd77f4831","url":"https://example.com/essay","addedAt":{"seconds":818396517}}]"#.utf8)
+        try newer.write(to: index)
+        XCTAssertEqual(Library.readIndex(at: index).count, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: index.path(percentEncoded: false)), "The next save would write over it")
+        let kept = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        XCTAssertEqual(kept.count, 1)
+        let aside = try XCTUnwrap(kept.first)
+        XCTAssertTrue(aside.lastPathComponent.hasPrefix("index-unreadable-"), aside.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: aside), newer)
+
+        // An index Spine can read stays where it is.
+        let record = ArticleRecord.placeholder(for: URL(string: "https://example.com/essay")!, title: "An essay")
+        try Library.encodeIndex([record]).write(to: index)
+        XCTAssertEqual(Library.readIndex(at: index).map(\.id), [record.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: index.path(percentEncoded: false)))
+    }
 }

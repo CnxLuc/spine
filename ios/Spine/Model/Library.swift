@@ -316,14 +316,29 @@ final class Library {
             saveNow()
             return
         }
-        guard let data = try? Data(contentsOf: indexURL) else { return }
-        do {
-            articles = try Self.decodeIndex(data)
-        } catch {
-            log.error("The library index couldn’t be read: \(error.localizedDescription, privacy: .public)")
-        }
+        articles = Self.readIndex(at: indexURL)
         // Anything left half-found when the app last closed is found again.
         for record in articles where record.state == .finding { find(record.id) }
+    }
+
+    /// The records in the index at url. An index this build can't read, such
+    /// as a newer build's, is moved aside to a dated name first, so the next
+    /// save doesn't write an empty library over every piece in it.
+    static func readIndex(at url: URL) -> [ArticleRecord] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        do {
+            return try decodeIndex(data)
+        } catch {
+            let stamp = Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))
+            let aside = url.deletingLastPathComponent().appendingPathComponent("index-unreadable-\(stamp).json")
+            do {
+                try FileManager.default.moveItem(at: url, to: aside)
+                log.error("The library index couldn’t be read, so it was kept as \(aside.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            } catch let moving {
+                log.fault("The library index couldn’t be read, nor kept aside: \(error.localizedDescription, privacy: .public) \(moving.localizedDescription, privacy: .public)")
+            }
+            return []
+        }
     }
 
     private func saveSoon() {
