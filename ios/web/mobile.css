@@ -87,6 +87,18 @@ body.spine {
   font-size: calc(var(--size) * 13.5 / 19);
   overflow-wrap: anywhere;
 }
+/* At large sizes the byline's parts wrap onto lines of their own. Each "·"
+   ends the part before it, held to its last word by a word joiner, so no line
+   starts with one. */
+.doc-byline .sep {
+  display: none;
+}
+.doc-byline > :has(+ .sep)::after {
+  content: '\2060·';
+  margin-left: 8px;
+  font-weight: 400;
+  color: var(--ink-4);
+}
 
 /* A phone's column is narrow: hyphenation keeps its right edge even. */
 .doc-body p,
