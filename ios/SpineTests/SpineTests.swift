@@ -1,4 +1,5 @@
 import Security
+import SwiftUI
 import Synchronization
 import UIKit
 import XCTest
@@ -80,6 +81,253 @@ final class SpineTests: XCTestCase {
         XCTAssertEqual(Stub.tokens(), ["Bearer at"], "Spine asked OpenAI the same thing again")
         // Signed out, the refusal goes with the sign-in.
         XCTAssertFalse(ChatGPTAccount(record: .init(clientId: "c", planRefused: true)).planRefused)
+    }
+
+    /// Once OpenAI has turned the plan down, the reading notes offer no
+    /// reading. Before ChatGPT reads, while Spine waits and for a short piece,
+    /// they show what they show for the refusal itself, with nothing to press.
+    func testTheNotesOfferNoReadingOnAPlanOpenAITurnedDown() async throws {
+        func account(refused: Bool) -> ChatGPTAccount {
+            ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture, planRefused: refused))
+        }
+        let refusal = try await notes(AIStatus(state: "error", code: "chatgpt-plan"), account(refused: true))
+        for state in ["consent", "paused", "short"] {
+            let refused = try await notes(AIStatus(state: state, words: 120), account(refused: true))
+            XCTAssertEqual(differences(refused, refusal), 0, "The \(state) notes offer reading on a plan OpenAI turned down")
+            // The pictures hold the notes: a plan that can read is offered it.
+            let eligible = try await notes(AIStatus(state: state, words: 120), account(refused: false))
+            XCTAssertGreaterThan(differences(eligible, refusal), 1000, "The \(state) notes weren’t drawn")
+        }
+    }
+
+    /// Once OpenAI has turned the plan down, the line above the lenses offers
+    /// no reading either, in any state. Where a plan that can read is offered
+    /// reading or trying again, it shows what it shows for the refusal
+    /// itself: the card until the reader puts it away, then a quiet line
+    /// (TroubleJourney c, polish review). Just after OK on the card it shows
+    /// nothing: it offered “A short piece · Read it anyway” and the “Read
+    /// with ChatGPT” card, which OpenAI had already turned down (skeptic
+    /// review of 3bcb500). Every other state looks as it does on any plan.
+    func testTheReaderOffersNoReadingOnAPlanOpenAITurnedDown() async throws {
+        func account(refused: Bool, seen: Bool = true) -> ChatGPTAccount {
+            ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture,
+                                         planRefused: refused, refusalSeen: seen))
+        }
+        let refusal = AIStatus(state: "error", code: "chatgpt-plan")
+        let card = try await status(refusal, account(refused: true, seen: false))
+        let quiet = try await status(refusal, account(refused: true))
+        let nothing = try await status(AIStatus(), account(refused: true))
+        XCTAssertGreaterThan(differences(card, nothing), 1000, "The plan’s card wasn’t drawn")
+        XCTAssertGreaterThan(differences(quiet, nothing), 300, "The quiet line wasn’t drawn")
+        let offers = [AIStatus(state: "consent", words: 120), AIStatus(state: "short", words: 120),
+                      AIStatus(state: "error", message: "ChatGPT couldn’t be reached. Check your connection and try again.", code: "network")]
+        for ai in offers {
+            // The pictures hold the line: a plan that can read is offered it.
+            let offered = try await status(ai, account(refused: false))
+            XCTAssertGreaterThan(differences(offered, nothing), 300, "The \(ai.state) line wasn’t drawn")
+            let unseen = try await status(ai, account(refused: true, seen: false))
+            XCTAssertEqual(differences(unseen, card), 0, "The \(ai.state) line offers reading on a plan OpenAI turned down")
+            let seen = try await status(ai, account(refused: true))
+            XCTAssertEqual(differences(seen, quiet), 0, "The \(ai.state) line offers reading on a plan OpenAI turned down (card put away before)")
+            let afterOK = try await status(ai, account(refused: true), dismissed: "chatgpt-plan")
+            XCTAssertEqual(differences(afterOK, nothing), 0, "The \(ai.state) line offers reading on a plan OpenAI turned down, just after OK")
+        }
+        // ChatGPT reading or bridging twinkles, so two pictures of it differ
+        // a little; an offer to read would differ by far more.
+        let others = [AIStatus(), AIStatus(state: "reading", progress: 0.3), AIStatus(state: "bridging", progress: 0.5),
+                      AIStatus(state: "ready"), AIStatus(state: "paused"), AIStatus(state: "no-key"), AIStatus(state: "error", code: "limit")]
+        for ai in others {
+            for dismissed in [nil, "chatgpt-plan"] {
+                let refused = try await status(ai, account(refused: true), dismissed: dismissed)
+                let eligible = try await status(ai, account(refused: false), dismissed: dismissed)
+                XCTAssertLessThan(differences(refused, eligible), ai.working ? 200 : 1, "The \(ai.state) line changes on a plan OpenAI turned down (put away: \(dismissed ?? "none"))")
+            }
+        }
+    }
+
+    /// Once OpenAI has turned the plan down, Settings' switches for sending
+    /// articles to ChatGPT read off and can't be changed, whatever they were:
+    /// Spine sends nothing on that plan (TroubleJourney c, 8B68E137).
+    func testSettingsSendNothingOnAPlanOpenAITurnedDown() async throws {
+        let consent = AppGroup.defaults.object(forKey: "consent")
+        defer { AppGroup.defaults.set(consent, forKey: "consent") }
+        func settings(consent: Bool, refused: Bool) async throws -> CGImage {
+            AppGroup.defaults.set(consent, forKey: "consent")
+            let account = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture,
+                                                       planRefused: refused))
+            return try await picture(SettingsView().environment(account))
+        }
+        let on = try await settings(consent: true, refused: true)
+        let off = try await settings(consent: false, refused: true)
+        XCTAssertEqual(differences(on, off), 0, "Settings offers to send articles on a plan OpenAI turned down")
+        // The pictures hold the switches: on a plan that can read, they change.
+        let eligibleOn = try await settings(consent: true, refused: false)
+        let eligibleOff = try await settings(consent: false, refused: false)
+        XCTAssertGreaterThan(differences(eligibleOn, eligibleOff), 300, "The switches weren’t drawn")
+    }
+
+    /// A preview read as far as it goes looks read in the library, not like
+    /// one never opened: it had no bar and no word of it (LibraryJourney run
+    /// 1, 932F02ED, F1482D78).
+    func testAPreviewReadAsFarAsItGoesLooksRead() async throws {
+        var record = ArticleRecord.placeholder(for: URL(string: "https://www.lemonde.fr/economie/article/data-centers")!, title: "Data centers")
+        record.state = .ready
+        record.words = 238
+        record.preview = true
+        record.openedAt = Date()
+        let unread = try await picture(ArticleRow(record: record).padding(22))
+        record.read(to: 1)
+        let read = try await picture(ArticleRow(record: record).padding(22))
+        XCTAssertGreaterThan(differences(read, unread), 300, "A preview read as far as it goes looks as if it was never read")
+    }
+
+    /// VoiceOver reads no picture in the line above the lenses, only its
+    /// words. It read the sign-in card's sparkles as “Sparkle”, the error
+    /// card's mark as “Error” and the spark beside “ChatGPT is reading” as
+    /// “sparkle” (skeptic review of 3bcb500).
+    func testTheLineAboveTheLensesReadsNoPicture() async throws {
+        let signedOut = ChatGPTAccount(record: .init())
+        let signedIn = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture))
+        let network = "ChatGPT couldn’t be reached. Check your connection and try again."
+        let lines: [(AIStatus, ChatGPTAccount, String)] = [
+            (AIStatus(state: "no-key"), signedOut, "Let ChatGPT read this with you"),
+            (AIStatus(state: "error", message: network, code: "network"), signedIn, network),
+            (AIStatus(state: "reading", progress: 0.3), signedIn, "ChatGPT is reading"),
+        ]
+        for (ai, account, words) in lines {
+            let read = try await spoken(ReaderStatus(ai: ai, signingIn: false, onSignIn: {}, onRead: { _ in }, onConsent: {}, onLater: {})
+                .environment(account))
+            XCTAssertTrue(read.contains { $0.label == words }, "VoiceOver can’t reach the \(ai.state) line’s words: \(read)")
+            XCTAssertEqual(read.filter(\.picture).map(\.label), [], "VoiceOver reads a picture in the \(ai.state) line")
+        }
+    }
+
+    /// While the appearance sheet is up, VoiceOver reaches neither the lenses
+    /// nor the line above them, which the sheet covers, and with the sheet
+    /// down it reads them, still without the spark. A UI test can't check
+    /// this: XCUITest lists hidden buttons too (run 48105469427).
+    func testWhatTheAppearanceSheetCoversIsOutOfVoiceOversReach() async throws {
+        let account = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture))
+        let lenses = ["Read", "Skim", "Supercut", "Outline"]
+        for covered in [false, true] {
+            // The foot of the reader, as ReaderView hides it under the sheet.
+            let read = try await spoken(VStack {
+                Spacer()
+                ReaderStatus(ai: AIStatus(state: "reading", progress: 0.3), signingIn: false, onSignIn: {}, onRead: { _ in }, onConsent: {}, onLater: {})
+                LensBar(lens: .read, info: [:], onSelect: { _ in }, onUnavailable: { _ in }, onXray: { _ in })
+            }
+            .hiddenUnderSheet(covered)
+            .environment(account))
+            if covered {
+                XCTAssertEqual(read.map(\.label), [], "VoiceOver reaches what the appearance sheet covers")
+            } else {
+                XCTAssertEqual(read.map(\.label).filter(lenses.contains), lenses, "VoiceOver can’t reach the lenses")
+                XCTAssertTrue(read.contains { $0.label == "ChatGPT is reading" }, "VoiceOver can’t reach the line above the lenses: \(read)")
+                XCTAssertEqual(read.filter(\.picture).map(\.label), [], "With the sheet down, VoiceOver reads a picture above the lenses")
+            }
+        }
+    }
+
+    /// What VoiceOver reaches in a view filling a window, in order: each
+    /// element's label, and whether it's a picture.
+    private func spoken(_ view: some View) async throws -> [(label: String, picture: Bool)] {
+        XCTAssertTrue(Self.accessibility, "Accessibility couldn’t be turned on in the unit tests")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        window.rootViewController = UIHostingController(rootView: view.environment(ReaderSettings.shared))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(300))
+        var found: [(label: String, picture: Bool)] = []
+        func walk(_ object: NSObject, top: Bool) {
+            if !top, object.isAccessibilityElement {
+                found.append((object.accessibilityLabel ?? "", object.accessibilityTraits.contains(.image)))
+                return
+            }
+            var children = object.accessibilityElements as? [NSObject] ?? []
+            let count = object.accessibilityElementCount()
+            if children.isEmpty, count != NSNotFound, count > 0 {
+                children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject }
+            }
+            if children.isEmpty, let view = object as? UIView { children = view.subviews }
+            for child in children { walk(child, top: false) }
+        }
+        walk(try XCTUnwrap(window.rootViewController?.view), top: true)
+        return found
+    }
+
+    /// Turns accessibility on in this process, as VoiceOver or a UI test
+    /// does: until something asks for it, SwiftUI builds no accessibility
+    /// tree, and every view read as empty here (run 48097287828).
+    private static let accessibility: Bool = {
+        let path = "/usr/lib/libAccessibility.dylib"
+        let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
+        guard let library = dlopen(path, RTLD_NOW) ?? dlopen(root + path, RTLD_NOW) else { return false }
+        var turnedOn = false
+        for name in ["_AXSSetAutomationEnabled", "_AXSApplicationAccessibilitySetEnabled"] {
+            guard let set = dlsym(library, name) else { continue }
+            unsafeBitCast(set, to: (@convention(c) (Int32) -> Void).self)(1)
+            turnedOn = true
+        }
+        return turnedOn
+    }()
+
+    /// The line above the lenses, at the foot of a window, with the card
+    /// the reader put away, if any.
+    private func status(_ ai: AIStatus, _ account: ChatGPTAccount, dismissed: String? = nil) async throws -> CGImage {
+        try await picture(VStack {
+            Spacer()
+            ReaderStatus(ai: ai, signingIn: false, onSignIn: {}, onRead: { _ in }, onConsent: {}, onLater: {}, dismissedFor: dismissed)
+                .padding(16)
+        }
+        .environment(account))
+    }
+
+    /// The reading notes as the phone draws them, filling a window.
+    private func notes(_ ai: AIStatus, _ account: ChatGPTAccount) async throws -> CGImage {
+        try await picture(NotesSheet(ai: ai, lens: .read, onSignIn: {}, onRead: { _ in }, onConsent: {}, onStop: {}, onToggleAll: {})
+            .environment(account))
+    }
+
+    /// A view as the phone draws it, filling a window.
+    private func picture(_ view: some View) async throws -> CGImage {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        window.rootViewController = UIHostingController(rootView: view.environment(ReaderSettings.shared))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(300))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        return try XCTUnwrap(picture.cgImage)
+    }
+
+    /// How many pixels of two pictures differ clearly. Drawing the same view
+    /// twice can change a few pixels by a level or so, which doesn't count.
+    private func differences(_ a: CGImage, _ b: CGImage) -> Int {
+        guard a.width == b.width, a.height == b.height else { return .max }
+        func pixels(_ image: CGImage) -> [UInt8] {
+            var data = [UInt8](repeating: 0, count: image.width * image.height * 4)
+            data.withUnsafeMutableBytes { buffer in
+                let context = CGContext(data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                                        bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            }
+            return data
+        }
+        let first = pixels(a), second = pixels(b)
+        var count = 0
+        for i in stride(from: 0, to: first.count, by: 4)
+        where (0..<4).contains(where: { abs(Int(first[i + $0]) - Int(second[i + $0])) > 32 }) {
+            count += 1
+        }
+        return count
     }
 
     /// A failed sign-in shows OpenAI's reason, not "The operation couldn't be
@@ -256,6 +504,18 @@ final class SpineTests: XCTestCase {
         XCTAssertEqual(Minutes.spoken(15), "15 minutes")
     }
 
+    /// Once OpenAI has turned the plan down, VoiceOver says why Skim,
+    /// Supercut and Outline have no time, not “Not available yet”, which
+    /// waits for something that won't come (TroubleJourney c, log 1085).
+    func testALensSaysItNeedsAnotherPlanOnceOpenAITurnedItDown() {
+        let none = LensInfo(unavailable: true)
+        XCTAssertEqual(LensBar.spoken(none, planRefused: true), "Needs ChatGPT Plus or Pro")
+        XCTAssertEqual(LensBar.spoken(none, planRefused: false), "Not available yet")
+        XCTAssertEqual(LensBar.spoken(LensInfo(waiting: true), planRefused: false), "Getting ready")
+        // Notes saved before still give their times.
+        XCTAssertEqual(LensBar.spoken(LensInfo(minutes: 4), planRefused: true), "4 minutes")
+    }
+
     /// The DER Spine builds from a JWK must be the key Security itself writes.
     func testRSAKeysFromJWKMatchSecurity() throws {
         let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits as String: 2048]
@@ -309,11 +569,18 @@ final class SpineTests: XCTestCase {
 final class Stub: URLProtocol {
     struct Reply: Sendable {
         let status: Int
+        var type = "application/json"
         let body: Data
 
         init(status: Int, json: [String: Any]) {
             self.status = status
             body = (try? JSONSerialization.data(withJSONObject: json)) ?? Data()
+        }
+
+        init(status: Int, type: String, body: Data) {
+            self.status = status
+            self.type = type
+            self.body = body
         }
     }
 
@@ -340,7 +607,7 @@ final class Stub: URLProtocol {
         Self.seen.withLock { $0.append(request.value(forHTTPHeaderField: "Authorization") ?? "") }
         let reply = Self.replies.withLock { $0.isEmpty ? Reply(status: 599, json: [:]) : $0.removeFirst() }
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1",
-                                       headerFields: ["Content-Type": "application/json"])!
+                                       headerFields: ["Content-Type": reply.type])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: reply.body)
         client?.urlProtocolDidFinishLoading(self)

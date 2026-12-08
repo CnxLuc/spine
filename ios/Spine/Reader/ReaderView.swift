@@ -25,6 +25,7 @@ struct ReaderView: View {
     @State private var shown = false
     @State private var signInError: String?
     @State private var insets = EdgeInsets()
+    @State private var retrying = false
     @AppStorage("onboardLater", store: AppGroup.defaults) private var onboardLater = false
 
     private var record: ArticleRecord? { library.record(id) }
@@ -46,7 +47,11 @@ struct ReaderView: View {
             }
             .overlay(alignment: .top) { topShade(proxy) }
             .overlay(alignment: .bottom) { bottomShade(proxy) }
-            .overlay(alignment: .bottom) { bottom(proxy) }
+            .overlay(alignment: .bottom) {
+                // The appearance sheet leaves the page live behind it, and
+                // covers the lenses: VoiceOver can't press what isn't seen.
+                bottom(proxy).hiddenUnderSheet(sheet == .appearance)
+            }
             .onChange(of: proxy.size) {
                 insets = Self.chromeInsets()
                 controller.setInsets(insets)
@@ -99,6 +104,7 @@ struct ReaderView: View {
             Text(signInError ?? "")
         }
         .task(id: record?.state) { await open() }
+        .task(id: retrying) { await holdWhileTrying() }
         .onChange(of: settings.appearanceKey(scheme)) {
             controller.send("appearance", settings.appearance(scheme))
         }
@@ -189,8 +195,9 @@ struct ReaderView: View {
             // the contents. Until then it isn't there at all, so VoiceOver
             // can't find it either: hiding it from VoiceOver in the bar didn't.
             if controller.pastTitle {
+                let left = Self.timeLeft(controller.meter, preview: record?.isPreview == true)
                 Button { sheet = .contents } label: {
-                    Text(controller.meter.finished ? "Finished" : "\(controller.meter.left) min left")
+                    Text(left.shown)
                         .font(.footnote.weight(.semibold).monospacedDigit())
                         .foregroundStyle(palette.ink2)
                         .contentTransition(.numericText())
@@ -198,7 +205,7 @@ struct ReaderView: View {
                         .frame(minHeight: 32)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(controller.meter.finished ? "Finished. Contents" : "\(Minutes.spoken(controller.meter.left)) left. Contents")
+                .accessibilityLabel("\(left.spoken). Contents")
                 // A bar, like iOS's own: it grows only so far, and at the
                 // accessibility sizes a long press shows it large instead.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -218,6 +225,14 @@ struct ReaderView: View {
             .accessibilityLabel("Reading notes")
             moreMenu
         }
+    }
+
+    /// How long is left, as the top bar shows it and VoiceOver says it. The
+    /// end of a preview isn't the end of the piece, nor “0 min left”.
+    static func timeLeft(_ meter: Meter, preview: Bool) -> (shown: String, spoken: String) {
+        if meter.finished { return ("Finished", "Finished") }
+        if preview, meter.fraction > 0.985 { return ("End of preview", "End of preview") }
+        return ("\(meter.left) min left", "\(Minutes.spoken(meter.left)) left")
     }
 
     private var moreMenu: some View {
@@ -336,7 +351,7 @@ struct ReaderView: View {
 
     @ViewBuilder
     private var placeholder: some View {
-        if let record, record.state == .failed {
+        if let record, record.state == .failed, !retrying {
             // The likelier way out comes first: trying again when the page
             // didn't load, Safari when it did but holds nothing Spine can read.
             let kind = record.failureKind ?? .temporary
@@ -350,14 +365,14 @@ struct ReaderView: View {
                     .multilineTextAlignment(.center)
                 HStack(spacing: 10) {
                     if kind == .temporary {
-                        Button("Try again") { library.find(record.id) }
+                        Button("Try again") { tryAgain(record.id) }
                             .buttonStyle(.glassProminent)
                         Button("Open in Safari") { controller.link = record.url }
                             .buttonStyle(.glass)
                     } else {
                         Button("Open in Safari") { controller.link = record.url }
                             .buttonStyle(.glassProminent)
-                        Button("Try again") { library.find(record.id) }
+                        Button("Try again") { tryAgain(record.id) }
                             .buttonStyle(.glass)
                     }
                 }
@@ -368,7 +383,7 @@ struct ReaderView: View {
             VStack(spacing: 18) {
                 SpineMark()
                     .frame(width: 52, height: 52)
-                Text(record?.state == .finding ? "Finding the article…" : "Opening…")
+                Text(record?.state == .finding || retrying ? "Finding the article…" : "Opening…")
                     .font(.serif(17, relativeTo: .body))
                     .foregroundStyle(palette.ink2)
             }
@@ -391,13 +406,18 @@ struct ReaderView: View {
             NotesSheet(
                 ai: controller.ai,
                 lens: controller.lens,
+                failure: record?.state == .failed ? record?.failureKind ?? .temporary : nil,
                 onSignIn: { self.sheet = nil; signIn() },
                 onRead: { force in self.sheet = nil; controller.send("read", ["force": force]) },
                 onConsent: { self.sheet = nil; agree() },
                 onStop: { controller.send("stop") },
                 onToggleAll: { self.sheet = nil; controller.send("toggleAll") }
             )
-            .presentationDetents([.fraction(0.64), .large])
+            // Tall enough, signed in, for “Ask ChatGPT to read again” whole
+            // below the plan: at 0.64 it was cut in half (ChatGPTJourney run 1).
+            // From one size above the usual text the notes grow by 75 pt or
+            // more and the button falls below 0.72, so they open full height.
+            .presentationDetents(type > .large ? [.large] : [.fraction(0.72), .large])
             .presentationDragIndicator(.visible)
         case .contents:
             ContentsLoader(controller: controller, title: record?.title ?? "") { index in
@@ -427,6 +447,32 @@ struct ReaderView: View {
             }
             controller.send("access", access)
         }
+    }
+
+    /// Tries the page again. A page that fails at once failed again before
+    /// the screen could change, so “Finding the article…” stays up a moment,
+    /// and VoiceOver hears how it went.
+    private func tryAgain(_ id: String) {
+        retrying = true
+        library.find(id)
+    }
+
+    /// Keeps “Finding the article…” up while Spine looks, and a moment longer
+    /// for a page that fails again at once, then says how it went. A page
+    /// found is opened straight away. It runs with the reader: once the
+    /// reader has gone back to the library, VoiceOver hears nothing.
+    private func holdWhileTrying() async {
+        guard retrying else { return }
+        let start = ContinuousClock.now
+        while !Task.isCancelled, let state = record?.state,
+              state == .finding || state == .failed && ContinuousClock.now - start < Debug.retryHold {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        retrying = false
+        guard !Task.isCancelled, let record, record.state == .failed else { return }
+        var said = AttributedString("Tried again. \(record.failure ?? "Spine couldn’t find a piece of writing on this page.")")
+        said.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(said).post()
     }
 
     /// The reader agreed on the card: Spine may send what they open to
@@ -499,5 +545,30 @@ struct ToastView: View {
         .padding(.vertical, 12)
         .background(palette.ink, in: Capsule())
         .shadow(color: palette.shadow, radius: 16, y: 8)
+    }
+}
+
+private struct CoveredBySheetKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// A sheet covers this part of the reader.
+    var coveredBySheet: Bool {
+        get { self[CoveredBySheetKey.self] }
+        set { self[CoveredBySheetKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Out of VoiceOver's reach while a sheet covers it. What sits in glass,
+    /// the lens bar and the line above it, hides itself inside it too, with
+    /// coveredBySheet, so this doesn't depend on hiding passing into glass.
+    /// A container of its own, because uncovered, accessibilityHidden(false)
+    /// on a plain stack brings back every picture hidden inside it.
+    func hiddenUnderSheet(_ covered: Bool) -> some View {
+        accessibilityElement(children: .contain)
+            .accessibilityHidden(covered)
+            .environment(\.coveredBySheet, covered)
     }
 }
