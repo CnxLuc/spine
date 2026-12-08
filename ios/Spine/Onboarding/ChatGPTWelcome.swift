@@ -55,8 +55,24 @@ private struct WelcomeSheet: ViewModifier {
 struct ChatGPTWelcomeView: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
+        // At the accessibility text sizes the notice is taller than its
+        // sheet, so the sheet opens at full height and scrolls.
+        Group {
+            if type.isAccessibilitySize {
+                ScrollView { notice }
+                    .scrollBounceBehavior(.basedOnSize)
+            } else {
+                notice
+            }
+        }
+        .presentationDetents([type.isAccessibilitySize ? .large : .height(400)])
+        .presentationBackground(palette.raised)
+    }
+
+    private var notice: some View {
         VStack(spacing: 18) {
             Image("ChatGPTLogo")
                 .resizable()
@@ -67,28 +83,28 @@ struct ChatGPTWelcomeView: View {
                 .font(.serif(25, weight: .semibold, relativeTo: .title2))
                 .foregroundStyle(palette.ink)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Text("Spine’s reading uses your ChatGPT plan and counts toward its limits. You can manage usage in your ChatGPT settings.")
-                .font(.system(size: 15.5))
+                .font(.callout)
                 .foregroundStyle(palette.ink2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button { dismiss() } label: {
                 Text("Got it")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.headline)
+                    .padding(.vertical, 8)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
+                    .frame(minHeight: 52)
                     .foregroundStyle(palette.bg)
                     .background(palette.ink, in: Capsule())
             }
             .buttonStyle(PressStyle())
             Link("Manage usage", destination: ChatGPTAccount.manageUsage)
-                .font(.system(size: 15, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(palette.ink2)
                 .padding(.bottom, 8)
         }
         .padding(.horizontal, 28)
-        .presentationDetents([.height(400)])
-        .presentationBackground(palette.raised)
     }
 }

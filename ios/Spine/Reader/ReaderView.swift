@@ -18,6 +18,7 @@ struct ReaderView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @Environment(\.openArticle) private var openArticle
+    @Environment(\.dynamicTypeSize) private var type
 
     @State private var controller = ReaderPool.take()
     @State private var sheet: ReaderSheet?
@@ -144,7 +145,10 @@ struct ReaderView: View {
         // The reader counts the piece itself, without its notes and references.
         if let words, words != record.words { library.update(record.id) { $0.words = words } }
         if let next = upNext {
-            controller.send("upNext", ["title": next.title, "source": next.source, "minutes": next.minutes ?? 0])
+            // The card shows its source line as it comes, so the line goes
+            // whole: "Noahpinion · 1 min left" for a piece already begun.
+            let line = [next.source, next.readingTime].compactMap { $0 }.joined(separator: " · ")
+            controller.send("upNext", ["title": next.title, "source": line])
             controller.onNext = { openArticle(next.id) }
         }
         withAnimation(.easeOut(duration: 0.3)) { shown = true }
@@ -182,20 +186,25 @@ struct ReaderView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             // How long is left, once the title has scrolled away. A tap shows
-            // the contents.
-            Button { sheet = .contents } label: {
-                Text(controller.meter.finished ? "Finished" : "\(controller.meter.left) min left")
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(palette.ink2)
-                    .contentTransition(.numericText())
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 32)
-                    .opacity(controller.pastTitle ? 1 : 0)
-                    .offset(y: controller.pastTitle ? 0 : 6)
+            // the contents. Until then it isn't there at all, so VoiceOver
+            // can't find it either: hiding it from VoiceOver in the bar didn't.
+            if controller.pastTitle {
+                Button { sheet = .contents } label: {
+                    Text(controller.meter.finished ? "Finished" : "\(controller.meter.left) min left")
+                        .font(.footnote.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(palette.ink2)
+                        .contentTransition(.numericText())
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(controller.meter.finished ? "Finished. Contents" : "\(Minutes.spoken(controller.meter.left)) left. Contents")
+                // A bar, like iOS's own: it grows only so far, and at the
+                // accessibility sizes a long press shows it large instead.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .accessibilityShowsLargeContentViewer()
+                .transition(.opacity.combined(with: .offset(y: 6)))
             }
-            .buttonStyle(.plain)
-            .disabled(!controller.pastTitle)
-            .accessibilityLabel(controller.meter.finished ? "Finished. Contents" : "\(controller.meter.left) minutes left. Contents")
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button { sheet = .appearance } label: {
@@ -231,9 +240,11 @@ struct ReaderView: View {
                 Button { controller.link = url } label: { Label("Open the original", systemImage: "safari") }
             }
         } label: {
-            Image(systemName: "ellipsis")
+            // A named label, not a label added outside the menu: the menu's
+            // own button takes its name from here.
+            Label("More", systemImage: "ellipsis")
+                .labelStyle(.iconOnly)
         }
-        .accessibilityLabel("More")
     }
 
     /// Paper behind the top controls, then a short fade, so text never runs
@@ -311,29 +322,44 @@ struct ReaderView: View {
         }
         .padding(.bottom, max(8, proxy.safeAreaInsets.bottom > 0 ? 2 : 12))
         .animation(.spring(duration: 0.4, bounce: 0.12), value: controller.ai)
+        // The card and the toast float over the page: past the first
+        // accessibility size they'd cover it, and the card's buttons would
+        // fall off the screen.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
-    /// What to read after this: the newest piece not read yet.
+    /// What to read after this: the newest piece not read yet. A preview read
+    /// as far as it goes stays unfinished, but has nothing more to offer.
     private var upNext: ArticleRecord? {
-        library.reading.first { $0.id != id && $0.state == .ready }
+        library.reading.first { $0.id != id && $0.state == .ready && $0.progress < 0.97 }
     }
 
     @ViewBuilder
     private var placeholder: some View {
         if let record, record.state == .failed {
+            // The likelier way out comes first: trying again when the page
+            // didn't load, Safari when it did but holds nothing Spine can read.
+            let kind = record.failureKind ?? .temporary
             VStack(spacing: 14) {
-                Text("No article here")
+                Text(kind == .noArticle ? "No article here" : "Couldn’t open this page")
                     .font(.serif(28, weight: .semibold, relativeTo: .title))
                     .foregroundStyle(palette.ink)
                 Text(record.failure ?? "Spine couldn’t find a piece of writing on this page.")
-                    .font(.system(size: 15))
+                    .font(.subheadline)
                     .foregroundStyle(palette.ink2)
                     .multilineTextAlignment(.center)
                 HStack(spacing: 10) {
-                    Button("Try again") { library.find(record.id) }
-                        .buttonStyle(.glassProminent)
-                    Button("Open in Safari") { controller.link = record.url }
-                        .buttonStyle(.glass)
+                    if kind == .temporary {
+                        Button("Try again") { library.find(record.id) }
+                            .buttonStyle(.glassProminent)
+                        Button("Open in Safari") { controller.link = record.url }
+                            .buttonStyle(.glass)
+                    } else {
+                        Button("Open in Safari") { controller.link = record.url }
+                            .buttonStyle(.glassProminent)
+                        Button("Try again") { library.find(record.id) }
+                            .buttonStyle(.glass)
+                    }
                 }
                 .padding(.top, 6)
             }
@@ -354,9 +380,12 @@ struct ReaderView: View {
     private func sheetContent(_ sheet: ReaderSheet) -> some View {
         switch sheet {
         case .appearance:
+            // At the accessibility text sizes its choices stand one above
+            // the other, so the sheet opens taller, can be pulled up, and
+            // scrolls.
             AppearanceSheet()
-                .presentationDetents([.height(300)])
-                .presentationBackgroundInteraction(.enabled(upThrough: .height(300)))
+                .presentationDetents(type.isAccessibilitySize ? [.medium, .large] : [.height(300)])
+                .presentationBackgroundInteraction(.enabled(upThrough: type.isAccessibilitySize ? .medium : .height(300)))
                 .presentationDragIndicator(.visible)
         case .notes:
             NotesSheet(
@@ -458,10 +487,10 @@ struct ToastView: View {
     var body: some View {
         HStack(spacing: 14) {
             Text(toast.message)
-                .font(.system(size: 14, weight: .medium))
+                .font(.subheadline.weight(.medium))
             if let label = toast.label {
                 Button(label) { onAction(toast.action) }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .underline()
             }
         }

@@ -9,15 +9,17 @@ struct AddLinkSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var clipboard = Clipboard()
+    @State private var notALink = false
     @FocusState private var focused: Bool
 
     private var url: URL? { Links.first(in: text) }
+    private static let notALinkHint = "This isn’t a link. Paste a web address, like example.com/essay."
 
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Paste the link to an essay, a post or a story. Spine finds the article and keeps it here.")
-                    .font(.system(size: 15))
+                    .font(.subheadline)
                     .foregroundStyle(palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
@@ -39,11 +41,20 @@ struct AddLinkSheet: View {
                         .accessibilityLabel("Clear")
                     }
                 }
-                .font(.system(size: 17))
+                .font(.body)
                 .padding(.horizontal, 14)
-                .frame(height: 52)
+                .frame(minHeight: 52)
                 .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
+                .onChange(of: text) { notALink = false }
+
+                // Once Add or Go found no link in what was typed.
+                if notALink {
+                    Text(Self.notALinkHint)
+                        .font(.footnote)
+                        .foregroundStyle(palette.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 HStack(spacing: 12) {
                     if clipboard.hasLink {
@@ -59,14 +70,15 @@ struct AddLinkSheet: View {
                     Spacer()
                     Button(action: submit) {
                         Text("Add")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.callout.weight(.semibold))
                             .padding(.horizontal, 22)
-                            .frame(height: 44)
+                            .frame(minHeight: 44)
                             .foregroundStyle(palette.bg)
                             .background(url == nil ? palette.ink4 : palette.ink, in: Capsule())
                     }
                     .buttonStyle(PressStyle())
-                    .disabled(url == nil)
+                    // Grey until there's a link, but a tap says why.
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 Spacer()
             }
@@ -87,7 +99,14 @@ struct AddLinkSheet: View {
     }
 
     private func submit() {
-        guard let url else { return }
+        guard let url else {
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            notALink = true
+            focused = true
+            Haptics.tap("warning")
+            AccessibilityNotification.Announcement(Self.notALinkHint).post()
+            return
+        }
         Haptics.tap("light")
         onAdd(url)
     }

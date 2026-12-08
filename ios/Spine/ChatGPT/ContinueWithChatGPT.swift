@@ -22,10 +22,12 @@ struct ContinueWithChatGPT: View {
                         .frame(width: 21, height: 21)
                 }
                 Text(title)
-                    .font(.system(size: 16.5, weight: .medium))
+                    .font(.callout.weight(.medium))
+                    .multilineTextAlignment(.center)
             }
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
+            .frame(minHeight: 52)
             .foregroundStyle(palette.isDark ? Color.black : Color.white)
             .background(palette.isDark ? Color.white : Color.black, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

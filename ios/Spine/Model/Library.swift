@@ -39,12 +39,13 @@ final class Library {
             .max { ($0.openedAt ?? .distantPast) < ($1.openedAt ?? .distantPast) }
     }
 
-    private var sorted: [ArticleRecord] {
-        articles.sorted { activity($0) > activity($1) }
-    }
+    private var sorted: [ArticleRecord] { Self.newestFirst(articles) }
 
-    private func activity(_ record: ArticleRecord) -> Date {
-        max(record.addedAt, record.openedAt ?? .distantPast)
+    /// Added or opened most recently first. Only the dates decide, so a piece
+    /// put back with Undo goes back where it was.
+    static func newestFirst(_ records: [ArticleRecord]) -> [ArticleRecord] {
+        func activity(_ record: ArticleRecord) -> Date { max(record.addedAt, record.openedAt ?? .distantPast) }
+        return records.sorted { activity($0) > activity($1) }
     }
 
     func record(_ id: String) -> ArticleRecord? {
@@ -108,7 +109,7 @@ final class Library {
     func find(_ id: String) {
         guard !working.contains(id), let record = record(id) else { return }
         working.insert(id)
-        update(id) { $0.state = .finding; $0.failure = nil }
+        update(id) { $0.state = .finding; $0.failure = nil; $0.failureKind = nil }
         Task {
             defer { working.remove(id) }
             do {
@@ -120,10 +121,11 @@ final class Library {
                 }
                 if content == nil {
                     var address = record.url
+                    var page: Fetcher.Page?
+                    // What kept the fetch from the page, when nothing answered it.
+                    var unreachable: Error?
                     do {
-                        let page = try await Fetcher.page(for: record.url)
-                        address = page.url
-                        content = try await Extractor.shared.extract(html: page.html, url: page.url)
+                        page = try await Fetcher.page(for: record.url)
                     } catch FetchError.status(let code) where [401, 402, 403, 429].contains(code) || code >= 500 {
                         // Bot walls, like Cloudflare's, and rate limits turn a
                         // plain request away but often let a browser in: the
@@ -135,12 +137,24 @@ final class Library {
                     } catch let error as FetchError {
                         throw error
                     } catch {
-                        // Some sites only answer a browser: the renderer below is one.
+                        // Some sites only answer a browser, and http pages were
+                        // asked for over https: the renderer below is a browser,
+                        // and asks for the address as given.
                         log.notice("Fetching failed, rendering instead: \(error.localizedDescription, privacy: .public)")
+                        unreachable = error
+                    }
+                    if let page {
+                        address = page.url
+                        content = try await Extractor.shared.extract(html: page.html, url: page.url)
                     }
                     // Pages that build their article with scripts: let them run.
-                    if content == nil, let rendered = try? await Renderer.shared.render(address) {
-                        content = try await Extractor.shared.extract(html: rendered, url: address)
+                    if content == nil {
+                        if let rendered = try? await Renderer.shared.render(address) {
+                            content = try await Extractor.shared.extract(html: rendered, url: address)
+                        } else if let unreachable, shared == nil {
+                            // Nothing got the page, so nobody knows if it has an article.
+                            throw unreachable
+                        }
                     }
                 }
                 guard let content else {
@@ -149,29 +163,37 @@ final class Library {
                         $0.failure = refused
                             ? "This site didn’t let Spine in. Open the article in Safari, then share it to Spine."
                             : "Spine couldn’t find an article on this page."
+                        $0.failureKind = refused ? .unreadable : .noArticle
                     }
                     return
                 }
                 try write(JSONSerialization.data(withJSONObject: content.json), id, "article.json")
-                update(id) { record in
-                    record.title = content.string("title") ?? record.title
-                    record.site = content.string("siteName") ?? record.site
-                    record.host = content.string("host") ?? record.host
-                    record.byline = content.string("byline")
-                    record.published = content.string("published")
-                    record.excerpt = content.string("summary")
-                    record.favicon = content.string("favicon").flatMap(URL.init(string:))
-                    record.image = content.string("image").flatMap(URL.init(string:))
-                    record.words = content.words
-                    record.state = .ready
-                }
+                update(id) { $0.fill(from: content) }
             } catch {
                 log.error("Finding \(record.url.absoluteString, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                let failure = Self.failure(error)
                 update(id) {
                     $0.state = .failed
-                    $0.failure = (error as? LocalizedError)?.errorDescription ?? "Spine couldn’t open this page. Check your connection and try again."
+                    $0.failure = failure.message
+                    $0.failureKind = failure.kind
                 }
             }
+        }
+    }
+
+    /// What the reader is told when finding the article failed with error.
+    static func failure(_ error: Error) -> (message: String, kind: ArticleRecord.Failure) {
+        let description = (error as? LocalizedError)?.errorDescription
+        switch error {
+        case is URLError:
+            // No connection, or the site didn't answer. URLError has no
+            // description of its own.
+            return ("Spine couldn’t reach the site. Check your connection and try again.", .temporary)
+        case FetchError.unsupported, FetchError.status(404), FetchError.status(410):
+            // A PDF, or a page that's gone: trying again finds the same.
+            return (description ?? "Spine can’t read this link.", .unreadable)
+        default:
+            return (description ?? "Spine couldn’t open this page. Try again.", .temporary)
         }
     }
 
@@ -266,10 +288,7 @@ final class Library {
         var position: [String: Any] = ["ratio": ratio, "at": Date().timeIntervalSince1970]
         if let n { position["n"] = n }
         if let data = try? JSONSerialization.data(withJSONObject: position) { try? write(data, id, "position.json") }
-        update(id) { record in
-            record.progress = ratio
-            if ratio > 0.985 && record.finishedAt == nil { record.finishedAt = Date() }
-        }
+        update(id) { $0.read(to: ratio) }
     }
 
     private func read(_ id: String, _ name: String) -> Data? {
@@ -297,9 +316,7 @@ final class Library {
         }
         guard let data = try? Data(contentsOf: indexURL) else { return }
         do {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            articles = try decoder.decode([ArticleRecord].self, from: data)
+            articles = try Self.decodeIndex(data)
         } catch {
             log.error("The library index couldn’t be read: \(error.localizedDescription, privacy: .public)")
         }
@@ -318,10 +335,29 @@ final class Library {
 
     func saveNow() {
         saveTask?.cancel()
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(articles) else { return }
+        guard let data = try? Self.encodeIndex(articles) else { return }
         try? data.write(to: indexURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// The index keeps each date to the microsecond, as seconds since 2001,
+    /// so pieces added in the same second come back in the order they went
+    /// in. ISO 8601 text keeps whole seconds, or milliseconds at most, and
+    /// several shares picked up at once are added within one.
+    static func encodeIndex(_ records: [ArticleRecord]) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .deferredToDate
+        return try encoder.encode(records)
+    }
+
+    /// Reads the index, and an index saved before, with its dates as ISO 8601 text.
+    static func decodeIndex(_ data: Data) throws -> [ArticleRecord] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let value = try decoder.singleValueContainer()
+            if let seconds = try? value.decode(Double.self) { return Date(timeIntervalSinceReferenceDate: seconds) }
+            return try Date(value.decode(String.self), strategy: .iso8601)
+        }
+        return try decoder.decode([ArticleRecord].self, from: data)
     }
 
     /// Clears everything, for a fresh start in tests.

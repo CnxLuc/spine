@@ -66,6 +66,9 @@ node ios/web/test/look.mjs <url> [name]               # the reader in WebKit, at
 node ios/web/test/stand-in.mjs --notes=<saved.json>   # a stand-in for OpenAI, for the simulator
 node --test ios/tools/asc.test.mjs                    # the App Store Connect tool, against a fake
 ios/tools/check-app.sh <Spine.app or .xcarchive>      # what App Store Connect checks for
+ios/tools/typecheck.sh                                # the Swift, on a Mac without Xcode's iOS platform
+ios/tools/typecheck-unit-tests.sh                     # the unit tests, the same way
+ios/tools/typecheck-ui-tests.sh                       # the UI tests, the same way
 xcodebuild -project ios/Spine.xcodeproj -scheme Spine \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test
 ```
@@ -79,6 +82,8 @@ gh run list --workflow iPhone --branch <branch>
 gh run view <run id> --log-failed
 gh run download <run id>
 ```
+
+Each run also publishes its screenshots and logs to the branch `ci-evidence/<branch>`, so they can be read without signing in to GitHub. `ios/tools/ci-evidence.sh <branch> <folder>` waits for the evidence of the checked-out commit and extracts it.
 
 ## Send a build to TestFlight
 
