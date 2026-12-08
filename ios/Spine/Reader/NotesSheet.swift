@@ -78,8 +78,10 @@ struct NotesSheet: View {
                         .font(.headline)
                         .foregroundStyle(palette.accent)
                         .symbolEffect(.pulse, options: .repeating, isActive: ai.working)
+                        // Grows only as far as still fits its 40-point tile.
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
-                .frame(minWidth: 40, minHeight: 40)
+                .frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(headline)
                         .font(.serif(21, weight: .semibold, relativeTo: .title3))
