@@ -379,14 +379,15 @@ body.demo .kicker {
   color: var(--ink-2);
 }
 
-/* The next piece, after this one's credits. */
+/* The next piece, after this one's credits. Like the card, the gap above it
+   keeps its size whatever the reading size. */
 .doc-foot .up-next {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
   width: 100%;
-  margin: 2.4em 0 0;
+  margin: 31.2px 0 0;
   padding: 18px 20px 19px;
   border-radius: 18px;
   background: var(--note);

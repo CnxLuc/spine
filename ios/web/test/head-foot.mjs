@@ -1,8 +1,9 @@
 // Checks that the small lines above and below a piece, its kicker, byline and
 // foot, grow with the reading size as its text does, keep their sizes at the
 // default size, 19, and still fit the column, long site names and authors
-// too. In WebKit at iPhone size, with the sample essay, up to iOS's largest
-// text sizes.
+// too. The Up next card after the foot keeps its size, and so does the gap
+// above it. In WebKit at iPhone size, with the sample essay, up to iOS's
+// largest text sizes.
 //
 //   node ios/web/build.mjs --dev && node ios/web/test/head-foot.mjs
 import { webkit } from 'playwright';
@@ -23,6 +24,8 @@ const pieces = [
 const sizes = [19, 23, 30, 40, 53, 59];
 // Each line's size, in points, at the default reading size.
 const DEFAULT = { kicker: 11.5, icon: 16, byline: 13.5, end: 20, foot: 13 };
+// The gap above the Up next card, in points, at every reading size.
+const UP_NEXT_GAP = 31.2;
 
 const browser = await webkit.launch();
 const page = await browser.newPage({ viewport: { width: 402, height: 874 } });
@@ -40,6 +43,7 @@ for (const [p, content] of pieces.entries()) {
     const found = await page.evaluate(
       async ({ content, size }) => {
         window.spine.command('open', { content, settings: { size, lens: 'read', autoRead: false }, access: {}, insets: { top: 110, bottom: 104 } });
+        window.spine.command('upNext', { title: 'Machines of Loving Grace', source: 'darioamodei.com', minutes: 52 });
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
         const column = document.querySelector('.doc-body').getBoundingClientRect();
         const font = selector => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize);
@@ -57,6 +61,7 @@ for (const [p, content] of pieces.entries()) {
             foot: font('.doc-foot .source'),
           },
           past: Object.fromEntries(['.kicker', '.doc-byline', '.doc-foot .source', '.doc-foot .credit'].map(selector => [selector, past(selector)])),
+          upNextGap: (card => card.getBoundingClientRect().top - card.previousElementSibling.getBoundingClientRect().bottom)(document.querySelector('.up-next')),
         };
       },
       { content, size },
@@ -70,15 +75,16 @@ for (const [p, content] of pieces.entries()) {
       }
     }
     for (const [selector, px] of Object.entries(found.past)) if (px > 1) problems.push(`${selector} runs ${px}px past the column`);
+    if (Math.abs(found.upNextGap - UP_NEXT_GAP) > 0.5) problems.push(`the gap above Up next is ${found.upNextGap.toFixed(1)}px, not ${UP_NEXT_GAP}`);
     const line = `size ${String(size).padStart(2)}, ${content.meta.siteName}: ${Object.entries(found.sizes)
       .map(([part, px]) => `${part} ${px === null ? '-' : px.toFixed(1)}`)
-      .join(', ')}`;
+      .join(', ')}, gap above Up next ${found.upNextGap.toFixed(1)}`;
     if (problems.length) failures.push(`${line}: ${problems.join('; ')}`);
     console.log(`${problems.length ? '✗' : '✓'} ${line}${problems.length ? `: ${problems.join('; ')}` : ''}`);
   }
 }
 await browser.close();
 if (failures.length) {
-  console.log(`\n${failures.length} sizes leave the small lines behind or past the column`);
+  console.log(`\n${failures.length} sizes get the lines above or below the piece wrong`);
   process.exit(1);
 }
