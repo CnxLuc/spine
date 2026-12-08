@@ -94,7 +94,7 @@ struct LensBar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.label)
-        .accessibilityValue(details.minutes.map { "\($0) minutes" } ?? (details.waiting ? "Getting ready" : "Not available yet"))
+        .accessibilityValue(details.minutes.map(Minutes.spoken) ?? (details.waiting ? "Getting ready" : "Not available yet"))
         .accessibilityHint(item.about)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         // Holding Skim shows its key sentences, so Skim keeps its long press.
@@ -107,6 +107,13 @@ private struct LargeContentViewer: ViewModifier {
 
     func body(content: Content) -> some View {
         if shown { content.accessibilityShowsLargeContentViewer() } else { content }
+    }
+}
+
+/// A number of minutes as VoiceOver says it: “1 minute”, “5 minutes”.
+enum Minutes {
+    static func spoken(_ count: Int) -> String {
+        count == 1 ? "1 minute" : "\(count) minutes"
     }
 }
 
