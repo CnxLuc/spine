@@ -70,7 +70,7 @@ nonisolated struct ReadError: LocalizedError {
 /// One read on the reader's plan, through OpenAI's Responses API: the reply
 /// streams back as text, then completes or fails.
 enum ChatGPTClient {
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 180
         configuration.timeoutIntervalForResource = 900
@@ -85,8 +85,22 @@ enum ChatGPTClient {
         let model: String
     }
 
-    static func read(kind: String, user: String, onDelta: @escaping (String) -> Void) async throws -> Reply {
-        let account = ChatGPTAccount.shared
+    /// Once OpenAI says the plan can't be used in apps like Spine, it asks
+    /// apps not to send the same request again: Spine sends none until the
+    /// reader signs in again.
+    static func read(kind: String, user: String, account: ChatGPTAccount = .shared, session: URLSession = ChatGPTClient.session,
+                     onDelta: @escaping (String) -> Void) async throws -> Reply {
+        if account.planRefused { throw ReadError.notEligible }
+        do {
+            return try await ask(kind: kind, user: user, account: account, session: session, onDelta: onDelta)
+        } catch let error as ReadError where error.code == ReadError.notEligible.code {
+            account.refusePlan()
+            throw error
+        }
+    }
+
+    private static func ask(kind: String, user: String, account: ChatGPTAccount, session: URLSession,
+                            onDelta: @escaping (String) -> Void) async throws -> Reply {
         guard let system = Prompts.shared.systems[kind], let schema = Prompts.shared.schemas[kind] else {
             throw ReadError(code: "request", message: "Spine doesn’t know that kind of request.")
         }

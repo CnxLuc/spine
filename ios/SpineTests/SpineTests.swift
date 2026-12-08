@@ -63,6 +63,25 @@ final class SpineTests: XCTestCase {
         XCTAssertEqual(SignInError.plan.localizedDescription, plan.message)
     }
 
+    /// OpenAI asks apps not to repeat a request it turned down because the
+    /// plan can't be used. The next read stops in Spine, and OpenAI hears
+    /// nothing more until the reader signs in again.
+    func testAPlanTurnedDownIsNotAskedAgain() async {
+        let account = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture,
+                                                   models: [.init(slug: "gpt-5", name: "GPT-5")], modelsAt: Date()))
+        let session = Stub.session([.init(status: 403, json: ["error": ["code": "subscription_sharing_user_not_eligible"]])])
+        XCTAssertFalse(account.planRefused)
+        for _ in 1...2 {
+            await XCTAssertReadError("chatgpt-plan") {
+                _ = try await ChatGPTClient.read(kind: "notes", user: "An article", account: account, session: session) { _ in }
+            }
+        }
+        XCTAssertTrue(account.planRefused)
+        XCTAssertEqual(Stub.tokens(), ["Bearer at"], "Spine asked OpenAI the same thing again")
+        // Signed out, the refusal goes with the sign-in.
+        XCTAssertFalse(ChatGPTAccount(record: .init(clientId: "c", planRefused: true)).planRefused)
+    }
+
     /// A failed sign-in shows OpenAI's reason, not "The operation couldn't be
     /// completed (TokenError error 1)".
     func testTokenErrorsSayWhatWentWrong() {
