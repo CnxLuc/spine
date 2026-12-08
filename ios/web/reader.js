@@ -169,6 +169,7 @@ export class MobileReader {
     this.pastTitle = false;
     this.meter = '';
     this.readToEnd = false;
+    this.finished = false;
     this.section = null;
   }
 
@@ -814,10 +815,13 @@ export class MobileReader {
     const left = Math.max(0, Math.round(total * (1 - fraction)));
     // The end of a preview isn't the end of the piece, and an end the person
     // didn't scroll to, as after a change of lens, isn't read. Once she has
-    // read to it, the end stays finished in every lens.
+    // read to it, the end stays finished in every lens. A piece that says
+    // Finished keeps saying it wherever the reader itself puts the page, as a
+    // change of lens at the end does, until she scrolls.
     const end = fraction > END && !this.article.meta.preview;
     if (end && !this.placed) this.readToEnd = true;
-    const finished = end && this.readToEnd;
+    const finished = end ? this.readToEnd : this.placed && this.finished;
+    this.finished = finished;
     const meter = `${Math.round(fraction * 100)}|${left}|${finished}`;
     if (meter === this.meter) return;
     this.meter = meter;
@@ -882,6 +886,8 @@ export class MobileReader {
 
   scrollToTop() {
     this.quiet(900);
+    // The person chose to start over: the top bar says what's left again.
+    this.placed = false;
     window.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'instant' : 'smooth' });
   }
 

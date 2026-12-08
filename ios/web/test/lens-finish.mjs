@@ -11,7 +11,12 @@
 // checked too, from the chapter where the first testers met "Finished", and,
 // with Dario Amodei's essay (dario.mjs), from bulleted chapters at the
 // largest reading sizes, where a list indents its text far in, and from the
-// footnotes at the end, which have no sentences.
+// footnotes at the end, which have no sentences. From near the end of Dario's
+// essay, no change of lens, in any of the 12 directions, finishes it. And a
+// piece read to its end keeps saying Finished after a change of lens made
+// there, however far from the end the new lens leaves the page, until the
+// person scrolls back herself: the sample essay, in all 12 directions. Going
+// back to the top from the contents, she sees what's left again.
 //
 //   node ios/web/build.mjs --dev && node ios/web/test/lens-finish.mjs
 import assert from 'node:assert/strict';
@@ -259,8 +264,8 @@ await heard();
 // Changes of lens from a long piece, at a reading size, from a place in it:
 // a share of the way into a section, or into the notes at the end. Whether
 // the app heard Finished or a position past the end before she leaves.
-const fromPlace = async ({ content, notes, size, section, notesAt, depth, to }) => {
-  await command('open', { content, notes, settings: { lens: 'read', size, autoRead: false }, access: {}, insets });
+const fromPlace = async ({ content, notes, size, section, notesAt, depth, from = 'read', to }) => {
+  await command('open', { content, notes, settings: { lens: from, size, autoRead: false }, access: {}, insets });
   await page.waitForTimeout(500);
   await page.evaluate(
     ({ section, notesAt, depth, insets }) => {
@@ -299,6 +304,18 @@ for (const to of ['supercut', 'outline']) {
     finishes.push([`Dario’s essay at size 19, Read to ${to} ${notesAt * 100}% into the footnotes`, await fromPlace({ ...long, size: 19, notesAt, to })]);
   }
 }
+// Every change of lens, from near the end of Dario's essay at the default
+// size: into the footnotes, or, in the outline, which folds them to their
+// heading and ends within a screen of the last chapter, into the chapter
+// before it.
+const LENSES = ['read', 'skim', 'supercut', 'outline'];
+const directions = LENSES.flatMap(from => LENSES.filter(to => to !== from).map(to => [from, to]));
+// The last section with a note of its own: the footnotes have none.
+const lastChapter = Math.max(...Object.keys(long.notes.notes.sections).map(Number));
+for (const [from, to] of directions) {
+  const place = from === 'outline' ? { section: lastChapter - 1, depth: 0.5 } : { notesAt: 0.6 };
+  finishes.push([`Dario’s essay at size 19, ${from} to ${to} ${from === 'outline' ? 'halfway into the chapter before the last' : '60% into the footnotes'}`, await fromPlace({ ...long, size: 19, ...place, from, to })]);
+}
 for (const [name, result] of finishes) {
   console.log(`${name}:`, JSON.stringify(result));
   await check(`${name} finishes nothing`, () => {
@@ -307,6 +324,55 @@ for (const [name, result] of finishes) {
     assert.ok(result.furthest <= END, `saved ${result.furthest}`);
   });
 }
+
+// Every change of lens, from the end of the sample essay at the default
+// size, read to there in the lens it changes from. However far from the end
+// the new lens leaves the page, the top bar keeps saying Finished, until she
+// scrolls back herself.
+for (const [from, to] of directions) {
+  await command('open', { content: essay, notes: essayNotes, settings: { lens: from, size: 19, autoRead: false }, access: {}, insets });
+  await page.waitForTimeout(400);
+  await heard();
+  await scrollTo('end');
+  await rest();
+  const readToEnd = await heard();
+  await command('lens', { lens: to });
+  await rest();
+  const changed = await heard();
+  await scrollTo(await page.evaluate(() => Math.round(0.5 * (document.scrollingElement.scrollHeight - innerHeight))));
+  await rest();
+  const back = await heard();
+  await command('close');
+  await heard();
+  console.log(`the sample, read to the end in ${from}, then ${to} there, then back:`, JSON.stringify(readToEnd), JSON.stringify(changed), JSON.stringify(back));
+  await check(`the sample, read to the end in ${from}, still says Finished after the change to ${to} there, until she scrolls back`, () => {
+    assert.equal(readToEnd.lastMeter, true, 'reading to the end didn’t finish it');
+    assert.equal(changed.unfinished, false, `the top bar stopped saying Finished, at ${changed.at.toFixed(4)}`);
+    assert.equal(back.lastMeter, false, `the top bar still says Finished, back at ${back.at.toFixed(4)}`);
+  });
+}
+
+// Read to the end, she goes back to the top from the contents, at once with
+// Reduce Motion on: the top bar says what's left again.
+await page.emulateMedia({ reducedMotion: 'reduce' });
+await command('open', { content: essay, notes: essayNotes, settings: { lens: 'read', size: 19, autoRead: false }, access: {}, insets });
+await page.waitForTimeout(400);
+await heard();
+await scrollTo('end');
+await rest();
+const finishedThere = await heard();
+await command('top');
+await rest();
+const startedOver = await heard();
+await command('close');
+await heard();
+await page.emulateMedia({ reducedMotion: null });
+console.log('the sample, read to the end, then back to the top:', JSON.stringify(finishedThere), JSON.stringify(startedOver));
+await check('the sample, read to the end, then back to the top from the contents, no longer says Finished', () => {
+  assert.equal(finishedThere.lastMeter, true, 'reading to the end didn’t finish it');
+  assert.ok(startedOver.at < 0.01, `at ${startedOver.at.toFixed(4)}`);
+  assert.equal(startedOver.lastMeter, false);
+});
 
 await browser.close();
 console.log(results.join('\n'));
