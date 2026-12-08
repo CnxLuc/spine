@@ -9,6 +9,9 @@ import XCTest
 /// The tests run in order, as one evening: each picks up the library the one
 /// before it left. The last one empties the simulator again, as the tests
 /// after this class expect.
+///
+/// Each log line that starts with CHECK says whether a problem testers found
+/// on 8 December is gone, still there, or can't be told from this run.
 final class LibraryJourney: Journey {
     static let addresses = [
         "https://www.noahpinion.blog/p/humanity-was-hitting-a-wall-before",
@@ -27,11 +30,17 @@ final class LibraryJourney: Journey {
     /// A piece whose site keeps most of it for subscribers.
     static let teaserPick = ["Stratechery", "re:Invent", "Structural Security"]
     static let deletePick = ["LessWrong", "Cat-Belling", "cat belling", "FDT"]
+    /// The piece that began partway down its story on 8 December.
+    static let arsPick = ["Ars Technica", "space weapon"]
+    /// Le Monde, Noahpinion and Stratechery keep most of the piece for subscribers.
+    static let subscriberPicks = halfwayPick + endPick + teaserPick
     static let sample = "Self-Reliance"
     static let lensNames = ["Read", "Skim", "Supercut", "Outline"]
 
     /// The words that found the article he reads halfway, for the later tests.
     @MainActor static var halfwayKey = "Noahpinion"
+    /// The rows as Spine first lists them, top to bottom, for the next launch to keep.
+    @MainActor static var firstOrder: [String] = []
 
     // MARK: The evening
 
@@ -67,6 +76,7 @@ final class LibraryJourney: Journey {
         shot("further down the library")
         for label in visibleRows() where !seen.contains(label) { seen.append(label) }
         note("Every row, top to bottom, \(seconds(since: opened)) s after opening:\n" + seen.joined(separator: "\n"))
+        Self.firstOrder = seen
 
         XCTAssertEqual(findingCount(), 0, "Rows were still finding their article \(seconds(since: opened)) s after opening")
         let notReady = seen.filter { !isReady($0) }
@@ -74,6 +84,77 @@ final class LibraryJourney: Journey {
         XCTAssertEqual(seen.count, 7, "Expected the six articles and the sample, saw \(seen.count) rows")
         let leMonde = seen.first { $0.localizedCaseInsensitiveContains("Le Monde") || $0.localizedCaseInsensitiveContains("data centers") || $0.localizedCaseInsensitiveContains("lemonde") }
         note("Le Monde's row: \(leMonde ?? "not found")")
+
+        // Ars Technica's piece from its first paragraph: about 850 words, not
+        // the 480 after its first ad.
+        let ars = seen.first { $0.localizedCaseInsensitiveContains("Ars Technica") || $0.localizedCaseInsensitiveContains("space weapon") }
+        let arsMinutes = ars.flatMap { label -> Int? in
+            guard let range = label.range(of: #"\d+(?= min)"#, options: .regularExpression) else { return nil }
+            return Int(label[range])
+        }
+        note("Ars Technica's row: \(ars ?? "not found")")
+        XCTAssertGreaterThanOrEqual(arsMinutes ?? 0, 4, "Ars Technica's piece reads in \(arsMinutes ?? 0) min: it starts partway down")
+        check("[1] Ars Technica's piece starts partway down (its row)", gone: ars == nil ? nil : (arsMinutes ?? 0) >= 4,
+              "the row says \(arsMinutes.map { "\($0) min" } ?? "no time"); the whole piece takes about 4")
+
+        // Three of the six are kept for subscribers: their rows say Preview,
+        // and no other row does.
+        var previews: [String] = []
+        for (site, words) in [("Le Monde", Self.endPick), ("Noahpinion", Self.halfwayPick), ("Stratechery", Self.teaserPick)] {
+            let row = seen.first { label in words.contains { label.localizedCaseInsensitiveContains($0) } }
+            if let row, Self.parts(row).contains("Preview") { previews.append(site) }
+        }
+        let wholeSayingPreview = seen.filter { label in
+            Self.parts(label).contains("Preview") && !Self.subscriberPicks.contains { label.localizedCaseInsensitiveContains($0) }
+        }
+        check("[0] subscriber-only pieces look complete (their rows)", gone: previews.count == 3 && wholeSayingPreview.isEmpty,
+              "rows that say Preview: \(previews), of Le Monde, Noahpinion and Stratechery; whole pieces that say Preview: \(wholeSayingPreview)")
+        XCTAssertEqual(previews.count, 3, "Only \(previews) of Le Monde, Noahpinion and Stratechery say Preview on their row")
+        XCTAssertTrue(wholeSayingPreview.isEmpty, "Whole pieces say Preview: \(wholeSayingPreview)")
+        let signInPrompt = leMonde?.contains("Cet article vous est offert") == true
+        check("[0] Le Monde's row shows the site's sign-in prompt", gone: leMonde == nil ? nil : !signInPrompt, "Le Monde's row: \(leMonde ?? "not found")")
+        XCTAssertFalse(signInPrompt, "Le Monde's row still shows the site's sign-in prompt")
+
+        // The Ethereum blog writes its summary in Markdown.
+        let ethereum = seen.first { $0.localizedCaseInsensitiveContains("Ethereum") || $0.localizedCaseInsensitiveContains("Devcon") }
+        let starred = seen.filter { $0.contains("*") }
+        check("[6] stray asterisk in the Ethereum row", gone: ethereum == nil ? nil : starred.isEmpty,
+              "Ethereum's row: \(ethereum ?? "not found"); rows with a star: \(starred)")
+        XCTAssertTrue(starred.isEmpty, "Rows with a Markdown star: \(starred)")
+
+        // The line under the title counts the pieces he can read: a link
+        // Spine couldn't open isn't one.
+        scrollListToTop()
+        let line = headerLine()
+        let failed = seen.filter { !isReady($0) && !$0.contains("Finding the article") }
+        let readable = seen.count - failed.count
+        let counted = line.flatMap { Self.piecesToRead($0) }
+        let count = counted.map { String($0) } ?? "nothing"
+        note("The line under the title: \(line ?? "none")")
+        check("failed links count as pieces to read", gone: failed.isEmpty ? nil : counted == readable,
+              failed.isEmpty
+                  ? "every link loaded, so no failed link could be counted; the line counts \(count) and \(readable) rows can be read"
+                  : "the line counts \(count); \(readable) rows can be read and \(failed.count) failed")
+        XCTAssertEqual(counted, readable, "The line under the title, “\(line ?? "none")”, doesn't count the \(readable) pieces he can read")
+    }
+
+    /// At the end of a piece its site keeps for subscribers: Spine says it has
+    /// only the part the site shows everyone, and doesn't call it finished.
+    /// walls are the site's own sign-in and subscription lines, which stay
+    /// out of the piece.
+    @MainActor
+    func expectPreviewEnd(_ end: Page, site: String, walls: [String] = []) {
+        let preview = staticText(containing: "shows everyone").exists
+        note("At the end of \(site)'s piece, the note that Spine has only a preview: \(preview)")
+        XCTAssertTrue(preview, "No word at the end that Spine has only the part \(site) shows everyone")
+        XCTAssertFalse(end.meter?.hasPrefix("Finished") == true, "The top bar says Finished at the end of a preview: \(end.meter ?? "no meter")")
+        let said = preview ? staticText(containing: "shows everyone").label : ""
+        let namesSite = said.localizedCaseInsensitiveContains(site)
+        let left = walls.filter { inThePage($0) }
+        XCTAssertTrue(left.isEmpty, "\(site)'s own sign-in or subscription lines are still in the piece: \(left)")
+        let finished = end.meter?.hasPrefix("Finished") == true
+        check("[0] \(site) looks complete and is marked Finished (the reader)", gone: preview && namesSite && !finished && left.isEmpty,
+              "the note at the end: “\(said)”; the top bar: “\(end.meter ?? "hidden")”; the site's own lines still in the piece: \(left)")
     }
 
     @MainActor
@@ -83,6 +164,21 @@ final class LibraryJourney: Journey {
         XCTAssertTrue(addButton.waitForExistence(timeout: 30), "The library never showed")
         sleep(1)
         shot("library, later that evening")
+        let reopened = allRows(shooting: "library, later that evening")
+        note("Opened again, top to bottom:\n" + reopened.joined(separator: "\n"))
+        // The same order as when the pieces came in, newest first, with the
+        // sample essay he didn't add at the bottom.
+        if Self.firstOrder.isEmpty {
+            check("[2] pieces added at once lose their order on reopening", gone: nil, "the first launch's order wasn't recorded")
+        } else {
+            let first = Self.firstOrder.map { title(of: $0) }
+            let now = reopened.map { title(of: $0) }
+            let sampleLast = reopened.last?.contains(Self.sample) == true
+            check("[2] pieces added at once lose their order on reopening", gone: now == first && sampleLast,
+                  "as they came in: \(first); opened again: \(now)")
+            XCTAssertEqual(now, first, "The library's order changed when Spine opened again")
+            XCTAssertTrue(sampleLast, "The sample essay isn't at the bottom: \(reopened.last ?? "no rows")")
+        }
         guard let found = findRow(preferring: Self.halfwayPick) else {
             XCTFail("No article was ready to read")
             printNativeTree("library with nothing to read")
@@ -100,8 +196,10 @@ final class LibraryJourney: Journey {
         }
         sleep(2)
         shot("the article opens")
-        note("Opened: \(page().summary)")
+        let start = page()
+        note("Opened: \(start.summary)")
         printNativeTree("reader")
+        checkUpNext(start.upNext, after: "Noahpinion")
 
         // ChatGPT offers to read it with him. Tonight he just reads.
         if staticText(containing: "Let ChatGPT read this with you").exists {
@@ -119,6 +217,7 @@ final class LibraryJourney: Journey {
         let halfway = page()
         note("About halfway, the bars back: \(halfway.summary)")
         shot("the bars come back")
+        checkSpokenMinutes(halfway, at: "halfway through Noahpinion")
 
         // He stops there for now.
         goBack()
@@ -126,8 +225,14 @@ final class LibraryJourney: Journey {
         shot("back in the library")
         note("Library: \(visibleRows())")
 
-        // Later still, he picks it up again.
+        // Later still, he picks it up again. The card is at the top of the
+        // list, above where he left it if he opened the piece further down.
         let resume = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue reading")).firstMatch
+        if !resume.waitForExistence(timeout: 2) {
+            scrollListToTop()
+            shot("the top of the library")
+            note("Library, from the top: \(visibleRows())")
+        }
         if resume.waitForExistence(timeout: 5) {
             note("Continue reading: \(resume.label)")
             resume.tap()
@@ -142,6 +247,7 @@ final class LibraryJourney: Journey {
         let again = page()
         note("Opened again: \(again.summary); said it picked up: \(picked)")
         XCTAssertTrue(picked, "No word that it picked up where he left off")
+        checkSpokenMinutes(again, at: "Noahpinion opened again")
         if let before = halfway.offset, let after = again.offset {
             note("Before closing he was \(Int(before)) pt down; it opened \(Int(after)) pt down")
             XCTAssertLessThan(abs(before - after), 600, "It didn't open where he left off")
@@ -158,6 +264,10 @@ final class LibraryJourney: Journey {
         XCTAssertTrue(addButton.waitForExistence(timeout: 30), "The library never showed")
         sleep(1)
         shot("library")
+        // The piece he began waits at the top, with the time it has left.
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue reading")).firstMatch
+        let cardLabel = card.waitForExistence(timeout: 3) ? card.label : nil
+        note("Continue reading: \(cardLabel ?? "no card")")
         guard let found = findRow(preferring: Self.endPick, avoiding: [Self.halfwayKey]) else {
             XCTFail("No other article was ready to read")
             printNativeTree("library with nothing else to read")
@@ -173,14 +283,16 @@ final class LibraryJourney: Journey {
         }
         sleep(2)
         shot("another article opens")
-        note("Opened: \(page().summary)")
+        let start = page()
+        note("Opened: \(start.summary)")
+        checkSpokenMinutes(start, at: "Le Monde opens")
 
         // He reads it all the way down.
         let end = scrollToTheEnd()
         sleep(1)
         shot("the end of the article")
         note("At the end: \(end.summary)")
-        XCTAssertTrue(end.meter?.hasPrefix("Finished") == true, "The top bar doesn't say Finished at the end: \(end.meter ?? "no meter")")
+        expectPreviewEnd(end, site: "Le Monde", walls: ["Il vous reste", "La suite est réservée", "Se connecter", "Inscrivez-vous", "connectez-vous"])
 
         // What comes next.
         let upNext = upNextButton()
@@ -190,7 +302,22 @@ final class LibraryJourney: Journey {
             goBack()
             return
         }
-        note("Up next: \(upNext.label)")
+        let nextLabel = upNext.label
+        note("Up next: \(nextLabel)")
+        checkUpNext(nextLabel, after: "Le Monde")
+        // When it's the piece he began, it says how long is left, as the
+        // library's card does.
+        if let cardLabel, nextLabel.localizedCaseInsensitiveContains(title(of: cardLabel)) {
+            let cardLeft = minutesLeft(in: cardLabel)
+            let nextLeft = minutesLeft(in: nextLabel)
+            check("[4] Up next shows a half-read piece's full length", gone: nextLeft != nil && nextLeft == cardLeft,
+                  "Up next: “\(nextLabel)”; the library's card: “\(cardLabel)”")
+            XCTAssertNotNil(nextLeft, "Up next shows the whole length of a piece he's begun: \(nextLabel)")
+            XCTAssertEqual(nextLeft, cardLeft, "Up next and the library's card disagree on the time left")
+        } else {
+            check("[4] Up next shows a half-read piece's full length", gone: nil,
+                  "Up next isn't the piece he began: “\(nextLabel)”; the library's card: “\(cardLabel ?? "none")”")
+        }
         upNext.tap()
         // The word that it picked up his place shows for a few seconds only.
         let picked = staticText(containing: "Picked up where you left off").waitForExistence(timeout: 10)
@@ -208,6 +335,9 @@ final class LibraryJourney: Journey {
         sleep(1)
         shot("the end of the next one")
         note("At the end of the next one: \(second.summary)")
+        if Self.halfwayPick.contains(where: { nextLabel.localizedCaseInsensitiveContains($0) }) {
+            expectPreviewEnd(second, site: "Noahpinion", walls: ["Keep reading with a", "to keep reading", "for paid subscribers"])
+        }
         let then = upNextButton()
         if then.waitForExistence(timeout: 3) {
             if !then.isHittable {
@@ -216,6 +346,7 @@ final class LibraryJourney: Journey {
             }
             shot("what comes after it")
             note("Up next after it: \(then.label)")
+            checkUpNext(then.label, after: "the next one")
         } else {
             note("Nothing comes next after it")
         }
@@ -224,19 +355,32 @@ final class LibraryJourney: Journey {
         shot("library after finishing two")
         note("Library: \(visibleRows())")
 
-        // The ones he finished.
+        // The ones he finished. Both were previews: Spine has the rest of
+        // neither, so neither counts as read.
         let finished = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Finished ·")).firstMatch
+        var finishedRows: [String] = []
         if scrollTo(finished) {
             note("The finished section: \(finished.label)")
             finished.tap()
             sleep(1)
             listSwipeUp()
             shot("the finished pieces")
-            note("With the finished pieces: \(visibleRows())")
+            let shown = visibleRows()
+            note("With the finished pieces: \(shown)")
+            finishedRows = shown.filter { Self.parts($0).contains("Finished") }
         } else {
             shot("no finished section")
-            XCTFail("No Finished section after reading two to the end")
+            note("No Finished section after reading two previews to the end")
         }
+        scrollListToTop()
+        let rows = allRows(shooting: "the library after reading two previews")
+        let read = rows.filter { label in (Self.endPick + Self.halfwayPick).contains { label.localizedCaseInsensitiveContains($0) } }
+        let marked = (read + finishedRows).filter { Self.parts($0).contains("Finished") }
+        let sayPreview = read.filter { Self.parts($0).contains("Preview") }
+        note("The two he read to the end, in the library:\n" + read.joined(separator: "\n"))
+        check("[0] previews marked Finished (the library)", gone: read.count == 2 ? marked.isEmpty && sayPreview.count == 2 : (marked.isEmpty ? nil : false),
+              "rows marked Finished: \(marked); of the two he read, \(sayPreview.count) say Preview")
+        XCTAssertTrue(marked.isEmpty, "Previews marked Finished: \(marked)")
     }
 
     @MainActor
@@ -263,7 +407,13 @@ final class LibraryJourney: Journey {
         sleep(1)
         shot("the end of the third article")
         note("At the end: \(end.summary)")
+        expectPreviewEnd(end, site: "Stratechery", walls: ["for full access", "Subscribe to Stratechery Plus"])
+        checkUpNext(end.upNext, after: "Stratechery")
         goBack()
+
+        // Before tidying up he looks at how the Ars Technica piece begins.
+        scrollListToTop()
+        glanceAtTheArsPiece()
     }
 
     @MainActor
@@ -272,10 +422,13 @@ final class LibraryJourney: Journey {
         XCTAssertTrue(addButton.waitForExistence(timeout: 30), "The library never showed")
         sleep(1)
         shot("library before tidying")
+        let listed = allRows(shooting: "library before tidying")
+        note("Before tidying, the whole list:\n" + listed.joined(separator: "\n"))
 
         // One he won't read after all: a swipe, then a change of heart.
         if let found = findRow(preferring: Self.deletePick, avoiding: [Self.halfwayKey]) {
             let (row, key) = found
+            let was = listed.firstIndex { $0.localizedCaseInsensitiveContains(key) }
             note("Deleting, then undoing: \(row.label)")
             deleteWithSwipe(row, shooting: "swiped left")
             let undo = app.buttons["Undo"]
@@ -291,6 +444,11 @@ final class LibraryJourney: Journey {
             note("After Undo, the whole list:\n" + rows.joined(separator: "\n"))
             note("“\(key)” is back at row \(place.map { String($0 + 1) } ?? "none") of \(rows.count)")
             XCTAssertNotNil(place, "Undo didn't bring “\(key)” back")
+            let wasRow = was.map { String($0 + 1) } ?? "none"
+            let isRow = place.map { String($0 + 1) } ?? "none"
+            check("[3] Undo puts a deleted piece back at the bottom", gone: was == nil ? nil : place == was,
+                  "“\(key)” was row \(wasRow) of \(listed.count) before the delete, and is row \(isRow) of \(rows.count) after Undo")
+            XCTAssertEqual(place, was, "Undo put “\(key)” back at row \(isRow), not row \(wasRow) where it was")
         } else {
             XCTFail("No article to delete")
         }
@@ -324,10 +482,135 @@ final class LibraryJourney: Journey {
 
         tryLandscape("the library with the phone on its side")
 
+        // Before he puts the phone down he starts to add one more, typing the
+        // site's name rather than its link.
+        tryAWordForALink("noahpinion")
+
         // Leave the simulator as the tests after this one expect: nothing saved.
         app.terminate()
         launch(reset: true)
         app.terminate()
+    }
+
+    // MARK: The problems found on 8 December
+
+    /// A line in the log that says plainly whether a problem is gone: true
+    /// for gone, false for still there, nil when this run can't tell.
+    func check(_ problem: String, gone: Bool?, _ detail: String) {
+        let verdict = gone.map { $0 ? "gone" : "STILL THERE" } ?? "cannot tell"
+        note("CHECK \(problem): \(verdict). \(detail)")
+    }
+
+    /// Up next offers his own pieces before the sample essay he never added.
+    @MainActor
+    func checkUpNext(_ label: String?, after piece: String) {
+        let sample = label?.contains(Self.sample) == true
+        check("[2] the sample essay becomes Up next (at the end of \(piece))", gone: label == nil ? nil : !sample, "Up next: \(label ?? "none")")
+        XCTAssertFalse(sample, "Up next at the end of \(piece) offers the sample essay ahead of his own pieces: \(label ?? "")")
+    }
+
+    /// VoiceOver says "1 minute", not "1 minutes", in the top bar and the
+    /// lenses. Only a count of 1 can show it.
+    func checkSpokenMinutes(_ page: Page, at place: String) {
+        let spoken = [page.meter].compactMap { $0 } + page.lenses
+        let wrong = spoken.filter { $0.range(of: #"\b1 minutes\b"#, options: .regularExpression) != nil }
+        let one = spoken.contains { $0.range(of: #"\b1 minute\b"#, options: .regularExpression) != nil }
+        check("[5] VoiceOver says “1 minutes left” (\(place))", gone: !wrong.isEmpty ? false : (one ? true : nil),
+              "top bar “\(page.meter ?? "hidden")”; lenses \(page.lenses)")
+        XCTAssertTrue(wrong.isEmpty, "VoiceOver says “1 minutes” \(place): \(wrong)")
+    }
+
+    /// Opens the Ars Technica piece, looks at how it begins, and goes back.
+    @MainActor
+    func glanceAtTheArsPiece() {
+        let problem = "[1] Ars Technica's piece starts partway down (the reader)"
+        guard let found = findRow(preferring: Self.arsPick), Self.arsPick.contains(found.key) else {
+            XCTFail("No Ars Technica piece was ready to open")
+            check(problem, gone: nil, "its row wasn't ready to open")
+            return
+        }
+        note("Opening, to see how it begins: \(found.row.label)")
+        found.row.tap()
+        guard waitForReader() else {
+            shot("the Ars Technica piece doesn't open")
+            XCTFail("The Ars Technica piece didn't open")
+            check(problem, gone: nil, "it didn't open")
+            return
+        }
+        sleep(2)
+        shot("the Ars Technica piece opens")
+        let opening = webText(containing: "China has tested a space-based weapon")
+        let later = webText(containing: "These types of orbiting weapons")
+        let hasOpening = opening.waitForExistence(timeout: 5)
+        // He nudges the page up until its first paragraph is in view.
+        let height = app.frame.height
+        var nudges = 0
+        while hasOpening, opening.frame.minY > height * 0.6, nudges < 3 {
+            nudgeUp()
+            nudges += 1
+        }
+        shot("how the Ars Technica piece begins")
+        let start = page()
+        note("The Ars Technica piece: \(start.summary)")
+        let minutes = start.lenses.first { $0.hasPrefix("Read ") }.flatMap { Self.minutes(in: $0) }
+        let openingAt = hasOpening ? Int(opening.frame.minY) : nil
+        let laterAt = later.exists ? Int(later.frame.minY) : nil
+        let laterFirst = openingAt != nil && laterAt != nil && laterAt! < openingAt!
+        check(problem, gone: hasOpening && !laterFirst && (minutes ?? 0) >= 4,
+              "“China has tested a space-based weapon…” at \(openingAt.map { "\($0) pt" } ?? "nowhere"); “These types of orbiting weapons…” at \(laterAt.map { "\($0) pt" } ?? "nowhere"); the Read lens says \(minutes.map { "\($0) min" } ?? "nothing")")
+        XCTAssertTrue(hasOpening, "The Ars Technica piece has no “China has tested a space-based weapon…”")
+        XCTAssertFalse(laterFirst, "The Ars Technica piece begins further down its story")
+        XCTAssertGreaterThanOrEqual(minutes ?? 0, 4, "The Ars Technica piece reads in \(minutes ?? 0) min, not about 4")
+        goBack()
+    }
+
+    /// Types a word that isn't a link into Add and taps Add, as people do.
+    @MainActor
+    func tryAWordForALink(_ word: String) {
+        addButton.tap()
+        let field = app.textFields.firstMatch
+        guard field.waitForExistence(timeout: 5) else {
+            shot("Add doesn't open")
+            XCTFail("Add a link didn't open")
+            check("a word that isn't a link gets no explanation", gone: nil, "Add a link didn't open")
+            return
+        }
+        field.tap()
+        field.typeText(word)
+        app.buttons.matching(NSPredicate(format: "label == %@", "Add")).firstMatch.tap()
+        let hint = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "a web address")).firstMatch
+        let explained = hint.waitForExistence(timeout: 3)
+        shot("Add with a word that isn't a link")
+        check("a word that isn't a link gets no explanation", gone: explained,
+              explained ? "Spine says: “\(hint.label)”" : "nothing says why Add didn't add “\(word)”")
+        XCTAssertTrue(explained, "Nothing says why “\(word)” wasn't added")
+        let cancel = app.buttons["Cancel"]
+        if cancel.exists { cancel.tap() } else { app.swipeDown() }
+        sleep(1)
+    }
+
+    /// The parts of a row's label: site, title, summary, time and so on.
+    static func parts(_ label: String) -> [String] {
+        label.components(separatedBy: ", ")
+    }
+
+    /// The count in the line under the library's title.
+    static func piecesToRead(_ line: String) -> Int? {
+        if line.contains("Nothing to read") { return 0 }
+        guard let range = line.range(of: #"\d+(?= pieces? to read)"#, options: .regularExpression) else { return nil }
+        return Int(line[range])
+    }
+
+    /// The minutes in a lens's label and value, such as "Read 4 minutes, chosen".
+    static func minutes(in text: String) -> Int? {
+        guard let range = text.range(of: #"\d+(?= minutes?\b)"#, options: .regularExpression) else { return nil }
+        return Int(text[range])
+    }
+
+    /// The minutes left in a label such as "Noahpinion · 1 min left".
+    func minutesLeft(in label: String) -> Int? {
+        guard let range = label.range(of: #"\d+(?= min left)"#, options: .regularExpression) else { return nil }
+        return Int(label[range])
     }
 
     // MARK: The library
@@ -337,6 +620,13 @@ final class LibraryJourney: Journey {
     @MainActor
     func findingCount() -> Int {
         app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Finding the article")).count
+    }
+
+    /// The line under the library's title, such as "Spine, 7 pieces to read".
+    @MainActor
+    func headerLine() -> String? {
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", "piece to read", "pieces to read", "Nothing to read")).firstMatch
+        return line.waitForExistence(timeout: 3) ? line.label : nil
     }
 
     /// A row is ready once it says how long it takes.
@@ -475,13 +765,36 @@ final class LibraryJourney: Journey {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
     }
 
+    /// Text in the article's page, wherever it is on the page.
+    @MainActor
+    func webText(containing text: String) -> XCUIElement {
+        app.webViews.firstMatch.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+    }
+
+    /// Whether the article's page has the words, as text, a link or a button.
+    @MainActor
+    func inThePage(_ text: String) -> Bool {
+        let web = app.webViews.firstMatch
+        let has = NSPredicate(format: "label CONTAINS[c] %@", text)
+        return web.staticTexts.matching(has).firstMatch.exists || web.links.matching(has).firstMatch.exists || web.buttons.matching(has).firstMatch.exists
+    }
+
+    /// A short drag up the page, the way a person nudges it. It starts above
+    /// the cards at the foot of the screen.
+    @MainActor
+    func nudgeUp() {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
+        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)))
+        sleep(1)
+    }
+
     /// Waits for an article to open: false if it doesn't, or Spine finds no article.
     @MainActor
     func waitForReader(timeout: TimeInterval = 25) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
             if lens("Read").waitForExistence(timeout: 2) { return true }
-            if staticText(containing: "No article here").exists { return false }
+            if staticText(containing: "No article here").exists || staticText(containing: "Couldn’t open this page").exists { return false }
         } while Date() < deadline
         return false
     }
