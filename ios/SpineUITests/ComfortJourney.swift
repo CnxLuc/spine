@@ -470,6 +470,15 @@ final class ComfortJourney: Journey {
         from.press(forDuration: 0.05, thenDragTo: to, withVelocity: XCUIGestureVelocity(rawValue: 900), thenHoldForDuration: 0.3)
     }
 
+    /// A steady drag between two heights in points, held at the end.
+    @MainActor
+    private func dragAt(from start: CGFloat, to end: CGFloat) {
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let from = origin.withOffset(CGVector(dx: display.width / 2, dy: start))
+        let to = origin.withOffset(CGVector(dx: display.width / 2, dy: end))
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: XCUIGestureVelocity(rawValue: 900), thenHoldForDuration: 0.3)
+    }
+
     /// Down a screen at a time, with a screenshot of each, until the screen
     /// stops moving. `each` looks at the first screen and every one after.
     @MainActor
@@ -1542,27 +1551,44 @@ final class ComfortJourney: Journey {
         guard openContents("before the change to \(lens)") else { return }
         let marked = app.buttons.matching(NSPredicate(format: "selected == true AND label CONTAINS %@", " min, ")).firstMatch
         let opened = marked.exists ? "“\(marked.label.prefix(50))…” marked as hers" : "no chapter marked as hers"
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.chapterSeven)).firstMatch
+        // The contents' row, not a pill or note on the page that quotes the
+        // chapter's name: a row says “Suggested chapter, ” before it.
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "chapter, \(Self.chapterSeven)")).firstMatch
         guard row.exists else {
             print("EVE STEP the contents have no “\(Self.chapterSeven)” before the change to \(lens)")
             closeSheet(showing: button("Sheet Grabber"), called: "The contents")
             return
         }
-        // Up to full height, then along the list to the chapter's name.
-        drag(from: 0.7, to: 0.15)
-        sleep(1)
+        // Up to full height by the grabber. The list opens at her chapter,
+        // not at its top, so a drag on it scrolls it, and a drag above the
+        // sheet closes it: run 2 of the final check lost the sheet so.
+        let grabber = button("Sheet Grabber")
+        if grabber.exists, grabber.isHittable {
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06))
+            grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: to, withVelocity: XCUIGestureVelocity(rawValue: 900), thenHoldForDuration: 0.3)
+            sleep(1)
+        }
+        // Then along the list to the chapter's name, with every stroke
+        // inside the sheet.
         var drags = 0
-        while drags < 10 {
+        while drags < 10, row.exists {
             let frame = row.frame
-            if frame.minY < sheetTop() + 10 {
-                drag(from: 0.3, to: 0.75)
+            let top = sheetTop()
+            if frame.minY < top + 10 {
+                dragAt(from: top + 110, to: min(top + 510, display.height - 60))
             } else if frame.minY > display.height * 0.55 {
-                drag(from: 0.8, to: 0.35)
+                dragAt(from: display.height - 120, to: max(top + 110, display.height - 520))
             } else {
                 break
             }
             drags += 1
             Thread.sleep(forTimeInterval: 0.6)
+        }
+        guard row.exists else {
+            shot("contents gone before the change to \(lens)")
+            print("EVE STEP back to chapter 7 before the change to \(lens): the contents opened with \(opened), and after \(drags) drags their rows had gone")
+            return
         }
         let place = row.frame
         guard place.minY > sheetTop(), place.minY < display.height - 120 else {
