@@ -855,6 +855,8 @@ export class MobileReader {
     if (!target) return;
     const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 16;
     this.quiet(900);
+    // The person chose where to go: a short last chapter is the end, read.
+    this.placed = false;
     window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion.matches ? 'instant' : 'smooth' });
   }
 
