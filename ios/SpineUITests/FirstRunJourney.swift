@@ -169,14 +169,21 @@ final class FirstRunJourney: Journey {
         shot("Skim again")
         expectNotes(after: "trying every lens")
 
-        // A few flicks down at the usual text size, then Outline to see where
-        // she is, and back to Skim.
-        for _ in 1...3 { app.swipeUp(velocity: .fast) }
+        // Flicks down at the usual text size until she's in the fourth chapter
+        // or past it, then Outline to see where she is, and back to Skim.
+        // Three flicks took her only 7% of the way.
+        var reached = topChapter(pageElements())
+        for _ in 1...20 {
+            if let at = Self.chapters.firstIndex(where: { $0.title == reached.chapter }), at >= 3 { break }
+            app.swipeUp(velocity: .fast)
+            app.swipeUp(velocity: .fast)
+            reached = topChapter(pageElements())
+        }
         sleep(2)
         bringBackChrome()
         sleep(1)
         shot("Skim, partway down")
-        note("Partway down in Skim, the first line on screen: \(firstLineOnScreen()). The top bar says \(topBarTime().map { "“\($0)”" } ?? "nothing").")
+        note("Partway down in Skim, the first line on screen: \(firstLineOnScreen()). After the flicks, at the top: \(reached.said). The top bar says \(topBarTime().map { "“\($0)”" } ?? "nothing").")
         changeLens(to: "Outline")
         shot("Outline, from partway down in Skim")
         changeLens(to: "Skim")
