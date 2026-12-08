@@ -69,6 +69,12 @@ struct SettingsView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(palette.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
+                            // Signing in here agrees to sending, so the
+                            // reader's card that asks never shows.
+                            Text("Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.")
+                                .font(.subheadline)
+                                .foregroundStyle(palette.ink2)
+                                .fixedSize(horizontal: false, vertical: true)
                             ContinueWithChatGPT(busy: account.signingIn) { signIn() }
                         }
                         .padding(.vertical, 6)
@@ -76,8 +82,8 @@ struct SettingsView: View {
                 } header: {
                     Text("Who reads")
                 } footer: {
-                    // What goes to ChatGPT is said once, under Reading, as
-                    // the switches there have it.
+                    // Signed in, what goes to ChatGPT is said once, under
+                    // Reading, as the switches there have it.
                     Text("Your sign-in stays in this phone’s Keychain.")
                 }
 
