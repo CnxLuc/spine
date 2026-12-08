@@ -74,7 +74,7 @@ struct ChatGPTWelcomeView: View {
 
     private var notice: some View {
         VStack(spacing: 18) {
-            Image("ChatGPTLogo")
+            Image(decorative: "ChatGPTLogo")
                 .resizable()
                 .frame(width: 38, height: 38)
                 .foregroundStyle(palette.ink)

@@ -9,17 +9,19 @@ struct ArticleRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 7) {
-                    Favicon(url: record.favicon, site: record.site, size: 15)
-                    Text(record.source)
-                        .kicker()
-                        .lineLimit(usually: 1)
-                    // Never opened, like an unread letter.
-                    if record.openedAt == nil, record.state == .ready {
-                        Circle()
-                            .fill(palette.accent)
-                            .frame(width: 6, height: 6)
-                            .accessibilityLabel("New")
+                if Self.namesSite(record) {
+                    HStack(spacing: 7) {
+                        Favicon(url: record.favicon, site: record.site, size: 15)
+                        Text(record.source)
+                            .kicker()
+                            .lineLimit(usually: 1)
+                        // Never opened, like an unread letter.
+                        if record.openedAt == nil, record.state == .ready {
+                            Circle()
+                                .fill(palette.accent)
+                                .frame(width: 6, height: 6)
+                                .accessibilityLabel("New")
+                        }
                     }
                 }
                 Text(record.title)
@@ -44,6 +46,13 @@ struct ArticleRow: View {
         .padding(.vertical, 16)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+    }
+
+    /// Whether the row names the site above the title. Until Spine has the
+    /// page's own title, and when it couldn't open the page, the title is the
+    /// site's name, so the row says it once, and VoiceOver too.
+    static func namesSite(_ record: ArticleRecord) -> Bool {
+        record.state == .ready || record.title.caseInsensitiveCompare(record.source) != .orderedSame
     }
 
     @ViewBuilder
@@ -89,6 +98,9 @@ struct ArticleRow: View {
                     if record.isFinished {
                         Text("·").foregroundStyle(palette.ink4).separatorInLine()
                         Text("Finished")
+                    } else if record.previewRead {
+                        Text("·").foregroundStyle(palette.ink4).separatorInLine()
+                        Text("Read as far as it goes")
                     } else if record.inProgress, let left = record.minutesLeft {
                         Text("·").foregroundStyle(palette.ink4).separatorInLine()
                         Text("\(left) min left")
@@ -96,11 +108,18 @@ struct ArticleRow: View {
                 }
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(palette.ink3)
-                if record.inProgress {
+                if Self.showsBar(record) {
                     ProgressBar(value: record.progress)
                         .frame(maxWidth: 160)
                 }
             }
         }
+    }
+
+    /// Whether the row has a bar for how far the reader is: a piece under
+    /// way, or a preview read as far as it goes. A finished row has none,
+    /// even a preview the reader marked finished.
+    static func showsBar(_ record: ArticleRecord) -> Bool {
+        !record.isFinished && (record.inProgress || record.previewRead)
     }
 }

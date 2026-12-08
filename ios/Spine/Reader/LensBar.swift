@@ -13,8 +13,18 @@ struct LensBar: View {
     let onXray: (Bool) -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(\.coveredBySheet) private var coveredBySheet
+    @Environment(ChatGPTAccount.self) private var account
     @Namespace private var thumb
     @State private var holding = false
+
+    /// What VoiceOver says a lens holds: its time, or why it has none yet.
+    static func spoken(_ details: LensInfo, planRefused: Bool) -> String {
+        if let minutes = details.minutes { return Minutes.spoken(minutes) }
+        if details.waiting { return "Getting ready" }
+        // OpenAI turned the plan down, so ChatGPT won't read for these.
+        return planRefused ? "Needs ChatGPT Plus or Pro" : "Not available yet"
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -22,6 +32,7 @@ struct LensBar: View {
                 segment(item)
             }
         }
+        .hiddenUnderSheet(coveredBySheet)
         .padding(4)
         .glassEffect(.regular.tint(palette.bg.opacity(0.45)), in: .capsule)
         .shadow(color: palette.shadow.opacity(0.5), radius: 18, y: 8)
@@ -94,7 +105,7 @@ struct LensBar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.label)
-        .accessibilityValue(details.minutes.map(Minutes.spoken) ?? (details.waiting ? "Getting ready" : "Not available yet"))
+        .accessibilityValue(Self.spoken(details, planRefused: account.planRefused))
         .accessibilityHint(item.about)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         // Holding Skim shows its key sentences, so Skim keeps its long press.
