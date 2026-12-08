@@ -101,21 +101,46 @@ final class SpineTests: XCTestCase {
     }
 
     /// Once OpenAI has turned the plan down, the line above the lenses offers
-    /// no reading either. Before ChatGPT reads and for a short piece, it shows
-    /// what it shows for the refusal itself: the card until the reader puts
-    /// it away, then a quiet line (TroubleJourney c, polish review).
+    /// no reading either, in any state. Where a plan that can read is offered
+    /// reading or trying again, it shows what it shows for the refusal
+    /// itself: the card until the reader puts it away, then a quiet line
+    /// (TroubleJourney c, polish review). Just after OK on the card it shows
+    /// nothing: it offered “A short piece · Read it anyway” and the “Read
+    /// with ChatGPT” card, which OpenAI had already turned down (skeptic
+    /// review of 3bcb500). Every other state looks as it does on any plan.
     func testTheReaderOffersNoReadingOnAPlanOpenAITurnedDown() async throws {
-        let eligible = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture))
-        for seen in [false, true] {
-            let refused = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture,
-                                                       planRefused: true, refusalSeen: seen))
-            let refusal = try await status(AIStatus(state: "error", code: "chatgpt-plan"), refused)
-            for state in ["consent", "short"] {
-                let offered = try await status(AIStatus(state: state, words: 120), refused)
-                XCTAssertEqual(differences(offered, refusal), 0, "The \(state) line offers reading on a plan OpenAI turned down (card put away: \(seen))")
-                // The pictures hold the line: a plan that can read is offered it.
-                let offeredToEligible = try await status(AIStatus(state: state, words: 120), eligible)
-                XCTAssertGreaterThan(differences(offeredToEligible, refusal), 300, "The \(state) line wasn’t drawn")
+        func account(refused: Bool, seen: Bool = true) -> ChatGPTAccount {
+            ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture,
+                                         planRefused: refused, refusalSeen: seen))
+        }
+        let refusal = AIStatus(state: "error", code: "chatgpt-plan")
+        let card = try await status(refusal, account(refused: true, seen: false))
+        let quiet = try await status(refusal, account(refused: true))
+        let nothing = try await status(AIStatus(), account(refused: true))
+        XCTAssertGreaterThan(differences(card, nothing), 1000, "The plan’s card wasn’t drawn")
+        XCTAssertGreaterThan(differences(quiet, nothing), 300, "The quiet line wasn’t drawn")
+        let offers = [AIStatus(state: "consent", words: 120), AIStatus(state: "short", words: 120),
+                      AIStatus(state: "error", message: "ChatGPT couldn’t be reached. Check your connection and try again.", code: "network")]
+        for ai in offers {
+            // The pictures hold the line: a plan that can read is offered it.
+            let offered = try await status(ai, account(refused: false))
+            XCTAssertGreaterThan(differences(offered, nothing), 300, "The \(ai.state) line wasn’t drawn")
+            let unseen = try await status(ai, account(refused: true, seen: false))
+            XCTAssertEqual(differences(unseen, card), 0, "The \(ai.state) line offers reading on a plan OpenAI turned down")
+            let seen = try await status(ai, account(refused: true))
+            XCTAssertEqual(differences(seen, quiet), 0, "The \(ai.state) line offers reading on a plan OpenAI turned down (card put away before)")
+            let afterOK = try await status(ai, account(refused: true), dismissed: "chatgpt-plan")
+            XCTAssertEqual(differences(afterOK, nothing), 0, "The \(ai.state) line offers reading on a plan OpenAI turned down, just after OK")
+        }
+        // ChatGPT reading or bridging twinkles, so two pictures of it differ
+        // a little; an offer to read would differ by far more.
+        let others = [AIStatus(), AIStatus(state: "reading", progress: 0.3), AIStatus(state: "bridging", progress: 0.5),
+                      AIStatus(state: "ready"), AIStatus(state: "paused"), AIStatus(state: "no-key"), AIStatus(state: "error", code: "limit")]
+        for ai in others {
+            for dismissed in [nil, "chatgpt-plan"] {
+                let refused = try await status(ai, account(refused: true), dismissed: dismissed)
+                let eligible = try await status(ai, account(refused: false), dismissed: dismissed)
+                XCTAssertLessThan(differences(refused, eligible), ai.working ? 200 : 1, "The \(ai.state) line changes on a plan OpenAI turned down (put away: \(dismissed ?? "none"))")
             }
         }
     }
@@ -156,11 +181,12 @@ final class SpineTests: XCTestCase {
         XCTAssertGreaterThan(differences(read, unread), 300, "A preview read as far as it goes looks as if it was never read")
     }
 
-    /// The line above the lenses, at the foot of a window.
-    private func status(_ ai: AIStatus, _ account: ChatGPTAccount) async throws -> CGImage {
+    /// The line above the lenses, at the foot of a window, with the card
+    /// the reader put away, if any.
+    private func status(_ ai: AIStatus, _ account: ChatGPTAccount, dismissed: String? = nil) async throws -> CGImage {
         try await picture(VStack {
             Spacer()
-            ReaderStatus(ai: ai, signingIn: false, onSignIn: {}, onRead: { _ in }, onConsent: {}, onLater: {})
+            ReaderStatus(ai: ai, signingIn: false, onSignIn: {}, onRead: { _ in }, onConsent: {}, onLater: {}, dismissedFor: dismissed)
                 .padding(16)
         }
         .environment(account))

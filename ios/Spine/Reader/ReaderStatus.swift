@@ -18,7 +18,8 @@ struct ReaderStatus: View {
     @Environment(\.palette) private var palette
     @Environment(ChatGPTAccount.self) private var account
     @State private var readyShown = false
-    @State private var dismissedFor: String?
+    /// The card the reader put away. A test can start with one put away.
+    @State var dismissedFor: String?
     @State private var quietShown = true
 
     var body: some View {
@@ -95,6 +96,10 @@ struct ReaderStatus: View {
                         withAnimation(.easeOut(duration: 0.4)) { quietShown = false }
                     }
                 }
+            case "error" where ai.code == "chatgpt-plan", _ where refusedPlan:
+                // Put away: nothing. The cases below would offer reading,
+                // which OpenAI has already turned down.
+                EmptyView()
             case "error" where ai.code != "limit" && ai.code != "chatgpt-plan":
                 card {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -201,9 +206,12 @@ struct ReaderStatus: View {
         }
     }
 
-    /// The line would offer reading, but OpenAI turned this account's plan
-    /// down and Spine sends nothing on it: it says what the reading notes say.
-    private var refusedPlan: Bool { account.planRefused && ["consent", "short"].contains(ai.state) }
+    /// The line would offer reading, or trying again, but OpenAI turned this
+    /// account's plan down and Spine sends nothing on it: it says what the
+    /// reading notes say.
+    private var refusedPlan: Bool {
+        account.planRefused && (["consent", "short"].contains(ai.state) || ai.state == "error" && ai.code != "limit")
+    }
 
     private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 8) { content() }
