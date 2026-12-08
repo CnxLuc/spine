@@ -152,10 +152,13 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .confirmationDialog("Sign out of ChatGPT?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            // An alert, not a dialog: iOS anchors a dialog's bubble to the
+            // form, over the account, with no Cancel.
+            .alert("Sign out of ChatGPT?", isPresented: $confirmSignOut) {
                 Button("Sign out", role: .destructive) {
                     Task { signOutUnconfirmed = !(await account.signOut()) }
                 }
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Notes Spine already saved stay. New articles won’t be read until you sign in again.")
             }
