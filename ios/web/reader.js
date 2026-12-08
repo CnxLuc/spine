@@ -271,7 +271,10 @@ export class MobileReader {
     for (const block of this.article?.root.querySelectorAll('.tb.lit') ?? []) block.classList.remove('lit');
     if (lens === 'outline') this.outline?.foldAll();
     this.updateSkim();
-    if (keep) this.restoreAnchor(keep);
+    if (keep) {
+      this.restoreAnchor(keep);
+      this.settle(keep);
+    }
     if (remember) {
       this.settings.lens = lens;
       native.post('setting', { name: 'lens', value: lens });
@@ -308,50 +311,79 @@ export class MobileReader {
     this.updateSkim();
   }
 
+  // Whether this lens shows an element. The outline lays a folded section out
+  // whole under its note, but only the lines above the note show.
+  shows(element) {
+    if (!element?.getClientRects().length) return false;
+    const fold = this.lens === 'outline' && element.closest('.sec.foldable:not(.open) > .sec-fold');
+    if (!fold || element.closest('.callout')) return true;
+    return element.getBoundingClientRect().top < fold.querySelector(':scope > .callout').getBoundingClientRect().top;
+  }
+
   // The sentence at the top of the screen, so changing how much shows never
-  // loses your place.
+  // loses your place. In the outline it can also be a section's heading, its
+  // note, or the opening lines above the note, which let taps through.
   captureAnchor() {
     const docBox = this.article?.root.querySelector('.doc-body')?.getBoundingClientRect();
     if (!docBox) return null;
     const x = docBox.left + Math.min(40, docBox.width / 3);
     for (let y = this.insets.top + 24; y < innerHeight * 0.6; y += 18) {
       const hit = document.elementFromPoint(x, y);
-      const target = hit?.closest?.('.s, .pill, .callout, figure, h2, h3, h4, .tb, pre');
+      let target =
+        hit?.closest?.('.s, .pill, .callout, figure, h2, h3, h4, .tb, pre') ??
+        hit?.closest?.('.spine[data-lens="outline"] .sec.foldable:not(.open) > .sec-fold');
       if (!target || !this.article.root.contains(target)) continue;
-      const sentence = target.closest('.s')?.dataset.s ?? target.querySelector?.('.s')?.dataset.s;
-      return { sentence, element: target, offset: target.getBoundingClientRect().top };
+      // Between two lines of a paragraph, or on a section's opening lines in
+      // the outline: the sentence or pill on that line.
+      if (target.matches('.tb, .sec-fold')) {
+        target = [...target.querySelectorAll('.s, .pill')].find(element => this.shows(element) && element.getBoundingClientRect().bottom > y);
+        if (!target) continue;
+      }
+      // A pill stands for the first sentence it holds.
+      const run = target.matches('.pill') ? this.runs.find(entry => entry.id === target.dataset.run) : null;
+      const sentence = target.closest('.s')?.dataset.s ?? run?.hidden[0]?.n;
+      return { sentence, element: target, section: target.closest('.sec'), offset: target.getBoundingClientRect().top };
     }
     return null;
   }
 
+  // Puts the anchor back where it was: the same sentence if this lens shows
+  // it, or else the nearest thing it shows in the same section, never one
+  // from another chapter.
   restoreAnchor(anchor) {
-    let target = null;
-    const visible = element => element && element.getClientRects().length > 0;
-    if (anchor.sentence) {
-      const n = Number(anchor.sentence);
-      for (const span of this.article.root.querySelectorAll(`.s[data-s="${n}"]`)) {
-        if (visible(span)) {
-          target = span;
-          break;
-        }
+    const shown = element => this.shows(element);
+    const n = Number(anchor.sentence);
+    const sentence = n ? this.article.byId.get(`s${n}`) : null;
+    const section = this.article.sections.find(s => s.el === anchor.section);
+    let offset = anchor.offset;
+    let target = (n && [...this.article.root.querySelectorAll(`.s[data-s="${n}"]`)].find(shown)) || (shown(anchor.element) ? anchor.element : null);
+    if (!target && sentence && this.lens !== 'outline') {
+      // The pill that holds it, or the sentence before it.
+      const run = sentence.frags[0]?.dataset.run ?? sentence.block.el.dataset.run;
+      if (run) target = [...this.article.root.querySelectorAll(`.pill[data-run="${run}"]`)].find(shown) ?? null;
+      for (let k = n - 1; !target && k >= (section?.sentences[0]?.n ?? n); k--) {
+        target = [...this.article.root.querySelectorAll(`.s[data-s="${k}"]`)].find(shown) ?? null;
       }
-      if (!target) {
-        const sentence = this.article.byId.get(`s${n}`);
-        const run = sentence?.frags[0]?.dataset.run;
-        if (run) target = [...this.article.root.querySelectorAll(`.pill[data-run="${run}"]`)].find(visible);
-        for (let k = n - 1; !target && k >= 1 && k > n - 400; k--) {
-          target = [...this.article.root.querySelectorAll(`.s[data-s="${k}"]`)].find(visible) ?? null;
-        }
-        if (!target && sentence) {
-          const section = this.article.sections.find(s => s.index === sentence.sec);
-          target = section && (visible(section.callout) ? section.callout : (section.headingEl ?? section.el));
-        }
-      }
-    } else if (visible(anchor.element)) target = anchor.element;
+    }
+    if (!target && section) {
+      // The section's heading or note in the outline, its first words elsewhere.
+      const words = [...section.body.querySelectorAll('.s, .pill')].find(shown);
+      target = (this.lens === 'outline' && [section.headingEl, section.callout].find(shown)) || words || section.el;
+      offset = Math.max(offset, this.insets.top + 16);
+    }
     if (!target) return;
     const now = target.getBoundingClientRect().top;
     this.quiet();
-    window.scrollBy({ top: now - anchor.offset, behavior: 'instant' });
+    window.scrollBy({ top: now - offset, behavior: 'instant' });
+  }
+
+  // Folding, fonts and pictures can move the page once a lens has changed;
+  // the anchor goes back each time, until the person scrolls.
+  settle(anchor) {
+    this.settling?.disconnect();
+    const observer = (this.settling = new ResizeObserver(() => this.article?.root.contains(anchor.element) && this.restoreAnchor(anchor)));
+    observer.observe(this.article.root);
+    setTimeout(() => observer.disconnect(), 1000);
   }
 
   // Scrolling the reader does itself doesn't count as skimming.
@@ -724,6 +756,7 @@ export class MobileReader {
   onScroll() {
     const quiet = performance.now() < this.quietUntil;
     if (quiet) this.restY = scrollY;
+    else this.settling?.disconnect();
     if (!this.scrolling && !quiet && Math.abs(scrollY - this.restY) > innerHeight * SKIM_AFTER) {
       this.scrolling = true;
       this.updateSkim();
