@@ -390,22 +390,64 @@ export class MobileReader {
         // A pill stands for the first sentence it holds.
         const run = target.matches('.pill') ? this.runs.find(entry => entry.id === target.dataset.run) : null;
         const sentence = target.closest('.s')?.dataset.s ?? run?.hidden[0]?.n;
-        return { sentence, element: target, section: target.closest('.sec'), offset: target.getBoundingClientRect().top };
+        // Its line at the top of the screen, and the first letter on it.
+        const line = [...target.getClientRects()].find(rect => rect.bottom > y) ?? target.getBoundingClientRect();
+        const letter = this.firstLetter(target, line.left + 1, Math.min(Math.max(y, line.top + 2), line.bottom - 2));
+        const offset = target.getBoundingClientRect().top;
+        return { sentence, element: target, section: target.closest('.sec'), offset, line: letter?.top ?? line.top, letter };
       }
     }
     return null;
   }
 
-  // Puts the anchor back where it was: the same sentence if this lens shows
-  // it, or else the nearest thing it shows in the same section, never one
-  // from another chapter.
+  // The anchor's first letter on the line at the top of the screen: another
+  // lens can wrap a sentence's lines differently, and a sentence split by a
+  // link or emphasis has several fragments. A pill stands for its sentences.
+  firstLetter(target, x, y) {
+    if (!target.matches('.s, .callout, h2, h3, h4, li, p')) return null;
+    const caret = document.caretRangeFromPoint(x, y);
+    const node = caret?.startContainer;
+    if (node?.nodeType !== Node.TEXT_NODE || !node.length || !target.contains(node)) return null;
+    // A letter, not the space a line wraps at.
+    let at = Math.min(caret.startOffset, node.length - 1);
+    while (at < node.length - 1 && /\s/.test(node.data[at])) at++;
+    const letter = { node, at };
+    const box = this.letterBox(letter);
+    // On that line, not one the caret found nearby.
+    return box && box.top <= y + 2 && box.bottom >= y - 2 ? { ...letter, top: box.top } : null;
+  }
+
+  // Where a letter is now, if this lens shows it.
+  letterBox({ node, at }) {
+    const parent = node.isConnected ? node.parentElement : null;
+    if (!this.shows(parent)) return null;
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + 1);
+    const box = range.getClientRects()[0];
+    if (!box) return null;
+    // The outline shows a folded section's lines only above its note.
+    const fold = this.lens === 'outline' && !parent.closest('.callout') && parent.closest('.sec.foldable:not(.open) > .sec-fold');
+    if (fold && box.top >= fold.querySelector(':scope > .callout').getBoundingClientRect().top) return null;
+    return box;
+  }
+
+  // Puts the anchor back where it was: the letter that began its line at the
+  // top, or the same sentence if this lens shows it, or else the nearest
+  // thing it shows in the same section, never one from another chapter.
   restoreAnchor(anchor) {
+    const letter = anchor.letter && this.letterBox(anchor.letter);
+    if (letter) return this.scrollBy(letter.top - anchor.letter.top);
     const shown = element => this.shows(element);
     const n = Number(anchor.sentence);
     const sentence = n ? this.article.byId.get(`s${n}`) : null;
     const section = this.article.sections.find(s => s.el === anchor.section);
-    let offset = anchor.offset;
-    let target = (n && [...this.article.root.querySelectorAll(`.s[data-s="${n}"]`)].find(shown)) || (shown(anchor.element) ? anchor.element : null);
+    // The very fragment that was at the top, first: a sentence split by a
+    // link, emphasis or a footnote mark has several. Anything else that
+    // stands for it goes where its line at the top was.
+    let target = shown(anchor.element) ? anchor.element : null;
+    let offset = target ? anchor.offset : anchor.line;
+    target ??= n && [...this.article.root.querySelectorAll(`.s[data-s="${n}"]`)].find(shown);
     if (!target && sentence && this.lens !== 'outline') {
       // The pill that holds it, or the sentence before it.
       const run = sentence.frags[0]?.dataset.run ?? sentence.block.el.dataset.run;
@@ -418,13 +460,15 @@ export class MobileReader {
       // The section's heading or note in the outline, its first words elsewhere.
       const words = [...section.body.querySelectorAll('.s, .pill')].find(shown);
       target = (this.lens === 'outline' && [section.headingEl, section.callout].find(shown)) || words || section.el;
-      offset = Math.max(offset, this.insets.top + 16);
+      offset = Math.max(anchor.line, this.insets.top + 16);
     }
-    if (!target) return;
-    const now = target.getBoundingClientRect().top;
-    if (Math.abs(now - offset) < 1) return;
+    if (target) this.scrollBy(target.getBoundingClientRect().top - offset);
+  }
+
+  scrollBy(top) {
+    if (Math.abs(top) < 1) return;
     this.quiet();
-    window.scrollBy({ top: now - offset, behavior: 'instant' });
+    window.scrollBy({ top, behavior: 'instant' });
   }
 
   // Folding, fonts and pictures can move the page once a lens has changed;
