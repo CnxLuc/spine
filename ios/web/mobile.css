@@ -60,9 +60,17 @@ body.spine {
 .doc-head {
   margin-bottom: 2.4em;
 }
+/* The small lines above and below the piece grow with the reading size, as
+   its text does, from their sizes at the default size, 19. A name too long
+   for the column, like a site's address, breaks rather than runs off it. */
 .kicker {
   margin-bottom: 18px;
-  font-size: 11.5px;
+  font-size: calc(var(--size) * 11.5 / 19);
+  overflow-wrap: anywhere;
+}
+.kicker .favicon {
+  width: calc(var(--size) * 16 / 19);
+  height: calc(var(--size) * 16 / 19);
 }
 /* At the largest text sizes the title stops growing at about iOS's own
    largest title, so its words still fit the column, and the line under it
@@ -76,7 +84,8 @@ body.spine {
 }
 .doc-byline {
   margin-top: 1.3em;
-  font-size: 13.5px;
+  font-size: calc(var(--size) * 13.5 / 19);
+  overflow-wrap: anywhere;
 }
 
 /* A phone's column is narrow: hyphenation keeps its right edge even. */
@@ -269,6 +278,10 @@ body.spine {
 
 .doc-foot {
   margin-top: 3.4em;
+  font-size: calc(var(--size) * 13 / 19);
+}
+.doc-foot .end-mark {
+  font-size: calc(var(--size) * 20 / 19);
 }
 
 /* Wider screens keep the column in the middle with room around it. */
