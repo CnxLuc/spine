@@ -61,6 +61,21 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Library.failure(ExtractError.notReady).kind, .temporary)
     }
 
+    /// WebKit won't connect to port 9 and shows an empty page instead of
+    /// failing. The renderer took that page for the site's, so 127.0.0.1:9
+    /// said "No article here" (TroubleJourney d, fix-library run 1).
+    func testTheRendererFailsWhenWebKitWontLoadThePage() async throws {
+        do {
+            let html = try await Renderer.shared.render(URL(string: "http://127.0.0.1:9/nothing")!)
+            XCTFail("Rendered a page nothing answered: \(html.prefix(80))")
+        } catch {
+            XCTAssertTrue(error is URLError, "\(error)")
+        }
+        // A page that does load still renders.
+        let html = try await Renderer.shared.render(URL(string: "data:text/html,Hello%20from%20the%20page")!)
+        XCTAssertTrue(html.contains("Hello from the page"), html)
+    }
+
     /// A link Spine couldn't open isn't a piece to read. Cleo's library said
     /// "6 pieces to read" with 3 of them failed (TroubleJourney d, run 3).
     func testLinksThatFailedArentPiecesToRead() {
