@@ -55,4 +55,24 @@ final class SmokeJourney: Journey {
         wait(for: [shown], timeout: 5)
         shot("contents near the end")
     }
+
+    /// At the accessibility text sizes a chapter is taller than the contents,
+    /// 1,056 to 1,237 points in a list 450 tall, and centring the one being
+    /// read left its heading about 300 points above the list's top edge
+    /// (skeptic review of 3bcb500). It opens with the heading at the top.
+    @MainActor
+    func testTheContentsOpenAtTheChaptersHeadingAtTheLargestTextSize() throws {
+        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineOpen", "first", "-SpineScroll", "0.9", "-SpineSheet", "contents",
+                            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let current = app.buttons.matching(NSPredicate(format: "selected == true AND label CONTAINS %@ AND NOT (label CONTAINS %@)",
+                                                        " min, ", "Believe your own thought")).firstMatch
+        XCTAssertTrue(current.waitForExistence(timeout: 30), "The contents mark no later chapter as the one being read")
+        // The list settles on the chapter.
+        sleep(1)
+        shot("contents at the largest text size")
+        let list = app.scrollViews.containing(NSPredicate(format: "label BEGINSWITH %@", "Contents, ")).firstMatch
+        XCTAssertTrue(list.exists, "The contents have no list")
+        XCTAssertGreaterThanOrEqual(current.frame.minY, list.frame.minY - 1, "The chapter starts above the list's top edge: \(current.frame), list \(list.frame)")
+        XCTAssertLessThan(current.frame.minY, list.frame.minY + 100, "The chapter starts far down the list: \(current.frame), list \(list.frame)")
+    }
 }
