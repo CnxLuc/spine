@@ -202,6 +202,33 @@ final class SpineTests: XCTestCase {
         }
     }
 
+    /// While the appearance sheet is up, VoiceOver reaches neither the lenses
+    /// nor the line above them, which the sheet covers, and with the sheet
+    /// down it reads them, still without the spark. Hidden only from outside
+    /// the glass they sit in, the four lenses stayed in reach (UI test, run
+    /// 48097287828).
+    func testWhatTheAppearanceSheetCoversIsOutOfVoiceOversReach() async throws {
+        let account = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture))
+        let lenses = ["Read", "Skim", "Supercut", "Outline"]
+        for covered in [false, true] {
+            // The foot of the reader, as ReaderView hides it under the sheet.
+            let read = try await spoken(VStack {
+                Spacer()
+                ReaderStatus(ai: AIStatus(state: "reading", progress: 0.3), signingIn: false, onSignIn: {}, onRead: { _ in }, onConsent: {}, onLater: {})
+                LensBar(lens: .read, info: [:], onSelect: { _ in }, onUnavailable: { _ in }, onXray: { _ in })
+            }
+            .hiddenUnderSheet(covered)
+            .environment(account))
+            if covered {
+                XCTAssertEqual(read.map(\.label), [], "VoiceOver reaches what the appearance sheet covers")
+            } else {
+                XCTAssertEqual(read.map(\.label).filter(lenses.contains), lenses, "VoiceOver can’t reach the lenses")
+                XCTAssertTrue(read.contains { $0.label == "ChatGPT is reading" }, "VoiceOver can’t reach the line above the lenses: \(read)")
+                XCTAssertEqual(read.filter(\.picture).map(\.label), [], "With the sheet down, VoiceOver reads a picture above the lenses")
+            }
+        }
+    }
+
     /// What VoiceOver reaches in a view filling a window, in order: each
     /// element's label, and whether it's a picture.
     private func spoken(_ view: some View) async throws -> [(label: String, picture: Bool)] {

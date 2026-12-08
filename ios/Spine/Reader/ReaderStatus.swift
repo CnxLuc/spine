@@ -16,6 +16,7 @@ struct ReaderStatus: View {
     let onLater: () -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(\.coveredBySheet) private var coveredBySheet
     @Environment(ChatGPTAccount.self) private var account
     @State private var readyShown = false
     /// The card the reader put away. A test can start with one put away.
@@ -217,6 +218,7 @@ struct ReaderStatus: View {
 
     private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 8) { content() }
+            .hiddenUnderSheet(coveredBySheet)
             .font(.footnote.weight(.medium))
             .foregroundStyle(palette.ink2)
             .padding(.horizontal, 14)
