@@ -79,9 +79,11 @@ struct SettingsView: View {
                     Text("Spine sends the text of the articles you open to OpenAI’s ChatGPT, and nothing else. Your sign-in stays in this phone’s Keychain.")
                 }
 
-                Section("Reading") {
-                    Toggle("Read with ChatGPT when I open an article", isOn: $settings.autoRead)
+                Section {
+                    // Sending comes first: reading when you open an article needs it.
                     Toggle("Send articles to ChatGPT", isOn: $consent)
+                    Toggle("Read with ChatGPT when I open an article", isOn: $settings.autoRead)
+                        .disabled(!consent)
                     Picker("Start in", selection: $settings.lens) {
                         ForEach(Lens.allCases) { lens in Text(lens.label).tag(lens) }
                     }
@@ -94,6 +96,10 @@ struct SettingsView: View {
                                 .monospacedDigit()
                         }
                     }
+                } header: {
+                    Text("Reading")
+                } footer: {
+                    Text(sending)
                 }
 
                 Section("Reading ideas") {
@@ -167,6 +173,16 @@ struct SettingsView: View {
             }
         }
         .chatGPTWelcome(over: .settings, palette: palette)
+    }
+
+    /// Whether the articles you open go to ChatGPT, in one sentence.
+    private var sending: String {
+        if !account.signedIn { return "Nothing goes to ChatGPT until you sign in." }
+        if account.planRefused { return "Spine sends nothing to ChatGPT while your plan can’t be used." }
+        if !consent { return "Spine sends nothing to ChatGPT. It asks before it reads an article." }
+        return settings.autoRead
+            ? "Spine sends ChatGPT the text of each article you open."
+            : "Spine sends ChatGPT an article only when you ask it to read."
     }
 
     private func signIn() {
