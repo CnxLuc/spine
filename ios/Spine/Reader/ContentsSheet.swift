@@ -62,7 +62,7 @@ struct ContentsSheet: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if section.synthetic {
                         Text("✦").font(.system(size: 11)).foregroundStyle(palette.accent)
-                            .accessibilityLabel("Chapter ChatGPT suggested")
+                            .accessibilityLabel("Suggested chapter")
                     }
                     Text(section.heading)
                         .font(.serif(18, weight: section.current ? .semibold : .medium, relativeTo: .headline))
