@@ -61,6 +61,17 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Library.failure(ExtractError.notReady).kind, .temporary)
     }
 
+    /// The reading notes say why ChatGPT has nothing to read, as the page
+    /// does. On a page Spine couldn't reach they said “There’s no article
+    /// here for ChatGPT to read yet.” (TroubleJourney d, C919B959).
+    func testTheNotesSayWhyThereIsNothingToRead() {
+        XCTAssertEqual(NotesSheet.nothingToRead(.temporary), "Spine couldn’t open this page, so there’s nothing for ChatGPT to read.")
+        XCTAssertEqual(NotesSheet.nothingToRead(.unreadable), "Spine couldn’t open this page, so there’s nothing for ChatGPT to read.")
+        XCTAssertEqual(NotesSheet.nothingToRead(.noArticle), "There’s no article here for ChatGPT to read.")
+        // Before the page has opened, its article may still come.
+        XCTAssertEqual(NotesSheet.nothingToRead(nil), "There’s no article here for ChatGPT to read yet.")
+    }
+
     /// Safari sent the page and Spine found no article in it, so the reader
     /// is told that, with Open in Safari first, whatever Spine's own fetch of
     /// the address then meets. A refused fetch said "This site didn’t let
