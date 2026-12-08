@@ -559,12 +559,11 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Out of VoiceOver's reach while a sheet covers it. Hidden only from
-    /// outside the glass they sit in, the four lenses stayed in reach (run
-    /// 48097287828), so what sits in glass hides itself inside it too, with
-    /// coveredBySheet. A container of its own, because uncovered,
-    /// accessibilityHidden(false) on a plain stack brings back every picture
-    /// hidden inside it.
+    /// Out of VoiceOver's reach while a sheet covers it. What sits in glass,
+    /// the lens bar and the line above it, hides itself inside it too, with
+    /// coveredBySheet, so this doesn't depend on hiding passing into glass.
+    /// A container of its own, because uncovered, accessibilityHidden(false)
+    /// on a plain stack brings back every picture hidden inside it.
     func hiddenUnderSheet(_ covered: Bool) -> some View {
         accessibilityElement(children: .contain)
             .accessibilityHidden(covered)
