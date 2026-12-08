@@ -47,11 +47,11 @@ struct ReaderStatus: View {
                     HStack(spacing: 8) {
                         Image("ChatGPTLogo").resizable().frame(width: 18, height: 18).foregroundStyle(palette.ink)
                         Text("Usage limit reached")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.callout.weight(.semibold))
                             .foregroundStyle(palette.ink)
                     }
                     Text("You’ve reached your ChatGPT limit for now. Read still works, and Spine can read this later.")
-                        .font(.system(size: 14))
+                        .font(.subheadline)
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
@@ -68,7 +68,7 @@ struct ReaderStatus: View {
                         Image(systemName: "exclamationmark.circle")
                             .foregroundStyle(palette.accent)
                         Text(ai.message ?? "ChatGPT couldn’t read this piece.")
-                            .font(.system(size: 14.5))
+                            .font(.subheadline)
                             .foregroundStyle(palette.ink)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -90,12 +90,12 @@ struct ReaderStatus: View {
                     Spark(animating: false)
                     if lapsed {
                         Button("Sign in to ChatGPT again", action: onSignIn)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(palette.ink)
                     } else {
                         Text("Let ChatGPT read this")
                         Button("Sign in", action: onSignIn)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(palette.ink)
                     }
                 }
@@ -107,16 +107,16 @@ struct ReaderStatus: View {
                 card {
                     HStack(spacing: 8) {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(palette.accent)
                         Text(lapsed ? "Sign in to ChatGPT again" : "Let ChatGPT read this with you")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.callout.weight(.semibold))
                             .foregroundStyle(palette.ink)
                     }
                     Text(lapsed
                         ? "ChatGPT signed Spine out. Sign in again to keep reading on your ChatGPT plan."
                         : "Spine picks out the sentences that carry the piece and folds the rest, on your ChatGPT plan. It sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.")
-                        .font(.system(size: 14))
+                        .font(.subheadline)
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     ContinueWithChatGPT(busy: signingIn, action: onSignIn)
@@ -125,17 +125,17 @@ struct ReaderStatus: View {
                         withAnimation(.spring(duration: 0.35)) { dismissedFor = "no-key" }
                         onLater()
                     }
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(palette.ink2)
                     .frame(maxWidth: .infinity)
                 }
             case "consent" where dismissedFor != "consent":
                 card {
                     Text("Read with ChatGPT?")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.callout.weight(.semibold))
                         .foregroundStyle(palette.ink)
                     Text("Spine sends the text of each article you open to OpenAI’s ChatGPT, on your ChatGPT plan.")
-                        .font(.system(size: 14))
+                        .font(.subheadline)
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
@@ -151,7 +151,7 @@ struct ReaderStatus: View {
                 line {
                     Text("A short piece")
                     Button("Read it anyway") { onRead(true) }
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(palette.ink)
                 }
             default:
@@ -170,7 +170,7 @@ struct ReaderStatus: View {
 
     private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 8) { content() }
-            .font(.system(size: 13, weight: .medium))
+            .font(.footnote.weight(.medium))
             .foregroundStyle(palette.ink2)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
@@ -190,9 +190,11 @@ struct ReaderStatus: View {
 
     private func pill(_ title: String, primary: Bool) -> some View {
         Text(title)
-            .font(.system(size: 14.5, weight: .semibold))
+            .font(.subheadline.weight(.semibold))
+            .multilineTextAlignment(.center)
             .padding(.horizontal, 16)
-            .frame(height: 40)
+            .padding(.vertical, 6)
+            .frame(minHeight: 40)
             .foregroundStyle(primary ? palette.bg : palette.ink)
             .background(primary ? palette.ink : palette.chip2, in: Capsule())
     }
@@ -205,7 +207,7 @@ struct Spark: View {
 
     var body: some View {
         Image(systemName: "sparkle")
-            .font(.system(size: 12, weight: .semibold))
+            .font(.caption.weight(.semibold))
             .foregroundStyle(palette.accent)
             .symbolEffect(.pulse, options: .repeating, isActive: animating)
     }

@@ -186,7 +186,7 @@ struct ReaderView: View {
             // the contents.
             Button { sheet = .contents } label: {
                 Text(controller.meter.finished ? "Finished" : "\(controller.meter.left) min left")
-                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .font(.footnote.weight(.semibold).monospacedDigit())
                     .foregroundStyle(palette.ink2)
                     .contentTransition(.numericText())
                     .padding(.horizontal, 10)
@@ -314,6 +314,10 @@ struct ReaderView: View {
         }
         .padding(.bottom, max(8, proxy.safeAreaInsets.bottom > 0 ? 2 : 12))
         .animation(.spring(duration: 0.4, bounce: 0.12), value: controller.ai)
+        // The card and the toast float over the page: past the first
+        // accessibility size they'd cover it, and the card's buttons would
+        // fall off the screen.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     /// What to read after this: the newest piece not read yet.
@@ -329,7 +333,7 @@ struct ReaderView: View {
                     .font(.serif(28, weight: .semibold, relativeTo: .title))
                     .foregroundStyle(palette.ink)
                 Text(record.failure ?? "Spine couldn’t find a piece of writing on this page.")
-                    .font(.system(size: 15))
+                    .font(.subheadline)
                     .foregroundStyle(palette.ink2)
                     .multilineTextAlignment(.center)
                 HStack(spacing: 10) {
@@ -464,10 +468,10 @@ struct ToastView: View {
     var body: some View {
         HStack(spacing: 14) {
             Text(toast.message)
-                .font(.system(size: 14, weight: .medium))
+                .font(.subheadline.weight(.medium))
             if let label = toast.label {
                 Button(label) { onAction(toast.action) }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .underline()
             }
         }

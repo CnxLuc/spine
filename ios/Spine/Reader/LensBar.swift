@@ -26,6 +26,9 @@ struct LensBar: View {
         .glassEffect(.regular.tint(palette.bg.opacity(0.45)), in: .capsule)
         .shadow(color: palette.shadow.opacity(0.5), radius: 18, y: 8)
         .sensoryFeedback(.selection, trigger: lens)
+        // A bar, like iOS's own: its names grow only so far, and at the
+        // accessibility sizes a long press shows them large instead.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func segment(_ item: Lens) -> some View {
@@ -33,7 +36,7 @@ struct LensBar: View {
         let details = info[item] ?? LensInfo()
         return VStack(spacing: 1) {
             Text(item.label)
-                .font(.system(size: 13.5, weight: .semibold))
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(details.unavailable ? palette.ink3 : (selected ? palette.ink : palette.ink2))
             if !compact { ZStack {
                 if details.waiting {
@@ -41,17 +44,18 @@ struct LensBar: View {
                         .frame(width: 26, height: 3)
                 } else if let minutes = details.minutes {
                     Text("\(minutes) min")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .font(.caption2.weight(.medium).monospacedDigit())
                         .foregroundStyle(selected ? palette.accent : palette.ink3)
                         .contentTransition(.numericText())
                 } else {
                     // Waiting for ChatGPT's notes, which the spark stands for.
                     Image(systemName: details.empty ? "minus" : "sparkle")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.caption2.weight(.bold))
+                        .imageScale(.small)
                         .foregroundStyle(palette.ink4)
                 }
             }
-            .frame(height: 14) }
+            .frame(minHeight: 14) }
         }
         .frame(maxWidth: .infinity)
         .frame(height: compact ? 38 : 46)
@@ -93,6 +97,16 @@ struct LensBar: View {
         .accessibilityValue(details.minutes.map { "\($0) minutes" } ?? (details.waiting ? "Getting ready" : "Not available yet"))
         .accessibilityHint(item.about)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        // Holding Skim shows its key sentences, so Skim keeps its long press.
+        .modifier(LargeContentViewer(shown: item != .skim))
+    }
+}
+
+private struct LargeContentViewer: ViewModifier {
+    let shown: Bool
+
+    func body(content: Content) -> some View {
+        if shown { content.accessibilityShowsLargeContentViewer() } else { content }
     }
 }
 

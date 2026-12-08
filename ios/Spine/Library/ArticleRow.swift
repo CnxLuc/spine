@@ -13,7 +13,7 @@ struct ArticleRow: View {
                     Favicon(url: record.favicon, site: record.site, size: 15)
                     Text(record.source)
                         .kicker()
-                        .lineLimit(1)
+                        .lineLimit(usually: 1)
                     // Never opened, like an unread letter.
                     if record.openedAt == nil, record.state == .ready {
                         Circle()
@@ -25,7 +25,7 @@ struct ArticleRow: View {
                 Text(record.title)
                     .font(.serif(20, weight: .semibold, relativeTo: .headline))
                     .foregroundStyle(record.isFinished ? palette.ink2 : palette.ink)
-                    .lineLimit(3)
+                    .lineLimit(usually: 3)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 if let summary = record.excerpt, record.state == .ready, summary.contains(where: \.isLetter) {
@@ -54,36 +54,36 @@ struct ArticleRow: View {
                 ProgressView().controlSize(.mini).tint(palette.ink3)
                 Text("Finding the article…")
             }
-            .font(.system(size: 13))
+            .font(.footnote)
             .foregroundStyle(palette.ink3)
         case .failed:
             Text(record.failure ?? "Spine couldn’t find an article here.")
-                .font(.system(size: 13))
+                .font(.footnote)
                 .foregroundStyle(palette.ink3)
                 .lineLimit(2)
         case .ready:
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
+                AdaptiveStack(spacing: 6) {
                     if let minutes = record.minutes {
                         Text("\(minutes) min")
                     }
                     if let supercut = record.supercutMinutes {
-                        Text("·").foregroundStyle(palette.ink4)
+                        Text("·").foregroundStyle(palette.ink4).separatorInLine()
                         HStack(spacing: 3) {
-                            Image(systemName: "sparkle").font(.system(size: 9, weight: .bold))
+                            Image(systemName: "sparkle").font(.caption2.weight(.bold)).imageScale(.small)
                             Text("\(supercut) min supercut")
                         }
                         .foregroundStyle(palette.accent)
                     }
                     if record.isFinished {
-                        Text("·").foregroundStyle(palette.ink4)
+                        Text("·").foregroundStyle(palette.ink4).separatorInLine()
                         Text("Finished")
                     } else if record.inProgress, let left = record.minutesLeft {
-                        Text("·").foregroundStyle(palette.ink4)
+                        Text("·").foregroundStyle(palette.ink4).separatorInLine()
                         Text("\(left) min left")
                     }
                 }
-                .font(.system(size: 13).monospacedDigit())
+                .font(.footnote.monospacedDigit())
                 .foregroundStyle(palette.ink3)
                 if record.inProgress {
                     ProgressBar(value: record.progress)

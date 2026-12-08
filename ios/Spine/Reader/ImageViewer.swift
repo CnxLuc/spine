@@ -22,7 +22,7 @@ struct ImageViewer: View {
                     .accessibilityLabel(item.alt.isEmpty ? (item.caption.isEmpty ? "Picture" : item.caption) : item.alt)
             } else if failed {
                 Label("This picture didn’t load", systemImage: "photo")
-                    .font(.system(size: 15))
+                    .font(.subheadline)
                     .foregroundStyle(palette.ink2)
             } else {
                 ProgressView().tint(palette.ink2)
@@ -32,21 +32,25 @@ struct ImageViewer: View {
                     Spacer()
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.callout.weight(.semibold))
                             .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
                     .accessibilityLabel("Close")
+                    // A bar button, like iOS's own: it grows only so far,
+                    // and a long press shows it large.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .accessibilityShowsLargeContentViewer()
                 }
                 .padding(.horizontal, 16)
                 Spacer()
                 if !item.caption.isEmpty {
                     Text(item.caption)
-                        .font(.system(size: 14))
+                        .font(.subheadline)
                         .foregroundStyle(palette.ink2)
                         .multilineTextAlignment(.center)
-                        .lineLimit(5)
+                        .lineLimit(usually: 5)
                         .padding(.horizontal, 28)
                         .padding(.bottom, 12)
                 }
