@@ -201,6 +201,25 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(LibraryView.summary([]), "All read. Share an article to Spine to add it.")
     }
 
+    /// A row names the site once. A link Spine couldn't open has the site for
+    /// its title, and the row named it above the title too: “127.0.0.1” twice,
+    /// or “ARXIV.ORG” over “arxiv.org”, and VoiceOver read both (TroubleJourney
+    /// run 1, E78612E5).
+    func testARowNamesTheSiteOnce() {
+        func record(_ address: String, _ title: String?, _ state: ArticleRecord.State) -> ArticleRecord {
+            var record = ArticleRecord.placeholder(for: URL(string: address)!, title: title)
+            record.state = state
+            return record
+        }
+        XCTAssertFalse(ArticleRow.namesSite(record("http://127.0.0.1:9/essay", nil, .failed)))
+        XCTAssertFalse(ArticleRow.namesSite(record("https://arxiv.org/pdf/2401.00001", nil, .failed)))
+        XCTAssertFalse(ArticleRow.namesSite(record("https://www.example.com/essay", nil, .finding)))
+        // A title of its own keeps the site above it.
+        XCTAssertTrue(ArticleRow.namesSite(record("https://arxiv.org/pdf/2401.00001", "Attention Is All You Need", .failed)))
+        // A piece ready to read keeps the site and its New dot.
+        XCTAssertTrue(ArticleRow.namesSite(record("https://www.example.com/essay", nil, .ready)))
+    }
+
     /// The extractor flags a preview with meta.preview (src/content/extract.js).
     /// The record keeps the flag, and reading to the end of a preview doesn't
     /// mark it Finished: Stratechery's 603 words were 1 sentence of 2,425
