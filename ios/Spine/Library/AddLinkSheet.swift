@@ -9,9 +9,11 @@ struct AddLinkSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var clipboard = Clipboard()
+    @State private var notALink = false
     @FocusState private var focused: Bool
 
     private var url: URL? { Links.first(in: text) }
+    private static let notALinkHint = "This isn’t a link. Paste a web address, like example.com/essay."
 
     var body: some View {
         NavigationStack {
@@ -44,6 +46,15 @@ struct AddLinkSheet: View {
                 .frame(height: 52)
                 .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
+                .onChange(of: text) { notALink = false }
+
+                // Once Add or Go found no link in what was typed.
+                if notALink {
+                    Text(Self.notALinkHint)
+                        .font(.footnote)
+                        .foregroundStyle(palette.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
                 HStack(spacing: 12) {
                     if clipboard.hasLink {
@@ -66,7 +77,8 @@ struct AddLinkSheet: View {
                             .background(url == nil ? palette.ink4 : palette.ink, in: Capsule())
                     }
                     .buttonStyle(PressStyle())
-                    .disabled(url == nil)
+                    // Grey until there's a link, but a tap says why.
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 Spacer()
             }
@@ -87,7 +99,14 @@ struct AddLinkSheet: View {
     }
 
     private func submit() {
-        guard let url else { return }
+        guard let url else {
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            notALink = true
+            focused = true
+            Haptics.tap("warning")
+            AccessibilityNotification.Announcement(Self.notALinkHint).post()
+            return
+        }
         Haptics.tap("light")
         onAdd(url)
     }
