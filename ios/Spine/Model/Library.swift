@@ -133,13 +133,15 @@ final class Library {
                         // 3 December 2026, 15 were refused this way (403, 402,
                         // 429) and the renderer found 7 of them in full.
                         log.notice("The site refused the fetch (\(code)), rendering instead")
-                        refused = true
-                    } catch let error as FetchError {
+                        // Safari got in already, and its page had no article.
+                        refused = shared == nil
+                    } catch let error as FetchError where shared == nil {
                         throw error
                     } catch {
                         // Some sites only answer a browser, and http pages were
                         // asked for over https: the renderer below is a browser,
-                        // and asks for the address as given.
+                        // and asks for the address as given. A page Safari sent
+                        // loaded, so any failed fetch of it ends here as well.
                         log.notice("Fetching failed, rendering instead: \(error.localizedDescription, privacy: .public)")
                         unreachable = error
                     }

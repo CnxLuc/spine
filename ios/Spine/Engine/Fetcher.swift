@@ -25,7 +25,8 @@ enum Fetcher {
 
     static let userAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1"
 
-    private static let session: URLSession = {
+    /// Tests swap in a stand-in that answers with a set status.
+    static var session: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 25
         let languages = Locale.preferredLanguages.prefix(3).enumerated()
