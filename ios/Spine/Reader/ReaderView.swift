@@ -200,6 +200,13 @@ struct ReaderView: View {
             .buttonStyle(.plain)
             .disabled(!controller.pastTitle)
             .accessibilityLabel(controller.meter.finished ? "Finished. Contents" : "\(Minutes.spoken(controller.meter.left)) left. Contents")
+            // Out of sight until the title has scrolled away, and out of
+            // VoiceOver's reach with it.
+            .accessibilityHidden(!controller.pastTitle)
+            // A bar, like iOS's own: it grows only so far, and at the
+            // accessibility sizes a long press shows it large instead.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .accessibilityShowsLargeContentViewer()
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button { sheet = .appearance } label: {
