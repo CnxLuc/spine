@@ -67,6 +67,7 @@ node ios/web/test/stand-in.mjs --notes=<saved.json>   # a stand-in for OpenAI, f
 node --test ios/tools/asc.test.mjs                    # the App Store Connect tool, against a fake
 ios/tools/check-app.sh <Spine.app or .xcarchive>      # what App Store Connect checks for
 ios/tools/typecheck.sh                                # the Swift, on a Mac without Xcode's iOS platform
+ios/tools/typecheck-unit-tests.sh                     # the unit tests, the same way
 ios/tools/typecheck-ui-tests.sh                       # the UI tests, the same way
 xcodebuild -project ios/Spine.xcodeproj -scheme Spine \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test
