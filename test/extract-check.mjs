@@ -1,7 +1,8 @@
 // Checks the extractor on small pages shaped like real ones: Ars Technica's
 // text split in two around an ad, pieces a site keeps for subscribers (cut
 // short by a line that offers the rest, or well short of the words the page
-// declares), whole pieces that must not count as previews, a box laid over
+// declares), whole pieces that must not count as previews, free pieces that
+// ask subscribers to sign in, a box laid over
 // the piece that asks you to sign in, the authors' names above the text, and
 // a description written in Markdown. In WebKit, with src/content/extract.js
 // bundled as Spine for iPhone bundles it.
@@ -211,8 +212,172 @@ await check('A description in Markdown loses its stars, and only those', () => {
   assert.equal(markdown.excerpt, 'Thousands of builders met in Mumbai for four days, and 5 * 3 talks ran at once.');
 });
 
+// Free pieces with a short block that mentions what a subscription buys, or
+// quotes a site's line in a quotation or a caption, read on to their end.
+const mentions = [
+  ['Streaming keeps getting pricier', '<p>Disney+ subscribers now pay $15.99 a month for full access to the catalogue.</p>'],
+  ['OpenAI ships a new model', '<p>ChatGPT Plus subscribers pay $20 a month for full access to the new model.</p>'],
+  ['Game Pass changes again', '<p>Ultimate is now the only subscription tier that pays for full access to day-one releases.</p>'],
+  ['Netflix raises prices', '<p>Subscriptions now cost $8 a month for full access.</p>'],
+  ['Why readers bounce', '<p>Most of the prompts we tested were short. The one that did worst read, in full:</p><blockquote><p>Subscribe to continue reading.</p></blockquote>'],
+  ['The paywall, explained', '<figure><img src="https://media.example/prompt.png" width="800" height="400" alt=""><figcaption>Sign in to continue reading.</figcaption></figure>'],
+];
+const mentioning = [];
+for (const [title, middle] of mentions) {
+  const found = await extract(
+    `${head({ title, site: 'The Verge' })}<body><main><article><h1>${title}</h1>${paragraphs('Before', 5)}${middle}${paragraphs('After', 6)}</article></main></body></html>`,
+    'https://www.theverge.com/2026/12/8/prices',
+  );
+  mentioning.push(found);
+  await check(`${title}: a short block that mentions a subscription doesn’t end the piece`, () => {
+    assert.ok(found, 'no article');
+    assert.equal(found.preview, false);
+    assert.equal(found.texts.filter(text => /^After, paragraph/.test(text)).length, 6);
+    assert.match(found.texts.at(-1), /^After, paragraph 6:/);
+  });
+}
+
+// A paid post its author has opened to everyone says so at the top.
+const unlocked = await extract(
+  `${head({ title: 'Why the grid is the bottleneck', site: 'Grid Notes' })}
+<body><main><article class="post"><h1>Why the grid is the bottleneck</h1><div class="body markup"><p><em>This post is for paid subscribers, but I’ve unlocked it for everyone this week.</em></p>${paragraphs('Story', 10)}</div></article></main></body></html>`,
+  'https://gridnotes.substack.com/p/why-the-grid-is-the-bottleneck',
+);
+await check('A paid post opened to everyone reads whole, and is no preview', () => {
+  assert.ok(unlocked, 'no article');
+  assert.equal(unlocked.preview, false);
+  assert.equal(unlocked.texts.filter(text => /^Story, paragraph/.test(text)).length, 10);
+});
+
+// A free piece with a long paragraph built to make the paywall rule backtrack:
+// on every paragraph, 24 repeats took most of a second in WebKit, and each
+// repeat more doubled it. The rule only reads short blocks, so it doesn't.
+for (const repeats of [26, 4]) {
+  const html = `${head({ title: 'A free piece', site: 'News' })}<body><main><article><h1>A free piece</h1>${paragraphs('Before', 4)}<p>${'Subscribe to x for full access '.repeat(repeats)}z</p>${paragraphs('After', 6)}</article></main></body></html>`;
+  const start = performance.now();
+  const found = await extract(html, 'https://news.example/a-free-piece');
+  const ms = Math.round(performance.now() - start);
+  await check(`A paragraph of “Subscribe to x for full access” ${repeats} times reads in under half a second, and the piece reads whole (${ms} ms)`, () => {
+    assert.ok(ms < 500, `${ms} ms`);
+    assert.equal(found.preview, false);
+    assert.match(found.texts.at(-1), /^After, paragraph 6:/);
+  });
+}
+
+// The lines real sites stop at, each a paragraph or heading of its own, and
+// the offer after them.
+const signIn = '<p>Déjà abonné ? <a href="https://secure.lemonde.fr/sfuser/connexion">Se connecter</a></p>';
+const stops = [
+  ['Noahpinion', 'h2', 'This post is for paid subscribers', '<p>Already a paid subscriber? <a href="https://substack.com/sign-in">Sign in</a></p>'],
+  ['Noahpinion', 'h2', 'Keep reading with a 7-day free trial', '<p>Subscribe to Noahpinion to keep reading this post and get 7 days of free access to the full post archives.</p>'],
+  ['A city paper', 'p', 'Sign in or subscribe to continue reading.', '<p>Already a subscriber? Sign in</p><p>Get unlimited access from $1 a week.</p>'],
+  ['A city paper', 'p', 'Already a subscriber? Sign in to continue reading.', '<p>Get unlimited access from $1 a week.</p>'],
+  ['A city paper', 'p', 'Already a subscriber? Sign in.', '<p>Get unlimited access from $1 a week.</p>'],
+  ['Le Monde.fr', 'p', 'Il vous reste 76% de cet article à lire.', signIn],
+  ['Le Monde.fr', 'p', 'La suite est réservée aux abonnés.', signIn],
+];
+const stopped = [];
+for (const [site, tag, line, offer] of stops) {
+  const french = site === 'Le Monde.fr';
+  const found = await extract(
+    `${head({ title: 'A piece for subscribers', site, lang: french ? 'fr' : 'en' })}<body><main><article><h1>A piece for subscribers</h1><div class="body markup">${french ? paragraphes(5) : paragraphs('Free part', 4)}<${tag}>${line}</${tag}>${offer}</div></article></main></body></html>`,
+    french ? 'https://www.lemonde.fr/economie/article/2026/12/08/piece_6817900_3234.html' : 'https://www.noahpinion.blog/p/a-piece-for-subscribers',
+  );
+  stopped.push(found);
+  await check(`${site}: a preview that ends before “${line}”`, () => {
+    assert.equal(found.preview, true);
+    assert.match(found.texts.at(-1), french ? /^Paragraphe 5 :/ : /^Free part, paragraph 4:/);
+  });
+}
+
+// Free pieces with such a line and more of the piece after it: a site asking
+// subscribers to sign in under the byline, a heading that is word for word a
+// site's line, and a site's offer in the middle. They read whole.
+const nudge = '<p>Already a subscriber? <a href="https://city.example/login">Sign in</a></p>';
+const nudges = [
+  ['“Already a subscriber? Sign in” under the byline', `<p class="byline">By A. Writer</p>${nudge}${paragraphs('Story', 9)}`, 9],
+  ['a heading “Sign up to keep reading” in the middle', `${paragraphs('Story', 4)}<h2>Sign up to keep reading</h2>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 10],
+  ['an offer “Subscribe now for full access” in the middle', `${paragraphs('Story', 4)}<h3>Subscribe now for full access</h3><p>Grid Weekly Pro has the data behind every chart.</p>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 10],
+];
+const nudged = [];
+for (const [name, body, count] of nudges) {
+  const found = await extract(
+    `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${body}</article></main></body></html>`,
+    'https://city.example/2026/12/keepers-log',
+  );
+  nudged.push(found);
+  await check(`A free piece with ${name} reads whole, and is no preview`, () => {
+    assert.ok(found, 'no article');
+    assert.equal(found.preview, false);
+    assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, count);
+    assert.match(found.texts.at(-1), new RegExp(`^Story, paragraph ${count}:`));
+  });
+}
+
+// The same nudge after a free piece's last paragraph: it keeps every
+// paragraph, but nothing on the page tells it from a paid piece the site stops
+// there, so it stays a preview.
+const ending = await extract(
+  `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${paragraphs('Story', 9)}<p>Enjoyed this? Our journalism is funded by readers like you.</p>${nudge}</article></main></body></html>`,
+  'https://city.example/2026/12/keepers-log',
+);
+await check('A free piece with “Already a subscriber? Sign in” after its last paragraph keeps it all, as a preview', () => {
+  assert.equal(ending.texts.filter(text => /^Story, paragraph/.test(text)).length, 9);
+  assert.ok(!ending.texts.some(text => /subscriber/.test(text)), ending.texts.find(text => /subscriber/.test(text)));
+  assert.equal(ending.preview, true);
+});
+
+// A paid piece that asks subscribers to sign in under its byline, then stops
+// where the free part ends.
+const asksThenStops = await extract(
+  `${head({ title: 'A piece for subscribers', site: 'The City Paper' })}<body><main><article><h1>A piece for subscribers</h1><p class="byline">By A. Writer</p>${nudge}${paragraphs('Free part', 4)}<p>Subscribe to continue reading.</p><p>Get unlimited access from $1 a week.</p></article></main></body></html>`,
+  'https://city.example/2026/12/a-piece-for-subscribers',
+);
+await check('A paid piece that asks subscribers to sign in under its byline is a preview that ends before “Subscribe to continue reading.”', () => {
+  assert.equal(asksThenStops.preview, true);
+  assert.match(asksThenStops.texts.at(-1), /^Free part, paragraph 4:/);
+});
+
+// A tutorial built with Hugo: its declared count is every word of the post,
+// code included.
+const snippet = Array.from(
+  { length: 3 },
+  (_, i) =>
+    `def handler_${i}(event, context):\n    items = load_items(event["bucket"], event["key"])\n    for item in items:\n        if item.ready and not item.archived:\n            publish(item, topic="updates", retries=3, timeout=30)\n    return {"status": 200, "count": len(items)}`,
+).join('\n');
+const steps = Array.from(
+  { length: 14 },
+  (_, i) =>
+    `<p>Step ${i + 1} explains what the next snippet does and why the loop keeps its state between calls, so that the reader can follow along and try it on their own machine with a fresh project, and this paragraph ends with its number, ${i + 1}.</p>${i % 2 ? `<pre><code>${snippet}</code></pre>` : ''}`,
+).join('\n');
+const hugoWords = steps.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+const hugo = await extract(
+  `${head({ title: 'Writing a small event handler | Dev Notes', site: 'Dev Notes', extra: `<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Writing a small event handler", "wordCount": "${hugoWords}"}</script>` })}
+<body><main><article class="post-single"><header class="post-header"><h1 class="post-title">Writing a small event handler</h1></header><div class="post-content">${steps}</div></article></main></body></html>`,
+  'https://devnotes.example/posts/a-small-event-handler/',
+);
+await check('A whole tutorial whose declared count includes its code is no preview', () => {
+  assert.equal(hugo.preview, false);
+  assert.equal(hugo.texts.filter(text => /^Step \d+ explains/.test(text)).length, 14);
+  assert.equal(hugo.texts.filter(text => /^def handler_0/.test(text)).length, 7);
+});
+
+// No description: the first paragraph is the summary, code names and all.
+const dunder = await extract(
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Packages, explained</title><meta property="og:site_name" content="Py Notes"></head>
+<body><main><article><h1>Packages, explained</h1><p>How Python’s __init__.py files decide what a package exports, and why the order matters.</p>${paragraphs('Section', 8)}</article></main></body></html>`,
+  'https://pynotes.example/packages-explained',
+);
+await check('A summary keeps the underscores in __init__.py', () => {
+  assert.equal(dunder.excerpt, 'How Python’s __init__.py files decide what a package exports, and why the order matters.');
+  assert.equal(dunder.texts[0], 'How Python’s __init__.py files decide what a package exports, and why the order matters.');
+  assert.equal(dunder.dek, '');
+});
+
 await check('Every result says whether it is a preview, as true or false', () => {
-  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown]) assert.equal(typeof found.preview, 'boolean');
+  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, ...stopped, ...nudged, ending, asksThenStops, hugo, dunder]) {
+    assert.equal(typeof found?.preview, 'boolean');
+  }
 });
 
 await browser.close();

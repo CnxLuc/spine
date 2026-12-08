@@ -20,6 +20,10 @@ const REST_MS = 150;
 // On a phone you scroll a little all the time while you read. Skimming starts
 // once one movement carries you past most of a screen, as a fling does.
 const SKIM_AFTER = 0.6;
+// How far down the page counts as the end, as ArticleRecord.read(to:) has it.
+const END = 0.985;
+// How long after the page changes size its scrolling is still its own.
+const RELAID_MS = 300;
 const sameSet = (a, b) => a.size === b.size && [...a].every(value => b.has(value));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -53,6 +57,7 @@ class TouchOutline extends Outline {
     const body = section.body;
     const from = body.getBoundingClientRect().height;
     super.open(section);
+    this.hide();
     if (reduceMotion.matches) return;
     const to = body.scrollHeight;
     if (to - from < 40) return;
@@ -75,6 +80,7 @@ class TouchOutline extends Outline {
   // A finger needs to know what the note opens: the section, and how long it is.
   set(index, summary) {
     super.set(index, summary);
+    this.hide();
     const section = this.article.sections[index];
     const pill = section?.callout.querySelector('.callout-pill');
     if (!pill || !summary) return;
@@ -86,8 +92,26 @@ class TouchOutline extends Outline {
   fold(section) {
     section.el.classList.remove('open');
     section.callout.setAttribute('aria-expanded', 'false');
+    this.hide();
     this.place();
     native.post('haptic', { style: 'soft' });
+  }
+
+  foldAll() {
+    super.foldAll();
+    this.hide();
+  }
+
+  // VoiceOver reads only what shows. In the outline a folded section shows its
+  // heading and note, so the text under the note is hidden from VoiceOver until
+  // the section opens. Notes and references are left alone: the outline folds
+  // them out of sight whole, and a footnote opens them without it.
+  hide() {
+    for (const section of this.article.sections) {
+      const folded = this.active() && !section.back && section.el.matches('.foldable:not(.open)');
+      if (folded) section.body.setAttribute('aria-hidden', 'true');
+      else section.body.removeAttribute('aria-hidden');
+    }
   }
 }
 
@@ -111,6 +135,16 @@ export class MobileReader {
       this.outline?.place();
       this.onFrame();
     });
+    // When the page changes size, it scrolls itself: to its new end, or to
+    // keep what shows in place. However late that comes after a change of
+    // lens, it isn't the person scrolling.
+    this.relaidAt = 0;
+    new ResizeObserver(() => this.relaid()).observe(this.scroller);
+  }
+
+  relaid() {
+    this.relaidAt = performance.now();
+    this.height = document.scrollingElement.scrollHeight;
   }
 
   // Outline asks its layer for these.
@@ -134,6 +168,7 @@ export class MobileReader {
     this.wantedLens = null;
     this.pastTitle = false;
     this.meter = '';
+    this.readToEnd = false;
     this.section = null;
   }
 
@@ -164,8 +199,13 @@ export class MobileReader {
     this.quiet();
     window.scrollTo(0, 0);
     this.restY = 0;
+    // Everyone starts at the top: the reader hasn't placed the page there.
+    this.placed = false;
     this.restorePosition(position);
-    requestAnimationFrame(() => this.root.classList.add('shown'));
+    // At once, not in the next animation frame, which WebKit can hold back
+    // from a web view it doesn't yet treat as visible. The page doesn't slide
+    // in either way: restyling keeps transitions off for two frames.
+    this.root.classList.add('shown');
 
     this.analysis = new Analysis(this);
     if (this.settings.autoRead || notes?.notes) this.analysis.start();
@@ -270,8 +310,15 @@ export class MobileReader {
     this.root.dataset.lens = lens;
     for (const block of this.article?.root.querySelectorAll('.tb.lit') ?? []) block.classList.remove('lit');
     if (lens === 'outline') this.outline?.foldAll();
+    else this.outline?.hide();
     this.updateSkim();
-    if (keep) this.restoreAnchor(keep);
+    // The page moves with the change, not by the person's hand, even where
+    // there is nothing to hold in place.
+    if (anchor && this.article) this.quiet();
+    if (keep) {
+      this.restoreAnchor(keep);
+      this.settle(keep);
+    }
     if (remember) {
       this.settings.lens = lens;
       native.post('setting', { name: 'lens', value: lens });
@@ -308,55 +355,144 @@ export class MobileReader {
     this.updateSkim();
   }
 
+  // Whether this lens shows an element. The outline lays a folded section out
+  // whole under its note, but only the lines above the note show.
+  shows(element) {
+    if (!element?.getClientRects().length) return false;
+    const fold = this.lens === 'outline' && element.closest('.sec.foldable:not(.open) > .sec-fold');
+    if (!fold || element.closest('.callout')) return true;
+    return element.getBoundingClientRect().top < fold.querySelector(':scope > .callout').getBoundingClientRect().top;
+  }
+
   // The sentence at the top of the screen, so changing how much shows never
-  // loses your place.
+  // loses your place. In the outline it can also be a section's heading, its
+  // note, or the opening lines above the note, which let taps through.
   captureAnchor() {
     const docBox = this.article?.root.querySelector('.doc-body')?.getBoundingClientRect();
     if (!docBox) return null;
-    const x = docBox.left + Math.min(40, docBox.width / 3);
+    // Near the start of a line, or else in the middle of the column: at large
+    // sizes a list indents its text past the first.
+    const xs = [docBox.left + Math.min(40, docBox.width / 3), docBox.left + docBox.width / 2];
     for (let y = this.insets.top + 24; y < innerHeight * 0.6; y += 18) {
-      const hit = document.elementFromPoint(x, y);
-      const target = hit?.closest?.('.s, .pill, .callout, figure, h2, h3, h4, .tb, pre');
-      if (!target || !this.article.root.contains(target)) continue;
-      const sentence = target.closest('.s')?.dataset.s ?? target.querySelector?.('.s')?.dataset.s;
-      return { sentence, element: target, offset: target.getBoundingClientRect().top };
+      for (const x of xs) {
+        const hit = document.elementFromPoint(x, y);
+        let target =
+          hit?.closest?.('.s, .pill, .callout, figure, h2, h3, h4, .tb, pre') ??
+          hit?.closest?.('.spine[data-lens="outline"] .sec.foldable:not(.open) > .sec-fold') ??
+          // Notes and references have no sentences: the note itself.
+          hit?.closest?.('.back-matter li, .back-matter p');
+        if (!target || !this.article.root.contains(target)) continue;
+        // Between two lines of a paragraph, or on a section's opening lines in
+        // the outline: the sentence or pill on that line.
+        if (target.matches('.tb, .sec-fold')) {
+          target = [...target.querySelectorAll('.s, .pill')].find(element => this.shows(element) && element.getBoundingClientRect().bottom > y);
+          if (!target) continue;
+        }
+        // A pill stands for the first sentence it holds.
+        const run = target.matches('.pill') ? this.runs.find(entry => entry.id === target.dataset.run) : null;
+        const sentence = target.closest('.s')?.dataset.s ?? run?.hidden[0]?.n;
+        // Its line at the top of the screen, and the first letter on it.
+        const line = [...target.getClientRects()].find(rect => rect.bottom > y) ?? target.getBoundingClientRect();
+        const letter = this.firstLetter(target, line.left + 1, Math.min(Math.max(y, line.top + 2), line.bottom - 2));
+        const offset = target.getBoundingClientRect().top;
+        return { sentence, element: target, section: target.closest('.sec'), offset, line: letter?.top ?? line.top + this.inset(target), letter };
+      }
     }
     return null;
   }
 
-  restoreAnchor(anchor) {
-    let target = null;
-    const visible = element => element && element.getClientRects().length > 0;
-    if (anchor.sentence) {
-      const n = Number(anchor.sentence);
-      for (const span of this.article.root.querySelectorAll(`.s[data-s="${n}"]`)) {
-        if (visible(span)) {
-          target = span;
-          break;
-        }
-      }
-      if (!target) {
-        const sentence = this.article.byId.get(`s${n}`);
-        const run = sentence?.frags[0]?.dataset.run;
-        if (run) target = [...this.article.root.querySelectorAll(`.pill[data-run="${run}"]`)].find(visible);
-        for (let k = n - 1; !target && k >= 1 && k > n - 400; k--) {
-          target = [...this.article.root.querySelectorAll(`.s[data-s="${k}"]`)].find(visible) ?? null;
-        }
-        if (!target && sentence) {
-          const section = this.article.sections.find(s => s.index === sentence.sec);
-          target = section && (visible(section.callout) ? section.callout : (section.headingEl ?? section.el));
-        }
-      }
-    } else if (visible(anchor.element)) target = anchor.element;
-    if (!target) return;
-    const now = target.getBoundingClientRect().top;
-    this.quiet();
-    window.scrollBy({ top: now - anchor.offset, behavior: 'instant' });
+  // The anchor's first letter on the line at the top of the screen: another
+  // lens can wrap a sentence's lines differently, and a sentence split by a
+  // link or emphasis has several fragments. A pill stands for its sentences.
+  firstLetter(target, x, y) {
+    if (!target.matches('.s, .callout, h2, h3, h4, li, p')) return null;
+    const caret = document.caretRangeFromPoint(x, y);
+    const node = caret?.startContainer;
+    if (node?.nodeType !== Node.TEXT_NODE || !node.length || !target.contains(node)) return null;
+    // A letter, not the space a line wraps at.
+    let at = Math.min(caret.startOffset, node.length - 1);
+    while (at < node.length - 1 && /\s/.test(node.data[at])) at++;
+    const letter = { node, at };
+    const box = this.letterBox(letter);
+    // On that line, not one the caret found nearby.
+    return box && box.top <= y + 2 && box.bottom >= y - 2 ? { ...letter, top: box.top } : null;
   }
 
-  // Scrolling the reader does itself doesn't count as skimming.
+  // Where a letter is now, if this lens shows it.
+  letterBox({ node, at }) {
+    const parent = node.isConnected ? node.parentElement : null;
+    if (!this.shows(parent)) return null;
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + 1);
+    const box = range.getClientRects()[0];
+    if (!box) return null;
+    // The outline shows a folded section's lines only above its note.
+    const fold = this.lens === 'outline' && !parent.closest('.callout') && parent.closest('.sec.foldable:not(.open) > .sec-fold');
+    if (fold && box.top >= fold.querySelector(':scope > .callout').getBoundingClientRect().top) return null;
+    return box;
+  }
+
+  // How far below its edge a pill's line of words sits: its padding, 13
+  // points deep at the largest size.
+  inset(element) {
+    return element.matches('.pill') ? parseFloat(getComputedStyle(element).paddingTop) : 0;
+  }
+
+  // Puts the anchor back where it was: the letter that began its line at the
+  // top, or the same sentence if this lens shows it, or else the nearest
+  // thing it shows in the same section, never one from another chapter.
+  restoreAnchor(anchor) {
+    const letter = anchor.letter && this.letterBox(anchor.letter);
+    if (letter) return this.scrollBy(letter.top - anchor.letter.top);
+    const shown = element => this.shows(element);
+    const n = Number(anchor.sentence);
+    const sentence = n ? this.article.byId.get(`s${n}`) : null;
+    const section = this.article.sections.find(s => s.el === anchor.section);
+    // The very fragment that was at the top, first: a sentence split by a
+    // link, emphasis or a footnote mark has several. Anything else that
+    // stands for it goes where its line at the top was.
+    let target = shown(anchor.element) ? anchor.element : null;
+    let offset = target ? anchor.offset : anchor.line;
+    target ??= n && [...this.article.root.querySelectorAll(`.s[data-s="${n}"]`)].find(shown);
+    if (!target && sentence && this.lens !== 'outline') {
+      // The pill that holds it, or the sentence before it.
+      const run = sentence.frags[0]?.dataset.run ?? sentence.block.el.dataset.run;
+      if (run) target = [...this.article.root.querySelectorAll(`.pill[data-run="${run}"]`)].find(shown) ?? null;
+      for (let k = n - 1; !target && k >= (section?.sentences[0]?.n ?? n); k--) {
+        target = [...this.article.root.querySelectorAll(`.s[data-s="${k}"]`)].find(shown) ?? null;
+      }
+    }
+    if (!target && section) {
+      // The section's heading or note in the outline, its first words elsewhere.
+      const words = [...section.body.querySelectorAll('.s, .pill')].find(shown);
+      target = (this.lens === 'outline' && [section.headingEl, section.callout].find(shown)) || words || section.el;
+      offset = Math.max(anchor.line, this.insets.top + 16);
+    }
+    // A pill that stands for the words puts its line of words where theirs was.
+    if (target) this.scrollBy(target.getBoundingClientRect().top + (target === anchor.element ? 0 : this.inset(target)) - offset);
+  }
+
+  scrollBy(top) {
+    if (Math.abs(top) < 1) return;
+    this.quiet();
+    window.scrollBy({ top, behavior: 'instant' });
+  }
+
+  // Folding, fonts and pictures can move the page once a lens has changed;
+  // the anchor goes back each time, until the person scrolls.
+  settle(anchor) {
+    this.settling?.disconnect();
+    const observer = (this.settling = new ResizeObserver(() => this.article?.root.contains(anchor.element) && this.restoreAnchor(anchor)));
+    observer.observe(this.article.root);
+    setTimeout(() => observer.disconnect(), 1000);
+  }
+
+  // Scrolling the reader does itself doesn't count as skimming, or as reading
+  // to the end: the page stays placed by the reader until the person scrolls.
   quiet(ms = 160) {
     this.quietUntil = performance.now() + ms;
+    this.placed = true;
   }
 
   /* Notes */
@@ -551,10 +687,16 @@ export class MobileReader {
   }
 
   // Reading again, from the reader's own choice. The notes on the page stay
-  // until a new read can start: signed in, with the reader's agreement.
+  // until a new read can start: signed in, with the reader's agreement. If
+  // that read fails or is stopped before any new notes arrive, as when OpenAI
+  // turns the plan down, the notes it cleared come back.
   read(force = true) {
     if (!this.article) return;
+    // Trying again after a read failed tries that read again: afresh, if
+    // that's what the reader asked for.
+    if (this.ai.state === 'error' && this.ai.force) force = true;
     this.analysis?.cancel();
+    const shown = this.notes && this.keys.size ? { notes: this.notes, saved: this.savedNotes, bridges: this.bridges, summaries: new Map(this.outline.summaries) } : null;
     if (force && this.access.ready && this.access.consent) {
       clearRuns(this.runs, this.article.root);
       this.runs = [];
@@ -563,15 +705,33 @@ export class MobileReader {
       this.setKeys([]);
       this.outline.summaries.clear();
       for (const section of this.article.sections) section.el.classList.remove('foldable', 'open');
+      this.outline.hide();
       this.savedNotes = null;
     }
-    this.analysis = new Analysis(this);
-    this.analysis.start({ force, approved: true });
+    const analysis = (this.analysis = new Analysis(this));
+    analysis.cleared = shown;
+    analysis.start({ force, approved: true }).then(() => {
+      if (this.analysis === analysis && this.ai.state === 'error') this.putBack(analysis);
+    });
   }
 
+  // Puts back the notes a read cleared, if none of its own have arrived.
+  putBack(analysis) {
+    const shown = analysis?.cleared;
+    if (!shown || this.keys.size || this.outline.summaries.size) return false;
+    this.savedNotes = shown.saved;
+    this.bridges = shown.bridges;
+    this.applyNotes(shown.notes, { settled: true });
+    for (const [index, summary] of shown.summaries) this.applySection(index, summary);
+    return true;
+  }
+
+  // Stopped before any new notes arrive, the piece keeps the notes it had,
+  // ready as they were.
   stop() {
     this.analysis?.cancel();
-    this.setAI('paused');
+    if (this.putBack(this.analysis)) this.setAI('ready', { model: this.savedNotes?.model, at: this.savedNotes?.createdAt, cached: true });
+    else this.setAI('paused');
   }
 
   // The app signed in, or the reader agreed: read now if it was waiting for
@@ -643,8 +803,12 @@ export class MobileReader {
     const fraction = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
     const total = this.lensMinutes(this.lens) ?? this.lensMinutes('read');
     const left = Math.max(0, Math.round(total * (1 - fraction)));
-    // The end of a preview isn't the end of the piece.
-    const finished = fraction > 0.985 && !this.article.meta.preview;
+    // The end of a preview isn't the end of the piece, and an end the person
+    // didn't scroll to, as after a change of lens, isn't read. Once she has
+    // read to it, the end stays finished in every lens.
+    const end = fraction > END && !this.article.meta.preview;
+    if (end && !this.placed) this.readToEnd = true;
+    const finished = end && this.readToEnd;
     const meter = `${Math.round(fraction * 100)}|${left}|${finished}`;
     if (meter === this.meter) return;
     this.meter = meter;
@@ -702,6 +866,8 @@ export class MobileReader {
     if (!target) return;
     const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 16;
     this.quiet(900);
+    // The person chose where to go: a short last chapter is the end, read.
+    this.placed = false;
     window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion.matches ? 'instant' : 'smooth' });
   }
 
@@ -713,8 +879,14 @@ export class MobileReader {
   /* Scrolling */
 
   onScroll() {
-    const quiet = performance.now() < this.quietUntil;
+    // A page laid out again before the observer hears of it.
+    if (document.scrollingElement.scrollHeight !== this.height) this.relaid();
+    const quiet = performance.now() < Math.max(this.quietUntil, this.relaidAt + RELAID_MS);
     if (quiet) this.restY = scrollY;
+    else {
+      this.placed = false;
+      this.settling?.disconnect();
+    }
     if (!this.scrolling && !quiet && Math.abs(scrollY - this.restY) > innerHeight * SKIM_AFTER) {
       this.scrolling = true;
       this.updateSkim();
@@ -764,6 +936,8 @@ export class MobileReader {
     if (!this.article) return;
     const max = document.scrollingElement.scrollHeight - innerHeight;
     const ratio = max > 0 ? Math.min(1, scrollY / max) : 0;
+    // The app marks a piece finished once a position passes the end.
+    if (this.placed && ratio > END) return;
     native.post('position', { n: this.topSentence(), ratio });
   }
 

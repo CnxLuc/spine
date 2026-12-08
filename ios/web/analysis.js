@@ -114,7 +114,7 @@ export class Analysis {
     } catch (error) {
       if (error.code === 'aborted' || this.cancelled) return;
       console.warn('Spine', error);
-      reader.setAI('error', { message: error.message, code: error.code });
+      reader.setAI('error', { message: error.message, code: error.code, force });
     }
   }
 

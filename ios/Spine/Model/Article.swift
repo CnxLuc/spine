@@ -70,6 +70,9 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
 
     var isFinished: Bool { finishedAt != nil }
     var inProgress: Bool { !isFinished && progress > 0.03 && progress < 0.97 }
+    /// A preview read as far as Spine has it: nothing more to read until the
+    /// whole piece comes from Safari, but not finished either.
+    var previewRead: Bool { isPreview && progress >= 0.97 }
 
     var minutesLeft: Int? {
         guard let minutes else { return nil }

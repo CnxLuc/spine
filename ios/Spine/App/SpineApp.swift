@@ -108,6 +108,8 @@ extension EnvironmentValues {
 ///   -SpineOpen first|<id>      open an article straight away
 ///   -SpineLens <lens>          start in a lens
 ///   -SpineTheme <theme>        use a theme
+///   -SpineRetryHold <seconds>  keep “Finding the article…” up this long
+///                              after Try again on a page that fails at once
 enum Debug {
     static func prepare() {
         #if DEBUG
@@ -131,6 +133,16 @@ enum Debug {
             if let url = URL(string: String(address)) { Library.shared.add(url: url) }
         }
         #endif
+    }
+
+    /// How long Try again keeps “Finding the article…” up on a page that
+    /// fails again at once: 2 seconds, or longer for a UI test that looks
+    /// for it on a slow runner.
+    static var retryHold: Duration {
+        #if DEBUG
+        if let seconds = UserDefaults.standard.string(forKey: "SpineRetryHold").flatMap(Double.init) { return .seconds(seconds) }
+        #endif
+        return .seconds(2)
     }
 
     static func openOnLaunch(_ library: Library) -> String? {

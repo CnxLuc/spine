@@ -16,9 +16,11 @@ struct ReaderStatus: View {
     let onLater: () -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(\.coveredBySheet) private var coveredBySheet
     @Environment(ChatGPTAccount.self) private var account
     @State private var readyShown = false
-    @State private var dismissedFor: String?
+    /// The card the reader put away. A test can start with one put away.
+    @State var dismissedFor: String?
     @State private var quietShown = true
 
     var body: some View {
@@ -46,7 +48,7 @@ struct ReaderStatus: View {
                 // OpenAI's usage-limit card: ChatGPT named, Manage usage first.
                 card {
                     HStack(spacing: 8) {
-                        Image("ChatGPTLogo").resizable().frame(width: 18, height: 18).foregroundStyle(palette.ink)
+                        Image(decorative: "ChatGPTLogo").resizable().frame(width: 18, height: 18).foregroundStyle(palette.ink)
                         Text("Usage limit reached")
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(palette.ink)
@@ -63,13 +65,14 @@ struct ReaderStatus: View {
                             .buttonStyle(PressStyle())
                     }
                 }
-            case "error" where ai.code == "chatgpt-plan" && dismissedFor != "chatgpt-plan":
+            case "error" where ai.code == "chatgpt-plan" && dismissedFor != "chatgpt-plan",
+                 _ where refusedPlan && dismissedFor != "chatgpt-plan":
                 // OpenAI: explain the restriction. Spine won't ask again until
                 // the next sign-in, so once put away it's only a quiet line.
                 if !account.refusalSeen {
                     card {
                         HStack(spacing: 8) {
-                            Image("ChatGPTLogo").resizable().frame(width: 18, height: 18).foregroundStyle(palette.ink)
+                            Image(decorative: "ChatGPTLogo").resizable().frame(width: 18, height: 18).foregroundStyle(palette.ink)
                             Text("Spine needs ChatGPT Plus or Pro")
                                 .font(.callout.weight(.semibold))
                                 .foregroundStyle(palette.ink)
@@ -94,11 +97,16 @@ struct ReaderStatus: View {
                         withAnimation(.easeOut(duration: 0.4)) { quietShown = false }
                     }
                 }
+            case "error" where ai.code == "chatgpt-plan", _ where refusedPlan:
+                // Put away: nothing. The cases below would offer reading,
+                // which OpenAI has already turned down.
+                EmptyView()
             case "error" where ai.code != "limit" && ai.code != "chatgpt-plan":
                 card {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "exclamationmark.circle")
                             .foregroundStyle(palette.accent)
+                            .accessibilityHidden(true)
                         Text(ai.message ?? "ChatGPT couldn’t read this piece.")
                             .font(.subheadline)
                             .foregroundStyle(palette.ink)
@@ -141,6 +149,7 @@ struct ReaderStatus: View {
                         Image(systemName: "sparkles")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(palette.accent)
+                            .accessibilityHidden(true)
                         Text(lapsed ? "Sign in to ChatGPT again" : "Let ChatGPT read this with you")
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(palette.ink)
@@ -200,8 +209,16 @@ struct ReaderStatus: View {
         }
     }
 
+    /// The line would offer reading, or trying again, but OpenAI turned this
+    /// account's plan down and Spine sends nothing on it: it says what the
+    /// reading notes say.
+    private var refusedPlan: Bool {
+        account.planRefused && (["consent", "short"].contains(ai.state) || ai.state == "error" && ai.code != "limit")
+    }
+
     private func line<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 8) { content() }
+            .hiddenUnderSheet(coveredBySheet)
             .font(.footnote.weight(.medium))
             .foregroundStyle(palette.ink2)
             .padding(.horizontal, 14)
@@ -232,7 +249,8 @@ struct ReaderStatus: View {
     }
 }
 
-/// The spark that stands for ChatGPT's notes, twinkling while it reads.
+/// The spark that stands for ChatGPT's notes, twinkling while it reads. A
+/// picture only: VoiceOver read it as “sparkle” before the line's words.
 struct Spark: View {
     let animating: Bool
     @Environment(\.palette) private var palette
@@ -242,6 +260,7 @@ struct Spark: View {
             .font(.caption.weight(.semibold))
             .foregroundStyle(palette.accent)
             .symbolEffect(.pulse, options: .repeating, isActive: animating)
+            .accessibilityHidden(true)
     }
 }
 
