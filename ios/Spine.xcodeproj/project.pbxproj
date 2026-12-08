@@ -57,6 +57,7 @@
 		F391B6D875C1221945AA746C /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7533E64B2A2988C8B9C46DB9 /* LibraryView.swift */; };
 		F6968724345AA1B282A60B3D /* LensBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92397E71DFDA4A4D3778688C /* LensBar.swift */; };
 		F7EC3036F3C4623FCCFABDAE /* ReaderStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90A8D43334E83A2A71970345 /* ReaderStatus.swift */; };
+		FAF3E38159C81ADB90E85DAE /* TroubleJourney.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D4974C9844BCC51DC995C52 /* TroubleJourney.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -107,6 +108,7 @@
 		2A465D3D60FC70D3CE50D260 /* SpineTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SpineTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2C753565A42EE7C63EB9E776 /* AddLinkSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddLinkSheet.swift; sourceTree = "<group>"; };
 		39E22E2399B92BD11391F63A /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		3D4974C9844BCC51DC995C52 /* TroubleJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TroubleJourney.swift; sourceTree = "<group>"; };
 		41B3583DF793CD8E84BDA7CD /* ChatGPTWelcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTWelcome.swift; sourceTree = "<group>"; };
 		42774B64C9278616B2F1F21D /* ContinueWithChatGPT.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWithChatGPT.swift; sourceTree = "<group>"; };
 		46ECC2D3D5F0C46CC75DB570 /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
@@ -223,6 +225,7 @@
 				04F804B80606C5E42C7EC8C4 /* Journey.swift */,
 				CCBEEB732D18E28F400F8244 /* ReaderUITests.swift */,
 				9B9A487078BAD125F607F87F /* SmokeJourney.swift */,
+				3D4974C9844BCC51DC995C52 /* TroubleJourney.swift */,
 			);
 			path = SpineUITests;
 			sourceTree = "<group>";
@@ -564,6 +567,7 @@
 				3A0010082A2FEFDFA0D6693C /* Journey.swift in Sources */,
 				068EB019532145D28A0485E5 /* ReaderUITests.swift in Sources */,
 				BE323848BEAD305C962EC891 /* SmokeJourney.swift in Sources */,
+				FAF3E38159C81ADB90E85DAE /* TroubleJourney.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
