@@ -40,20 +40,23 @@ struct NotesSheet: View {
                 if ai.state == "ready", account.signedIn, !account.planRefused {
                     Button { onRead(true) } label: {
                         Label(cameWithSpine ? "Ask ChatGPT to read it" : "Ask ChatGPT to read again", systemImage: "arrow.clockwise")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(palette.ink2)
+                            .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 44)
+                            .frame(minHeight: 44)
                     }
                     .buttonStyle(PressStyle())
                 }
                 if lens == .supercut || lens == .outline {
                     Button(action: onToggleAll) {
                         Label(lens == .supercut ? "Open or fold every pill" : "Open or fold every section", systemImage: "arrow.up.and.down.text.horizontal")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(palette.ink)
+                            .multilineTextAlignment(.center)
+                            .padding(.vertical, 8)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 46)
+                            .frame(minHeight: 46)
                             .background(palette.chip, in: Capsule())
                     }
                     .buttonStyle(PressStyle())
@@ -74,17 +77,17 @@ struct NotesSheet: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(palette.accent.opacity(0.13))
                     Image(systemName: "sparkles")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.headline)
                         .foregroundStyle(palette.accent)
                         .symbolEffect(.pulse, options: .repeating, isActive: ai.working)
                 }
-                .frame(width: 40, height: 40)
+                .frame(minWidth: 40, minHeight: 40)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(headline)
                         .font(.serif(21, weight: .semibold, relativeTo: .title3))
                         .foregroundStyle(palette.ink)
                     Text(detail)
-                        .font(.system(size: 14.5))
+                        .font(.subheadline)
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -127,17 +130,17 @@ struct NotesSheet: View {
             HStack(spacing: 8) {
                 Image("ChatGPTLogo").resizable().frame(width: 16, height: 16).foregroundStyle(palette.ink)
                 Text("Using ChatGPT plan")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(palette.ink)
                 Spacer()
                 Link("Manage usage", destination: ChatGPTAccount.manageUsage)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.accent)
             }
             if account.models.count > 1 {
                 HStack {
                     Text("Model")
-                        .font(.system(size: 14))
+                        .font(.subheadline)
                         .foregroundStyle(palette.ink2)
                     Spacer()
                     Menu {
@@ -151,9 +154,9 @@ struct NotesSheet: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(account.modelName ?? "Default")
-                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
+                            Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
                         }
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(palette.ink)
                     }
                 }
@@ -221,9 +224,11 @@ struct NotesSheet: View {
 
     private func label(_ title: String, primary: Bool) -> some View {
         Text(title)
-            .font(.system(size: 15.5, weight: .semibold))
+            .font(.callout.weight(.semibold))
+            .multilineTextAlignment(.center)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
-            .frame(height: 48)
+            .frame(minHeight: 48)
             .foregroundStyle(primary ? palette.bg : palette.ink)
             .background(primary ? palette.ink : palette.chip2, in: Capsule())
     }
@@ -239,10 +244,10 @@ private struct IdeaToggle: View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 15.5))
+                    .font(.callout)
                     .foregroundStyle(palette.ink)
                 Text(detail)
-                    .font(.system(size: 13))
+                    .font(.footnote)
                     .foregroundStyle(palette.ink3)
             }
         }

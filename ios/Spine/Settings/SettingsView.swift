@@ -22,10 +22,10 @@ struct SettingsView: View {
                             Image("ChatGPTLogo").resizable().frame(width: 22, height: 22).foregroundStyle(palette.ink)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(account.name.isEmpty ? "ChatGPT" : account.name)
-                                    .font(.system(size: 16, weight: .semibold))
+                                    .font(.callout.weight(.semibold))
                                     .foregroundStyle(palette.ink)
                                 if !account.email.isEmpty {
-                                    Text(account.email).font(.system(size: 14)).foregroundStyle(palette.ink2)
+                                    Text(account.email).font(.subheadline).foregroundStyle(palette.ink2)
                                 }
                             }
                         }
@@ -61,12 +61,12 @@ struct SettingsView: View {
                     } else {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(account.lapsed ? "Sign in to ChatGPT again" : "Use your ChatGPT plan")
-                                .font(.system(size: 17, weight: .semibold))
+                                .font(.headline)
                                 .foregroundStyle(palette.ink)
                             Text(account.lapsed
                                 ? "ChatGPT signed Spine out. Sign in again to keep reading on your ChatGPT Plus or Pro plan."
                                 : "ChatGPT picks the sentences that carry each piece, folds the rest and writes a note for each section. Reading uses your ChatGPT Plus or Pro plan, with nothing extra to pay. ChatGPT Free can’t be used.")
-                                .font(.system(size: 14.5))
+                                .font(.subheadline)
                                 .foregroundStyle(palette.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
                             ContinueWithChatGPT(busy: account.signingIn) { signIn() }
@@ -130,7 +130,7 @@ struct SettingsView: View {
 
                 Section {
                     Text("The reading ideas come from Tareq Ismail’s Reading Long Form, episode 2 of Interfaces that think. Spine takes them from one essay to any article.")
-                        .font(.system(size: 14.5))
+                        .font(.subheadline)
                         .foregroundStyle(palette.ink2)
                     Link("Interfaces that think", destination: URL(string: "https://tareqistyping.com/interfaces-that-think/")!)
                     Link("Spine’s website", destination: URL(string: "https://cnxluc.github.io/spine/")!)

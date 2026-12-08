@@ -19,7 +19,7 @@ struct AddLinkSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Paste the link to an essay, a post or a story. Spine finds the article and keeps it here.")
-                    .font(.system(size: 15))
+                    .font(.subheadline)
                     .foregroundStyle(palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
@@ -41,9 +41,9 @@ struct AddLinkSheet: View {
                         .accessibilityLabel("Clear")
                     }
                 }
-                .font(.system(size: 17))
+                .font(.body)
                 .padding(.horizontal, 14)
-                .frame(height: 52)
+                .frame(minHeight: 52)
                 .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
                 .onChange(of: text) { notALink = false }
@@ -70,9 +70,9 @@ struct AddLinkSheet: View {
                     Spacer()
                     Button(action: submit) {
                         Text("Add")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.callout.weight(.semibold))
                             .padding(.horizontal, 22)
-                            .frame(height: 44)
+                            .frame(minHeight: 44)
                             .foregroundStyle(palette.bg)
                             .background(url == nil ? palette.ink4 : palette.ink, in: Capsule())
                     }
