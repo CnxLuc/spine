@@ -169,7 +169,10 @@ export class MobileReader {
     // Everyone starts at the top: the reader hasn't placed the page there.
     this.placed = false;
     this.restorePosition(position);
-    requestAnimationFrame(() => this.root.classList.add('shown'));
+    // At once, not in the next animation frame, which WebKit can hold back
+    // from a web view it doesn't yet treat as visible. The page doesn't slide
+    // in either way: restyling keeps transitions off for two frames.
+    this.root.classList.add('shown');
 
     this.analysis = new Analysis(this);
     if (this.settings.autoRead || notes?.notes) this.analysis.start();
