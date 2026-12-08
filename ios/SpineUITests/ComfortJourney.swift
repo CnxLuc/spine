@@ -7,7 +7,10 @@ import XCTest
 /// on VoiceOver. She goes through the first-run pages, the library, the sample
 /// essay in each lens, the reader's sheets and Settings, looking for words cut
 /// off or running into each other, text too faint on the dark page, buttons
-/// too small to tap and buttons VoiceOver can't name.
+/// too small to tap and buttons VoiceOver can't name. Then she reads further
+/// in, with another Emerson essay waiting in her library: she goes to a
+/// chapter that opens on a numbered passage, changes lens there, leaves for
+/// her library and comes back, and reads to the end of the piece.
 ///
 /// Besides the screenshots, each screen is looked at in ways a person can't,
 /// printed to ui-tests.log on lines that start with EVE:
@@ -20,7 +23,9 @@ import XCTest
 ///   READ   words read off a screenshot by Vision, as Eve's eyes read them,
 ///          to find a word broken across lines or cut short
 ///   CHECK  each problem Eve found on 8 December, every time it's looked at:
-///          GONE, STILL THERE, PARTLY or CANNOT TELL, and what shows it
+///          GONE, STILL THERE, PARTLY or CANNOT TELL, and what shows it; and
+///          each thing the fixes since should make true for her: HOLDS,
+///          FAILS, PARTLY or CANNOT TELL
 final class ComfortJourney: Journey {
     /// The last of the accessibility text sizes, the largest there is.
     private static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -53,8 +58,21 @@ final class ComfortJourney: Journey {
         "appearance sheet": 11, "reading notes": 8, "contents sheet": 5,
     ]
 
+    /// The sample's seventh chapter, as Claude named it, opens on the second
+    /// of the essay's four numbered passages; its note starts on travelling.
+    private static let chapterSeven = "Insist on yourself; never imitate"
+    private static let numbered = "It is for want of self-culture"
+    private static let chapterSevenNote = "Travelling is a fool"
+    /// Another piece in Eve's library, so the sample ends on an Up next card:
+    /// another Emerson essay, from the site the sample comes from.
+    private static let nextPiece = "https://standardebooks.org/ebooks/ralph-waldo-emerson/essays/text/friendship"
+    /// The top of the reading area, just under the reader's top bar.
+    private static let pageTop: CGFloat = 118
+
     /// Everything a control said in minutes on this journey's screens.
     private var minutes: Set<String> = []
+    /// What the top bar said about time left, in order.
+    private var topBar: [String] = []
     /// Each contents title read off the screen: whole, broken or unread.
     private var titles: [String: String] = [:]
     /// Each contents summary whose end was read off the screen: full, cut
@@ -95,6 +113,7 @@ final class ComfortJourney: Journey {
         sleep(2)
         shot("first run, page 2, ChatGPT")
         look("first-run page 2")
+        checkFirstRunPictures()
         checkFirstRunPage(2, button: notNow, named: "Not now", top: button("Continue with ChatGPT"), ending: "Reading counts toward")
         guard reach(notNow, on: "first-run page 2") else { return }
         notNow.tap()
@@ -111,7 +130,7 @@ final class ComfortJourney: Journey {
         let sample = text("Self-Reliance")
         let library = sample.waitForExistence(timeout: 15)
         XCTAssertTrue(library, "The library never showed after the first-run pages")
-        print("EVE CHECK first run can be passed at the largest text size: \(library ? "GONE, all three pages were passed and the library showed" : "STILL THERE, the library never showed after page 3")")
+        print("EVE CHECK first run can be passed at the largest text size: \(library ? "HOLDS, all three pages were passed and the library showed" : "FAILS, the library never showed after page 3")")
         sleep(2)
         shot("first run, the library it leads to")
         inspect("library after the first run")
@@ -157,6 +176,10 @@ final class ComfortJourney: Journey {
         if done.exists, reach(done, on: "Settings") {
             done.tap()
             sleep(1)
+            checkSettingsClosed()
+        } else {
+            shot("Settings, no Done to tap")
+            print("EVE CHECK Done closes Settings: FAILS, Settings has no Done she can tap")
         }
         backToLight()
     }
@@ -174,6 +197,7 @@ final class ComfortJourney: Journey {
         checkTimeLeftHidden()
         checkMore("the reader in Skim")
         checkTitleWhole()
+        checkHead()
         readDown("sample in Skim") {
             self.checkFade("Skim")
             self.noteTimeLeft("half a screen down in Skim")
@@ -228,6 +252,7 @@ final class ComfortJourney: Journey {
                 shot("appearance sheet")
                 look("appearance sheet")
                 checkThemeNames()
+                checkPageLiveBehindSheet()
                 // Closed the way a person does, by pulling it down from its top edge.
                 pullDown(above: auto)
                 if auto.exists { pullDown(above: auto) }
@@ -252,8 +277,12 @@ final class ComfortJourney: Journey {
             shot("reading notes")
             look("reading notes")
             checkNotesContrast("at the sheet's first height")
-            drag(from: 0.7, to: 0.15) // Pulls the sheet up to its full height.
-            sleep(2)
+            // At this text size they should open full height already, and
+            // a pull up would only scroll them.
+            if !checkNotesFullHeight() {
+                drag(from: 0.7, to: 0.15) // Pulls the sheet up to its full height.
+                sleep(2)
+            }
             shot("reading notes, pulled up")
             checkNotesContrast("pulled up to full height")
             pageDown("reading notes", most: 5)
@@ -261,7 +290,20 @@ final class ComfortJourney: Journey {
             names("reading notes, at the end")
             // Watched by its grabber: the page further down has its own
             // “Reading ideas from…”, which outlives the sheet.
-            closeSheet(showing: button("Sheet Grabber"), called: "The reading notes")
+            if button("Sheet Grabber").exists {
+                closeSheet(showing: button("Sheet Grabber"), called: "The reading notes")
+            } else {
+                // A sheet with one height may show no grabber: pulled down
+                // from its top edge instead, watched by its first switch.
+                let toggle = app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Accent the key sentences")).firstMatch
+                for _ in 1...2 where toggle.exists {
+                    let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.09))
+                    from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)),
+                               withVelocity: .fast, thenHoldForDuration: 0)
+                    _ = toggle.waitForNonExistence(timeout: 4)
+                }
+                print("EVE STEP the reading notes show no grabber; pulled down from their top edge, they \(toggle.exists ? "stayed open" : "closed")")
+            }
             shot("reading notes closed")
         } else {
             print("EVE STEP no Reading notes button:\n\(app.debugDescription)")
@@ -273,14 +315,7 @@ final class ComfortJourney: Journey {
     @MainActor
     func test5Contents() throws {
         inDarkMode()
-        // The last of Eve's journeys puts the theme back to Auto, as a new
-        // install has it, for the tests after hers.
-        addTeardownBlock { @MainActor in
-            let spine = XCUIApplication()
-            spine.launchArguments = ComfortJourney.autoTheme
-            spine.launch()
-            spine.terminate()
-        }
+        themeBackToAuto()
         launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim + Self.dusk)
         guard openSample() else { return }
 
@@ -323,7 +358,41 @@ final class ComfortJourney: Journey {
         backToLight()
     }
 
+    /// Further in. Another Emerson essay waits in her library, so the sample
+    /// ends on an Up next card. She goes to chapter 7 from the contents,
+    /// where a numbered passage opens the chapter, and changes lens there in
+    /// turn. She opens the contents again, goes back to her library and
+    /// returns, then reads to the end in Outline and goes on to the next essay.
+    @MainActor
+    func test6ReadingFurtherIn() throws {
+        inDarkMode()
+        themeBackToAuto()
+        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim + Self.dusk + ["-SpineAdd", Self.nextPiece])
+        let next = waitForNextPiece()
+        guard openSample() else { return }
+        shot("sample, before going further in")
+        guard let passage = goToChapterSeven() else { return }
+        changeLenses(at: passage)
+        checkContentsOpenAtHerChapter()
+        guard leaveAndComeBack(passage) else { return }
+        readToTheEnd(next: next)
+        if let next { goOnTo(next) }
+        backToLight()
+    }
+
     // MARK: Steps
+
+    /// After the last of Eve's journeys, the theme goes back to Auto, as a
+    /// new install has it, for the tests after hers.
+    @MainActor
+    private func themeBackToAuto() {
+        addTeardownBlock { @MainActor in
+            let spine = XCUIApplication()
+            spine.launchArguments = ComfortJourney.autoTheme
+            spine.launch()
+            spine.terminate()
+        }
+    }
 
     /// Dark mode for this journey, and light again after it even if it stops
     /// early, for the journeys that follow.
@@ -693,7 +762,20 @@ final class ComfortJourney: Journey {
 
     @MainActor
     private func timeLeftButton() -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label ENDSWITH %@ OR label == %@", "left. Contents", "Finished. Contents")).firstMatch
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH %@ OR label == %@ OR label == %@",
+                                         "left. Contents", "Finished. Contents", "End of preview. Contents")).firstMatch
+    }
+
+    /// What the top bar says about time left, as VoiceOver reads it.
+    @MainActor
+    @discardableResult
+    private func noteTopBar(_ when: String) -> String {
+        let timeLeft = timeLeftButton()
+        let said = timeLeft.exists ? timeLeft.label : "nothing"
+        if timeLeft.exists { minutes.insert(said) }
+        topBar.append("\(when): \(said)")
+        print("EVE STEP the top bar, \(when): \(said)")
+        return said
     }
 
     @MainActor
@@ -1081,6 +1163,525 @@ final class ComfortJourney: Journey {
         print("EVE CHECK VoiceOver says “1 minute”, not “1 minutes”: \(verdict). Said in minutes: \(said.joined(separator: "; "))")
     }
 
+    // MARK: Checks of what the fixes since the first re-test should make true
+
+    /// The pictures on first-run page 2, as VoiceOver names them. In the
+    /// first re-test they were “ChatGPTLogo”, “Plain Text Document”, “Lock”
+    /// and “gauge.with.dots.needle.33percent”.
+    @MainActor
+    private func checkFirstRunPictures() {
+        let named = app.images.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
+        let files: Set<String> = ["ChatGPTLogo", "Plain Text Document", "Lock", "gauge.with.dots.needle.33percent"]
+        let wrong = named.filter { files.contains($0) }
+        print("EVE CHECK VoiceOver names no picture on first-run page 2 by its file or symbol: \(wrong.isEmpty ? "GONE" : "STILL THERE, \(wrong.joined(separator: ", "))"). Pictures VoiceOver can name there: \(named.isEmpty ? "none" : named.joined(separator: ", "))")
+    }
+
+    /// Settings, after Done. The first re-test tapped Done and looked at
+    /// nothing after it.
+    @MainActor
+    private func checkSettingsClosed() {
+        let gone = text("Who reads").waitForNonExistence(timeout: 6)
+        let settings = button("Settings")
+        let library = settings.waitForExistence(timeout: 6) && settings.isHittable
+        shot("after Done, Settings closed")
+        let verdict = gone && library ? "HOLDS, “Who reads” has gone and the library's Settings button can be tapped again"
+            : gone ? "PARTLY, Settings has gone, but the library's Settings button can't be tapped"
+            : "FAILS, “Who reads” is still there 6 seconds after Done"
+        print("EVE CHECK Done closes Settings: \(verdict)")
+    }
+
+    /// The site's name and the byline above the essay. In the first re-test
+    /// they stayed 14 and 18 points tall beside 54-point text, and each “·”
+    /// stood on its own between the byline's parts.
+    @MainActor
+    private func checkHead() {
+        let seen = pageElements()
+        func first(_ test: (String) -> Bool) -> Seen? { seen.first { test(Self.bare($0.label)) } }
+        let site = first { $0.caseInsensitiveCompare("Standard Ebooks") == .orderedSame }
+        let parts = [first { $0.hasPrefix("Ralph Waldo Emerson") }, first { $0.hasPrefix("1841") }, first { $0.hasSuffix("min read") }]
+            .compactMap { $0 }
+        guard let site, !parts.isEmpty else {
+            print("EVE CHECK the site's name and byline grow with the reading size: CANNOT TELL, \(site == nil ? "no site name" : "no byline") on the page")
+            return
+        }
+        let small = ([site] + parts).filter { $0.frame.height < Self.grown }
+        let sizes = ([site] + parts).map { "“\(Self.bare($0.label))” \(Int($0.frame.height)) tall" }.joined(separator: ", ")
+        print("EVE CHECK the site's name and byline grow with the reading size: \(small.isEmpty ? "HOLDS" : "FAILS"), \(sizes); text that has grown is \(Int(Self.grown)) points tall or more")
+        // A “·” that starts a line sits at the column's left edge, on its own
+        // or at the front of a part.
+        let area = parts.map(\.frame).reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -6, dy: -4)
+        let dots = seen.filter { Self.isDot($0.label) }
+        let leading = dots.filter { $0.frame.minX < area.minX + 24 } + parts.filter { Self.bare($0.label).first.map(Self.isDot) ?? false }
+        let lines = recognize(area, in: XCUIScreen.main.screenshot()) ?? []
+        let dotFirst = lines.filter { line in
+            line.x < area.minX + 30 && (line.words.trimmingCharacters(in: .whitespaces).first.map(Self.isDot) ?? false)
+        }
+        let verdict = leading.isEmpty && dotFirst.isEmpty ? "HOLDS" : "FAILS"
+        let read = lines.isEmpty ? "nothing" : lines.map { "“\($0.words)” from x=\(Int($0.x))" }.joined(separator: " / ")
+        print("EVE CHECK no line of the byline starts with “·”: \(verdict). The byline's parts are at \(parts.map { Self.place($0.frame) }.joined(separator: ", ")); \(dots.count) “·” of their own in the tree\(dots.isEmpty ? "" : ", at " + dots.map { Self.place($0.frame) }.joined(separator: ", ")); read off the screen, column from x=\(Int(area.minX + 6)): \(read)")
+    }
+
+    /// Whether the page behind the appearance sheet still moves under her
+    /// finger, so she can see a new size or theme on the words she reads.
+    /// The sheet itself should stay where it is.
+    @MainActor
+    private func checkPageLiveBehindSheet() {
+        let check = "the page stays live behind the appearance sheet"
+        let grabber = button("Sheet Grabber")
+        guard grabber.exists else {
+            print("EVE CHECK \(check): CANNOT TELL, the sheet has no grabber to find its top")
+            return
+        }
+        let top = grabber.frame.minY
+        guard top > 320 else {
+            print("EVE CHECK \(check): CANNOT TELL, the sheet's top is at y=\(Int(top)), with too little page above it to drag")
+            return
+        }
+        let before = pageElements().filter { $0.label.count > 12 && $0.frame.minY > 100 && $0.frame.minY < top }
+        let from = (top - 40) / display.height
+        let to = 150 / display.height
+        drag(from: from, to: to)
+        sleep(2)
+        shot("appearance sheet, the page dragged behind it")
+        let after = pageElements()
+        var shifts: [String] = []
+        var moved: CGFloat = 0
+        for seen in before.prefix(3) {
+            guard let same = after.first(where: { $0.label == seen.label }) else { continue }
+            let shift = seen.frame.minY - same.frame.minY
+            moved = max(moved, shift)
+            shifts.append("“\(seen.label.prefix(24))” \(Int(shift)) points up")
+        }
+        let stayed = grabber.exists && abs(grabber.frame.minY - top) < 30
+        let verdict = before.isEmpty ? "CANNOT TELL" : moved > 60 ? (stayed ? "HOLDS" : "PARTLY") : "FAILS"
+        print("EVE CHECK \(check): \(verdict). A drag on the page from y=\(Int(top - 40)) to y=150, above the sheet, moved \(shifts.isEmpty ? "no words found again" : shifts.joined(separator: ", ")); the sheet's top \(stayed ? "stayed at y=\(Int(top))" : "moved")")
+        // Back up the page, short of its top, where a pull down takes the
+        // reader away. Going up brings the top bar back.
+        drag(from: to, to: (top - 100) / display.height)
+        sleep(2)
+    }
+
+    /// From one size above the usual text the reading notes open full
+    /// height. In the first re-test they opened with their top at y=350.
+    @MainActor
+    private func checkNotesFullHeight() -> Bool {
+        let check = "the reading notes open full height at this text size"
+        let grabber = button("Sheet Grabber")
+        let headline = app.staticTexts.matching(NSPredicate(format: "label == %@ OR label == %@", "Notes that come with Spine", "Reading notes")).firstMatch
+        guard grabber.exists || headline.exists else {
+            print("EVE CHECK \(check): CANNOT TELL, no grabber and no headline on screen")
+            return false
+        }
+        let top = grabber.exists ? grabber.frame.minY : headline.frame.minY - 40
+        let state = grabber.exists ? (grabber.value as? String) ?? "" : ""
+        let full = top < 120
+        print("EVE CHECK \(check): \(full ? "HOLDS" : "FAILS"), the sheet's top is at y=\(Int(top)) of \(Int(display.height))\(state.isEmpty ? "" : ", its grabber says “\(state)”")\(headline.exists ? ", its headline “\(headline.label)” at \(Self.place(headline.frame))" : "")")
+        return full
+    }
+
+    // MARK: Reading further in
+
+    private struct Seen {
+        let type: XCUIElement.ElementType
+        let label: String
+        let frame: CGRect
+    }
+
+    /// The words, links and buttons inside the page, from one snapshot.
+    @MainActor
+    private func pageElements() -> [Seen] {
+        guard let root = try? app.snapshot() else { return [] }
+        let kinds: [XCUIElement.ElementType] = [.staticText, .button, .link]
+        var seen: [Seen] = []
+        func visit(_ node: any XCUIElementSnapshot, inPage: Bool) {
+            let page = inPage || node.elementType == .webView
+            if page, kinds.contains(node.elementType), !node.frame.isEmpty, !Self.bare(node.label).isEmpty {
+                seen.append(Seen(type: node.elementType, label: node.label, frame: node.frame))
+            }
+            for child in node.children { visit(child, inPage: page) }
+        }
+        visit(root, inPage: false)
+        return seen
+    }
+
+    /// What she reads at the top of the page, just under the top bar: the
+    /// innermost words or button across its first line, or else the first
+    /// below it. A list's number or a lone “·” is too short to count.
+    @MainActor
+    private func topOfPage(_ seen: [Seen]) -> Seen? {
+        let line = Self.pageTop + 14
+        let shown = seen.filter { Self.bare($0.label).count >= 4 && $0.frame.maxY > Self.pageTop && $0.frame.minY < display.height - 150 }
+        if let across = shown.filter({ $0.frame.minY <= line && $0.frame.maxY > line }).min(by: { $0.frame.height < $1.frame.height }) {
+            return across
+        }
+        return shown.filter { $0.frame.minY > line }.min { $0.frame.minY < $1.frame.minY }
+    }
+
+    private static func describe(_ seen: Seen?) -> String {
+        guard let seen else { return "nothing" }
+        let words = bare(seen.label)
+        return "\(seen.type == .button ? "the button " : "")“\(words.prefix(60))\(words.count > 60 ? "…" : "")” at y=\(Int(seen.frame.minY))"
+    }
+
+    private static func bare(_ label: String) -> String {
+        label.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{2060}")))
+    }
+
+    private static func isDot(_ label: String) -> Bool {
+        ["·", "•", "∙", "⋅"].contains(bare(label))
+    }
+
+    private static func isDot(_ character: Character) -> Bool {
+        "·•∙⋅".contains(character)
+    }
+
+    /// Chapter 7's own words: its heading and note, which Outline shows, and
+    /// the first words of its paragraphs.
+    private static func inChapterSeven(_ label: String) -> Bool {
+        let words = bare(label)
+        return words == chapterSeven
+            || [numbered, chapterSevenNote, "I have no churlish objection", "But the rage of travelling", "Insist on yourself"].contains { words.hasPrefix($0) }
+    }
+
+    /// The second essay in her library, once Spine has found it on the web.
+    @MainActor
+    private func waitForNextPiece() -> String? {
+        let found = text("Friendship").waitForExistence(timeout: 45)
+        sleep(1)
+        shot("library, with a second essay")
+        print("EVE STEP the library \(found ? "has the second essay, “Friendship”, ready" : "never showed “Friendship” in 45 seconds: the site didn't answer, so the sample can't end on Up next")")
+        return found ? "Friendship" : nil
+    }
+
+    /// The contents, from the More menu, with their rows showing.
+    @MainActor
+    private func openContents(_ when: String) -> Bool {
+        let more = button("More")
+        if !(more.exists && more.isHittable) {
+            drag(from: 0.45, to: 0.55) // A small pull up shows the top bar.
+            sleep(1)
+        }
+        guard more.waitForExistence(timeout: 5), more.isHittable else {
+            shot("no More button, \(when)")
+            XCTFail("The reader has no More button to tap, \(when)")
+            return false
+        }
+        more.tap()
+        let item = menuItem("Contents")
+        guard item.exists else {
+            shot("More without Contents, \(when)")
+            XCTFail("More has no Contents, \(when)")
+            return false
+        }
+        item.tap()
+        guard app.buttons.matching(NSPredicate(format: "label CONTAINS %@", " min, ")).firstMatch.waitForExistence(timeout: 10) else {
+            shot("the contents never opened, \(when)")
+            XCTFail("The contents never opened, \(when)")
+            return false
+        }
+        sleep(2)
+        return true
+    }
+
+    /// Chapter 7, chosen in the contents. Its first words are a numbered
+    /// passage, the second of the essay's four. Returns those words.
+    @MainActor
+    private func goToChapterSeven() -> String? {
+        guard openContents("at the start of the essay") else { return nil }
+        shot("contents, at the start of the essay")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.chapterSeven)).firstMatch
+        guard row.exists else {
+            XCTFail("The contents have no “\(Self.chapterSeven)”")
+            return nil
+        }
+        // Up to full height, then down the list to the chapter, as she
+        // would scroll it.
+        drag(from: 0.7, to: 0.15)
+        sleep(1)
+        var drags = 0
+        while row.frame.minY > display.height * 0.55, drags < 24 {
+            drag(from: 0.85, to: 0.2)
+            drags += 1
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        if row.frame.minY < sheetTop() + 6 {
+            drag(from: 0.4, to: 0.62)
+            sleep(1)
+        }
+        let place = row.frame
+        shot("contents, at “\(Self.chapterSeven)”")
+        print("EVE STEP the contents: “\(Self.chapterSeven)” at \(Self.place(place)) after \(drags) drags down the list")
+        guard place.minY > sheetTop(), place.minY < display.height - 120 else {
+            XCTFail("“\(Self.chapterSeven)” never came into reach in the contents: \(place)")
+            return nil
+        }
+        // Her finger on the chapter's name, at the top of its row.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.minX + 90, dy: place.minY + 34)).tap()
+        sleep(3)
+        shot("chapter 7, chosen in the contents")
+        let seen = pageElements()
+        let passage = seen.first { Self.bare($0.label).hasPrefix(Self.numbered) }
+        let near = passage.map { $0.frame.minY > 60 && $0.frame.minY < 460 } ?? false
+        noteTopBar("at chapter 7")
+        print("EVE CHECK choosing a chapter in the contents goes to it, at this text size: \(near ? "HOLDS" : "FAILS"). After “\(Self.chapterSeven)”, its numbered passage, “\(Self.numbered)…”, is \(passage.map { "at \(Self.place($0.frame))" } ?? "not on the page"); at the top: \(Self.describe(topOfPage(seen)))")
+        return passage?.label ?? topOfPage(seen)?.label
+    }
+
+    /// At the numbered passage, each lens in turn, then back to Skim. Each
+    /// change should keep the words at the top of the screen where they
+    /// were or, where the new lens folds them away, put what stands for
+    /// them there: a pill in Supercut, the chapter's heading and note in
+    /// Outline. No change should mark the essay finished.
+    @MainActor
+    private func changeLenses(at passage: String) {
+        var results: [String] = []
+        var lost = 0
+        var moved = 0
+        var finished = false
+        for lens in ["Read", "Supercut", "Outline", "Skim"] {
+            let segment = button(lens)
+            if !(segment.exists && segment.isHittable) {
+                drag(from: 0.45, to: 0.55) // A small pull up shows the lenses.
+                sleep(1)
+            }
+            guard segment.exists, segment.isHittable else {
+                results.append("\(lens): no lens to tap")
+                lost += 1
+                continue
+            }
+            let before = topOfPage(pageElements())
+            segment.tap()
+            sleep(3)
+            shot("chapter 7, changed to \(lens)")
+            let seen = pageElements()
+            let after = topOfPage(seen)
+            if noteTopBar("after changing to \(lens)").hasPrefix("Finished") { finished = true }
+            let same = before.flatMap { first in seen.first { $0.label == first.label && abs($0.frame.minY - first.frame.minY) < 4000 } }
+            let shift = before.flatMap { first in same.map { $0.frame.minY - first.frame.minY } }
+            let ours = seen.filter { Self.inChapterSeven($0.label) && $0.frame.maxY > Self.pageTop - 10 && $0.frame.minY < Self.pageTop + 320 }
+                .min { $0.frame.minY < $1.frame.minY }
+            let heading = ours.map { Self.bare($0.label) == Self.chapterSeven || Self.bare($0.label).hasPrefix(Self.chapterSevenNote) } ?? false
+            let outcome: String
+            if lens == "Outline", heading, let ours {
+                outcome = "folded under the chapter, whose \(Self.describe(ours)) is at the top"
+            } else if let shift, abs(shift) <= 60 {
+                outcome = "kept, \(Int(shift)) points from where they were"
+            } else if same == nil, let ours {
+                outcome = "folded away, and chapter 7 stands in at the top: \(Self.describe(ours))"
+            } else if same == nil, lens == "Supercut", after?.type == .button {
+                outcome = "folded into the pill at the top"
+            } else if let shift {
+                moved += 1
+                if abs(shift) > 400 && ours == nil { lost += 1 }
+                outcome = "moved \(Int(shift)) points\(ours.map { ", with chapter 7 still at the top: \(Self.describe($0))" } ?? "")"
+            } else {
+                lost += 1
+                outcome = "gone from the top"
+            }
+            let line = "\(lens): before, \(Self.describe(before)); after, \(Self.describe(after)); the words from the top \(outcome)"
+            results.append(line)
+            print("EVE STEP lens change to \(line)")
+        }
+        let verdict = finished ? "FAILS, the top bar said Finished"
+            : lost > 0 ? "FAILS, \(lost) of 4 changes lost the passage"
+            : moved > 0 ? "PARTLY, \(moved) of 4 changes moved the words at the top by more than 60 points"
+            : "HOLDS, all 4 changes kept the passage at the top"
+        print("EVE CHECK changing lens at the largest reading size keeps the numbered passage at the top and never marks the essay finished: \(verdict). \(results.joined(separator: " | ")). The top bar: \(topBar.joined(separator: "; "))")
+    }
+
+    /// The contents, opened in chapter 7. At the accessibility text sizes a
+    /// chapter is taller than the sheet: they should open with its heading
+    /// at the top, not centred with the heading scrolled off above.
+    @MainActor
+    private func checkContentsOpenAtHerChapter() {
+        let check = "at the accessibility text sizes the contents open with her chapter's heading at the top"
+        guard openContents("in chapter 7") else {
+            print("EVE CHECK \(check): CANNOT TELL, the contents didn't open")
+            return
+        }
+        shot("contents, opened in chapter 7")
+        let current = app.buttons.matching(NSPredicate(format: "selected == true AND label CONTAINS %@", " min, ")).firstMatch
+        let list = app.scrollViews.containing(NSPredicate(format: "label BEGINSWITH %@", "Contents, ")).firstMatch
+        let top = list.exists ? list.frame.minY : sheetTop()
+        if current.exists {
+            let frame = current.frame
+            let heading = current.staticTexts.matching(NSPredicate(format: "label == %@", Self.chapterSeven)).firstMatch
+            let words = heading.exists ? heading.frame : frame
+            let hers = current.label.contains(Self.chapterSeven)
+            let atTop = frame.minY >= top - 1 && frame.minY < top + 100
+            let shown = words.minY >= top - 1 && words.maxY <= display.height - 16
+            let verdict = !hers ? "FAILS, the contents mark another chapter as hers"
+                : atTop && shown ? "HOLDS"
+                : shown ? "PARTLY, her chapter's heading shows, but not at the top"
+                : "FAILS, her chapter's heading is off the sheet"
+            print("EVE CHECK \(check): \(verdict). The chapter marked as hers is “\(current.label.prefix(60))…” at \(Self.place(frame)), its heading at \(Self.place(words)), and the list starts at y=\(Int(top))")
+        } else {
+            print("EVE CHECK \(check): FAILS, no chapter is marked as the one she's reading")
+        }
+        closeSheet(showing: button("Sheet Grabber"), called: "The contents")
+    }
+
+    /// Back to her library, where the essay should wait, unfinished, under
+    /// Continue reading, then into it again.
+    @MainActor
+    private func leaveAndComeBack(_ passage: String) -> Bool {
+        let back = app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
+        if !(back.exists && back.isHittable) {
+            drag(from: 0.45, to: 0.55) // A small pull up shows the top bar.
+            sleep(1)
+        }
+        guard back.exists, back.isHittable else {
+            shot("no way back to the library")
+            XCTFail("The reader has no Back button to tap")
+            return false
+        }
+        back.tap()
+        _ = button("Settings").waitForExistence(timeout: 10)
+        sleep(2)
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Continue reading")).firstMatch
+        if card.exists, !card.isHittable {
+            // The list stays where she left it: up to its top, where the card is.
+            drag(from: 0.3, to: 0.8)
+            sleep(1)
+        }
+        shot("library, after leaving the essay at chapter 7")
+        inspect("library, after leaving the essay at chapter 7")
+        let allRead = text("All read").exists
+        let finishedList = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Finished · ")).firstMatch.exists
+        let waiting = card.exists && card.label.contains("Self-Reliance")
+        print("EVE CHECK after the lens changes, the library keeps the essay unfinished: \(waiting && !allRead && !finishedList ? "HOLDS" : "FAILS"). \(card.exists ? "Continue reading says “\(card.label.prefix(90))”" : "There's no Continue reading card"); “All read” \(allRead ? "shows" : "doesn't show"); a Finished list \(finishedList ? "shows" : "doesn't show")")
+        guard card.exists, card.isHittable else {
+            XCTFail("Continue reading can't be tapped in the library")
+            return false
+        }
+        card.tap()
+        guard button("Skim").waitForExistence(timeout: 20) else {
+            shot("the essay never opened again")
+            XCTFail("The essay never opened again from Continue reading")
+            return false
+        }
+        sleep(3)
+        shot("the essay, opened again")
+        let seen = pageElements()
+        let ours = seen.filter { Self.inChapterSeven($0.label) && onScreen($0.frame).height > 0 }
+        noteTopBar("opened again")
+        print("EVE STEP opened again from Continue reading: at the top, \(Self.describe(topOfPage(seen))); chapter 7's words on screen: \(ours.isEmpty ? "none" : ours.map { Self.describe($0) }.joined(separator: ", ")); the passage she left at \(seen.contains { $0.label == passage } ? "is on the page" : "isn't on the page")")
+        return true
+    }
+
+    /// From chapter 7 to the end in Outline, with long strokes, as the
+    /// shorter page lets her at this size. Then the closing lines and Up next.
+    @MainActor
+    private func readToTheEnd(next: String?) {
+        let outline = button("Outline")
+        if !(outline.exists && outline.isHittable) {
+            drag(from: 0.45, to: 0.55) // A small pull up shows the lenses.
+            sleep(1)
+        }
+        guard outline.exists, outline.isHittable else {
+            XCTFail("No Outline lens to tap before reading to the end")
+            return
+        }
+        outline.tap()
+        sleep(3)
+        shot("Outline, from chapter 7")
+        // Until two strokes in a row leave the screen as it was.
+        var before = XCUIScreen.main.screenshot().pngRepresentation
+        var strokes = 0
+        var still = 0
+        while strokes < 20, still < 2 {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: still == 0 ? 0.78 : 0.62))
+            let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: XCUIGestureVelocity(rawValue: 4000), thenHoldForDuration: 0)
+            strokes += 1
+            Thread.sleep(forTimeInterval: 2)
+            let after = XCUIScreen.main.screenshot().pngRepresentation
+            still = after == before ? still + 1 : 0
+            before = after
+        }
+        sleep(1)
+        shot("the end of the essay")
+        print("EVE STEP read to the end in Outline in \(strokes) strokes")
+        inspect("the end of the essay")
+        noteTopBar("at the end of the essay")
+        checkClosingLines(next: next)
+    }
+
+    /// The end of the essay. Its closing lines should grow with the reading
+    /// size, as the site's name and the byline do. The Up next card under
+    /// them keeps its sizes, 11, 21 and 13 points, and so does the gap above
+    /// it, 31 points: at this size it was 89 before the fix.
+    @MainActor
+    private func checkClosingLines(next: String?) {
+        let seen = pageElements().filter { onScreen($0.frame).height > 0 }
+        let card = seen.first { item in
+            item.type == .button && (item.label.localizedCaseInsensitiveContains("up next") || next.map { item.label.contains($0) } == true)
+        }
+        let inside = { (frame: CGRect) in card.map { $0.frame.insetBy(dx: -2, dy: -2).contains(frame) } ?? false }
+        let marks = ["⁂", "From", "Standard Ebooks", "Reading ideas", "Interfaces that think", "Tareq Ismail"]
+        let closing = seen.filter { item in item.type != .button && !inside(item.frame) && marks.contains { item.label.contains($0) } }
+        let small = closing.filter { $0.frame.height < Self.grown }
+        let sizes = closing.map { "“\(Self.bare($0.label).prefix(28))” \(Int($0.frame.height))" }.joined(separator: ", ")
+        let grows = closing.isEmpty ? "CANNOT TELL, no closing lines on screen"
+            : small.isEmpty ? "HOLDS" : "FAILS, \(small.count) of \(closing.count) are under \(Int(Self.grown)) points"
+        print("EVE CHECK the closing lines grow with the reading size: \(grows). Their heights: \(sizes.isEmpty ? "none found" : sizes)")
+        guard let card else {
+            print("EVE CHECK the Up next card and the gap above it keep their sizes: CANNOT TELL, no Up next card at the end\(next == nil ? ", as the second essay never loaded" : "")")
+            return
+        }
+        let words = seen.filter { $0.type == .staticText && inside($0.frame) }
+        let tall = words.filter { $0.frame.height > 40 }
+        let above = closing.filter { $0.frame.maxY <= card.frame.minY + 2 }.map(\.frame.maxY).max()
+        let gap = above.map { card.frame.minY - $0 }
+        let sized = words.isEmpty ? card.frame.height <= 140 : tall.isEmpty
+        let verdict = !sized ? "FAILS, the card grew"
+            : gap.map { $0 <= 55 ? "HOLDS" : "FAILS, the gap above it grew" } ?? "PARTLY, its words keep their sizes, but no closing line above it to measure the gap from"
+        print("EVE CHECK the Up next card and the gap above it keep their sizes: \(verdict). The card “\(Self.bare(card.label).prefix(60))” at \(Self.place(card.frame)); its words \(words.isEmpty ? "aren't in the tree on their own" : words.map { "“\(Self.bare($0.label).prefix(24))” \(Int($0.frame.height))" }.joined(separator: ", ")); the gap above it \(gap.map { "is \(Int($0.rounded())) points" } ?? "wasn't measured")")
+    }
+
+    /// Up next, to the second essay, and the card there that asks her to
+    /// sign in to ChatGPT. Like every card above the lenses, it stops
+    /// growing at the first accessibility size, by design, so it can't
+    /// cover the page.
+    @MainActor
+    private func goOnTo(_ next: String) {
+        let check = "the ChatGPT card above the lenses stays at the first accessibility size, by design"
+        let card = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", next)).firstMatch
+        guard card.exists, onScreen(card.frame).height > 20 else {
+            print("EVE CHECK \(check): CANNOT TELL, no Up next card on screen to tap")
+            return
+        }
+        // On its title, near the top of the card, clear of the lenses.
+        let spot = onScreen(card.frame)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: spot.midX, dy: spot.minY + min(30, spot.height / 2))).tap()
+        let headline = app.staticTexts["Let ChatGPT read this with you"]
+        guard headline.waitForExistence(timeout: 25) else {
+            shot("the next essay, with no ChatGPT card")
+            print("EVE CHECK \(check): CANNOT TELL, no card on “\(next)”")
+            return
+        }
+        sleep(2)
+        shot("the next essay, with the ChatGPT card")
+        inspect("the next essay, with the ChatGPT card")
+        let frame = headline.frame
+        func height(_ category: UIContentSizeCategory) -> Int {
+            let style = UIFont.preferredFont(forTextStyle: .callout, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
+            let font = UIFont.systemFont(ofSize: style.pointSize, weight: .semibold)
+            let box = (headline.label as NSString).boundingRect(with: CGSize(width: frame.width + 2, height: .greatestFiniteMagnitude),
+                                                                options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil)
+            return Int(box.height.rounded(.up))
+        }
+        let capped = height(.accessibilityMedium)
+        let largest = height(.accessibilityExtraExtraExtraLarge)
+        let atCap = abs(Int(frame.height) - capped) < abs(Int(frame.height) - largest)
+        let signIn = button("Continue with ChatGPT")
+        let notNow = button("Not now")
+        let reach = signIn.exists && signIn.isHittable && notNow.exists && notNow.isHittable
+        let spans = [headline, signIn, notNow].filter(\.exists).map(\.frame).reduce(CGRect.null) { $0.union($1) }
+        let verdict = atCap && reach ? "HOLDS" : atCap ? "PARTLY, its buttons can't both be tapped" : "FAILS, it grew past the first accessibility size"
+        print("EVE CHECK \(check): \(verdict). Its headline is \(Int(frame.height)) points tall in \(Int(frame.width)); set at the first accessibility size it would be \(capped), at the largest \(largest). Its words and buttons run from y=\(Int(spans.minY)) to y=\(Int(spans.maxY)) of \(Int(display.height)); Continue with ChatGPT and Not now \(reach ? "can both be tapped" : "can't both be tapped")")
+    }
+
     // MARK: Reading the screen
 
     /// Whether the words in a frame show whole, read off a screenshot.
@@ -1103,7 +1704,16 @@ final class ComfortJourney: Journey {
     /// reads them; nil when Vision can't.
     @MainActor
     private func read(_ frame: CGRect, in screenshot: XCUIScreenshot) -> [String]? {
-        guard let crop = crop(frame.insetBy(dx: -4, dy: -3), of: screenshot) else { return nil }
+        recognize(frame, in: screenshot)?.map(\.words)
+    }
+
+    /// The lines of words in part of a screenshot, top to bottom, each with
+    /// the screen's x where it starts; nil when Vision can't read them.
+    @MainActor
+    private func recognize(_ frame: CGRect, in screenshot: XCUIScreenshot) -> [(words: String, x: CGFloat)]? {
+        let area = frame.insetBy(dx: -4, dy: -3)
+        let shown = area.intersection(display)
+        guard let crop = crop(area, of: screenshot) else { return nil }
         func request(onProcessor: Bool) -> VNRecognizeTextRequest {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
@@ -1132,8 +1742,10 @@ final class ComfortJourney: Journey {
         guard let done else { return nil }
         let lines = (done.results ?? [])
             .sorted { $0.boundingBox.midY > $1.boundingBox.midY }
-            .compactMap { $0.topCandidates(1).first?.string }
-        print("EVE READ \(Self.place(frame)): \(lines.isEmpty ? "nothing" : Self.quoted(lines))")
+            .compactMap { line in
+                line.topCandidates(1).first.map { (words: $0.string, x: shown.minX + line.boundingBox.minX * shown.width) }
+            }
+        print("EVE READ \(Self.place(frame)): \(lines.isEmpty ? "nothing" : Self.quoted(lines.map(\.words)))")
         return lines
     }
 
