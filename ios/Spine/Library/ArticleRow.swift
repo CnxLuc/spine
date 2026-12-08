@@ -57,11 +57,16 @@ struct ArticleRow: View {
             .font(.system(size: 13))
             .foregroundStyle(palette.ink3)
         case .failed:
-            // Set apart from the pieces to read, with what went wrong.
-            Label(record.failure ?? "Spine couldn’t find an article here.", systemImage: "exclamationmark.circle")
-                .font(.system(size: 13))
-                .foregroundStyle(palette.ink2)
-                .lineLimit(2)
+            // Set apart from the pieces to read, with what went wrong. Not a
+            // Label: the list would indent the row's separator to its text.
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: "exclamationmark.circle")
+                    .accessibilityHidden(true)
+                Text(record.failure ?? "Spine couldn’t find an article here.")
+                    .lineLimit(2)
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(palette.ink2)
         case .ready:
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
