@@ -141,6 +141,21 @@ final class SpineTests: XCTestCase {
         XCTAssertGreaterThan(differences(eligibleOn, eligibleOff), 300, "The switches weren’t drawn")
     }
 
+    /// A preview read as far as it goes looks read in the library, not like
+    /// one never opened: it had no bar and no word of it (LibraryJourney run
+    /// 1, 932F02ED, F1482D78).
+    func testAPreviewReadAsFarAsItGoesLooksRead() async throws {
+        var record = ArticleRecord.placeholder(for: URL(string: "https://www.lemonde.fr/economie/article/data-centers")!, title: "Data centers")
+        record.state = .ready
+        record.words = 238
+        record.preview = true
+        record.openedAt = Date()
+        let unread = try await picture(ArticleRow(record: record).padding(22))
+        record.read(to: 1)
+        let read = try await picture(ArticleRow(record: record).padding(22))
+        XCTAssertGreaterThan(differences(read, unread), 300, "A preview read as far as it goes looks as if it was never read")
+    }
+
     /// The line above the lenses, at the foot of a window.
     private func status(_ ai: AIStatus, _ account: ChatGPTAccount) async throws -> CGImage {
         try await picture(VStack {

@@ -137,9 +137,10 @@ struct LibraryView: View {
     private var summary: String { Self.summary(library.reading) }
 
     /// The line under the title. A link Spine couldn't open isn't a piece to
-    /// read: its row says what went wrong.
+    /// read: its row says what went wrong. Nor is a preview read as far as
+    /// it goes.
     static func summary(_ reading: [ArticleRecord]) -> String {
-        let readable = reading.filter { $0.state != .failed }
+        let readable = reading.filter { $0.state != .failed && !$0.previewRead }
         let started = readable.filter(\.inProgress).count
         if readable.isEmpty {
             return reading.isEmpty ? "All read. Share an article to Spine to add it." : "Nothing to read yet."

@@ -89,6 +89,9 @@ struct ArticleRow: View {
                     if record.isFinished {
                         Text("·").foregroundStyle(palette.ink4).separatorInLine()
                         Text("Finished")
+                    } else if record.previewRead {
+                        Text("·").foregroundStyle(palette.ink4).separatorInLine()
+                        Text("Read as far as it goes")
                     } else if record.inProgress, let left = record.minutesLeft {
                         Text("·").foregroundStyle(palette.ink4).separatorInLine()
                         Text("\(left) min left")
@@ -96,7 +99,7 @@ struct ArticleRow: View {
                 }
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(palette.ink3)
-                if record.inProgress {
+                if record.inProgress || record.previewRead {
                     ProgressBar(value: record.progress)
                         .frame(maxWidth: 160)
                 }

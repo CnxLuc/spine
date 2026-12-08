@@ -229,6 +229,39 @@ final class LibraryTests: XCTestCase {
         XCTAssertNotNil(whole.finishedAt)
     }
 
+    /// A preview read as far as Spine has it isn't a piece to read any more,
+    /// though it isn't finished. The library counted three such previews in
+    /// “6 pieces to read” (LibraryJourney run 1, F1482D78).
+    func testAPreviewReadAsFarAsItGoesIsntAPieceToRead() throws {
+        var preview = ArticleRecord.placeholder(for: URL(string: "https://www.lemonde.fr/economie/article/data-centers")!, title: nil)
+        preview.fill(from: try content(#"{"html":"<p>Le début.</p>","words":238,"meta":{"title":"Data centers","preview":true}}"#))
+        var whole = ArticleRecord.placeholder(for: URL(string: "https://example.com/essay")!, title: "An essay")
+        whole.state = .ready
+        preview.read(to: 0.5)
+        XCTAssertFalse(preview.previewRead)
+        XCTAssertEqual(LibraryView.summary([preview, whole]), "2 pieces to read · 1 under way")
+        preview.read(to: 1)
+        XCTAssertTrue(preview.previewRead)
+        XCTAssertFalse(preview.isFinished)
+        XCTAssertEqual(LibraryView.summary([preview, whole]), "1 piece to read")
+        // A whole piece read to the end is finished, not a preview read.
+        whole.read(to: 1)
+        XCTAssertFalse(whole.previewRead)
+        XCTAssertTrue(whole.isFinished)
+    }
+
+    /// At the end of a preview the top bar says so, not “0 min left”
+    /// (LibraryJourney run 1, 97B982D3, 9EDC3EC0, D89C17FB).
+    func testTheTopBarSaysWhereAPreviewEnds() {
+        let end = Meter(fraction: 1, left: 0, finished: false)
+        XCTAssertEqual(ReaderView.timeLeft(end, preview: true).shown, "End of preview")
+        XCTAssertEqual(ReaderView.timeLeft(end, preview: true).spoken, "End of preview")
+        // Before its end, a preview counts down as any piece does.
+        XCTAssertEqual(ReaderView.timeLeft(Meter(fraction: 0.4, left: 1, finished: false), preview: true).shown, "1 min left")
+        XCTAssertEqual(ReaderView.timeLeft(Meter(fraction: 0.4, left: 3, finished: false), preview: false).spoken, "3 minutes left")
+        XCTAssertEqual(ReaderView.timeLeft(Meter(fraction: 1, left: 0, finished: true), preview: false).shown, "Finished")
+    }
+
     /// Up next gives the time left of a piece already begun, as the library's
     /// card does. LibraryJourney run 2 showed "Noahpinion · 2 min" there while
     /// the library said "1 min left".
