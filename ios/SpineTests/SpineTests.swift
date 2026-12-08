@@ -181,6 +181,51 @@ final class SpineTests: XCTestCase {
         XCTAssertGreaterThan(differences(read, unread), 300, "A preview read as far as it goes looks as if it was never read")
     }
 
+    /// VoiceOver reads no picture in the line above the lenses, only its
+    /// words. It read the sign-in card's sparkles as “Sparkle”, the error
+    /// card's mark as “Error” and the spark beside “ChatGPT is reading” as
+    /// “sparkle” (skeptic review of 3bcb500).
+    func testTheLineAboveTheLensesReadsNoPicture() async throws {
+        let signedOut = ChatGPTAccount(record: .init())
+        let signedIn = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture))
+        let network = "ChatGPT couldn’t be reached. Check your connection and try again."
+        let lines: [(AIStatus, ChatGPTAccount, String)] = [
+            (AIStatus(state: "no-key"), signedOut, "Let ChatGPT read this with you"),
+            (AIStatus(state: "error", message: network, code: "network"), signedIn, network),
+            (AIStatus(state: "reading", progress: 0.3), signedIn, "ChatGPT is reading"),
+        ]
+        for (ai, account, words) in lines {
+            let read = try await spoken(ReaderStatus(ai: ai, signingIn: false, onSignIn: {}, onRead: { _ in }, onConsent: {}, onLater: {})
+                .environment(account))
+            XCTAssertTrue(read.contains { $0.label == words }, "VoiceOver can’t reach the \(ai.state) line’s words: \(read)")
+            XCTAssertEqual(read.filter(\.picture).map(\.label), [], "VoiceOver reads a picture in the \(ai.state) line")
+        }
+    }
+
+    /// What VoiceOver reaches in a view filling a window, in order: each
+    /// element's label, and whether it's a picture.
+    private func spoken(_ view: some View) async throws -> [(label: String, picture: Bool)] {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        window.rootViewController = UIHostingController(rootView: view.environment(ReaderSettings.shared))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(300))
+        var found: [(label: String, picture: Bool)] = []
+        func walk(_ object: NSObject, top: Bool) {
+            if !top, object.isAccessibilityElement {
+                found.append((object.accessibilityLabel ?? "", object.accessibilityTraits.contains(.image)))
+                return
+            }
+            var children = object.accessibilityElements as? [NSObject] ?? []
+            if children.isEmpty, let view = object as? UIView { children = view.subviews }
+            for child in children { walk(child, top: false) }
+        }
+        walk(try XCTUnwrap(window.rootViewController?.view), top: true)
+        return found
+    }
+
     /// The line above the lenses, at the foot of a window, with the card
     /// the reader put away, if any.
     private func status(_ ai: AIStatus, _ account: ChatGPTAccount, dismissed: String? = nil) async throws -> CGImage {

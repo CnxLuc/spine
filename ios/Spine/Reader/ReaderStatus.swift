@@ -105,6 +105,7 @@ struct ReaderStatus: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "exclamationmark.circle")
                             .foregroundStyle(palette.accent)
+                            .accessibilityHidden(true)
                         Text(ai.message ?? "ChatGPT couldn’t read this piece.")
                             .font(.subheadline)
                             .foregroundStyle(palette.ink)
@@ -147,6 +148,7 @@ struct ReaderStatus: View {
                         Image(systemName: "sparkles")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(palette.accent)
+                            .accessibilityHidden(true)
                         Text(lapsed ? "Sign in to ChatGPT again" : "Let ChatGPT read this with you")
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(palette.ink)
@@ -245,7 +247,8 @@ struct ReaderStatus: View {
     }
 }
 
-/// The spark that stands for ChatGPT's notes, twinkling while it reads.
+/// The spark that stands for ChatGPT's notes, twinkling while it reads. A
+/// picture only: VoiceOver read it as “sparkle” before the line's words.
 struct Spark: View {
     let animating: Bool
     @Environment(\.palette) private var palette
@@ -255,6 +258,7 @@ struct Spark: View {
             .font(.caption.weight(.semibold))
             .foregroundStyle(palette.accent)
             .symbolEffect(.pulse, options: .repeating, isActive: animating)
+            .accessibilityHidden(true)
     }
 }
 
