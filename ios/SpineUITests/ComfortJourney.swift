@@ -177,7 +177,7 @@ final class ComfortJourney: Journey {
         let notes = button("Reading notes")
         if notes.waitForExistence(timeout: 10), reach(notes, on: "the reader's top bar") {
             notes.tap()
-            let ideas = waitFor("Reading ideas")
+            waitFor("Reading ideas")
             sleep(2)
             shot("reading notes")
             look("reading notes")
@@ -187,7 +187,9 @@ final class ComfortJourney: Journey {
             pageDown("reading notes", most: 5)
             inspect("reading notes, at the end")
             names("reading notes, at the end")
-            closeSheet(showing: ideas, called: "The reading notes")
+            // Watched by its grabber: the page further down has its own
+            // “Reading ideas from…”, which outlives the sheet.
+            closeSheet(showing: button("Sheet Grabber"), called: "The reading notes")
             shot("reading notes closed")
         } else {
             print("EVE STEP no Reading notes button:\n\(app.debugDescription)")
