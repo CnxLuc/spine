@@ -51,7 +51,7 @@ struct ReaderStatus: View {
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(palette.ink)
                     }
-                    Text("You’ve reached your ChatGPT limit for now. Read still works, and Spine can read this later.")
+                    Text(ai.message ?? ReadError.usageLimit.message)
                         .font(.system(size: 14))
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
