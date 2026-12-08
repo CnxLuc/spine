@@ -11,7 +11,7 @@ import XCTest
 /// Lines in ui-tests.log that start with ANA are this journey's notes; ANA TREE
 /// lines list what was on screen where the journey needed to learn a label.
 /// ANA CHECK lines say whether a problem the first testers found on
-/// 8 December is gone.
+/// 8 December is gone, or whether something that should now be true holds.
 final class FirstRunJourney: Journey {
     static let lensNames = ["Read", "Skim", "Supercut", "Outline"]
     /// The reader's text size before Ana changes it, put back at the end.
@@ -20,6 +20,45 @@ final class FirstRunJourney: Journey {
     /// reach the page.
     static let pageTop: CGFloat = 130
     static let pageBottom: CGFloat = 760
+    /// Where the page starts below the reader's top buttons.
+    static let topLine: CGFloat = 100
+
+    /// One of the sample's chapters, as its notes name it: the first words of
+    /// its text, and of its note in Outline.
+    struct Chapter: Sendable {
+        let title: String
+        let starts: String
+        let note: String
+    }
+
+    static let chapters = [
+        Chapter(title: "Believe your own thought", starts: "I read the other day some verses", note: "To believe that what is true for you"),
+        Chapter(title: "Whoso would be a man", starts: "These are the voices which we hear in solitude", note: "Society everywhere conspires against"),
+        Chapter(title: "A foolish consistency", starts: "The other terror that scares us from self-trust", note: "The other terror is consistency."),
+        Chapter(title: "Who is the Trustee?", starts: "The magnetism which all original action exerts", note: "Self-trust rests on Spontaneity"),
+        Chapter(title: "We must go alone", starts: "But now we are a mob.", note: "Now we are a mob, begging"),
+        Chapter(title: "Prayers, regrets and creeds", starts: "It is easy to see that a greater self-reliance", note: "Greater self-reliance must work"),
+        Chapter(title: "Insist on yourself; never imitate", starts: "It is for want of self-culture", note: "Travelling is a fool’s paradise"),
+        Chapter(title: "Society is a wave", starts: "As our Religion, our Education, our Art look abroad", note: "Society never advances"),
+    ]
+
+    /// The sample's text as one line, read from this checkout's
+    /// self-reliance-article.json, to tell which chapter a line is in.
+    nonisolated(unsafe) static let sample: NSString? = {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let file = root.appendingPathComponent("ios/Spine/Sample/self-reliance-article.json")
+        guard let data = try? Data(contentsOf: file),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let html = json["html"] as? String else { return nil }
+        let spaced = html.replacingOccurrences(of: "<br[^>]*>|</p>|</li>|</blockquote>", with: " ", options: .regularExpression)
+        return plain(spaced.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)) as NSString
+    }()
+
+    /// Where each chapter starts in the sample's text.
+    static let chapterStarts: [Int] = {
+        guard let sample else { return [] }
+        return chapters.map { sample.range(of: $0.starts).location }
+    }()
 
     // MARK: Journeys
 
@@ -37,6 +76,7 @@ final class FirstRunJourney: Journey {
         sleep(2)
         shot("first screen")
         inventory("first screen")
+        checkPictureNames("the first screen")
         sleep(3)
         shot("first screen, a few seconds later")
         checkButtonsHaveNames("the first screen")
@@ -49,6 +89,7 @@ final class FirstRunJourney: Journey {
         sleep(2)
         shot("ChatGPT screen")
         inventory("ChatGPT screen")
+        checkPictureNames("the ChatGPT screen")
         checkButtonsHaveNames("the ChatGPT screen")
         // Before she's asked to sign in: Free can't be used, and the sample needs no account.
         let free = staticText("ChatGPT Free can").exists
@@ -73,6 +114,7 @@ final class FirstRunJourney: Journey {
         }
         sleep(2)
         shot("share screen")
+        checkPictureNames("the share screen")
         checkButtonsHaveNames("the share screen")
         start.tap()
 
@@ -96,33 +138,46 @@ final class FirstRunJourney: Journey {
     }
 
     /// The sample essay in each lens: a pill opened in Supercut, a section
-    /// note opened in Outline.
+    /// note opened in Outline. Then back to the library, after lens changes
+    /// alone.
     @MainActor
     func test2_TriesEachLensOnTheSample() throws {
         launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineLens", "skim"])
         guard openSample() else { return }
 
         // Everything, as written.
-        tapLens("Read")
+        changeLens(to: "Read")
         shot("Read")
 
         // Only the key sentences; the rest folds into pills.
-        tapLens("Supercut")
+        changeLens(to: "Supercut")
         shot("Supercut")
         inventory("Supercut")
         openPill()
 
         // A note for each section.
-        tapLens("Outline")
+        changeLens(to: "Outline")
         shot("Outline")
         inventory("Outline")
+        checkFoldedTextHidden("at the top of the essay")
         scrollPage(by: 0.4)
         shot("Outline, scrolled down")
+        checkFoldedTextHidden("scrolled down")
         openSectionNote()
 
-        tapLens("Skim")
+        changeLens(to: "Skim")
         shot("Skim again")
         expectNotes(after: "trying every lens")
+
+        // Lens changes alone: the sample isn't finished.
+        closeArticle()
+        guard button("Settings").waitForExistence(timeout: 10) else {
+            return stuck("Closing the essay didn't lead back to the library", at: "no library after the lenses")
+        }
+        sleep(1)
+        shot("library after trying every lens")
+        inventory("library after trying every lens")
+        checkLibraryStillToRead(after: "lens changes alone")
     }
 
     /// The appearance sheet, the contents, the reading notes, then Settings.
@@ -143,6 +198,8 @@ final class FirstRunJourney: Journey {
         }
         sleep(1)
         shot("library after reading")
+        inventory("library after reading")
+        checkLibraryStillToRead(after: "lens changes and chapters chosen short of the last")
         settings.tap()
         guard staticText("Who reads").waitForExistence(timeout: 10) else {
             return stuck("Settings never opened", at: "no Settings")
@@ -154,6 +211,15 @@ final class FirstRunJourney: Journey {
         let free = staticText("ChatGPT Free can").exists
         check("Nothing tells a ChatGPT Free user where she stands, in Settings", gone: free,
               "Settings says ChatGPT Free can’t be used: \(free).")
+        // Signed out, one sentence says what goes to ChatGPT once she signs
+        // in, above the button that signs her in.
+        let once = staticText("Once you sign in, Spine sends")
+        let signIn = button("Continue with ChatGPT")
+        let above = once.exists && signIn.exists && once.frame.maxY <= signIn.frame.minY + 2
+        let onceSaid = once.exists
+            ? "“\(once.label)” at y \(Int(once.frame.minY)) to \(Int(once.frame.maxY)); Continue with ChatGPT at y \(signIn.exists ? String(Int(signIn.frame.minY)) : "nowhere")"
+            : "No “Once you sign in, Spine sends…”"
+        var sayings = sendingLines()
         let switches = readSwitches()
         // Under the switches, one sentence says what goes to ChatGPT.
         let sending = staticText("Nothing goes to ChatGPT until you sign in")
@@ -164,10 +230,14 @@ final class FirstRunJourney: Journey {
             sleep(1)
             shot("Settings, further down \(page)")
             saidSending = saidSending || sending.exists
+            for line in sendingLines() where !sayings.contains(line) { sayings.append(line) }
             if last.exists, last.isHittable { break }
         }
         check("Two Settings switches seem to contradict each other", gone: switches.clear && saidSending,
               "\(switches.said) Settings says “Nothing goes to ChatGPT until you sign in”: \(saidSending).")
+        let whatGoes = sayings.filter { $0.contains("text of") }
+        verify("Signed out, Settings says once what goes to ChatGPT, above Continue with ChatGPT", holds: above && whatGoes.count == 1,
+               "\(onceSaid). Lines on what goes to ChatGPT, top to bottom: \(sayings.map { "“\($0)”" }.joined(separator: " ")). Lines saying what goes: \(whatGoes.count).")
         inventory("Settings, at the bottom")
         let done = button("Done")
         if done.waitForExistence(timeout: 5) {
@@ -373,6 +443,10 @@ final class FirstRunJourney: Journey {
         sleep(2)
         shot("Outline, a section opened")
         note("After opening the section: \(glance().summary)")
+        // An open section's words are the page's again: the check that folded
+        // words are hidden can see words when they're there.
+        let words = essayLines(pageElements())
+        note("With a section open, lines of the essay's text VoiceOver can reach: \(words.count)\(words.first.map { ", the first “\($0.label.prefix(50))…” at y \(Int($0.frame.minY))" } ?? "")")
     }
 
     /// Two themes, then the text two sizes larger, from the Aa sheet.
@@ -421,7 +495,9 @@ final class FirstRunJourney: Journey {
 
     /// Partway into the essay, a chapter chosen from the contents in Skim; then
     /// another in Outline, where chapters show their headings; then the next
-    /// ones in Supercut and Read, which hide those headings as Skim does.
+    /// ones in Supercut and Read, which hide those headings as Skim does. Each
+    /// change of lens comes just after a chapter was chosen, so she knows where
+    /// she is. Last, from Read to Outline and back, near the end of Outline.
     @MainActor
     private func useContents() {
         scrollPage(by: 0.5)
@@ -430,32 +506,47 @@ final class FirstRunJourney: Journey {
         sleep(1)
         shot("partway down, before the contents")
         note("Partway down in Skim, the first line on screen: \(firstLineOnScreen())")
-        guard chooseChapter("Who is the Trustee?", landsOn: "The magnetism", in: "Skim") else { return }
-        tapLens("Outline")
-        chooseChapter("We must go alone", landsOn: "We must go alone", in: "Outline")
-        tapLens("Supercut")
-        chooseChapter("Prayers, regrets and creeds", landsOn: "It is easy to see", in: "Supercut")
-        tapLens("Read")
-        chooseChapter("Insist on yourself; never imitate", landsOn: "It is for want of self-culture", in: "Read")
+        let trustee = "Who is the Trustee?", alone = "We must go alone", prayers = "Prayers, regrets and creeds", insist = "Insist on yourself; never imitate"
+        guard let first = chooseChapter(trustee, landsOn: "The magnetism", in: "Skim") else { return }
+        changeLens(to: "Outline", in: first ? trustee : nil)
+        shot("Outline, from Skim in \(trustee)")
+        let second = chooseChapter(alone, landsOn: alone, in: "Outline")
+        changeLens(to: "Supercut", in: second == true ? alone : nil)
+        shot("Supercut, from Outline in \(alone)")
+        let third = chooseChapter(prayers, landsOn: "It is easy to see", in: "Supercut")
+        changeLens(to: "Read", in: third == true ? prayers : nil)
+        shot("Read, from Supercut in \(prayers)")
+        let fourth = chooseChapter(insist, landsOn: "It is for want of self-culture", in: "Read")
+        // Outline is the shortest lens: near its end, the page may not scroll
+        // far enough to put the chapter at the top.
+        changeLens(to: "Outline", in: fourth == true ? insist : nil)
+        shot("Outline, from Read in \(insist)")
+        changeLens(to: "Read", in: fourth == true ? insist : nil)
+        shot("Read, back from Outline in \(insist)")
     }
 
     /// The contents, from the More menu, and a chapter chosen there. Says
-    /// whether the chapter's first words then show near the top of the page.
+    /// whether they open at the chapter being read, and whether the chosen
+    /// chapter's first words then show near the top of the page. Nil when she
+    /// couldn't choose it; otherwise whether the page went there.
     @MainActor
     @discardableResult
-    private func chooseChapter(_ title: String, landsOn words: String, in lensName: String) -> Bool {
+    private func chooseChapter(_ title: String, landsOn words: String, in lensName: String) -> Bool? {
         bringBackChrome()
-        note("In \(lensName), before the contents, the first line on screen: \(firstLineOnScreen())")
+        let page = pageElements()
+        let top = topChapter(page)
+        let mark = markChapter(page)
+        note("In \(lensName), before the contents, the first line on screen: \(firstLineOnScreen()). At the top: \(top.said). At the reading line: \(mark.said)")
         let more = button("More")
         guard more.waitForExistence(timeout: 10) else {
             stuck("The reader has no More button", at: "no More button")
-            return false
+            return nil
         }
         more.tap()
         let item = element("Contents")
         guard item.waitForExistence(timeout: 5) else {
             stuck("More has no Contents", at: "More without Contents")
-            return false
+            return nil
         }
         sleep(1)
         shot("More menu, in \(lensName)")
@@ -464,11 +555,19 @@ final class FirstRunJourney: Journey {
         guard chapter.waitForExistence(timeout: 10) else {
             stuck("The contents never listed “\(title)”", at: "contents without chapters")
             closeSheet(contentsHeader(), name: "the contents")
-            return false
+            return nil
         }
         sleep(1)
         shot("contents, in \(lensName)")
         note("In \(lensName), the contents open with the chapter she's in: \(currentChapter())")
+        // The chapter they mark is the one being read, in view as they open.
+        let marked = markedChapter()
+        let shown = marked.exists && marked.isHittable
+        let markedTitle = Self.chapters.first { marked.exists && (marked.label.hasPrefix("Suggested chapter, \($0.title),") || marked.label.hasPrefix("\($0.title),")) }?.title
+        let reading = [top.chapter, mark.chapter].compactMap { $0 }.filter { $0 != "the title" }
+        verify("The contents open at the chapter being read, in \(lensName)",
+               holds: reading.isEmpty ? nil : markedTitle.map { reading.contains($0) && shown } ?? false,
+               "On the page, at the top: \(top.said); at the reading line: \(mark.said). The contents mark \(markedTitle.map { "“\($0)”" } ?? "no chapter"), in view as they open: \(shown).")
         // VoiceOver reads the whole row. The first testers heard “Chapter ChatGPT suggested”.
         check("The contents tell VoiceOver that ChatGPT suggested the sample's chapters", gone: !chapter.label.contains("ChatGPT suggested"),
               "VoiceOver reads “\(title)” as “\(chapter.label.prefix(70))…”.")
@@ -476,15 +575,17 @@ final class FirstRunJourney: Journey {
             pullUpSheet()
             shot("contents, pulled up, in \(lensName)")
         }
-        // The list can open at its top: a person scrolls it to find the chapter.
+        // The list can open with the chapter out of view: a person scrolls it to find the chapter.
         for _ in 1...3 where !chapter.isHittable {
-            scrollPage(by: 0.35)
+            let grabber = button("Sheet Grabber")
+            let up = grabber.exists && chapter.frame.midY < grabber.frame.maxY
+            scrollPage(by: up ? -0.35 : 0.35)
             shot("contents, scrolled, in \(lensName)")
         }
         guard chapter.isHittable else {
             XCTFail("“\(title)” can't be tapped in the contents")
             closeSheet(contentsHeader(), name: "the contents")
-            return false
+            return nil
         }
         chapter.tap()
         sleep(3)
@@ -495,7 +596,7 @@ final class FirstRunJourney: Journey {
         note("In \(lensName), after choosing “\(title)” in the contents, the first line on screen: \(firstLineOnScreen()); “\(words)” near the top: \(landed)")
         check("Choosing a chapter in Contents doesn't go to it, in \(lensName)", gone: landed,
               "After choosing “\(title)”, “\(words)” near the top: \(landed).")
-        return true
+        return landed
     }
 
     /// The reading notes, the whole sheet, then closed.
@@ -517,9 +618,115 @@ final class FirstRunJourney: Journey {
         checkCredit()
         pullUpSheet()
         shot("reading notes, pulled up")
+        let again = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Ask ChatGPT to read")).firstMatch
+        verify("Signed out, the reading notes don't offer Ask ChatGPT to read, at full height", holds: !again.exists,
+               again.exists ? "They offer “\(again.label)” at y \(Int(again.frame.minY))." : "They offer no Ask ChatGPT to read it or read again.")
         closeSheet(marker, name: "the reading notes")
         shot("after closing the reading notes")
         note("After closing the reading notes: \(glance().summary)")
+    }
+
+    // MARK: Checks
+
+    /// No picture on this screen is read out by its file's or its symbol's
+    /// name. The first re-testers heard “ChatGPTLogo” and
+    /// “gauge.with.dots.needle.33percent” on the ChatGPT screen.
+    @MainActor
+    private func checkPictureNames(_ screen: String) {
+        let names = ["ChatGPTLogo", "gauge.with.dots.needle.33percent", "Plain Text Document", "Lock"]
+        let point = "VoiceOver meets no “ChatGPTLogo”, “gauge.with.dots.needle.33percent”, “Plain Text Document” or “Lock” on \(screen)"
+        guard let root = try? app.snapshot() else { return verify(point, holds: nil, "No snapshot of the screen.") }
+        var pictures: [String] = []
+        var named: [String] = []
+        func visit(_ node: any XCUIElementSnapshot) {
+            let image = node.elementType == .image
+            if image { pictures.append(node.label.isEmpty ? "one with no name" : "“\(node.label)”") }
+            if names.contains(where: { node.label == $0 || (image && node.label.contains($0)) }) {
+                named.append("\(Self.typeName(node.elementType)) “\(node.label)”")
+            }
+            for child in node.children { visit(child) }
+        }
+        visit(root)
+        verify(point, holds: named.isEmpty,
+               named.isEmpty ? "Pictures on the screen: \(pictures.isEmpty ? "none" : pictures.joined(separator: ", "))." : "It meets \(named.joined(separator: ", ")).")
+    }
+
+    /// In Outline, before a section opens, the words folded under each note:
+    /// VoiceOver shouldn't find them. The first re-testers found the first
+    /// section's sentences in the tree, over its note.
+    @MainActor
+    private func checkFoldedTextHidden(_ moment: String) {
+        let point = "In Outline, \(moment), the text folded under a note isn't in the page's accessibility tree"
+        guard Self.sample != nil else { return verify(point, holds: nil, "The journey couldn't read the sample's text from this checkout.") }
+        let page = pageElements()
+        let notes = page.filter { $0.type == .button && $0.label.contains("Read the full section") }
+        let headings = page.filter { item in item.type == .staticText && Self.chapters.contains { $0.title == item.label } }
+        guard !notes.isEmpty else { return verify(point, holds: nil, "The page shows no section note to fold text under.") }
+        let folded = essayLines(page)
+        let onScreen = folded.filter { $0.frame.maxY > 0 && $0.frame.minY < app.frame.maxY }
+        let examples = onScreen.prefix(3).map { "“\($0.label.prefix(50))…” at y \(Int($0.frame.minY))" }.joined(separator: ", ")
+        verify(point, holds: folded.isEmpty,
+               "The tree has \(notes.count) notes and \(headings.count) chapter headings, and \(folded.count) lines of the essay's text, \(onScreen.count) of them on screen\(examples.isEmpty ? "" : ": " + examples).")
+    }
+
+    /// The library, back from the essay: the sample is still there to read.
+    /// The first re-testers found “All read” after lens changes alone.
+    @MainActor
+    private func checkLibraryStillToRead(after moment: String) {
+        let texts = textsOutsidePage()
+        let header = texts.first { $0.hasPrefix("Spine, ") }
+        let allRead = texts.contains { $0.contains("All read") }
+        let finished = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Finished ·")).firstMatch.exists
+        verify("After \(moment), the library doesn't say All read or put the sample under Finished", holds: !allRead && !finished,
+               "Under the title: \(header.map { "“\($0)”" } ?? "nothing"). A Finished heading: \(finished).")
+    }
+
+    /// A lens chosen from the bar, as a person does, and whether the passage
+    /// at the top of the screen stays there and the sample stays unfinished.
+    /// `known` is the chapter she's in, when she has just chosen it.
+    @MainActor
+    private func changeLens(to name: String, in known: String? = nil) {
+        bringBackChrome()
+        let from = Self.lensNames.first { lens($0).isSelected } ?? "her lens"
+        let before = pageElements()
+        let line = firstWords(before)
+        let thing = firstThing(before)
+        let was = topChapter(before)
+        tapLens(name)
+        let after = pageElements()
+        let now = topChapter(after)
+        let chapter = known ?? was.chapter
+        note("From \(from) to \(name). Before, the top of the page: \(topLines(before)). After: \(topLines(after)).")
+        let lineSaid = line.map { "“\($0.label.prefix(60))” at y \(Int($0.frame.minY))" } ?? "no line of words"
+        let same = line.flatMap { sameLine($0, in: after) }
+        let moved: Int? = line.flatMap { line in same.map { Int($0.frame.minY - line.frame.minY) } }
+        // Words are what was at the top, unless a pill, a note or a heading sat above them.
+        let wordsOnTop = line != nil && thing.map { $0.type == .staticText } ?? false
+        var holds: Bool?
+        var said: String
+        if chapter == "the title", same != nil || now.chapter == "the title" {
+            holds = true
+            said = "At the top of the essay, its opening stays on screen: \(lineSaid) before\(same.map { ", at y \(Int($0.frame.minY)) after" } ?? ""), and \(now.said) after."
+        } else if name == "Outline", let chapter, let heading = after.first(where: { $0.type == .staticText && $0.label == chapter }),
+                  heading.frame.minY >= Self.topLine, heading.frame.minY < Self.pageBottom {
+            // Outline folds the words under the chapter's note: its heading comes to the top.
+            holds = heading.frame.minY < 320 ? true : nil
+            said = "Before, \(lineSaid), in “\(chapter)”. In Outline, its heading “\(chapter)” is at y \(Int(heading.frame.minY))\(heading.frame.minY < 320 ? "" : ", below the top: the journey can't tell whether the page ends there"). At the top: \(now.said)."
+        } else if wordsOnTop, name != "Outline", let same, let line {
+            // The same words, where they were.
+            holds = abs(same.frame.minY - line.frame.minY) <= 24
+            said = "The words at the top, \(lineSaid) before, are at y \(Int(same.frame.minY)) after: moved \(moved ?? 0) points. At the top after: \(now.said)."
+        } else if let chapter, let then = now.chapter {
+            holds = then == chapter
+            let top = thing.map { "the top was \(Self.typeName($0.type).lowercased()) “\($0.label.prefix(50))…” at y \(Int($0.frame.minY))" } ?? "nothing was at the top"
+            said = "Before, \(top), in “\(chapter)”. After, the top is in “\(then)”: \(now.said)\(moved.map { ". The line \(lineSaid) moved \($0) points" } ?? "")."
+        } else {
+            said = "Before: \(was.said). After: \(now.said). The journey can't place one of them in a chapter."
+        }
+        verify("Changing lens from \(from) to \(name) keeps the passage at the top of the screen", holds: holds, said)
+        let time = topBarTime()
+        verify("Changing lens from \(from) to \(name) doesn't mark the sample finished", holds: !(time?.hasPrefix("Finished") ?? false),
+               "The top bar says \(time.map { "“\($0)”" } ?? "nothing, as the essay's title is still in view").")
     }
 
     // MARK: Moving around
@@ -676,6 +883,21 @@ final class FirstRunJourney: Journey {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Contents, ")).firstMatch
     }
 
+    /// The row the open contents mark as the chapter being read.
+    @MainActor
+    private func markedChapter() -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "selected == true AND label CONTAINS %@", " min, ")).firstMatch
+    }
+
+    /// How long is left, as the reader's top bar says it to VoiceOver, once the
+    /// essay's title has scrolled away: “9 minutes left. Contents” or
+    /// “Finished. Contents”. Nil while the title shows.
+    @MainActor
+    private func topBarTime() -> String? {
+        let time = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ". Contents")).firstMatch
+        return time.exists ? time.label : nil
+    }
+
     /// The row the open contents mark as the chapter she's in, and whether
     /// it's on screen.
     @MainActor
@@ -698,7 +920,7 @@ final class FirstRunJourney: Journey {
     private func firstLineOnScreen() -> String {
         let line = pageElements().first {
             $0.type == .staticText && !$0.label.trimmingCharacters(in: .whitespaces).isEmpty
-                && $0.frame.minY > 100 && $0.frame.minY < Self.pageBottom
+                && $0.frame.minY > Self.topLine && $0.frame.minY < Self.pageBottom
         }
         guard let line else { return "nothing" }
         return "“\(line.label.prefix(70))” at y \(Int(line.frame.minY))"
@@ -730,6 +952,104 @@ final class FirstRunJourney: Journey {
         }
         visit(root, inPage: false)
         return seen
+    }
+
+    /// What's on the page below the reader's top buttons, top first.
+    private func belowTop(_ seen: [Seen]) -> [Seen] {
+        seen.filter { !$0.label.trimmingCharacters(in: .whitespaces).isEmpty && $0.frame.minY >= Self.topLine && $0.frame.minY < Self.pageBottom }
+            .sorted { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+    }
+
+    /// The first thing below the reader's top buttons: words, a pill, a note or a heading.
+    private func firstThing(_ seen: [Seen]) -> Seen? { belowTop(seen).first }
+
+    /// The first line of words below the reader's top buttons.
+    private func firstWords(_ seen: [Seen]) -> Seen? {
+        belowTop(seen).first { $0.type == .staticText && $0.label.count >= 12 }
+    }
+
+    /// The first three things below the reader's top buttons, for the log.
+    private func topLines(_ seen: [Seen]) -> String {
+        let lines = belowTop(seen).prefix(3).map { "\(Self.typeName($0.type).lowercased()) “\($0.label.prefix(45))…” at y \(Int($0.frame.minY))" }
+        return lines.isEmpty ? "nothing" : lines.joined(separator: "; ")
+    }
+
+    /// The same words on the page after a change, nearest to where they were.
+    private func sameLine(_ line: Seen, in seen: [Seen]) -> Seen? {
+        let words = Self.plain(line.label)
+        return seen.filter { $0.type == .staticText && Self.plain($0.label) == words }
+            .min { abs($0.frame.minY - line.frame.minY) < abs($1.frame.minY - line.frame.minY) }
+    }
+
+    /// The chapter at the top of the screen: the first thing below the
+    /// reader's top buttons that names one. “the title” while the essay's
+    /// title shows.
+    private func topChapter(_ seen: [Seen]) -> (chapter: String?, said: String) {
+        if let title = seen.first(where: { $0.type == .staticText && $0.label == "Self-Reliance" && $0.frame.height >= 30 }),
+           title.frame.minY > 40, title.frame.minY < 400 {
+            return ("the title", "the essay's title at y \(Int(title.frame.minY))")
+        }
+        for item in belowTop(seen) {
+            if let placed = Self.place(item) { return placed }
+        }
+        return (nil, "nothing on screen the journey can place in a chapter")
+    }
+
+    /// The chapter being read, as the reader counts it: the last to start
+    /// above a line 30% of the way down the screen.
+    @MainActor
+    private func markChapter(_ seen: [Seen]) -> (chapter: String?, said: String) {
+        let mark = app.frame.height * 0.3
+        let above = seen.filter { $0.frame.minY <= mark && !$0.label.trimmingCharacters(in: .whitespaces).isEmpty }
+            .sorted { ($0.frame.minY, $0.frame.minX) > ($1.frame.minY, $1.frame.minX) }
+        for item in above {
+            if let placed = Self.place(item) { return placed }
+        }
+        return (nil, "nothing above the reading line the journey can place in a chapter")
+    }
+
+    /// The lines of the essay's own text in the page's tree, not its headings.
+    private func essayLines(_ seen: [Seen]) -> [Seen] {
+        seen.filter { item in
+            item.type == .staticText && !Self.chapters.contains { $0.title == item.label } && Self.chapter(of: item.label) != nil
+        }
+    }
+
+    /// The chapter one thing on the page is in: a heading by its words, a note
+    /// by its first words, a line of the essay by where it falls in the text.
+    static func place(_ item: Seen) -> (chapter: String?, said: String)? {
+        let at = "at y \(Int(item.frame.minY))"
+        if item.type == .staticText, let chapter = chapters.first(where: { $0.title == item.label }) {
+            return (chapter.title, "the heading “\(item.label)” \(at)")
+        }
+        if item.type == .button, item.label.contains("Read the full section"),
+           let chapter = chapters.first(where: { item.label.hasPrefix($0.note) }) {
+            return (chapter.title, "the note of “\(chapter.title)” \(at)")
+        }
+        if item.type == .staticText, let chapter = chapter(of: item.label) {
+            return (chapter, "“\(item.label.prefix(50))…” \(at), in “\(chapter)”")
+        }
+        return nil
+    }
+
+    /// The chapter a line of the essay is in, by where its words fall in the
+    /// sample's text. Nil for a line too short to place, or not in the text.
+    static func chapter(of line: String) -> String? {
+        guard let sample, chapterStarts.count == chapters.count else { return nil }
+        let words = plain(line)
+        guard words.count >= 20 else { return nil }
+        let at = sample.range(of: String(words.prefix(40))).location
+        guard at != NSNotFound else { return nil }
+        return Array(zip(chapters, chapterStarts)).last { $0.1 != NSNotFound && $0.1 <= at }?.0.title
+    }
+
+    /// Text as the page's lines say it: no word joiners or soft hyphens, and
+    /// single spaces.
+    static func plain(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{2060}", with: "")
+            .replacingOccurrences(of: "\u{00AD}", with: "")
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
     }
 
     /// Each lens's time and the reader's status lines, outside the page.
@@ -784,6 +1104,16 @@ final class FirstRunJourney: Journey {
         }
         visit(root)
         return texts
+    }
+
+    /// The lines in Settings that say what goes to ChatGPT.
+    @MainActor
+    private func sendingLines() -> [String] {
+        var lines: [String] = []
+        for text in textsOutsidePage() where text.contains("ChatGPT") && (text.contains("sends") || text.contains("goes to") || text.contains("text of")) {
+            if !lines.contains(text) { lines.append(text) }
+        }
+        return lines
     }
 
     /// Who the open reading notes say wrote the sample's notes. The first
@@ -879,6 +1209,15 @@ final class FirstRunJourney: Journey {
     private func check(_ problem: String, gone: Bool, _ evidence: String) {
         print("ANA CHECK \(problem): \(gone ? "gone" : "still there"). \(evidence)")
         XCTAssertTrue(gone, "\(problem): still there. \(evidence)")
+    }
+
+    /// Something that should now be true, looked at. Its ANA CHECK line says
+    /// whether it holds, fails, or the journey can't tell; the test fails only
+    /// when it fails.
+    private func verify(_ point: String, holds: Bool?, _ evidence: String) {
+        let verdict = holds.map { $0 ? "holds" : "fails" } ?? "cannot tell"
+        print("ANA CHECK \(point): \(verdict). \(evidence)")
+        if holds == false { XCTFail("\(point): fails. \(evidence)") }
     }
 
     private static func typeName(_ type: XCUIElement.ElementType) -> String {
