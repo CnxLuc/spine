@@ -1,4 +1,5 @@
 import Security
+import SwiftUI
 import Synchronization
 import UIKit
 import XCTest
@@ -80,6 +81,66 @@ final class SpineTests: XCTestCase {
         XCTAssertEqual(Stub.tokens(), ["Bearer at"], "Spine asked OpenAI the same thing again")
         // Signed out, the refusal goes with the sign-in.
         XCTAssertFalse(ChatGPTAccount(record: .init(clientId: "c", planRefused: true)).planRefused)
+    }
+
+    /// Once OpenAI has turned the plan down, the reading notes offer no
+    /// reading. Before ChatGPT reads, while Spine waits and for a short piece,
+    /// they show what they show for the refusal itself, with nothing to press.
+    func testTheNotesOfferNoReadingOnAPlanOpenAITurnedDown() async throws {
+        func account(refused: Bool) -> ChatGPTAccount {
+            ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture, planRefused: refused))
+        }
+        let refusal = try await notes(AIStatus(state: "error", code: "chatgpt-plan"), account(refused: true))
+        for state in ["consent", "paused", "short"] {
+            let refused = try await notes(AIStatus(state: state, words: 120), account(refused: true))
+            XCTAssertEqual(differences(refused, refusal), 0, "The \(state) notes offer reading on a plan OpenAI turned down")
+            // The pictures hold the notes: a plan that can read is offered it.
+            let eligible = try await notes(AIStatus(state: state, words: 120), account(refused: false))
+            XCTAssertGreaterThan(differences(eligible, refusal), 1000, "The \(state) notes weren’t drawn")
+        }
+    }
+
+    /// The reading notes as the phone draws them, filling a window.
+    private func notes(_ ai: AIStatus, _ account: ChatGPTAccount) async throws -> CGImage {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        window.rootViewController = UIHostingController(rootView: NotesSheet(ai: ai, lens: .read, onSignIn: {}, onRead: { _ in },
+                                                                             onConsent: {}, onStop: {}, onToggleAll: {})
+            .environment(ReaderSettings.shared)
+            .environment(account))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(300))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        return try XCTUnwrap(picture.cgImage)
+    }
+
+    /// How many pixels of two pictures differ clearly. Drawing the same view
+    /// twice can change a few pixels by a level or so, which doesn't count.
+    private func differences(_ a: CGImage, _ b: CGImage) -> Int {
+        guard a.width == b.width, a.height == b.height else { return .max }
+        func pixels(_ image: CGImage) -> [UInt8] {
+            var data = [UInt8](repeating: 0, count: image.width * image.height * 4)
+            data.withUnsafeMutableBytes { buffer in
+                let context = CGContext(data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                                        bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            }
+            return data
+        }
+        let first = pixels(a), second = pixels(b)
+        var count = 0
+        for i in stride(from: 0, to: first.count, by: 4)
+        where (0..<4).contains(where: { abs(Int(first[i + $0]) - Int(second[i + $0])) > 32 }) {
+            count += 1
+        }
+        return count
     }
 
     /// A failed sign-in shows OpenAI's reason, not "The operation couldn't be
