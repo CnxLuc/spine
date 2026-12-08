@@ -109,7 +109,7 @@ struct NotesSheet: View {
             ContinueWithChatGPT(busy: account.signingIn, action: onSignIn)
         case "error" where ai.code == "limit":
             Link(destination: ChatGPTAccount.manageUsage) { label("Manage usage", primary: true) }
-        case "error" where ai.code == "chatgpt-plan" || ai.code == "too-long":
+        case "error" where ai.code == "chatgpt-plan" || ai.code == "too-long", _ where refusedPlan:
             // Trying again can't help: the message says what can.
             EmptyView()
         case "error":
@@ -178,6 +178,10 @@ struct NotesSheet: View {
     /// other notes on the phone name a Claude model.
     private var cameWithSpine: Bool { ai.model?.hasPrefix("claude") == true }
 
+    /// The notes would offer reading, but OpenAI turned this account's plan
+    /// down and Spine sends nothing on it: they say what the plan card says.
+    private var refusedPlan: Bool { account.planRefused && ["consent", "paused", "short"].contains(ai.state) }
+
     private var headline: String {
         switch ai.state {
         case "reading": "ChatGPT is reading"
@@ -185,7 +189,7 @@ struct NotesSheet: View {
         case "ready" where cameWithSpine: "Notes that come with Spine"
         case "ready": ai.cached ? "Notes saved from before" : "Notes ready"
         case "error" where ai.code == "limit": "Usage limit reached"
-        case "error" where ai.code == "chatgpt-plan": "Spine needs ChatGPT Plus or Pro"
+        case "error" where ai.code == "chatgpt-plan", _ where refusedPlan: "Spine needs ChatGPT Plus or Pro"
         case "error": "ChatGPT couldn’t read this"
         case "no-key": account.lapsed ? "Sign in to ChatGPT again" : "Let ChatGPT read with you"
         case "consent": "Read this with ChatGPT?"
@@ -204,7 +208,7 @@ struct NotesSheet: View {
         case "ready":
             let when = ai.at.map { $0.formatted(.dateTime.day().month(.wide)) }
             return when.map { "Read by ChatGPT on \($0)" } ?? "Read by ChatGPT"
-        case "error" where ai.code == "chatgpt-plan":
+        case "error" where ai.code == "chatgpt-plan", _ where refusedPlan:
             return ReadError.planAdvice
         case "error":
             return ai.message ?? "Something went wrong."
