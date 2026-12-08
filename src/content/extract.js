@@ -982,8 +982,12 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   let blocks = rebuilder.blocks(root);
   // A piece the site keeps for subscribers: Spine keeps the part it shows
   // everyone, without the line that stops it or the offer after it. The line
-  // is a paragraph or a heading: a quotation or a caption only quotes it.
-  const paywall = blocks.findIndex(block => /^(P|H\d)$/.test(block.nodeName) && PAYWALL.test(squash(block.textContent)));
+  // is a paragraph or a heading: a quotation or a caption only quotes it. It
+  // is short, and the rule only reads short blocks: on a long one it can
+  // backtrack for minutes.
+  const paywall = blocks.findIndex(
+    block => /^(P|H\d)$/.test(block.nodeName) && wordCount(block.textContent) <= 30 && PAYWALL.test(squash(block.textContent)),
+  );
   if (paywall > -1) blocks = blocks.slice(0, paywall);
   blocks = tidy(blocks, meta);
   blocks = lift(blocks, meta);

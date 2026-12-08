@@ -248,6 +248,21 @@ await check('A paid post opened to everyone reads whole, and is no preview', () 
   assert.equal(unlocked.texts.filter(text => /^Story, paragraph/.test(text)).length, 10);
 });
 
+// A free piece with a long paragraph built to make the paywall rule backtrack:
+// on every paragraph, 24 repeats took most of a second in WebKit, and each
+// repeat more doubled it. The rule only reads short blocks, so it doesn't.
+for (const repeats of [26, 4]) {
+  const html = `${head({ title: 'A free piece', site: 'News' })}<body><main><article><h1>A free piece</h1>${paragraphs('Before', 4)}<p>${'Subscribe to x for full access '.repeat(repeats)}z</p>${paragraphs('After', 6)}</article></main></body></html>`;
+  const start = performance.now();
+  const found = await extract(html, 'https://news.example/a-free-piece');
+  const ms = Math.round(performance.now() - start);
+  await check(`A paragraph of “Subscribe to x for full access” ${repeats} times reads in under half a second, and the piece reads whole (${ms} ms)`, () => {
+    assert.ok(ms < 500, `${ms} ms`);
+    assert.equal(found.preview, false);
+    assert.match(found.texts.at(-1), /^After, paragraph 6:/);
+  });
+}
+
 // The lines real sites stop at, each a paragraph or heading of its own, and
 // the offer after them.
 const signIn = '<p>Déjà abonné ? <a href="https://secure.lemonde.fr/sfuser/connexion">Se connecter</a></p>';
