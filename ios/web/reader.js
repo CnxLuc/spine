@@ -20,6 +20,8 @@ const REST_MS = 150;
 // On a phone you scroll a little all the time while you read. Skimming starts
 // once one movement carries you past most of a screen, as a fling does.
 const SKIM_AFTER = 0.6;
+// How far down the page counts as the end, as ArticleRecord.read(to:) has it.
+const END = 0.985;
 const sameSet = (a, b) => a.size === b.size && [...a].every(value => b.has(value));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -164,6 +166,8 @@ export class MobileReader {
     this.quiet();
     window.scrollTo(0, 0);
     this.restY = 0;
+    // Everyone starts at the top: the reader hasn't placed the page there.
+    this.placed = false;
     this.restorePosition(position);
     requestAnimationFrame(() => this.root.classList.add('shown'));
 
@@ -373,6 +377,7 @@ export class MobileReader {
     }
     if (!target) return;
     const now = target.getBoundingClientRect().top;
+    if (Math.abs(now - offset) < 1) return;
     this.quiet();
     window.scrollBy({ top: now - offset, behavior: 'instant' });
   }
@@ -386,9 +391,11 @@ export class MobileReader {
     setTimeout(() => observer.disconnect(), 1000);
   }
 
-  // Scrolling the reader does itself doesn't count as skimming.
+  // Scrolling the reader does itself doesn't count as skimming, or as reading
+  // to the end: the page stays placed by the reader until the person scrolls.
   quiet(ms = 160) {
     this.quietUntil = performance.now() + ms;
+    this.placed = true;
   }
 
   /* Notes */
@@ -684,8 +691,9 @@ export class MobileReader {
     const fraction = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
     const total = this.lensMinutes(this.lens) ?? this.lensMinutes('read');
     const left = Math.max(0, Math.round(total * (1 - fraction)));
-    // The end of a preview isn't the end of the piece.
-    const finished = fraction > 0.985 && !this.article.meta.preview;
+    // The end of a preview isn't the end of the piece, and an end the person
+    // didn't scroll to, as after a change of lens, isn't read.
+    const finished = fraction > END && !this.article.meta.preview && !this.placed;
     const meter = `${Math.round(fraction * 100)}|${left}|${finished}`;
     if (meter === this.meter) return;
     this.meter = meter;
@@ -756,7 +764,10 @@ export class MobileReader {
   onScroll() {
     const quiet = performance.now() < this.quietUntil;
     if (quiet) this.restY = scrollY;
-    else this.settling?.disconnect();
+    else {
+      this.placed = false;
+      this.settling?.disconnect();
+    }
     if (!this.scrolling && !quiet && Math.abs(scrollY - this.restY) > innerHeight * SKIM_AFTER) {
       this.scrolling = true;
       this.updateSkim();
@@ -806,6 +817,8 @@ export class MobileReader {
     if (!this.article) return;
     const max = document.scrollingElement.scrollHeight - innerHeight;
     const ratio = max > 0 ? Math.min(1, scrollY / max) : 0;
+    // The app marks a piece finished once a position passes the end.
+    if (this.placed && ratio > END) return;
     native.post('position', { n: this.topSentence(), ratio });
   }
 
