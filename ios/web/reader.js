@@ -154,6 +154,7 @@ export class MobileReader {
     this.article = article;
     this.scroller.replaceChildren(article.root);
     this.titleEl = article.root.querySelector('.doc-title');
+    if (article.meta.preview) article.root.querySelector('.doc-foot')?.prepend(previewNote(article.meta));
     this.watchImages(article);
 
     this.outline = new TouchOutline(article, this);
@@ -642,7 +643,8 @@ export class MobileReader {
     const fraction = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
     const total = this.lensMinutes(this.lens) ?? this.lensMinutes('read');
     const left = Math.max(0, Math.round(total * (1 - fraction)));
-    const finished = fraction > 0.985;
+    // The end of a preview isn't the end of the piece.
+    const finished = fraction > 0.985 && !this.article.meta.preview;
     const meter = `${Math.round(fraction * 100)}|${left}|${finished}`;
     if (meter === this.meter) return;
     this.meter = meter;
@@ -1033,6 +1035,20 @@ export class MobileReader {
       outline: Boolean(this.outline?.summaries.size),
     };
   }
+}
+
+// Where a piece the site keeps for subscribers stops: Spine has only what the
+// site shows everyone, and Safari, signed in, can share the rest.
+function previewNote(meta) {
+  const note = document.createElement('aside');
+  note.className = 'preview-note';
+  const label = document.createElement('span');
+  label.className = 'preview-note-label';
+  label.textContent = 'Only a preview';
+  const text = document.createElement('p');
+  text.textContent = `Spine has only the part of this piece that ${meta.siteName || meta.host} shows everyone. To read all of it, open it in Safari, sign in, then share it to Spine.`;
+  note.append(label, text);
+  return note;
 }
 
 // Finding the article in a page's HTML, for the app's library. Runs in its own

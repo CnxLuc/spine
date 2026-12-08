@@ -337,6 +337,35 @@ body.demo .kicker {
   color: var(--ink-2);
 }
 
+/* Where a preview stops, in the reader's own text size. */
+.doc-foot .preview-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  margin: 0 0 44px;
+  padding: 18px 20px 19px;
+  border-radius: 18px;
+  background: var(--note);
+  box-shadow:
+    0 1px 2px var(--shadow-soft),
+    0 0 0 1px color-mix(in srgb, var(--line) 55%, transparent);
+  font-size: calc(var(--size) * var(--scale));
+  text-align: left;
+}
+.preview-note-label {
+  font-size: 0.58em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.doc-foot .preview-note p {
+  margin: 0;
+  font-size: 0.8em;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
 /* The next piece, after this one's credits. */
 .doc-foot .up-next {
   display: flex;
