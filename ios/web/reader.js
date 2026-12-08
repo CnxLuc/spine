@@ -355,13 +355,14 @@ export class MobileReader {
     this.updateSkim();
   }
 
-  // Whether this lens shows an element. The outline lays a folded section out
-  // whole under its note, but only the lines above the note show.
-  shows(element) {
-    if (!element?.getClientRects().length) return false;
+  // Whether this lens shows an element, by its first line or the one given.
+  // The outline lays a folded section out whole under its note, but only the
+  // lines above the note show: a line shows when most of it is above the note.
+  shows(element, line = element?.getClientRects()[0]) {
+    if (!line) return false;
     const fold = this.lens === 'outline' && element.closest('.sec.foldable:not(.open) > .sec-fold');
     if (!fold || element.closest('.callout')) return true;
-    return element.getBoundingClientRect().top < fold.querySelector(':scope > .callout').getBoundingClientRect().top;
+    return (line.top + line.bottom) / 2 < fold.querySelector(':scope > .callout').getBoundingClientRect().top;
   }
 
   // The sentence at the top of the screen, so changing how much shows never
@@ -384,18 +385,22 @@ export class MobileReader {
           // Notes and references have no sentences: the note itself.
           hit?.closest?.('.back-matter li, .back-matter p');
         if (!target || !this.article.root.contains(target)) continue;
+        // An element's line at the top of the screen, of the lines it shows.
+        const lineOf = element => [...element.getClientRects()].find(rect => rect.bottom > y && this.shows(element, rect));
         // Between two lines of a paragraph, or on a section's opening lines in
         // the outline: the sentence or pill on that line.
         if (target.matches('.tb, .sec-fold')) {
-          target = [...target.querySelectorAll('.s, .pill')].find(element => this.shows(element) && element.getBoundingClientRect().bottom > y);
+          target = [...target.querySelectorAll('.s, .pill')].find(lineOf);
           if (!target) continue;
         }
         // A pill stands for the first sentence it holds.
         const run = target.matches('.pill') ? this.runs.find(entry => entry.id === target.dataset.run) : null;
         const sentence = target.closest('.s')?.dataset.s ?? run?.hidden[0]?.n;
         // Its line at the top of the screen, and the first letter on it.
-        const line = [...target.getClientRects()].find(rect => rect.bottom > y) ?? target.getBoundingClientRect();
+        const line = lineOf(target) ?? target.getBoundingClientRect();
         const letter = this.firstLetter(target, line.left + 1, Math.min(Math.max(y, line.top + 2), line.bottom - 2));
+        // A note counts by its words, not the space around them.
+        if (target.matches('.callout') && !letter) continue;
         const offset = target.getBoundingClientRect().top;
         return { sentence, element: target, section: target.closest('.sec'), offset, line: letter?.top ?? line.top + this.inset(target), letter };
       }
@@ -428,11 +433,8 @@ export class MobileReader {
     range.setStart(node, at);
     range.setEnd(node, at + 1);
     const box = range.getClientRects()[0];
-    if (!box) return null;
     // The outline shows a folded section's lines only above its note.
-    const fold = this.lens === 'outline' && !parent.closest('.callout') && parent.closest('.sec.foldable:not(.open) > .sec-fold');
-    if (fold && box.top >= fold.querySelector(':scope > .callout').getBoundingClientRect().top) return null;
-    return box;
+    return box && this.shows(parent, box) ? box : null;
   }
 
   // How far below its edge a pill's line of words sits: its padding, 13

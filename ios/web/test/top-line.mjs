@@ -1,7 +1,10 @@
 // Checks that a change of lens holds on to the words the person sees on the
 // line at the top of the screen, from the places where a probe of 4,608
 // changes found it held on to something else. A pill reaches over the lines
-// around it with its tap area: it counts only where its words are.
+// around it with its tap area: it counts only where its words are. In the
+// outline, a folded section's note covers the lines under it and has room
+// around its words: a line counts only when most of it shows above the note,
+// and the note only where its words are.
 //
 // Each change starts from a rest in the lens it changes from. The very words
 // at the top stay within 8 points; when the new lens hides them, the
@@ -30,6 +33,11 @@ const PLACES = [
   ['dario', 53, 5, 0.15, 'supercut', ['read', 'skim']],
   ['sample', 30, 4, 0.15, 'supercut', ['read', 'skim']],
   ['sample', 59, 4, 0.15, 'supercut', ['read', 'skim']],
+  // A line the outline's note covers all but a point of, at the top.
+  ['dario', 59, 4, 0.5, 'outline', ['read', 'skim', 'supercut']],
+  // The room under a note's words, at the top, with the next section's
+  // heading below it.
+  ['dario', 19, 0, 0.85, 'outline', ['read', 'skim', 'supercut']],
 ];
 
 const browser = await webkit.launch();
