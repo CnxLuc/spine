@@ -269,6 +269,24 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(whole.isFinished)
     }
 
+    /// Once only previews read as far as they go are left, the library says
+    /// what it says when everything has been read. It said “Nothing to read
+    /// yet.”, as if something were on its way (skeptic review of 3bcb500).
+    func testAListOfPreviewsReadToTheirEndIsAllRead() throws {
+        let allRead = "All read. Share an article to Spine to add it."
+        var preview = ArticleRecord.placeholder(for: URL(string: "https://www.lemonde.fr/economie/article/data-centers")!, title: nil)
+        preview.fill(from: try content(#"{"html":"<p>Le début.</p>","words":238,"meta":{"title":"Data centers","preview":true}}"#))
+        preview.read(to: 1)
+        XCTAssertEqual(LibraryView.summary([preview]), allRead)
+        // The links Spine couldn't open aren't pieces to read.
+        var failed = ArticleRecord.placeholder(for: URL(string: "http://127.0.0.1:9/essay")!, title: nil)
+        failed.state = .failed
+        XCTAssertEqual(LibraryView.summary([preview, failed]), allRead)
+        // With nothing read, those alone are nothing to read yet.
+        XCTAssertEqual(LibraryView.summary([failed]), "Nothing to read yet.")
+        XCTAssertEqual(LibraryView.summary([]), allRead)
+    }
+
     /// A finished row has no bar. A preview read to its end and then marked
     /// finished showed “Finished” over a full bar (skeptic review of 3bcb500).
     func testAFinishedRowHasNoBar() throws {
