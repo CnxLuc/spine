@@ -64,12 +64,15 @@ body.spine {
   margin-bottom: 18px;
   font-size: 11.5px;
 }
+/* At the largest text sizes the title stops growing at about iOS's own
+   largest title, so its words still fit the column, and the line under it
+   stays smaller than it. */
 .doc-title {
-  font-size: 2.05em;
+  font-size: min(2.05em, 15vw);
   line-height: 1.1;
 }
 .doc-dek {
-  font-size: 1.08em;
+  font-size: min(1.08em, 13vw);
 }
 .doc-byline {
   margin-top: 1.3em;
