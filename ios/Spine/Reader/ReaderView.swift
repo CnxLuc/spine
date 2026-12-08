@@ -449,7 +449,7 @@ struct ReaderView: View {
         retrying = true
         library.find(id)
         Task {
-            try? await Task.sleep(for: .seconds(1.5))
+            try? await Task.sleep(for: .seconds(2))
             while record?.state == .finding { try? await Task.sleep(for: .milliseconds(250)) }
             retrying = false
             guard let record, record.state == .failed else { return }
