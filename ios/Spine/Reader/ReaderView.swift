@@ -189,8 +189,9 @@ struct ReaderView: View {
             // the contents. Until then it isn't there at all, so VoiceOver
             // can't find it either: hiding it from VoiceOver in the bar didn't.
             if controller.pastTitle {
+                let left = Self.timeLeft(controller.meter, preview: record?.isPreview == true)
                 Button { sheet = .contents } label: {
-                    Text(controller.meter.finished ? "Finished" : "\(controller.meter.left) min left")
+                    Text(left.shown)
                         .font(.footnote.weight(.semibold).monospacedDigit())
                         .foregroundStyle(palette.ink2)
                         .contentTransition(.numericText())
@@ -198,7 +199,7 @@ struct ReaderView: View {
                         .frame(minHeight: 32)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(controller.meter.finished ? "Finished. Contents" : "\(Minutes.spoken(controller.meter.left)) left. Contents")
+                .accessibilityLabel("\(left.spoken). Contents")
                 // A bar, like iOS's own: it grows only so far, and at the
                 // accessibility sizes a long press shows it large instead.
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -218,6 +219,14 @@ struct ReaderView: View {
             .accessibilityLabel("Reading notes")
             moreMenu
         }
+    }
+
+    /// How long is left, as the top bar shows it and VoiceOver says it. The
+    /// end of a preview isn't the end of the piece, nor “0 min left”.
+    static func timeLeft(_ meter: Meter, preview: Bool) -> (shown: String, spoken: String) {
+        if meter.finished { return ("Finished", "Finished") }
+        if preview, meter.fraction > 0.985 { return ("End of preview", "End of preview") }
+        return ("\(meter.left) min left", "\(Minutes.spoken(meter.left)) left")
     }
 
     private var moreMenu: some View {
