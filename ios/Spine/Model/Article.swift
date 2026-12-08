@@ -47,9 +47,14 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     // Optional, as every field added later is, so an index saved before it
     // still loads.
     var failureKind: Failure?
+    /// The site showed only the start of the piece, as it does to anyone not
+    /// signed in.
+    var preview: Bool?
 
     /// About how long the whole piece takes, at an unhurried pace.
     var minutes: Int? { words.map { max(1, Int((Double($0) / 238).rounded())) } }
+
+    var isPreview: Bool { preview == true }
 
     /// Who to name above the title: the publication, or for a personal site
     /// or a platform like Medium, the person who wrote it.
@@ -69,6 +74,29 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     var minutesLeft: Int? {
         guard let minutes else { return nil }
         return max(1, Int((Double(minutes) * (1 - progress)).rounded()))
+    }
+
+    /// Fills in what Spine found on the page.
+    mutating func fill(from content: ArticleContent) {
+        title = content.string("title") ?? title
+        site = content.string("siteName") ?? site
+        host = content.string("host") ?? host
+        byline = content.string("byline")
+        published = content.string("published")
+        excerpt = content.string("summary")
+        favicon = content.string("favicon").flatMap(URL.init(string:))
+        image = content.string("image").flatMap(URL.init(string:))
+        words = content.words
+        preview = content.isPreview ? true : nil
+        state = .ready
+    }
+
+    /// The reader's place, as a share of the way down. Reaching the end
+    /// finishes the piece, unless Spine has only a preview: the rest of it
+    /// is still to read.
+    mutating func read(to ratio: Double) {
+        progress = ratio
+        if ratio > 0.985, finishedAt == nil, !isPreview { finishedAt = Date() }
     }
 
     static func id(for url: URL) -> String {
@@ -121,6 +149,9 @@ struct ArticleContent {
 
     var meta: [String: Any] { json["meta"] as? [String: Any] ?? [:] }
     var words: Int { json["words"] as? Int ?? 0 }
+    /// The extractor found the site's paywall: this is only the part a
+    /// visitor who isn't signed in sees.
+    var isPreview: Bool { meta["preview"] as? Bool == true }
 
     func string(_ key: String) -> String? {
         guard let value = meta[key] as? String, !value.isEmpty else { return nil }

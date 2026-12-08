@@ -168,18 +168,7 @@ final class Library {
                     return
                 }
                 try write(JSONSerialization.data(withJSONObject: content.json), id, "article.json")
-                update(id) { record in
-                    record.title = content.string("title") ?? record.title
-                    record.site = content.string("siteName") ?? record.site
-                    record.host = content.string("host") ?? record.host
-                    record.byline = content.string("byline")
-                    record.published = content.string("published")
-                    record.excerpt = content.string("summary")
-                    record.favicon = content.string("favicon").flatMap(URL.init(string:))
-                    record.image = content.string("image").flatMap(URL.init(string:))
-                    record.words = content.words
-                    record.state = .ready
-                }
+                update(id) { $0.fill(from: content) }
             } catch {
                 log.error("Finding \(record.url.absoluteString, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 let failure = Self.failure(error)
@@ -299,10 +288,7 @@ final class Library {
         var position: [String: Any] = ["ratio": ratio, "at": Date().timeIntervalSince1970]
         if let n { position["n"] = n }
         if let data = try? JSONSerialization.data(withJSONObject: position) { try? write(data, id, "position.json") }
-        update(id) { record in
-            record.progress = ratio
-            if ratio > 0.985 && record.finishedAt == nil { record.finishedAt = Date() }
-        }
+        update(id) { $0.read(to: ratio) }
     }
 
     private func read(_ id: String, _ name: String) -> Data? {
