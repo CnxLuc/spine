@@ -1,3 +1,6 @@
+import CoreML
+import UIKit
+import Vision
 import XCTest
 
 /// Eve reads with the largest text size iOS offers, in dark mode, and relies
@@ -14,6 +17,10 @@ import XCTest
 ///   NAMES  Journey's check that every button on screen has a name
 ///   AUDIT  Apple's accessibility audit: contrast, Dynamic Type, clipped text,
 ///          hit regions, descriptions and traits
+///   READ   words read off a screenshot by Vision, as Eve's eyes read them,
+///          to find a word broken across lines or cut short
+///   CHECK  each problem Eve found on 8 December, every time it's looked at:
+///          GONE, STILL THERE, PARTLY or CANNOT TELL, and what shows it
 final class ComfortJourney: Journey {
     /// The last of the accessibility text sizes, the largest there is.
     private static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -28,6 +35,32 @@ final class ComfortJourney: Journey {
     /// appearance sheet, to see Spine as a dark phone shows it.
     private static let dusk = ["-SpineTheme", "dusk"]
 
+    /// Text shorter than this hasn't grown with the largest text size: one
+    /// line of iOS's smallest text style, Caption 2, is about 46 points tall
+    /// there.
+    private static let grown: CGFloat = 30
+    /// The first page's demo, as VoiceOver should hear it.
+    private static let demo = "A sample page, shown in Read, Skim, Supercut and Outline in turn"
+    private static let lenses: Set<String> = ["Read", "Skim", "Supercut", "Outline"]
+    /// What Apple's audit found on 8 December, before the fixes.
+    private static let dynamicTypeBefore = [
+        "first-run page 1": 4, "library": 7, "Settings": 4, "Settings, at the bottom": 1,
+        "reader in Skim": 9, "appearance sheet": 11, "reading notes": 10, "contents sheet": 3,
+    ]
+    private static let contrastBefore = [
+        "first-run page 1": 0, "library": 5, "Settings": 0, "Settings, at the bottom": 1,
+        "reader in Skim": 4, "reader in Supercut": 4, "reader in Outline": 3,
+        "appearance sheet": 11, "reading notes": 8, "contents sheet": 5,
+    ]
+
+    /// Everything a control said in minutes on this journey's screens.
+    private var minutes: Set<String> = []
+    /// Each contents title read off the screen: whole, broken or unread.
+    private var titles: [String: String] = [:]
+    /// Each contents summary whose end was read off the screen: full, cut
+    /// short, or unclear.
+    private var summaries: [String: String] = [:]
+
     // MARK: Journeys
 
     /// The three first-run pages, then the library they lead to.
@@ -41,6 +74,8 @@ final class ComfortJourney: Journey {
         sleep(3) // The demo fades in and starts changing lenses.
         shot("first run, page 1, what Spine does")
         look("first-run page 1")
+        checkDemo()
+        checkFirstRunPage(1, button: start, named: "Continue", top: start, ending: "Spine brings them forward")
         guard reach(start, on: "first-run page 1") else { return }
         start.tap()
 
@@ -49,6 +84,7 @@ final class ComfortJourney: Journey {
         sleep(2)
         shot("first run, page 2, ChatGPT")
         look("first-run page 2")
+        checkFirstRunPage(2, button: notNow, named: "Not now", top: button("Continue with ChatGPT"), ending: "Reading counts toward")
         guard reach(notNow, on: "first-run page 2") else { return }
         notNow.tap()
 
@@ -57,11 +93,14 @@ final class ComfortJourney: Journey {
         sleep(2)
         shot("first run, page 3, sending Spine an article")
         look("first-run page 3")
+        checkFirstRunPage(3, button: startReading, named: "Start reading", top: startReading, ending: "Scroll the row of apps")
         guard reach(startReading, on: "first-run page 3") else { return }
         startReading.tap()
 
         let sample = text("Self-Reliance")
-        XCTAssertTrue(sample.waitForExistence(timeout: 15), "The library never showed after the first-run pages")
+        let library = sample.waitForExistence(timeout: 15)
+        XCTAssertTrue(library, "The library never showed after the first-run pages")
+        print("EVE CHECK first run can be passed at the largest text size: \(library ? "GONE, all three pages were passed and the library showed" : "STILL THERE, the library never showed after page 3")")
         sleep(2)
         shot("first run, the library it leads to")
         inspect("library after the first run")
@@ -92,7 +131,15 @@ final class ComfortJourney: Journey {
         sleep(2)
         shot("Settings")
         look("Settings")
-        pageDown("Settings", most: 18)
+        // Two steppers in the middle, looked at as they scroll past.
+        var skip = false
+        var size = false
+        pageDown("Settings", most: 18) {
+            if !skip { skip = self.checkSkipStepper() }
+            if !size { size = self.checkSizeStepper() }
+        }
+        if !skip { print("EVE CHECK Settings keeps “Skip pieces under” whole: CANNOT TELL, the stepper was never wholly on screen") }
+        if !size { print("EVE CHECK reading text grows past 30 points, in Settings: CANNOT TELL, the Text size stepper was never wholly on screen") }
         look("Settings, at the bottom")
 
         let done = button("Done")
@@ -113,7 +160,13 @@ final class ComfortJourney: Journey {
 
         shot("sample in Skim, where a new reader starts")
         look("reader in Skim")
-        readDown("sample in Skim")
+        checkTimeLeftHidden()
+        checkMore("the reader in Skim")
+        checkTitleWhole()
+        readDown("sample in Skim") {
+            self.checkFade("Skim")
+            self.noteTimeLeft("half a screen down in Skim")
+        }
 
         for lens in ["Read", "Supercut", "Outline"] {
             let segment = button(lens)
@@ -133,7 +186,9 @@ final class ComfortJourney: Journey {
             // Read is the plain page Skim's audit has seen; the other two dim
             // and fold text, so their contrast is checked too.
             look("reader in \(lens)", audit: lens == "Read" ? nil : .contrast)
-            readDown("sample in \(lens)")
+            readDown("sample in \(lens)") {
+                if lens == "Read" { self.checkFade("Read") }
+            }
         }
 
         // Back to Skim, so the journeys after this one start where a new reader does.
@@ -142,6 +197,7 @@ final class ComfortJourney: Journey {
             skim.tap()
             sleep(1)
         }
+        checkMinutes()
         backToLight()
     }
 
@@ -160,11 +216,14 @@ final class ComfortJourney: Journey {
                 sleep(2)
                 shot("appearance sheet")
                 look("appearance sheet")
+                checkThemeNames()
                 // Closed the way a person does, by pulling it down from its top edge.
                 pullDown(above: auto)
                 if auto.exists { pullDown(above: auto) }
                 XCTAssertTrue(auto.waitForNonExistence(timeout: 5), "The appearance sheet didn't close when pulled down")
                 shot("appearance sheet closed")
+                // Open again, for the fonts, size and spacing further down it.
+                checkTypeChoices(opening: appearance)
             } else {
                 shot("appearance sheet never opened")
                 XCTFail("The appearance sheet never opened")
@@ -181,9 +240,11 @@ final class ComfortJourney: Journey {
             sleep(2)
             shot("reading notes")
             look("reading notes")
+            checkNotesContrast("at the sheet's first height")
             drag(from: 0.7, to: 0.15) // Pulls the sheet up to its full height.
             sleep(2)
             shot("reading notes, pulled up")
+            checkNotesContrast("pulled up to full height")
             pageDown("reading notes", most: 5)
             inspect("reading notes, at the end")
             names("reading notes, at the end")
@@ -202,7 +263,7 @@ final class ComfortJourney: Journey {
     func test5Contents() throws {
         inDarkMode()
         // The last of Eve's journeys puts the theme back to Auto, as a new
-        // install has it, for the tests that run after hers.
+        // install has it, for the tests after hers.
         addTeardownBlock { @MainActor in
             let spine = XCUIApplication()
             spine.launchArguments = ComfortJourney.autoTheme
@@ -233,10 +294,15 @@ final class ComfortJourney: Journey {
         sleep(3)
         shot("contents sheet")
         look("contents sheet")
+        checkChapterMarks()
+        checkSummaryHeights()
         drag(from: 0.7, to: 0.15) // Pulls the sheet up to its full height.
         sleep(2)
         shot("contents sheet, pulled up")
-        pageDown("contents sheet", most: 8)
+        // Every chapter's title, and the end of each summary, read off the
+        // screen as they pass.
+        pageDown("contents sheet", most: 20) { self.readChapters() }
+        reportChapters()
         inspect("contents sheet, at the end")
         names("contents sheet, at the end")
         // Its title has scrolled away by now; the grabber is still there to watch.
@@ -317,10 +383,11 @@ final class ComfortJourney: Journey {
     }
 
     /// Down a screen at a time, with a screenshot of each, until the screen
-    /// stops moving.
+    /// stops moving. `each` looks at the first screen and every one after.
     @MainActor
-    private func pageDown(_ screen: String, most: Int) {
+    private func pageDown(_ screen: String, most: Int, each: () -> Void = {}) {
         var before = XCUIScreen.main.screenshot().pngRepresentation
+        each()
         for page in 1...most {
             drag(from: 0.8, to: 0.25)
             Thread.sleep(forTimeInterval: 1.5)
@@ -331,15 +398,17 @@ final class ComfortJourney: Journey {
             }
             before = after
             shot("\(screen), \(page) down")
+            each()
         }
         print("EVE STEP \(screen): still more after \(most) screens down")
     }
 
     /// About half a screen down the page and a look, then most of the way back
     /// up, which shows the lenses again. Never back past the top: pulling down
-    /// there takes the reader away, back to the library.
+    /// there takes the reader away, back to the library. `there` looks at the
+    /// page half a screen down.
     @MainActor
-    private func readDown(_ name: String) {
+    private func readDown(_ name: String, there: () -> Void = {}) {
         let before = XCUIScreen.main.screenshot().pngRepresentation
         drag(from: 0.68, to: 0.22)
         sleep(2)
@@ -348,6 +417,7 @@ final class ComfortJourney: Journey {
             print("EVE STEP \(name): the page didn't move")
             return
         }
+        there()
         drag(from: 0.3, to: 0.7)
         sleep(2)
     }
@@ -422,6 +492,761 @@ final class ComfortJourney: Journey {
         return any
     }
 
+    /// Whether a frame lies wholly on screen, below `top` and above the home
+    /// indicator.
+    @MainActor
+    private func wholly(_ frame: CGRect, below top: CGFloat = 54) -> Bool {
+        !frame.isEmpty && frame.minY >= top && frame.maxY <= app.frame.height - 16
+            && frame.minX >= -1 && frame.maxX <= app.frame.width + 1
+    }
+
+    /// The top of what an open sheet shows, just below its grabber, or the
+    /// status bar's foot without one.
+    @MainActor
+    private func sheetTop() -> CGFloat {
+        let grabber = button("Sheet Grabber")
+        return grabber.exists ? max(grabber.frame.maxY, 54) : 54
+    }
+
+    /// The part of a frame on screen, below the status bar and above the home
+    /// indicator.
+    @MainActor
+    private func onScreen(_ frame: CGRect) -> CGRect {
+        frame.intersection(CGRect(x: 0, y: 54, width: app.frame.width, height: app.frame.height - 70))
+    }
+
+    // MARK: Checks of what Eve found on 8 December
+
+    /// The first page's demo, as VoiceOver finds it. On 8 December its lens
+    /// bar was four buttons that did nothing, and its page's words were read
+    /// out too. It should be one described picture, with the buttons inside
+    /// it, where VoiceOver doesn't go.
+    @MainActor
+    private func checkDemo() {
+        guard let root = try? app.snapshot() else {
+            print("EVE CHECK the demo is one described picture to VoiceOver: CANNOT TELL, no snapshot")
+            return
+        }
+        var picture: CGRect?
+        var kind = ""
+        var inside = 0
+        var outside: [String] = []
+        func visit(_ node: any XCUIElementSnapshot, inDemo: Bool) {
+            let isDemo = node.label == Self.demo
+            if isDemo {
+                picture = node.frame
+                kind = Self.typeName(node.elementType)
+            }
+            let within = inDemo || isDemo
+            if node.elementType == .button, Self.lenses.contains(node.label) {
+                if within { inside += 1 } else { outside.append(node.label) }
+            }
+            for child in node.children { visit(child, inDemo: within) }
+        }
+        visit(root, inDemo: false)
+        let verdict: String
+        if let picture, outside.isEmpty {
+            verdict = "GONE, the demo is one \(kind) element, “\(Self.demo)”, at \(Self.place(picture)), with its \(inside) lens buttons inside it, where VoiceOver doesn't go (VoiceOver itself isn't run)"
+        } else if picture == nil {
+            verdict = "STILL THERE, no element describes the demo, and \(outside.count) lens buttons stand on their own: \(outside.joined(separator: ", "))"
+        } else {
+            verdict = "STILL THERE, the demo is described, but \(outside.count) lens buttons stand outside it: \(outside.joined(separator: ", "))"
+        }
+        print("EVE CHECK the demo is one described picture to VoiceOver: \(verdict)")
+    }
+
+    /// Whether a first-run page lets Eve read to its end and go on. On 8
+    /// December page 1 was taller than the screen and didn't scroll: its
+    /// Continue sat below the bottom edge and its wordmark above the top.
+    @MainActor
+    private func checkFirstRunPage(_ number: Int, button: XCUIElement, named name: String, top: XCUIElement, ending: String) {
+        let check = "first run can be passed at the largest text size, page \(number)"
+        guard button.exists else {
+            print("EVE CHECK \(check): STILL THERE, “\(name)” isn't there")
+            return
+        }
+        let screen = app.frame
+        let frame = button.frame
+        let tappable = button.isHittable
+        let highest = highestTop()
+        let buttons = top.exists ? min(top.frame.minY, frame.minY) : frame.minY
+        let last = text(ending)
+        func shown() -> Bool {
+            last.exists && last.frame.maxY <= min(buttons + 1, screen.height - 16) && last.frame.maxY > 80
+        }
+        // Eve reads to the end of the page before going on.
+        var drags = 0
+        while !shown(), drags < 8 {
+            drag(from: max(0.35, (buttons - 40) / screen.height), to: 0.12)
+            drags += 1
+            sleep(1)
+            shot("first run, page \(number), \(drags) down")
+        }
+        let end = shown()
+        let still = button.isHittable
+        let clear = (highest ?? -1) >= 50
+        let verdict = !(tappable || still) ? "STILL THERE" : end && clear ? "GONE" : "PARTLY"
+        let highestY = highest.map { String(Int($0)) } ?? "?"
+        print("EVE CHECK \(check): \(verdict). “\(name)” is at \(Self.place(frame)) on the \(Int(screen.width))x\(Int(screen.height)) screen and \(tappable ? "can" : "can't") be tapped as the page opens. The highest words or picture start at y=\(highestY)\(clear ? ", below the clock" : ", under the clock or above the screen"). The last words, “\(ending)…”, \(end ? "came into view above the buttons after \(drags) drag\(drags == 1 ? "" : "s")" : "never came into view above the buttons in \(drags) drags"), and then “\(name)” \(still ? "could" : "couldn't") be tapped")
+    }
+
+    /// The top of the highest word or picture on screen, outside any page.
+    @MainActor
+    private func highestTop() -> CGFloat? {
+        guard let root = try? app.snapshot() else { return nil }
+        var top: CGFloat?
+        func visit(_ node: any XCUIElementSnapshot, inPage: Bool) {
+            let page = inPage || node.elementType == .webView
+            if !page, node.elementType == .staticText || node.elementType == .image, !node.frame.isEmpty {
+                top = min(top ?? node.frame.minY, node.frame.minY)
+            }
+            for child in node.children { visit(child, inPage: page) }
+        }
+        visit(root, inPage: false)
+        return top
+    }
+
+    /// Settings' “Skip pieces under”, once it's wholly on screen. On 8
+    /// December it read “Skip / piec / es / un- / der” beside “500 / word /
+    /// s”, squeezed by the − and +. Says nothing and returns false until it's
+    /// on screen.
+    @MainActor
+    private func checkSkipStepper() -> Bool {
+        let stepper = app.steppers.matching(NSPredicate(format: "label BEGINSWITH %@", "Skip pieces under")).firstMatch
+        let label = app.staticTexts.matching(NSPredicate(format: "label == %@", "Skip pieces under")).firstMatch
+        let bar = app.navigationBars.firstMatch
+        let below = bar.exists ? bar.frame.maxY : 132
+        guard stepper.exists, label.exists, wholly(stepper.frame, below: below), wholly(label.frame, below: below) else { return false }
+        // The value beside or under the label, not some other count of words.
+        let values = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@ OR label == %@", " words", "Never skip")).allElementsBoundByIndex
+        let value = values.min { Self.distance($0.frame, label.frame) < Self.distance($1.frame, label.frame) } ?? label
+        let minus = stepper.buttons["Decrement"]
+        let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: Self.largest)
+        let needs = ["Skip", "pieces", "under"].map { Self.width($0, body) }.max() ?? 0
+        let frame = label.frame
+        let found = value.label != label.label
+        let whole = frame.width + 3 >= needs
+        let stacked = found && value.frame.minY >= frame.maxY - 4
+        let lowest = found ? max(value.frame.maxY, frame.maxY) : frame.maxY
+        let beside = minus.exists && minus.frame.minX >= frame.maxX - 4 && minus.frame.minY < lowest
+        shot("Settings, Skip pieces under")
+        let words = found ? "Skip pieces under \(value.label)" : "Skip pieces under"
+        let area = found ? frame.union(value.frame) : frame
+        let read = wordsVerdict(area, holding: words, in: XCUIScreen.main.screenshot())
+        let verdict = !whole || read.hasPrefix("STILL") ? "STILL THERE" : beside ? "PARTLY" : "GONE"
+        print("EVE CHECK Settings keeps “Skip pieces under” whole: \(verdict). The label is \(Int(frame.width)) points wide at \(Self.place(frame)), and its widest word, “pieces”, needs \(Int(needs.rounded())) at Body's \(Int(body.pointSize)) points, so its words are \(whole ? "whole" : "broken"); the value “\(found ? value.label : "?")” is \(stacked ? "under the label" : "beside it"); the − and + are \(beside ? "still beside the label, at \(Self.place(minus.frame))" : "below it"). Read off the screen: \(read)")
+        return true
+    }
+
+    /// How far apart two frames are, by their centres.
+    private static func distance(_ one: CGRect, _ other: CGRect) -> CGFloat {
+        hypot(one.midX - other.midX, one.midY - other.midY)
+    }
+
+    /// The first whole number in what an element says, as text or a number.
+    private static func number(_ said: Any?) -> Int? {
+        if let count = said as? NSNumber { return count.intValue }
+        guard let words = said as? String,
+              let range = words.range(of: "[0-9]+", options: .regularExpression) else { return nil }
+        return Int(words[range])
+    }
+
+    /// Settings' “Text size”, once it's wholly on screen. On 8 December its +
+    /// was greyed out at 30 at this text size.
+    @MainActor
+    private func checkSizeStepper() -> Bool {
+        let stepper = app.steppers.matching(NSPredicate(format: "label BEGINSWITH %@", "Text size")).firstMatch
+        let bar = app.navigationBars.firstMatch
+        guard stepper.exists, wholly(stepper.frame, below: bar.exists ? bar.frame.maxY : 132) else { return false }
+        let plus = stepper.buttons["Increment"]
+        let size = Self.number(stepper.value) ?? Self.number(stepper.label) ?? 0
+        shot("Settings, Text size")
+        let verdict = size > 30 && plus.exists && plus.isEnabled ? "GONE" : "STILL THERE"
+        print("EVE CHECK reading text grows past 30 points, in Settings: \(verdict), Text size is \(size) and its + is \(plus.exists ? (plus.isEnabled ? "enabled" : "greyed out") : "missing")")
+        return true
+    }
+
+    /// The top bar's time left, before the title has scrolled away. On 8
+    /// December it was a button VoiceOver could find but Eve couldn't see.
+    @MainActor
+    private func checkTimeLeftHidden() {
+        let timeLeft = timeLeftButton()
+        if timeLeft.exists {
+            print("EVE CHECK the time left stays out of VoiceOver until it shows: STILL THERE, “\(timeLeft.label)” is in the accessibility tree at \(Self.place(timeLeft.frame)) at the top of the page, \(timeLeft.isHittable ? "tappable" : "not tappable")")
+        } else {
+            print("EVE CHECK the time left stays out of VoiceOver until it shows: GONE, at the top of the page no time-left button is in the accessibility tree")
+        }
+    }
+
+    @MainActor
+    private func timeLeftButton() -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH %@ OR label == %@", "left. Contents", "Finished. Contents")).firstMatch
+    }
+
+    @MainActor
+    private func noteTimeLeft(_ when: String) {
+        let timeLeft = timeLeftButton()
+        if timeLeft.exists { minutes.insert(timeLeft.label) }
+        print("EVE STEP time left, \(when): \(timeLeft.exists ? "“\(timeLeft.label)” at \(Self.place(timeLeft.frame))" : "not shown yet")")
+    }
+
+    /// The reader's More button, as VoiceOver finds it. On 8 December a
+    /// second, unnamed button sat inside the named one.
+    @MainActor
+    private func checkMore(_ screen: String) {
+        let more = button("More")
+        guard more.exists, let root = try? app.snapshot() else {
+            print("EVE CHECK More is one named button, \(screen): CANNOT TELL, no More button or no snapshot")
+            return
+        }
+        let frame = more.frame
+        var named: [String] = []
+        var unnamed: [String] = []
+        func visit(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .button {
+                let shared = node.frame.intersection(frame)
+                let area = node.frame.width * node.frame.height
+                if !shared.isNull, shared.width * shared.height > frame.width * frame.height / 2, area < frame.width * frame.height * 4 {
+                    let label = node.label.trimmingCharacters(in: .whitespaces)
+                    if label.isEmpty { unnamed.append(Self.place(node.frame)) } else { named.append("“\(label)”") }
+                }
+            }
+            for child in node.children { visit(child) }
+        }
+        visit(root)
+        let verdict = unnamed.isEmpty
+            ? "GONE, the only button there is \(named.joined(separator: " and "))"
+            : "STILL THERE, \(unnamed.count) unnamed button\(unnamed.count == 1 ? "" : "s") at \(unnamed.joined(separator: ", ")) beside \(named.joined(separator: " and "))"
+        print("EVE CHECK More is one named button, \(screen): \(verdict), at \(Self.place(frame))")
+    }
+
+    /// The essay's title at the top of the reader. Once the reading size could
+    /// pass 30, the title at twice that broke mid-word; it should stop growing
+    /// and keep its words whole.
+    @MainActor
+    private func checkTitleWhole() {
+        let title = app.webViews.staticTexts.matching(NSPredicate(format: "label == %@", "Self-Reliance")).firstMatch
+        guard title.exists else {
+            print("EVE CHECK the reader's title keeps its words whole: CANNOT TELL, no title on the page")
+            return
+        }
+        let frame = title.frame
+        print("EVE CHECK the reader's title keeps its words whole: \(wordsVerdict(frame, holding: "Self-Reliance", in: XCUIScreen.main.screenshot())); the title is at \(Self.place(frame))")
+    }
+
+    /// The colour of the page's sentences against the page, measured off a
+    /// screenshot. In Skim on 8 December every sentence but the key ones faded
+    /// to about 2:1 on the Dusk page; 3:1 is the least for large text.
+    @MainActor
+    private func checkFade(_ lens: String) {
+        guard let root = try? app.snapshot() else { return }
+        var sentences: [(words: String, frame: CGRect)] = []
+        func visit(_ node: any XCUIElementSnapshot, inPage: Bool) {
+            let page = inPage || node.elementType == .webView
+            let part = onScreen(node.frame).intersection(CGRect(x: 0, y: 130, width: app.frame.width, height: app.frame.height - 240))
+            if page, node.elementType == .staticText, node.label.count > 40, !part.isNull, part.height >= 60 {
+                sentences.append((node.label, part))
+            }
+            for child in node.children { visit(child, inPage: page) }
+        }
+        visit(root, inPage: false)
+        let screenshot = XCUIScreen.main.screenshot()
+        var measured: [String] = []
+        var faint = 0
+        for sentence in sentences.prefix(5) {
+            guard let found = colours(in: sentence.frame, of: screenshot) else { continue }
+            if found.ratio < 3 { faint += 1 }
+            measured.append("“\(sentence.words.prefix(36))…” \(found)")
+        }
+        let summary = measured.joined(separator: "; ")
+        guard lens == "Skim" else {
+            print("EVE STEP text colours in \(lens), beside Skim's: \(summary)")
+            return
+        }
+        let verdict = measured.isEmpty ? "CANNOT TELL, no sentence on screen to measure"
+            : faint > 0 ? "STILL THERE, \(faint) of \(measured.count) sentences under 3:1"
+            : "GONE, every sentence measured is 3:1 or more"
+        print("EVE CHECK Skim's faded text can be read on the dark page: \(verdict). \(summary)")
+    }
+
+    /// The appearance sheet's theme names. On 8 December they were 11-point
+    /// grey, and the swatches showed “•••” for “Aa”.
+    @MainActor
+    private func checkThemeNames() {
+        let caption = UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: Self.largest)
+        let screenshot = XCUIScreen.main.screenshot()
+        var shown: [String] = []
+        var cut: [String] = []
+        var narrow: [String] = []
+        var small: [String] = []
+        var faint: [String] = []
+        var missing: [String] = []
+        var whole = 0
+        for name in ["Auto", "Paper", "White", "Sepia", "Dusk", "Night"] {
+            let swatch = button("\(name) theme")
+            guard swatch.exists else {
+                missing.append(name)
+                continue
+            }
+            // The name inside the swatch, or else the one drawn over it.
+            var words = swatch.staticTexts.matching(NSPredicate(format: "label == %@", name)).firstMatch
+            if !words.exists {
+                let area = swatch.frame
+                words = app.staticTexts.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
+                    .first { area.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) } ?? words
+            }
+            guard words.exists, wholly(words.frame, below: sheetTop()) else {
+                missing.append(words.exists ? "\(name), not wholly on screen at \(Self.place(words.frame))" : name)
+                continue
+            }
+            let frame = words.frame
+            let font = swatch.isSelected ? UIFont.systemFont(ofSize: caption.pointSize, weight: .semibold) : caption
+            let needs = Self.width(name, font)
+            let read = wordsVerdict(frame.insetBy(dx: -6, dy: 0), holding: name, in: screenshot)
+            if read.hasPrefix("STILL") {
+                cut.append("\(name), \(read)")
+            } else if read.hasPrefix("GONE") {
+                whole += 1
+            } else if frame.width + 3 < needs {
+                cut.append("\(name), \(Int(frame.width)) wide of the \(Int(needs.rounded())) it needs, and \(read)")
+            }
+            if frame.width + 3 < needs { narrow.append("\(name) \(Int(frame.width)) of \(Int(needs.rounded()))") }
+            if frame.height < Self.grown { small.append("\(name) \(Int(frame.height)) tall") }
+            if let found = colours(in: frame, of: screenshot), found.ratio < 4.5 { faint.append("\(name) \(found)") }
+            shown.append("\(name) \(Int(frame.width))x\(Int(frame.height))")
+        }
+        // The swatches' “Aa”, which showed “•••” on 8 December.
+        var glyphs: [String] = []
+        var dotted = 0
+        for name in ["Auto", "Paper", "White", "Sepia", "Dusk", "Night"] {
+            let aa = button("\(name) theme").staticTexts.matching(NSPredicate(format: "label == %@", "Aa")).firstMatch
+            guard aa.exists, !aa.frame.isEmpty else { continue }
+            let words = (read(aa.frame, in: screenshot) ?? []).joined(separator: " ")
+            if words.contains("…") || words.contains("...") || words.contains("•") { dotted += 1 }
+            glyphs.append("\(name) “\(words)” \(Int(aa.frame.width))x\(Int(aa.frame.height))")
+        }
+        let verdict = !cut.isEmpty || !small.isEmpty || dotted > 0 ? "STILL THERE" : whole > 0 ? "GONE" : "CANNOT TELL"
+        var line = "EVE CHECK the appearance sheet's theme names show whole and grow: \(verdict), \(whole) of 6 read whole off the screen. \(shown.joined(separator: ", ")), at Caption 2's \(Int(caption.pointSize)) points"
+        if !cut.isEmpty { line += "; cut: " + cut.joined(separator: "; ") }
+        if !narrow.isEmpty { line += "; narrower than the name needs: " + narrow.joined(separator: ", ") }
+        if !small.isEmpty { line += "; small: " + small.joined(separator: ", ") }
+        if !faint.isEmpty { line += "; under 4.5:1: " + faint.joined(separator: ", ") }
+        if !missing.isEmpty { line += "; not found: " + missing.joined(separator: ", ") }
+        line += "; the swatches' Aa, \(dotted) of \(glyphs.count) dotted: " + (glyphs.isEmpty ? "none found" : glyphs.joined(separator: ", "))
+        print(line)
+    }
+
+    /// Further down the appearance sheet: the fonts, the reading size and the
+    /// spacing. On 8 December the fonts read “New…” and “Ch…”, and the
+    /// larger A was greyed out at 30. The sheet opens again for this, after
+    /// Eve's own visit, and closes by its grabber.
+    @MainActor
+    private func checkTypeChoices(opening appearance: XCUIElement) {
+        guard appearance.exists, appearance.isHittable else {
+            print("EVE CHECK the appearance sheet shows whole font and spacing names: CANNOT TELL, Appearance couldn't be tapped again")
+            return
+        }
+        appearance.tap()
+        guard button("Auto theme").waitForExistence(timeout: 10) else {
+            print("EVE CHECK the appearance sheet shows whole font and spacing names: CANNOT TELL, the sheet didn't open again")
+            return
+        }
+        sleep(2)
+        let airy = button("Airy")
+        var drags = 0
+        while !(airy.exists && wholly(airy.frame, below: sheetTop())), drags < 6 {
+            drag(from: 0.88, to: 0.5)
+            drags += 1
+            sleep(1)
+        }
+        shot("appearance sheet, its fonts, size and spacing")
+        inspect("appearance sheet, its fonts, size and spacing")
+        let screenshot = XCUIScreen.main.screenshot()
+        var results: [String] = []
+        var broken = 0
+        var read = 0
+        let top = sheetTop()
+        for name in ["Newsreader", "Charter", "Sans", "Compact", "Normal", "Airy"] {
+            let choice = button(name)
+            guard choice.exists, wholly(choice.frame, below: top) else {
+                results.append("\(name): not wholly on screen")
+                continue
+            }
+            let verdict = wordsVerdict(choice.frame, holding: name, in: screenshot)
+            if verdict.hasPrefix("STILL") { broken += 1 }
+            if verdict.hasPrefix("GONE") { read += 1 }
+            results.append("\(name), \(Int(choice.frame.height)) tall: \(verdict)")
+        }
+        let overall = broken > 0 ? "STILL THERE" : read > 0 ? "GONE" : "CANNOT TELL"
+        print("EVE CHECK the appearance sheet shows whole font and spacing names: \(overall), \(read) of 6 read whole. \(results.joined(separator: "; "))")
+        checkReadingSize()
+        closeSheet(showing: button("Sheet Grabber"), called: "The appearance sheet")
+        if button("Auto theme").exists {
+            print("EVE STEP the appearance sheet is still open after pulling its grabber:\n\(app.debugDescription)")
+        }
+        shot("appearance sheet closed again")
+    }
+
+    /// The reading size in the appearance sheet, and whether the larger A
+    /// can make it larger. On 8 December it was 30, and the larger A was
+    /// greyed out. Nothing is tapped: a new size would stay for later tests.
+    @MainActor
+    private func checkReadingSize() {
+        let larger = button("Larger text")
+        let smaller = button("Smaller text")
+        guard larger.exists, smaller.exists else {
+            print("EVE CHECK reading text grows past 30 points, in the appearance sheet: CANNOT TELL, no Larger text button")
+            return
+        }
+        // The number between the two A buttons.
+        let around = smaller.frame.union(larger.frame).insetBy(dx: -20, dy: -20)
+        let number = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+")).allElementsBoundByIndex
+            .first { around.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        guard let number, let size = Int(number.label) else {
+            print("EVE CHECK reading text grows past 30 points, in the appearance sheet: CANNOT TELL, no size between the two A buttons")
+            return
+        }
+        let enabled = larger.isEnabled
+        let verdict = size > 30 && enabled ? "GONE" : "STILL THERE"
+        print("EVE CHECK reading text grows past 30 points, in the appearance sheet: \(verdict), the reading size is \(size) at this text size, at \(Self.place(number.frame)), and Larger text is \(enabled ? "enabled" : "greyed out")")
+    }
+
+    /// The reading notes' grey details against the sheet. On 8 December the
+    /// sheet's first height was see-through, and its small grey details failed
+    /// Apple's contrast audit 8 times.
+    @MainActor
+    private func checkNotesContrast(_ when: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let details = [
+            NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "This essay comes with", "Read by"),
+            NSPredicate(format: "label ==[c] %@", "Reading ideas"),
+            NSPredicate(format: "label BEGINSWITH %@", "While you skim"),
+        ]
+        var measured: [String] = []
+        var lowest = Double.infinity
+        for predicate in details {
+            let element = app.staticTexts.matching(predicate).firstMatch
+            guard element.exists else { continue }
+            let part = onScreen(element.frame)
+            guard !part.isNull, part.height >= 40, let found = colours(in: part, of: screenshot) else { continue }
+            lowest = min(lowest, found.ratio)
+            measured.append("“\(element.label.prefix(40))” \(found)")
+        }
+        let verdict = measured.isEmpty ? "CANNOT TELL, no grey detail on screen"
+            : lowest >= 4.5 ? "GONE, every grey detail measured is 4.5:1 or more"
+            : lowest >= 3 ? "PARTLY, the grey details are large now and 3:1 or more, but under 4.5:1"
+            : "STILL THERE, a grey detail is under 3:1"
+        print("EVE CHECK the reading notes' grey details can be read, \(when): \(verdict). \(measured.joined(separator: "; "))")
+    }
+
+    /// The marks beside suggested chapters, as VoiceOver names them. On 8
+    /// December each said “Chapter ChatGPT suggested”, for chapters Claude
+    /// wrote.
+    @MainActor
+    private func checkChapterMarks() {
+        let new = app.staticTexts.matching(NSPredicate(format: "label == %@", "Suggested chapter")).count
+        let newRows = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Suggested chapter")).count
+        let old = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "ChatGPT suggested")).count
+        let rows = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "ChatGPT suggested")).count
+        let verdict = old + rows > 0 ? "STILL THERE" : new + newRows > 0 ? "GONE" : "CANNOT TELL, no chapter marks found"
+        print("EVE CHECK VoiceOver doesn't credit ChatGPT with Claude's chapters: \(verdict), \(new) marks and \(newRows) rows say “Suggested chapter”, \(old) marks and \(rows) rows say “ChatGPT suggested”")
+    }
+
+    /// The contents' summaries, by their height, from one snapshot. On 8
+    /// December every one stopped after 4 lines, 178 to 186 points, with “…”.
+    @MainActor
+    private func checkSummaryHeights() {
+        let heights = chapters().compactMap { $0.summaryFrame?.height }
+        guard !heights.isEmpty else {
+            print("EVE CHECK contents shows full summaries, by their height: CANNOT TELL, no summaries found")
+            return
+        }
+        let short = heights.filter { $0 <= 190 }.count
+        print("EVE CHECK contents shows full summaries, by their height: \(short == 0 ? "GONE" : "STILL THERE"), \(heights.count) summaries are \(heights.map { String(Int($0)) }.joined(separator: ", ")) points tall, \(short) of them 4 lines or less (190 points, where all 8 stopped on 8 December)")
+    }
+
+    private struct Chapter {
+        let title: String
+        let titleFrame: CGRect
+        let summary: String?
+        let summaryFrame: CGRect?
+        let row: CGRect
+    }
+
+    /// The contents' chapters from one snapshot: each row's title and summary.
+    @MainActor
+    private func chapters() -> [Chapter] {
+        guard let root = try? app.snapshot() else { return [] }
+        let marks: Set<String> = ["Suggested chapter", "Chapter ChatGPT suggested"]
+        var found: [Chapter] = []
+        func visit(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .button, node.label.contains(", "), !node.label.hasPrefix("Contents") {
+                let texts = node.children.filter {
+                    $0.elementType == .staticText && !marks.contains($0.label) && !$0.label.hasSuffix(" min")
+                }
+                if let title = texts.first {
+                    let summary = texts.dropFirst().max { $0.label.count < $1.label.count }
+                    found.append(Chapter(title: title.label, titleFrame: title.frame, summary: summary?.label, summaryFrame: summary?.frame, row: node.frame))
+                    return
+                }
+            }
+            for child in node.children { visit(child) }
+        }
+        visit(root)
+        return found
+    }
+
+    /// The contents' chapters on screen: each title read once it's wholly on
+    /// screen, to see whether a word breaks, and the end of each summary once
+    /// it shows, to see whether it stops short.
+    @MainActor
+    private func readChapters() {
+        let rows = chapters()
+        guard !rows.isEmpty else { return }
+        let screenshot = XCUIScreen.main.screenshot()
+        // Rows scrolled above the sheet's top are hidden, though their frames
+        // are on screen.
+        let top = max(90, sheetTop())
+        for row in rows where titles[row.title] == nil && wholly(row.titleFrame, below: top) {
+            // A word forced apart fills its line to the column's edge.
+            let room = row.row.maxX - 12 - row.titleFrame.maxX
+            let verdict = wordsVerdict(row.titleFrame, holding: row.title, in: screenshot)
+            titles[row.title] = verdict.hasPrefix("GONE") ? "whole"
+                : verdict.hasPrefix("STILL") ? "broken"
+                : room >= 40 ? "whole, by its width" : "unread"
+            print("EVE READ contents title “\(row.title)”: \(verdict); \(Int(room)) points spare before the column's edge")
+        }
+        for row in rows {
+            guard let words = row.summary, let frame = row.summaryFrame, summaries[row.title] == nil,
+                  frame.maxY > top + 60, frame.maxY <= app.frame.height - 16 else { continue }
+            // Its last lines, up to about four.
+            let from = max(frame.minY, frame.maxY - 240, top + 4)
+            let end = CGRect(x: frame.minX, y: from, width: frame.width, height: frame.maxY - from)
+            guard let lines = read(end, in: screenshot), let last = lines.last else { continue }
+            // SwiftUI ends a cut summary's last line with “…”; none of the
+            // sample's summaries has one of its own.
+            let ellipsis = { (line: String) in line.contains("…") || line.contains("...") }
+            let short = !ellipsis(words) && lines.contains(where: ellipsis)
+            let ends = Self.tokens(last).last == Self.tokens(words).last
+            summaries[row.title] = short ? "cut" : ends ? "full" : "unclear"
+            print("EVE READ contents summary of “\(row.title)”: its last line reads “\(last)”, \(short ? "cut short" : ends ? "its last word" : "not clearly its last word, “\(Self.tokens(words).last ?? "")”")")
+        }
+    }
+
+    @MainActor
+    private func reportChapters() {
+        let whole = titles.filter { $0.value.hasPrefix("whole") }.count
+        let broken = titles.filter { $0.value == "broken" }.keys.sorted()
+        let unread = titles.filter { $0.value == "unread" }.keys.sorted()
+        let foolish = titles["A foolish consistency"] ?? "never wholly on screen"
+        let verdict = !broken.isEmpty ? "STILL THERE" : whole > 0 ? "GONE" : "CANNOT TELL"
+        var line = "EVE CHECK contents keeps chapter titles whole: \(verdict), \(whole) of \(titles.count) titles on screen were whole"
+        if !broken.isEmpty { line += "; broken: " + broken.joined(separator: ", ") }
+        if !unread.isEmpty { line += "; couldn't tell: " + unread.joined(separator: ", ") }
+        print(line + "; “A foolish consistency”: \(foolish)")
+        let cut = summaries.filter { $0.value == "cut" }.keys.sorted()
+        let full = summaries.filter { $0.value == "full" }.count
+        let unclear = summaries.filter { $0.value == "unclear" }.keys.sorted()
+        var ended = !cut.isEmpty ? "STILL THERE, \(cut.count) of \(summaries.count) stop short with “…”: \(cut.joined(separator: ", "))"
+            : full > 0 ? "GONE, \(full) of \(summaries.count) summaries read to their last word, none stops short"
+            : "CANNOT TELL, no summary's end was read off the screen"
+        if !unclear.isEmpty { ended += "; last word not read clearly: " + unclear.joined(separator: ", ") }
+        print("EVE CHECK contents shows full summaries, read off the screen: \(ended)")
+    }
+
+    /// What the reader said in minutes. Before the fixes, a lens or time left
+    /// of 1 minute was said as “1 minutes”.
+    @MainActor
+    private func checkMinutes() {
+        let said = minutes.sorted()
+        let wrong = said.filter { $0.range(of: #"\b1 minutes"#, options: .regularExpression) != nil }
+        let one = said.contains { $0.range(of: #"\b1 minute\b"#, options: .regularExpression) != nil }
+        let verdict = !wrong.isEmpty ? "STILL THERE, " + wrong.joined(separator: "; ")
+            : one ? "GONE" : "CANNOT TELL, nothing on these screens was 1 minute long, and nothing said “1 minutes”"
+        print("EVE CHECK VoiceOver says “1 minute”, not “1 minutes”: \(verdict). Said in minutes: \(said.joined(separator: "; "))")
+    }
+
+    // MARK: Reading the screen
+
+    /// Whether the words in a frame show whole, read off a screenshot.
+    @MainActor
+    private func wordsVerdict(_ frame: CGRect, holding label: String, in screenshot: XCUIScreenshot) -> String {
+        guard let lines = read(frame, in: screenshot), !lines.isEmpty else {
+            return "CANNOT TELL, Vision couldn't read the words off the screen"
+        }
+        let broken = Self.brokenWords(lines, of: label)
+        if !broken.isEmpty { return "STILL THERE, read as \(Self.quoted(lines)): \(broken.joined(separator: ", "))" }
+        let found = Set(Self.tokens(lines.joined(separator: " ")))
+        let words = Self.tokens(label)
+        if words.filter({ found.contains($0) }).count * 2 < words.count {
+            return "CANNOT TELL, read only \(Self.quoted(lines))"
+        }
+        return "GONE, read as \(Self.quoted(lines)), every word whole"
+    }
+
+    /// The lines of words in part of a screenshot, top to bottom, as Vision
+    /// reads them; nil when Vision can't.
+    @MainActor
+    private func read(_ frame: CGRect, in screenshot: XCUIScreenshot) -> [String]? {
+        guard let crop = crop(frame.insetBy(dx: -4, dy: -3), of: screenshot) else { return nil }
+        func request(onProcessor: Bool) -> VNRecognizeTextRequest {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            // Corrected words would hide the broken ones.
+            request.usesLanguageCorrection = false
+            request.recognitionLanguages = ["en-US"]
+            // The simulator has no Neural Engine, and CI's Mac no graphics
+            // processor for it, so Vision reads on the processor first.
+            if onProcessor, let devices = try? request.supportedComputeStageDevices[.main],
+               let cpu = devices.first(where: { if case .cpu = $0 { true } else { false } }) {
+                request.setComputeDevice(cpu, for: .main)
+            }
+            return request
+        }
+        var done: VNRecognizeTextRequest?
+        for onProcessor in [true, false] {
+            let attempt = request(onProcessor: onProcessor)
+            do {
+                try VNImageRequestHandler(cgImage: crop, options: [:]).perform([attempt])
+                done = attempt
+                break
+            } catch {
+                print("EVE READ \(Self.place(frame)): Vision couldn't read it\(onProcessor ? " on the processor" : ""), \(error)")
+            }
+        }
+        guard let done else { return nil }
+        let lines = (done.results ?? [])
+            .sorted { $0.boundingBox.midY > $1.boundingBox.midY }
+            .compactMap { $0.topCandidates(1).first?.string }
+        print("EVE READ \(Self.place(frame)): \(lines.isEmpty ? "nothing" : Self.quoted(lines))")
+        return lines
+    }
+
+    /// Part of a screenshot, given in the screen's points.
+    @MainActor
+    private func crop(_ frame: CGRect, of screenshot: XCUIScreenshot) -> CGImage? {
+        guard let image = screenshot.image.cgImage else { return nil }
+        let scale = CGFloat(image.width) / app.frame.width
+        let area = frame.intersection(app.frame)
+        guard !area.isNull, area.width >= 4, area.height >= 4 else { return nil }
+        return image.cropping(to: CGRect(x: area.minX * scale, y: area.minY * scale, width: area.width * scale, height: area.height * scale).integral)
+    }
+
+    private struct RGB {
+        let r: Double
+        let g: Double
+        let b: Double
+
+        var hex: String { String(format: "#%02X%02X%02X", Int(r.rounded()), Int(g.rounded()), Int(b.rounded())) }
+
+        /// Relative luminance, as WCAG counts it.
+        var luminance: Double {
+            func channel(_ value: Double) -> Double {
+                let share = value / 255
+                return share <= 0.04045 ? share / 12.92 : pow((share + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+        }
+
+        static func contrast(_ one: RGB, _ other: RGB) -> Double {
+            let a = one.luminance
+            let b = other.luminance
+            return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+        }
+    }
+
+    /// A part of the screen's background, as its commonest colour, and its
+    /// text, as the commonest colour clearly different from it.
+    private struct Colours: CustomStringConvertible {
+        let background: RGB
+        let text: RGB
+        var ratio: Double { RGB.contrast(text, background) }
+        var description: String { "\(text.hex) on \(background.hex), \(String(format: "%.1f", ratio)):1" }
+    }
+
+    @MainActor
+    private func colours(in frame: CGRect, of screenshot: XCUIScreenshot) -> Colours? {
+        guard let crop = crop(frame, of: screenshot) else { return nil }
+        let width = crop.width
+        let height = crop.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { return false }
+            context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+        // Colours counted at 5 bits a channel, every other pixel each way,
+        // with their sums for an average.
+        var buckets: [Int: (count: Int, r: Int, g: Int, b: Int)] = [:]
+        for y in stride(from: 0, to: height, by: 2) {
+            for x in stride(from: 0, to: width, by: 2) {
+                let i = (y * width + x) * 4
+                let r = Int(pixels[i])
+                let g = Int(pixels[i + 1])
+                let b = Int(pixels[i + 2])
+                let key = (r >> 3) << 10 | (g >> 3) << 5 | b >> 3
+                let old = buckets[key] ?? (0, 0, 0, 0)
+                buckets[key] = (old.count + 1, old.r + r, old.g + g, old.b + b)
+            }
+        }
+        func average(_ bucket: (count: Int, r: Int, g: Int, b: Int)) -> RGB {
+            let count = Double(bucket.count)
+            return RGB(r: Double(bucket.r) / count, g: Double(bucket.g) / count, b: Double(bucket.b) / count)
+        }
+        guard let commonest = buckets.values.max(by: { $0.count < $1.count }) else { return nil }
+        let background = average(commonest)
+        let inks = buckets.values.filter { RGB.contrast(average($0), background) >= 1.3 }
+        guard let ink = inks.max(by: { $0.count < $1.count }) else { return nil }
+        return Colours(background: background, text: average(ink))
+    }
+
+    /// The largest text size there is, for measuring words as iOS sets them.
+    @MainActor
+    private static var largest: UITraitCollection {
+        UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+    }
+
+    @MainActor
+    private static func width(_ words: String, _ font: UIFont) -> CGFloat {
+        (words as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    private static func tokens(_ words: String) -> [String] {
+        words.lowercased()
+            .replacingOccurrences(of: "’", with: "'")
+            .components(separatedBy: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "-‐–—/")))
+            .map { $0.trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.symbols)) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Words the screen's lines break in two or cut short, given the words
+    /// the element holds.
+    private static func brokenWords(_ lines: [String], of label: String) -> [String] {
+        let words = Set(tokens(label))
+        var broken: [String] = []
+        for line in lines {
+            if line.contains("…") || line.contains("...") {
+                broken.append("“\(line)” stops short")
+                continue
+            }
+            // One letter alone is more likely a speck than half a word.
+            for token in tokens(line) where !words.contains(token) && token.count >= 2 {
+                if words.contains(where: { $0.count > token.count && ($0.hasPrefix(token) || $0.hasSuffix(token)) }) {
+                    broken.append("“\(token)” is part of a word")
+                }
+            }
+        }
+        return broken
+    }
+
+    private static func quoted(_ lines: [String]) -> String {
+        lines.map { "“\($0)”" }.joined(separator: " / ")
+    }
+
     // MARK: Looking
 
     /// What's on screen, three ways. The audit is slow on the reader's page,
@@ -435,6 +1260,7 @@ final class ComfortJourney: Journey {
 
     /// Every element on screen from one snapshot, with what a person would
     /// trip on flagged. Text inside the page is listed only while on screen.
+    /// Then whether the words on screen have grown with the text size.
     @MainActor
     private func inspect(_ screen: String) {
         let started = Date()
@@ -451,16 +1277,26 @@ final class ComfortJourney: Journey {
         var native: [(label: String, frame: CGRect)] = []
         let controls: [XCUIElement.ElementType] = [.button, .link, .switch, .toggle, .slider, .stepper, .textField, .menuItem, .segmentedControl]
         let shown: [XCUIElement.ElementType] = [.staticText, .image, .webView, .navigationBar, .sheet, .alert, .cell, .scrollView, .collectionView]
+        // Words on screen, Spine's own and the page's, and those too short to
+        // have grown. The lens bar and the time left stop growing by design.
+        var spineTexts = 0
+        var pageTexts = 0
+        var capped = 0
+        var smallInSpine: [String] = []
+        var smallOnPage: [String] = []
+        var smallest: (label: String, height: CGFloat)?
 
         // A control inside a named control is part of it, as a switch is of
         // its row: VoiceOver reads the outer one.
-        func visit(_ node: any XCUIElementSnapshot, depth: Int, inPage: Bool, insideNamedControl: Bool) {
+        func visit(_ node: any XCUIElementSnapshot, depth: Int, inPage: Bool, insideNamedControl: Bool, around: String?, inDemo: Bool, system: Bool) {
             let type = node.elementType
             let frame = node.frame
             let page = inPage || type == .webView
             let label = node.label.trimmingCharacters(in: .whitespacesAndNewlines)
             let control = controls.contains(type)
             let visible = !frame.isEmpty && frame.intersects(bounds)
+            let demo = inDemo || node.label == Self.demo
+            let bar = system || type == .navigationBar || type == .menu || type == .menuItem
             if !frame.isEmpty, control || !label.isEmpty || shown.contains(type), visible || !page {
                 var flags: [String] = []
                 if !visible {
@@ -483,12 +1319,30 @@ final class ComfortJourney: Journey {
                 let indent = String(repeating: " ", count: min(depth, 14))
                 lines.append("\(indent)\(Self.typeName(type)) “\(shortened)”\(value) \(Self.place(frame))\(flags.isEmpty ? "" : "  <- " + flags.joined(separator: ", "))")
             }
+            if type == .staticText, visible, !label.isEmpty, !demo, !bar {
+                let words = "“\(label.prefix(30))” \(Int(frame.height))"
+                if let around, Self.lenses.contains(around) || around.hasSuffix("left. Contents") || around == "Finished. Contents" {
+                    capped += 1
+                } else if page {
+                    pageTexts += 1
+                    if frame.height < Self.grown { smallOnPage.append(words) }
+                } else {
+                    spineTexts += 1
+                    if frame.height < Self.grown { smallInSpine.append(words) }
+                    if frame.height < (smallest?.height ?? .infinity) { smallest = (label, frame.height) }
+                }
+            }
+            if control {
+                let said = [label, (node.value as? String) ?? ""]
+                for words in said where words.contains("minute") { minutes.insert(words) }
+            }
             let named = control && !label.isEmpty
             for child in node.children {
-                visit(child, depth: depth + 1, inPage: page, insideNamedControl: insideNamedControl || named)
+                visit(child, depth: depth + 1, inPage: page, insideNamedControl: insideNamedControl || named,
+                      around: named ? label : around, inDemo: demo, system: bar)
             }
         }
-        visit(root, depth: 0, inPage: false, insideNamedControl: false)
+        visit(root, depth: 0, inPage: false, insideNamedControl: false, around: nil, inDemo: false, system: false)
 
         // Words or controls drawn over each other, outside the page.
         var overlaps: [String] = []
@@ -506,6 +1360,25 @@ final class ComfortJourney: Journey {
         print("EVE LOOK \(screen): \(lines.count) elements, \(flagged) flagged, \(overlaps.count) overlaps, screen \(Int(bounds.width))x\(Int(bounds.height)), \(seconds(since: started))")
         print(lines.map { "EVE LOOK | \($0)" }.joined(separator: "\n"))
         for overlap in overlaps { print("EVE LOOK \(screen): OVERLAP \(overlap)") }
+
+        guard spineTexts + pageTexts > 0 else { return }
+        let least = Int(Self.grown)
+        var check = "EVE CHECK small text grows with the text size, \(screen): "
+        if spineTexts == 0 {
+            check += "CANNOT TELL for Spine's own words, none on screen"
+        } else if smallInSpine.isEmpty {
+            check += "GONE, all \(spineTexts) of Spine's own texts on screen are \(least) points tall or more"
+            if let smallest { check += ", the smallest “\(smallest.label.prefix(30))” at \(Int(smallest.height))" }
+        } else {
+            check += "STILL THERE, \(smallInSpine.count) of Spine's \(spineTexts) texts on screen are under \(least) points: \(smallInSpine.joined(separator: ", "))"
+        }
+        if pageTexts > 0 {
+            check += smallOnPage.isEmpty
+                ? "; on the page, all \(pageTexts) texts are \(least) or more"
+                : "; on the page, \(smallOnPage.count) of \(pageTexts) texts are under \(least): \(smallOnPage.prefix(8).joined(separator: ", "))"
+        }
+        if capped > 0 { check += "; \(capped) in the lens bar or the time left stop growing at xxxLarge by design" }
+        print(check)
     }
 
     /// Journey's own check, unless the page holds so many buttons (the
@@ -526,7 +1399,8 @@ final class ComfortJourney: Journey {
     /// Apple's accessibility audit of what's on screen. Issues are printed,
     /// not recorded as failures, so the journey's own failures stay readable.
     /// The first issues of each screen are located from a snapshot of their
-    /// element; the rest are counted.
+    /// element; the rest are counted. Then how the counts compare with 8
+    /// December's.
     @MainActor
     private func audit(_ screen: String, _ types: XCUIAccessibilityAuditType) {
         let started = Date()
@@ -559,6 +1433,12 @@ final class ComfortJourney: Journey {
         }
         let summary = kinds.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
         print("EVE AUDIT \(screen): \(count) issues\(summary.isEmpty ? "" : " (\(summary))"), \(seconds(since: started))")
+        if let before = Self.dynamicTypeBefore[screen], types.contains(.dynamicType) {
+            print("EVE CHECK Apple's audit of Dynamic Type, \(screen): \(kinds["Dynamic Type"] ?? 0) issues now, \(before) on 8 December")
+        }
+        if let before = Self.contrastBefore[screen], types.contains(.contrast) {
+            print("EVE CHECK Apple's audit of contrast, \(screen): \(kinds["contrast"] ?? 0) issues now, \(before) on 8 December")
+        }
     }
 
     private func seconds(since start: Date) -> String {
