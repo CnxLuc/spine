@@ -26,8 +26,9 @@ const READ_TIME = /^\d+\s*(min|minute)s?\s*(read|reading)?$/i;
 const JUNK = /^(advertisement|sponsored|share( this( article| story| post)?)?|subscribe( now)?|sign up( now)?|read more|related( articles| stories)?|continue reading|follow us|click to share|loading\.*|subscribers? only|article réservé aux abonnés)$/i;
 // The line where a site stops the part of a piece it shows everyone and offers
 // the rest to subscribers, as Stratechery, Substack and Le Monde do. Only a
-// short block counts, so an article that quotes such a line reads on.
-const PAYWALL = /subscri(be|ption).* for full access|(subscribe|sign up|sign in|log in)( now)? to (continue|keep) reading|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article/i;
+// block that is such a line and nothing else counts, so an article that
+// mentions a subscription, or says it unlocked a paid post, reads on.
+const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|sign up|sign in|log in)( now)? to (continue|keep) reading( this (post|article|story))?|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
 // Where a box laid over the piece sends you: signing in or subscribing.
 const SIGN_IN = /log-?in|sign-?in|sign-?up|register|subscribe|connexion|abonn/i;
 
@@ -980,8 +981,9 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   const rebuilder = new Rebuilder(base, page.href);
   let blocks = rebuilder.blocks(root);
   // A piece the site keeps for subscribers: Spine keeps the part it shows
-  // everyone, without the line that stops it or the offer after it.
-  const paywall = blocks.findIndex(block => wordCount(block.textContent) <= 30 && PAYWALL.test(squash(block.textContent)));
+  // everyone, without the line that stops it or the offer after it. The line
+  // is a paragraph or a heading: a quotation or a caption only quotes it.
+  const paywall = blocks.findIndex(block => /^(P|H\d)$/.test(block.nodeName) && PAYWALL.test(squash(block.textContent)));
   if (paywall > -1) blocks = blocks.slice(0, paywall);
   blocks = tidy(blocks, meta);
   blocks = lift(blocks, meta);

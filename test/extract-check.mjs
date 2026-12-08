@@ -211,8 +211,70 @@ await check('A description in Markdown loses its stars, and only those', () => {
   assert.equal(markdown.excerpt, 'Thousands of builders met in Mumbai for four days, and 5 * 3 talks ran at once.');
 });
 
+// Free pieces with a short block that mentions what a subscription buys, or
+// quotes a site's line in a quotation or a caption, read on to their end.
+const mentions = [
+  ['Streaming keeps getting pricier', '<p>Disney+ subscribers now pay $15.99 a month for full access to the catalogue.</p>'],
+  ['OpenAI ships a new model', '<p>ChatGPT Plus subscribers pay $20 a month for full access to the new model.</p>'],
+  ['Game Pass changes again', '<p>Ultimate is now the only subscription tier that pays for full access to day-one releases.</p>'],
+  ['Netflix raises prices', '<p>Subscriptions now cost $8 a month for full access.</p>'],
+  ['Why readers bounce', '<p>Most of the prompts we tested were short. The one that did worst read, in full:</p><blockquote><p>Subscribe to continue reading.</p></blockquote>'],
+  ['The paywall, explained', '<figure><img src="https://media.example/prompt.png" width="800" height="400" alt=""><figcaption>Sign in to continue reading.</figcaption></figure>'],
+];
+const mentioning = [];
+for (const [title, middle] of mentions) {
+  const found = await extract(
+    `${head({ title, site: 'The Verge' })}<body><main><article><h1>${title}</h1>${paragraphs('Before', 5)}${middle}${paragraphs('After', 6)}</article></main></body></html>`,
+    'https://www.theverge.com/2026/12/8/prices',
+  );
+  mentioning.push(found);
+  await check(`${title}: a short block that mentions a subscription doesn’t end the piece`, () => {
+    assert.ok(found, 'no article');
+    assert.equal(found.preview, false);
+    assert.equal(found.texts.filter(text => /^After, paragraph/.test(text)).length, 6);
+    assert.match(found.texts.at(-1), /^After, paragraph 6:/);
+  });
+}
+
+// A paid post its author has opened to everyone says so at the top.
+const unlocked = await extract(
+  `${head({ title: 'Why the grid is the bottleneck', site: 'Grid Notes' })}
+<body><main><article class="post"><h1>Why the grid is the bottleneck</h1><div class="body markup"><p><em>This post is for paid subscribers, but I’ve unlocked it for everyone this week.</em></p>${paragraphs('Story', 10)}</div></article></main></body></html>`,
+  'https://gridnotes.substack.com/p/why-the-grid-is-the-bottleneck',
+);
+await check('A paid post opened to everyone reads whole, and is no preview', () => {
+  assert.ok(unlocked, 'no article');
+  assert.equal(unlocked.preview, false);
+  assert.equal(unlocked.texts.filter(text => /^Story, paragraph/.test(text)).length, 10);
+});
+
+// The lines real sites stop at, each a paragraph or heading of its own, and
+// the offer after them.
+const signIn = '<p>Déjà abonné ? <a href="https://secure.lemonde.fr/sfuser/connexion">Se connecter</a></p>';
+const stops = [
+  ['Noahpinion', 'h2', 'This post is for paid subscribers', '<p>Already a paid subscriber? <a href="https://substack.com/sign-in">Sign in</a></p>'],
+  ['Noahpinion', 'h2', 'Keep reading with a 7-day free trial', '<p>Subscribe to Noahpinion to keep reading this post and get 7 days of free access to the full post archives.</p>'],
+  ['Le Monde.fr', 'p', 'Il vous reste 76% de cet article à lire.', signIn],
+  ['Le Monde.fr', 'p', 'La suite est réservée aux abonnés.', signIn],
+];
+const stopped = [];
+for (const [site, tag, line, offer] of stops) {
+  const french = site === 'Le Monde.fr';
+  const found = await extract(
+    `${head({ title: 'A piece for subscribers', site, lang: french ? 'fr' : 'en' })}<body><main><article><h1>A piece for subscribers</h1><div class="body markup">${french ? paragraphes(5) : paragraphs('Free part', 4)}<${tag}>${line}</${tag}>${offer}</div></article></main></body></html>`,
+    french ? 'https://www.lemonde.fr/economie/article/2026/12/08/piece_6817900_3234.html' : 'https://www.noahpinion.blog/p/a-piece-for-subscribers',
+  );
+  stopped.push(found);
+  await check(`${site}: a preview that ends before “${line}”`, () => {
+    assert.equal(found.preview, true);
+    assert.match(found.texts.at(-1), french ? /^Paragraphe 5 :/ : /^Free part, paragraph 4:/);
+  });
+}
+
 await check('Every result says whether it is a preview, as true or false', () => {
-  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown]) assert.equal(typeof found.preview, 'boolean');
+  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, ...stopped]) {
+    assert.equal(typeof found?.preview, 'boolean');
+  }
 });
 
 await browser.close();
