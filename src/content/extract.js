@@ -992,9 +992,11 @@ export function extractArticle(doc = document, { force = false, url = null } = {
     0,
   );
   // Only a preview: the site says where it stops, or Spine has well short of
-  // the words the page says the piece has.
+  // the words the page says the piece has. A page counts every word, in code,
+  // tables, headings and captions too, so this counts them all.
   const declared = declaredWords(doc);
-  meta.preview = paywall > -1 || Boolean(declared && words < declared * 0.6 && declared - words >= 200);
+  const all = blocks.reduce((sum, block) => sum + wordCount(block.textContent), 0);
+  meta.preview = paywall > -1 || Boolean(declared && all < declared * 0.6 && declared - all >= 200);
   if (!force && words < (meta.preview ? 20 : 80)) return null;
   return { meta, blocks, words };
 }
