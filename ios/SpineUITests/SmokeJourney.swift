@@ -15,4 +15,21 @@ final class SmokeJourney: Journey {
         sleep(2)
         shot("sample essay")
     }
+
+    /// The contents open at the chapter being read, not at the first: they
+    /// went to the chapter the sheet opened with, before the reader said
+    /// where it was (FirstRunJourney run 2, 94BA4C55).
+    @MainActor
+    func testTheContentsOpenAtTheChapterBeingRead() throws {
+        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineOpen", "first", "-SpineScroll", "0.9", "-SpineSheet", "contents"])
+        // A row is a chapter: its name, its minutes, its note.
+        let rows = NSPredicate(format: "label CONTAINS %@", " min, ")
+        XCTAssertTrue(app.buttons.matching(rows).firstMatch.waitForExistence(timeout: 20), "The contents never opened")
+        let current = app.buttons.matching(NSPredicate(format: "selected == true AND label CONTAINS %@ AND NOT (label CONTAINS %@)",
+                                                        " min, ", "Believe your own thought")).firstMatch
+        XCTAssertTrue(current.waitForExistence(timeout: 10), "The contents mark no later chapter as the one being read")
+        let shown = expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: current)
+        wait(for: [shown], timeout: 5)
+        shot("contents near the end")
+    }
 }

@@ -38,8 +38,11 @@ struct ContentsSheet: View {
                 .padding(.top, 28)
                 .padding(.bottom, 30)
             }
-            .onAppear {
-                if let current = sections.first(where: \.current) { proxy.scrollTo(current.index, anchor: .center) }
+            // The sections the sheet opens with may be old: the reader's own,
+            // asked for as it opens, can name another chapter. Each time the
+            // chapter being read changes, the list goes to it.
+            .onChange(of: sections.first(where: \.current)?.index, initial: true) { _, current in
+                if let current { proxy.scrollTo(current, anchor: .center) }
             }
         }
     }
