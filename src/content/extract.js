@@ -28,7 +28,7 @@ const JUNK = /^(advertisement|sponsored|share( this( article| story| post)?)?|su
 // the rest to subscribers, as Stratechery, Substack and Le Monde do. Only a
 // block that is such a line and nothing else counts, so an article that
 // mentions a subscription, or says it unlocked a paid post, reads on.
-const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|sign up|sign in|log in)( now)? to (continue|keep) reading( this (post|article|story))?|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
+const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|sign up|sign in|log in)( or (subscribe|sign up|sign in|log in))?( now)? to (continue|keep) reading( this (post|article|story))?|already a subscriber\? (sign|log) in( to (continue|keep) reading)?|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
 // Where a box laid over the piece sends you: signing in or subscribing.
 const SIGN_IN = /log-?in|sign-?in|sign-?up|register|subscribe|connexion|abonn/i;
 

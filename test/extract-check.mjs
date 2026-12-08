@@ -269,6 +269,9 @@ const signIn = '<p>Déjà abonné ? <a href="https://secure.lemonde.fr/sfuser/co
 const stops = [
   ['Noahpinion', 'h2', 'This post is for paid subscribers', '<p>Already a paid subscriber? <a href="https://substack.com/sign-in">Sign in</a></p>'],
   ['Noahpinion', 'h2', 'Keep reading with a 7-day free trial', '<p>Subscribe to Noahpinion to keep reading this post and get 7 days of free access to the full post archives.</p>'],
+  ['A city paper', 'p', 'Sign in or subscribe to continue reading.', '<p>Already a subscriber? Sign in</p><p>Get unlimited access from $1 a week.</p>'],
+  ['A city paper', 'p', 'Already a subscriber? Sign in to continue reading.', '<p>Get unlimited access from $1 a week.</p>'],
+  ['A city paper', 'p', 'Already a subscriber? Sign in.', '<p>Get unlimited access from $1 a week.</p>'],
   ['Le Monde.fr', 'p', 'Il vous reste 76% de cet article à lire.', signIn],
   ['Le Monde.fr', 'p', 'La suite est réservée aux abonnés.', signIn],
 ];
