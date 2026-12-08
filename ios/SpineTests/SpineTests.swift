@@ -205,6 +205,7 @@ final class SpineTests: XCTestCase {
     /// What VoiceOver reaches in a view filling a window, in order: each
     /// element's label, and whether it's a picture.
     private func spoken(_ view: some View) async throws -> [(label: String, picture: Bool)] {
+        XCTAssertTrue(Self.accessibility, "Accessibility couldn’t be turned on in the unit tests")
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
@@ -219,12 +220,32 @@ final class SpineTests: XCTestCase {
                 return
             }
             var children = object.accessibilityElements as? [NSObject] ?? []
+            let count = object.accessibilityElementCount()
+            if children.isEmpty, count != NSNotFound, count > 0 {
+                children = (0..<count).compactMap { object.accessibilityElement(at: $0) as? NSObject }
+            }
             if children.isEmpty, let view = object as? UIView { children = view.subviews }
             for child in children { walk(child, top: false) }
         }
         walk(try XCTUnwrap(window.rootViewController?.view), top: true)
         return found
     }
+
+    /// Turns accessibility on in this process, as VoiceOver or a UI test
+    /// does: until something asks for it, SwiftUI builds no accessibility
+    /// tree, and every view read as empty here (run 48097287828).
+    private static let accessibility: Bool = {
+        let path = "/usr/lib/libAccessibility.dylib"
+        let root = ProcessInfo.processInfo.environment["IPHONE_SIMULATOR_ROOT"] ?? ""
+        guard let library = dlopen(path, RTLD_NOW) ?? dlopen(root + path, RTLD_NOW) else { return false }
+        var turnedOn = false
+        for name in ["_AXSSetAutomationEnabled", "_AXSApplicationAccessibilitySetEnabled"] {
+            guard let set = dlsym(library, name) else { continue }
+            unsafeBitCast(set, to: (@convention(c) (Int32) -> Void).self)(1)
+            turnedOn = true
+        }
+        return turnedOn
+    }()
 
     /// The line above the lenses, at the foot of a window, with the card
     /// the reader put away, if any.
