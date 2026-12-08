@@ -129,22 +129,26 @@ struct NotesSheet: View {
     private var plan: some View {
         VStack(alignment: .leading, spacing: 12) {
             // OpenAI asks apps to say when they use a ChatGPT plan, and where to manage it.
-            HStack(spacing: 8) {
-                Image("ChatGPTLogo").resizable().frame(width: 16, height: 16).foregroundStyle(palette.ink)
-                Text("Using ChatGPT plan")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(palette.ink)
-                Spacer()
+            AdaptiveStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image("ChatGPTLogo").resizable().frame(width: 16, height: 16).foregroundStyle(palette.ink)
+                    Text("Using ChatGPT plan")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(palette.ink)
+                }
+                // Not when stacked: two rows that stretch would share the
+                // card's height evenly, and cut the taller one short.
+                Spacer().separatorInLine()
                 Link("Manage usage", destination: ChatGPTAccount.manageUsage)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(palette.accent)
             }
             if account.models.count > 1 {
-                HStack {
+                AdaptiveStack {
                     Text("Model")
                         .font(.subheadline)
                         .foregroundStyle(palette.ink2)
-                    Spacer()
+                    Spacer().separatorInLine()
                     Menu {
                         ForEach(account.models) { model in
                             Button {
@@ -164,6 +168,7 @@ struct NotesSheet: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(palette.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
