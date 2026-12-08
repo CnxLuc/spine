@@ -224,6 +224,29 @@ final class SpineTests: XCTestCase {
         XCTAssertTrue(Fetcher.decode(Data("<p>Naïve</p>".utf8), encoding: "utf-8").contains("Naïve"))
     }
 
+    /// At iOS's usual text size the reader keeps its sizes, 14 to 30, and
+    /// starts at 19. At each accessibility size it starts larger, as the
+    /// phone's body text does, and Larger text still has room.
+    func testReadingSizesFollowThePhonesTextSize() {
+        let usual = UITraitCollection(preferredContentSizeCategory: .large)
+        XCTAssertEqual(ReaderSettings.sizes(for: usual), 14...30)
+        XCTAssertEqual(ReaderSettings.defaultSize(for: usual), 19)
+
+        let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+        XCTAssertGreaterThanOrEqual(ReaderSettings.defaultSize(for: largest), 53)
+
+        let accessibility: [UIContentSizeCategory] = [
+            .accessibilityMedium, .accessibilityLarge, .accessibilityExtraLarge,
+            .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge,
+        ]
+        for category in accessibility {
+            let traits = UITraitCollection(preferredContentSizeCategory: category)
+            let start = ReaderSettings.defaultSize(for: traits)
+            XCTAssertGreaterThan(start, 30, category.rawValue)
+            XCTAssertLessThan(start, ReaderSettings.sizes(for: traits).upperBound, "Larger text has no room at \(category.rawValue)")
+        }
+    }
+
     /// The DER Spine builds from a JWK must be the key Security itself writes.
     func testRSAKeysFromJWKMatchSecurity() throws {
         let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits as String: 2048]
