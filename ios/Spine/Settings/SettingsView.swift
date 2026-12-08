@@ -41,7 +41,7 @@ struct SettingsView: View {
                             }
                             .padding(.vertical, 2)
                         } else {
-                            HStack {
+                            AdaptiveStack {
                                 Text("Using ChatGPT plan").foregroundStyle(palette.ink)
                                 Spacer()
                                 Link("Manage usage", destination: ChatGPTAccount.manageUsage)
