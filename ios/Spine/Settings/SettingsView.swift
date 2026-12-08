@@ -76,7 +76,9 @@ struct SettingsView: View {
                 } header: {
                     Text("Who reads")
                 } footer: {
-                    Text("Spine sends the text of the articles you open to OpenAI’s ChatGPT, and nothing else. Your sign-in stays in this phone’s Keychain.")
+                    // What goes to ChatGPT is said once, under Reading, as
+                    // the switches there have it.
+                    Text("Your sign-in stays in this phone’s Keychain.")
                 }
 
                 Section {
