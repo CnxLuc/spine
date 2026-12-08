@@ -271,8 +271,32 @@ for (const [site, tag, line, offer] of stops) {
   });
 }
 
+// A tutorial built with Hugo: its declared count is every word of the post,
+// code included.
+const snippet = Array.from(
+  { length: 3 },
+  (_, i) =>
+    `def handler_${i}(event, context):\n    items = load_items(event["bucket"], event["key"])\n    for item in items:\n        if item.ready and not item.archived:\n            publish(item, topic="updates", retries=3, timeout=30)\n    return {"status": 200, "count": len(items)}`,
+).join('\n');
+const steps = Array.from(
+  { length: 14 },
+  (_, i) =>
+    `<p>Step ${i + 1} explains what the next snippet does and why the loop keeps its state between calls, so that the reader can follow along and try it on their own machine with a fresh project, and this paragraph ends with its number, ${i + 1}.</p>${i % 2 ? `<pre><code>${snippet}</code></pre>` : ''}`,
+).join('\n');
+const hugoWords = steps.replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+const hugo = await extract(
+  `${head({ title: 'Writing a small event handler | Dev Notes', site: 'Dev Notes', extra: `<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Writing a small event handler", "wordCount": "${hugoWords}"}</script>` })}
+<body><main><article class="post-single"><header class="post-header"><h1 class="post-title">Writing a small event handler</h1></header><div class="post-content">${steps}</div></article></main></body></html>`,
+  'https://devnotes.example/posts/a-small-event-handler/',
+);
+await check('A whole tutorial whose declared count includes its code is no preview', () => {
+  assert.equal(hugo.preview, false);
+  assert.equal(hugo.texts.filter(text => /^Step \d+ explains/.test(text)).length, 14);
+  assert.equal(hugo.texts.filter(text => /^def handler_0/.test(text)).length, 7);
+});
+
 await check('Every result says whether it is a preview, as true or false', () => {
-  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, ...stopped]) {
+  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, ...stopped, hugo]) {
     assert.equal(typeof found?.preview, 'boolean');
   }
 });
