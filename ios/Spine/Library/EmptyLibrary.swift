@@ -54,14 +54,14 @@ struct EmptyLibrary: View {
                                     .font(.serif(20, weight: .semibold, relativeTo: .headline))
                                     .foregroundStyle(palette.ink)
                                 Text([sample.byline, sample.published, sample.minutes.map { "\($0) min" }].compactMap { $0 }.joined(separator: " · "))
-                                    .font(.system(size: 13))
+                                    .font(.footnote)
                                     .foregroundStyle(palette.ink3)
                             }
                             Spacer(minLength: 8)
                             Image(systemName: "arrow.right")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(palette.bg)
-                                .frame(width: 34, height: 34)
+                                .frame(minWidth: 34, minHeight: 34)
                                 .background(palette.ink, in: Circle())
                         }
                         .padding(18)
@@ -83,9 +83,9 @@ struct EmptyLibrary: View {
                     }
                     Button(action: onAdd) {
                         Text("Type a link")
-                            .font(.system(size: 16, weight: .medium))
+                            .font(.callout.weight(.medium))
                             .padding(.horizontal, 18)
-                            .frame(height: 48)
+                            .frame(minHeight: 48)
                             .foregroundStyle(palette.ink)
                             .background(palette.chip2, in: Capsule())
                     }
@@ -133,16 +133,16 @@ private struct Step<Icon: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             icon()
-                .font(.system(size: 17, weight: .medium))
+                .font(.body.weight(.medium))
                 .foregroundStyle(palette.accent)
-                .frame(width: 40, height: 40)
+                .frame(minWidth: 40, minHeight: 40)
                 .background(palette.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.callout.weight(.semibold))
                     .foregroundStyle(palette.ink)
                 Text(detail)
-                    .font(.system(size: 14.5))
+                    .font(.subheadline)
                     .foregroundStyle(palette.ink2)
                     .fixedSize(horizontal: false, vertical: true)
             }

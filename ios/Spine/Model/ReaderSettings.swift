@@ -37,11 +37,13 @@ enum ReaderFont: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    func preview(_ size: CGFloat) -> Font {
+    /// The font's name in the font itself, at 16 points, growing with the
+    /// phone's text size.
+    var preview: Font {
         switch self {
-        case .newsreader: .serif(size)
-        case .charter: .custom("Charter-Roman", size: size)
-        case .sans: .system(size: size)
+        case .newsreader: .serif(16, relativeTo: .callout)
+        case .charter: .custom("Charter-Roman", size: 16, relativeTo: .callout)
+        case .sans: .callout
         }
     }
 }
@@ -64,7 +66,27 @@ enum Leading: String, CaseIterable, Identifiable, Codable {
 final class ReaderSettings {
     static let shared = ReaderSettings()
 
-    static let sizes = 14...30
+    /// The reader's text sizes: 14 to 30 at iOS's usual text size, the top
+    /// growing with the phone's text size, as the default does, so Larger
+    /// text always has room.
+    static var sizes: ClosedRange<Int> { sizes(for: nil) }
+
+    /// The text sizes for a text size other than the phone's, for tests.
+    static func sizes(for traits: UITraitCollection?) -> ClosedRange<Int> {
+        14...max(30, scaled(30, traits))
+    }
+
+    /// The size a new reader starts at: 19 at iOS's usual text size, growing
+    /// with the phone's, as its body text does.
+    static func defaultSize(for traits: UITraitCollection? = nil) -> Int {
+        scaled(19, traits)
+    }
+
+    private static func scaled(_ size: CGFloat, _ traits: UITraitCollection?) -> Int {
+        let body = UIFontMetrics(forTextStyle: .body)
+        let value = traits.map { body.scaledValue(for: size, compatibleWith: $0) } ?? body.scaledValue(for: size)
+        return Int(value.rounded())
+    }
 
     var theme: ThemeChoice { didSet { save("theme", theme.rawValue) } }
     var font: ReaderFont { didSet { save("font", font.rawValue) } }
@@ -97,8 +119,8 @@ final class ReaderSettings {
         }
         theme = string("theme", ThemeChoice.auto)
         font = string("font", ReaderFont.newsreader)
-        let defaultSize = Int(UIFontMetrics(forTextStyle: .body).scaledValue(for: 19).rounded())
-        size = min(max(store.object(forKey: "size") as? Int ?? defaultSize, Self.sizes.lowerBound), Self.sizes.upperBound)
+        let sizes = Self.sizes
+        size = min(max(store.object(forKey: "size") as? Int ?? Self.defaultSize(), sizes.lowerBound), sizes.upperBound)
         width = string("width", ReaderWidth.medium)
         leading = string("leading", Leading.normal)
         lens = string("lens", Lens.skim)

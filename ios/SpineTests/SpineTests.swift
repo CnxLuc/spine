@@ -32,6 +32,10 @@ final class SpineTests: XCTestCase {
     func testUsageLimitsAreExplained() {
         let limit = ReadError.explain(status: 429, body: ["error": ["code": "subscription_sharing_usage_limit_exceeded"]])
         XCTAssertEqual(limit.code, "limit")
+        // The card and the reading notes show these words: which limit, and
+        // when Spine reads the piece.
+        XCTAssertEqual(limit.message, "You’ve reached a ChatGPT usage limit, for your plan or for Spine. Read still works. Open this piece again later and Spine will read it.")
+        XCTAssertEqual(ReadError.explain(status: nil, body: ["error": ["code": "subscription_sharing_usage_limit_exceeded"]]).message, limit.message)
         let plan = ReadError.explain(status: 403, body: ["error": ["code": "subscription_sharing_user_not_eligible"]])
         XCTAssertEqual(plan.code, "chatgpt-plan")
         let signIn = ReadError.explain(status: 401, body: ["detail": "nope"])
@@ -51,11 +55,31 @@ final class SpineTests: XCTestCase {
         XCTAssertEqual(ReadError.explain(status: 401, body: nil).message, "Sign in to ChatGPT again to keep reading.")
     }
 
-    /// The plan's own limit stays the plan's: no link to buy another.
+    /// The plan's own limit stays the plan's: no link to buy another. Reading
+    /// and signing in say it the same way.
     func testAPlanThatCantBeUsedSaysWhichCan() {
         let plan = ReadError.explain(status: 403, body: ["error": ["code": "subscription_sharing_user_not_eligible"]])
-        XCTAssertEqual(plan.message, "Your ChatGPT plan can’t be used in other apps. ChatGPT Plus and Pro can.")
-        XCTAssertEqual(SignInError.plan.localizedDescription, "Spine needs ChatGPT Plus or Pro. Your plan can’t be used in other apps.")
+        XCTAssertEqual(plan.message, "Spine needs ChatGPT Plus or Pro. Your ChatGPT plan can’t be used in apps like Spine.")
+        XCTAssertEqual(SignInError.plan.localizedDescription, plan.message)
+    }
+
+    /// OpenAI asks apps not to repeat a request it turned down because the
+    /// plan can't be used. The next read stops in Spine, and OpenAI hears
+    /// nothing more until the reader signs in again.
+    func testAPlanTurnedDownIsNotAskedAgain() async {
+        let account = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture,
+                                                   models: [.init(slug: "gpt-5", name: "GPT-5")], modelsAt: Date()))
+        let session = Stub.session([.init(status: 403, json: ["error": ["code": "subscription_sharing_user_not_eligible"]])])
+        XCTAssertFalse(account.planRefused)
+        for _ in 1...2 {
+            await XCTAssertReadError("chatgpt-plan") {
+                _ = try await ChatGPTClient.read(kind: "notes", user: "An article", account: account, session: session) { _ in }
+            }
+        }
+        XCTAssertTrue(account.planRefused)
+        XCTAssertEqual(Stub.tokens(), ["Bearer at"], "Spine asked OpenAI the same thing again")
+        // Signed out, the refusal goes with the sign-in.
+        XCTAssertFalse(ChatGPTAccount(record: .init(clientId: "c", planRefused: true)).planRefused)
     }
 
     /// A failed sign-in shows OpenAI's reason, not "The operation couldn't be
@@ -198,6 +222,38 @@ final class SpineTests: XCTestCase {
         let latin = "<meta charset=\"iso-8859-1\"><p>Café</p>".data(using: .isoLatin1)!
         XCTAssertTrue(Fetcher.decode(latin, encoding: nil).contains("Café"))
         XCTAssertTrue(Fetcher.decode(Data("<p>Naïve</p>".utf8), encoding: "utf-8").contains("Naïve"))
+    }
+
+    /// At iOS's usual text size the reader keeps its sizes, 14 to 30, and
+    /// starts at 19. At each accessibility size it starts larger, as the
+    /// phone's body text does, and Larger text still has room.
+    func testReadingSizesFollowThePhonesTextSize() {
+        let usual = UITraitCollection(preferredContentSizeCategory: .large)
+        XCTAssertEqual(ReaderSettings.sizes(for: usual), 14...30)
+        XCTAssertEqual(ReaderSettings.defaultSize(for: usual), 19)
+
+        let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+        XCTAssertGreaterThanOrEqual(ReaderSettings.defaultSize(for: largest), 53)
+
+        let accessibility: [UIContentSizeCategory] = [
+            .accessibilityMedium, .accessibilityLarge, .accessibilityExtraLarge,
+            .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge,
+        ]
+        for category in accessibility {
+            let traits = UITraitCollection(preferredContentSizeCategory: category)
+            let start = ReaderSettings.defaultSize(for: traits)
+            // iOS scales sizes by its own curve, not one factor, so at the
+            // smallest accessibility size the text starts at 29.
+            XCTAssertGreaterThan(start, 19, category.rawValue)
+            XCTAssertLessThan(start, ReaderSettings.sizes(for: traits).upperBound, "Larger text has no room at \(category.rawValue)")
+        }
+    }
+
+    /// VoiceOver says “1 minute”, not “1 minutes”.
+    func testOneMinuteIsSpokenInTheSingular() {
+        XCTAssertEqual(Minutes.spoken(1), "1 minute")
+        XCTAssertEqual(Minutes.spoken(0), "0 minutes")
+        XCTAssertEqual(Minutes.spoken(15), "15 minutes")
     }
 
     /// The DER Spine builds from a JWK must be the key Security itself writes.

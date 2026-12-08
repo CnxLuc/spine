@@ -25,12 +25,12 @@ struct LibraryView: View {
             if let removed = library.removed {
                 HStack(spacing: 14) {
                     Text("Deleted “\(removed.title)”")
-                        .font(.system(size: 14, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .lineLimit(1)
                     Button("Undo") {
                         withAnimation(.spring(duration: 0.35)) { library.undoRemove() }
                     }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .underline()
                 }
                 .foregroundStyle(palette.bg)
@@ -100,7 +100,7 @@ struct LibraryView: View {
                         Text("Finished · \(finished.count)").kicker()
                         Spacer()
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.caption.weight(.semibold))
                             .foregroundStyle(palette.ink3)
                             .rotationEffect(.degrees(showFinished ? 0 : -90))
                     }
@@ -126,7 +126,7 @@ struct LibraryView: View {
                 .font(.serif(38, weight: .semibold, relativeTo: .largeTitle))
                 .foregroundStyle(palette.ink)
             Text(summary)
-                .font(.system(size: 14))
+                .font(.subheadline)
                 .foregroundStyle(palette.ink3)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -134,11 +134,17 @@ struct LibraryView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private var summary: String {
-        let waiting = library.reading.count
-        let started = library.reading.filter(\.inProgress).count
-        if waiting == 0 { return "All read. Share an article to Spine to add it." }
-        let left = waiting == 1 ? "1 piece to read" : "\(waiting) pieces to read"
+    private var summary: String { Self.summary(library.reading) }
+
+    /// The line under the title. A link Spine couldn't open isn't a piece to
+    /// read: its row says what went wrong.
+    static func summary(_ reading: [ArticleRecord]) -> String {
+        let readable = reading.filter { $0.state != .failed }
+        let started = readable.filter(\.inProgress).count
+        if readable.isEmpty {
+            return reading.isEmpty ? "All read. Share an article to Spine to add it." : "Nothing to read yet."
+        }
+        let left = readable.count == 1 ? "1 piece to read" : "\(readable.count) pieces to read"
         return started > 0 ? "\(left) · \(started) under way" : left
     }
 
@@ -232,21 +238,21 @@ private struct ContinueCard: View {
                 Text(record.title)
                     .font(.serif(24, weight: .semibold, relativeTo: .title2))
                     .foregroundStyle(palette.ink)
-                    .lineLimit(3)
+                    .lineLimit(usually: 3)
                     .multilineTextAlignment(.leading)
                 HStack(spacing: 10) {
                     ProgressBar(value: record.progress)
                     Text(record.minutesLeft.map { "\($0) min left" } ?? "\(Int(record.progress * 100))%")
-                        .font(.system(size: 12.5, weight: .medium).monospacedDigit())
+                        .font(.caption.weight(.medium).monospacedDigit())
                         .foregroundStyle(palette.ink2)
                         .fixedSize()
                 }
                 HStack(spacing: 6) {
                     Favicon(url: record.favicon, site: record.site, size: 15)
                     Text(record.source)
-                        .font(.system(size: 13))
+                        .font(.footnote)
                         .foregroundStyle(palette.ink3)
-                        .lineLimit(1)
+                        .lineLimit(usually: 1)
                 }
             }
             .padding(18)
