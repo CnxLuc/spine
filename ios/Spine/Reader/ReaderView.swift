@@ -144,7 +144,10 @@ struct ReaderView: View {
         // The reader counts the piece itself, without its notes and references.
         if let words, words != record.words { library.update(record.id) { $0.words = words } }
         if let next = upNext {
-            controller.send("upNext", ["title": next.title, "source": next.source, "minutes": next.minutes ?? 0])
+            // The card shows its source line as it comes, so the line goes
+            // whole: "Noahpinion · 1 min left" for a piece already begun.
+            let line = [next.source, next.readingTime].compactMap { $0 }.joined(separator: " · ")
+            controller.send("upNext", ["title": next.title, "source": line])
             controller.onNext = { openArticle(next.id) }
         }
         withAnimation(.easeOut(duration: 0.3)) { shown = true }

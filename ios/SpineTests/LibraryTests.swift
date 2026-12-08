@@ -89,6 +89,17 @@ final class LibraryTests: XCTestCase {
         XCTAssertNotNil(whole.finishedAt)
     }
 
+    /// Up next gives the time left of a piece already begun, as the library's
+    /// card does. LibraryJourney run 2 showed "Noahpinion · 2 min" there while
+    /// the library said "1 min left".
+    func testUpNextGivesTheTimeLeftOfAPieceAlreadyBegun() {
+        var record = ArticleRecord.placeholder(for: URL(string: "https://www.noahpinion.blog/p/humanity-was-hitting-a-wall-before")!, title: nil)
+        record.words = 558
+        XCTAssertEqual(record.readingTime, "2 min")
+        record.read(to: 0.45)
+        XCTAssertEqual(record.readingTime, "1 min left")
+    }
+
     /// An article as the reader's JSON brings it, booleans as NSNumber.
     private func content(_ json: String) throws -> ArticleContent {
         ArticleContent(json: try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]))
