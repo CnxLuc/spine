@@ -76,6 +76,13 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
         return max(1, Int((Double(minutes) * (1 - progress)).rounded()))
     }
 
+    /// How long it takes, or how long is left of a piece already begun, as
+    /// the library's cards say it.
+    var readingTime: String? {
+        if inProgress, let left = minutesLeft { return "\(left) min left" }
+        return minutes.map { "\($0) min" }
+    }
+
     /// Fills in what Spine found on the page.
     mutating func fill(from content: ArticleContent) {
         title = content.string("title") ?? title
