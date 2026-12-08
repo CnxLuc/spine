@@ -25,6 +25,7 @@ struct ReaderView: View {
     @State private var shown = false
     @State private var signInError: String?
     @State private var insets = EdgeInsets()
+    @State private var retrying = false
     @AppStorage("onboardLater", store: AppGroup.defaults) private var onboardLater = false
 
     private var record: ArticleRecord? { library.record(id) }
@@ -345,7 +346,7 @@ struct ReaderView: View {
 
     @ViewBuilder
     private var placeholder: some View {
-        if let record, record.state == .failed {
+        if let record, record.state == .failed, !retrying {
             // The likelier way out comes first: trying again when the page
             // didn't load, Safari when it did but holds nothing Spine can read.
             let kind = record.failureKind ?? .temporary
@@ -359,14 +360,14 @@ struct ReaderView: View {
                     .multilineTextAlignment(.center)
                 HStack(spacing: 10) {
                     if kind == .temporary {
-                        Button("Try again") { library.find(record.id) }
+                        Button("Try again") { tryAgain(record.id) }
                             .buttonStyle(.glassProminent)
                         Button("Open in Safari") { controller.link = record.url }
                             .buttonStyle(.glass)
                     } else {
                         Button("Open in Safari") { controller.link = record.url }
                             .buttonStyle(.glassProminent)
-                        Button("Try again") { library.find(record.id) }
+                        Button("Try again") { tryAgain(record.id) }
                             .buttonStyle(.glass)
                     }
                 }
@@ -377,7 +378,7 @@ struct ReaderView: View {
             VStack(spacing: 18) {
                 SpineMark()
                     .frame(width: 52, height: 52)
-                Text(record?.state == .finding ? "Finding the article…" : "Opening…")
+                Text(record?.state == .finding || retrying ? "Finding the article…" : "Opening…")
                     .font(.serif(17, relativeTo: .body))
                     .foregroundStyle(palette.ink2)
             }
@@ -438,6 +439,23 @@ struct ReaderView: View {
                 signInError = error.localizedDescription
             }
             controller.send("access", access)
+        }
+    }
+
+    /// Tries the page again. A page that fails at once failed again before
+    /// the screen could change, so “Finding the article…” stays up a moment,
+    /// and VoiceOver hears how it went.
+    private func tryAgain(_ id: String) {
+        retrying = true
+        library.find(id)
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            while record?.state == .finding { try? await Task.sleep(for: .milliseconds(250)) }
+            retrying = false
+            guard let record, record.state == .failed else { return }
+            var said = AttributedString("Tried again. \(record.failure ?? "Spine couldn’t find a piece of writing on this page.")")
+            said.accessibilitySpeechAnnouncementPriority = .high
+            AccessibilityNotification.Announcement(said).post()
         }
     }
 
