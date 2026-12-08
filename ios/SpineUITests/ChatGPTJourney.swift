@@ -175,6 +175,10 @@ final class ChatGPTJourney: Journey {
             note("Manage usage opened Safari: \(safari.wait(for: .runningForeground, timeout: 15))")
             sleep(4)
             shot("Manage usage")
+            // Safari can take a while to show the page on a fresh phone.
+            sleep(10)
+            shot("Manage usage, 14 s later")
+            print(safari.debugDescription)
             app.activate()
             XCTAssertTrue(app.staticTexts["Who reads"].waitForExistence(timeout: 15), "Settings wasn't there on coming back")
             sleep(1)
@@ -278,6 +282,8 @@ final class ChatGPTJourney: Journey {
     func signInFromSettings() {
         tapButton("Continue with ChatGPT")
         note("Signing in from Settings")
+        // Let iOS's question finish appearing before the helper photographs it.
+        if springboard.alerts.firstMatch.waitForExistence(timeout: 20) { sleep(1) }
         allowSignInSheet(timeout: 20)
         usleep(500_000)
         shot("signing in from Settings")
