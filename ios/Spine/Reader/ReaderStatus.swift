@@ -16,6 +16,7 @@ struct ReaderStatus: View {
     let onLater: () -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(ChatGPTAccount.self) private var account
     @State private var readyShown = false
     @State private var dismissedFor: String?
     @State private var quietShown = true
@@ -62,7 +63,38 @@ struct ReaderStatus: View {
                             .buttonStyle(PressStyle())
                     }
                 }
-            case "error" where ai.code != "limit":
+            case "error" where ai.code == "chatgpt-plan" && dismissedFor != "chatgpt-plan":
+                // OpenAI: explain the restriction. Spine won't ask again until
+                // the next sign-in, so once put away it's only a quiet line.
+                if !account.refusalSeen {
+                    card {
+                        HStack(spacing: 8) {
+                            Image("ChatGPTLogo").resizable().frame(width: 18, height: 18).foregroundStyle(palette.ink)
+                            Text("Spine needs ChatGPT Plus or Pro")
+                                .font(.callout.weight(.semibold))
+                                .foregroundStyle(palette.ink)
+                        }
+                        Text("Your ChatGPT plan can’t be used in apps like Spine, so ChatGPT can’t read with you here. Read still works.")
+                            .font(.subheadline)
+                            .foregroundStyle(palette.ink2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            withAnimation(.spring(duration: 0.35)) { dismissedFor = "chatgpt-plan" }
+                            account.sawRefusal()
+                        } label: { pill("OK", primary: false) }
+                            .buttonStyle(PressStyle())
+                    }
+                } else if quietShown {
+                    line {
+                        Spark(animating: false)
+                        Text("Spine needs ChatGPT Plus or Pro")
+                    }
+                    .task {
+                        try? await Task.sleep(for: .seconds(8))
+                        withAnimation(.easeOut(duration: 0.4)) { quietShown = false }
+                    }
+                }
+            case "error" where ai.code != "limit" && ai.code != "chatgpt-plan":
                 card {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "exclamationmark.circle")
@@ -76,7 +108,7 @@ struct ReaderStatus: View {
                         switch ai.code {
                         case "chatgpt-signin":
                             ContinueWithChatGPT(busy: signingIn, action: onSignIn)
-                        case "chatgpt-plan", "too-long":
+                        case "too-long":
                             // Trying again can't help: the message says what can.
                             EmptyView()
                         default:
