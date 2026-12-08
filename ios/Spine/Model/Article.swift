@@ -12,6 +12,18 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
         case failed
     }
 
+    /// Why finding the article failed, which decides what the reader offers.
+    enum Failure: String, Codable {
+        /// The page didn't load, the site had an error or Spine wasn't ready.
+        /// Trying again can work.
+        case temporary
+        /// Spine got the page and found no article in it.
+        case noArticle
+        /// Spine can't read the link: a PDF, a page that's gone or a site that
+        /// keeps Spine out. Safari can open it.
+        case unreadable
+    }
+
     var id: String
     var url: URL
     var title: String
@@ -32,6 +44,9 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     var hasNotes: Bool = false
     var state: State = .finding
     var failure: String?
+    // Optional, as every field added later is, so an index saved before it
+    // still loads.
+    var failureKind: Failure?
 
     /// About how long the whole piece takes, at an unhurried pace.
     var minutes: Int? { words.map { max(1, Int((Double($0) / 238).rounded())) } }

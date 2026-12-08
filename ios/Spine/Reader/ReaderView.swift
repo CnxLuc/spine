@@ -321,8 +321,11 @@ struct ReaderView: View {
     @ViewBuilder
     private var placeholder: some View {
         if let record, record.state == .failed {
+            // The likelier way out comes first: trying again when the page
+            // didn't load, Safari when it did but holds nothing Spine can read.
+            let kind = record.failureKind ?? .temporary
             VStack(spacing: 14) {
-                Text("No article here")
+                Text(kind == .noArticle ? "No article here" : "Couldn’t open this page")
                     .font(.serif(28, weight: .semibold, relativeTo: .title))
                     .foregroundStyle(palette.ink)
                 Text(record.failure ?? "Spine couldn’t find a piece of writing on this page.")
@@ -330,10 +333,17 @@ struct ReaderView: View {
                     .foregroundStyle(palette.ink2)
                     .multilineTextAlignment(.center)
                 HStack(spacing: 10) {
-                    Button("Try again") { library.find(record.id) }
-                        .buttonStyle(.glassProminent)
-                    Button("Open in Safari") { controller.link = record.url }
-                        .buttonStyle(.glass)
+                    if kind == .temporary {
+                        Button("Try again") { library.find(record.id) }
+                            .buttonStyle(.glassProminent)
+                        Button("Open in Safari") { controller.link = record.url }
+                            .buttonStyle(.glass)
+                    } else {
+                        Button("Open in Safari") { controller.link = record.url }
+                            .buttonStyle(.glassProminent)
+                        Button("Try again") { library.find(record.id) }
+                            .buttonStyle(.glass)
+                    }
                 }
                 .padding(.top, 6)
             }
