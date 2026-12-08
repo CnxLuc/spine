@@ -1,52 +1,61 @@
 import SwiftUI
 
-/// Theme, type and spacing, changed live over the page behind the sheet.
+/// Theme, type and spacing, changed live over the page behind the sheet. At
+/// the accessibility text sizes each row becomes a list, and the sheet
+/// scrolls, so every name shows whole.
 struct AppearanceSheet: View {
     @Environment(ReaderSettings.self) private var settings
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         @Bindable var settings = settings
-        VStack(alignment: .leading, spacing: 22) {
-            HStack(spacing: 0) {
-                ForEach(ThemeChoice.allCases) { choice in
-                    ThemeSwatch(choice: choice, selected: settings.theme == choice) {
-                        withAnimation(.easeInOut(duration: 0.3)) { settings.theme = choice }
+        let listed = type.isAccessibilitySize
+        let themes = listed
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 0))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                themes {
+                    ForEach(ThemeChoice.allCases) { choice in
+                        ThemeSwatch(choice: choice, selected: settings.theme == choice, listed: listed) {
+                            withAnimation(.easeInOut(duration: 0.3)) { settings.theme = choice }
+                        }
+                        .frame(maxWidth: .infinity, alignment: listed ? .leading : .center)
+                    }
+                }
+
+                VStack(spacing: 12) {
+                    SegmentRow(
+                        options: ReaderFont.allCases,
+                        selection: $settings.font,
+                        label: { Text($0.label).font($0.preview) }
+                    )
+                    HStack(spacing: 10) {
+                        StepButton(label: "A", size: 14, enabled: settings.size > ReaderSettings.sizes.lowerBound) {
+                            settings.size -= 1
+                        }
+                        .accessibilityLabel("Smaller text")
+                        Text("\(settings.size)")
+                            .font(.footnote.weight(.medium).monospacedDigit())
+                            .foregroundStyle(palette.ink2)
+                            .contentTransition(.numericText())
+                            .frame(minWidth: 34)
+                        StepButton(label: "A", size: 21, enabled: settings.size < ReaderSettings.sizes.upperBound) {
+                            settings.size += 1
+                        }
+                        .accessibilityLabel("Larger text")
                     }
                     .frame(maxWidth: .infinity)
+                    SegmentRow(options: Leading.allCases, selection: $settings.leading, label: { Text($0.label).font(.subheadline.weight(.medium)) })
                 }
             }
-
-            VStack(spacing: 12) {
-                SegmentRow(
-                    options: ReaderFont.allCases,
-                    selection: $settings.font,
-                    label: { Text($0.label).font($0.preview(16)) }
-                )
-                HStack(spacing: 10) {
-                    StepButton(label: "A", size: 14, enabled: settings.size > ReaderSettings.sizes.lowerBound) {
-                        settings.size -= 1
-                    }
-                    .accessibilityLabel("Smaller text")
-                    Text("\(settings.size)")
-                        .font(.system(size: 13, weight: .medium).monospacedDigit())
-                        .foregroundStyle(palette.ink2)
-                        .contentTransition(.numericText())
-                        .frame(width: 34)
-                    StepButton(label: "A", size: 21, enabled: settings.size < ReaderSettings.sizes.upperBound) {
-                        settings.size += 1
-                    }
-                    .accessibilityLabel("Larger text")
-                }
-                .frame(maxWidth: .infinity)
-                SegmentRow(options: Leading.allCases, selection: $settings.leading, label: { Text($0.label).font(.system(size: 14, weight: .medium)) })
-            }
+            .padding(.horizontal, 22)
+            .padding(.top, 26)
+            .padding(.bottom, 8)
         }
-        .padding(.horizontal, 22)
-        .padding(.top, 26)
-        .padding(.bottom, 8)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .scrollBounceBehavior(.basedOnSize)
         .sensoryFeedback(.selection, trigger: settings.size)
         .sensoryFeedback(.selection, trigger: settings.theme)
     }
@@ -55,21 +64,26 @@ struct AppearanceSheet: View {
 private struct ThemeSwatch: View {
     let choice: ThemeChoice
     let selected: Bool
+    /// One theme to a line, its name beside the swatch.
+    let listed: Bool
     let action: () -> Void
     @Environment(\.palette) private var palette
 
     var body: some View {
+        let layout = listed ? AnyLayout(HStackLayout(spacing: 14)) : AnyLayout(VStackLayout(spacing: 7))
         Button(action: action) {
-            VStack(spacing: 7) {
+            layout {
+                // A picture of the theme's paper and ink, the same size at
+                // every text size; the name beside it grows.
                 ZStack {
                     if choice == .auto {
                         Circle().fill(Theme.paper.palette.bg)
                         DiagonalHalf().fill(Theme.dusk.palette.bg)
-                        Text("Aa").font(.serif(16)).foregroundStyle(.white).blendMode(.difference)
+                        Text("Aa").font(.serif(fixed: 16)).foregroundStyle(.white).blendMode(.difference)
                     } else {
                         let swatch = Theme(rawValue: choice.rawValue)!.palette
                         Circle().fill(swatch.bg)
-                        Text("Aa").font(.serif(16)).foregroundStyle(swatch.ink)
+                        Text("Aa").font(.serif(fixed: 16)).foregroundStyle(swatch.ink)
                     }
                 }
                 .frame(width: 44, height: 44)
@@ -77,8 +91,9 @@ private struct ThemeSwatch: View {
                 .overlay(Circle().strokeBorder(palette.ink.opacity(0.14), lineWidth: 1))
                 .padding(3)
                 .overlay(Circle().strokeBorder(selected ? palette.accent : .clear, lineWidth: 2))
+                .accessibilityHidden(true)
                 Text(choice.label)
-                    .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                    .font(.caption2.weight(selected ? .semibold : .regular))
                     .foregroundStyle(selected ? palette.ink : palette.ink3)
             }
         }
@@ -100,22 +115,27 @@ private struct DiagonalHalf: Shape {
     }
 }
 
-/// A row of choices, the chosen one raised like the lens bar's.
+/// A row of choices, the chosen one raised like the lens bar's. At the
+/// accessibility text sizes the choices stand one above the other.
 struct SegmentRow<Option: Hashable & Identifiable, Label: View>: View {
     let options: [Option]
     @Binding var selection: Option
     @ViewBuilder let label: (Option) -> Label
     @Environment(\.palette) private var palette
+    @Environment(\.dynamicTypeSize) private var type
     @Namespace private var thumb
 
     var body: some View {
-        HStack(spacing: 0) {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
             ForEach(options) { option in
                 let selected = option == selection
                 label(option)
                     .foregroundStyle(selected ? palette.ink : palette.ink2)
+                    .multilineTextAlignment(.center)
+                    .padding(.vertical, 4)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 38)
+                    .frame(minHeight: 38)
                     .background {
                         if selected {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -150,7 +170,7 @@ private struct StepButton: View {
                 .font(.serif(size))
                 .foregroundStyle(enabled ? palette.ink : palette.ink4)
                 .frame(maxWidth: .infinity)
-                .frame(height: 40)
+                .frame(minHeight: 40)
                 .background(palette.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(PressStyle())

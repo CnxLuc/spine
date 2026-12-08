@@ -38,6 +38,12 @@ final class ChatGPTAccount {
         /// OpenAI turned down renewing the sign-in, so it ended without the
         /// reader signing out.
         var lapsed: Bool?
+        /// OpenAI said this account's plan can't be used in apps like Spine.
+        /// OpenAI asks apps not to send the same request again, so Spine
+        /// sends none until the next sign-in.
+        var planRefused: Bool?
+        /// The reader put away the card that said so.
+        var refusalSeen: Bool?
     }
 
     static let scope = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
@@ -73,6 +79,9 @@ final class ChatGPTAccount {
     var signedIn: Bool { record.refreshToken != nil }
     /// ChatGPT signed Spine out: the reader is asked to sign in again.
     var lapsed: Bool { record.lapsed == true && !signedIn }
+    /// This account's plan can't be used in apps like Spine, as OpenAI said.
+    var planRefused: Bool { record.planRefused == true && signedIn }
+    var refusalSeen: Bool { record.refusalSeen == true }
     var email: String { record.email ?? "" }
     var name: String { record.name ?? "" }
     var models: [Model] { record.models ?? [] }
@@ -82,14 +91,37 @@ final class ChatGPTAccount {
     }
 
     private var renewing: Task<String?, Error>?
+    /// False for an account made in a test, which never reaches the Keychain.
+    private let keeps: Bool
 
     private init() {
         record = Keychain.read("record").flatMap { try? JSONDecoder().decode(Record.self, from: $0) } ?? Record()
         chosenModel = AppGroup.defaults.string(forKey: "chatgptModel")
+        keeps = true
+    }
+
+    /// An account held in memory only, for tests.
+    init(record: Record) {
+        self.record = record
+        keeps = false
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(record) { Keychain.write(data, "record") }
+        guard keeps, let data = try? JSONEncoder().encode(record) else { return }
+        Keychain.write(data, "record")
+    }
+
+    /// OpenAI said the plan can't be used: remember it until the next sign-in.
+    func refusePlan() {
+        guard signedIn, record.planRefused != true else { return }
+        record.planRefused = true
+        persist()
+    }
+
+    /// The reader has read why ChatGPT can't read here: say it quietly from now on.
+    func sawRefusal() {
+        record.refusalSeen = true
+        persist()
     }
 
     // MARK: Signing in
@@ -469,7 +501,7 @@ nonisolated enum SignInError: LocalizedError {
         switch self {
         case .cancelled: "You closed the ChatGPT sign-in."
         case .denied: "You didn’t allow Spine to use your ChatGPT plan."
-        case .plan: "Spine needs ChatGPT Plus or Pro. Your plan can’t be used in other apps."
+        case .plan: ReadError.notEligible.message
         case .window: "Spine couldn’t open the ChatGPT sign-in."
         case .interrupted: "Spine stopped listening while you were away. Try again."
         case .failed(let message): message

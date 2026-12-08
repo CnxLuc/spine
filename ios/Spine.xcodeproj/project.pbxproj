@@ -42,6 +42,7 @@
 		A584721DDF021D2521E47C26 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F687366F535C661616E6DE39 /* SettingsView.swift */; };
 		AA61EDEDD77CB131FB7ABCBE /* self-reliance-notes.json in Resources */ = {isa = PBXBuildFile; fileRef = A2F4CED5ABA58FF4143EB162 /* self-reliance-notes.json */; };
 		AF8F90793BE141C13982F944 /* Inbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65E84847E29447D47ED8B33B /* Inbox.swift */; };
+		B41FE62F195D716B816ED233 /* LibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F8602304781AC94265A0C08 /* LibraryTests.swift */; };
 		B5B3132F41EE81192CD35294 /* Newsreader.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 8B12D76C1A8EE9E92B5F6ED0 /* Newsreader.ttf */; };
 		B937C0AC60E0CE8215F6ACAF /* SpineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECA1D47CD53C03ACB4B1072A /* SpineTests.swift */; };
 		B9DEA2BCBD3A1EA530E695D6 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C65DE7D8BB4B68B66087856D /* ShareViewController.swift */; };
@@ -109,6 +110,7 @@
 		2C753565A42EE7C63EB9E776 /* AddLinkSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddLinkSheet.swift; sourceTree = "<group>"; };
 		39E22E2399B92BD11391F63A /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		3D4974C9844BCC51DC995C52 /* TroubleJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TroubleJourney.swift; sourceTree = "<group>"; };
+		3F8602304781AC94265A0C08 /* LibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTests.swift; sourceTree = "<group>"; };
 		41B3583DF793CD8E84BDA7CD /* ChatGPTWelcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatGPTWelcome.swift; sourceTree = "<group>"; };
 		42774B64C9278616B2F1F21D /* ContinueWithChatGPT.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWithChatGPT.swift; sourceTree = "<group>"; };
 		46ECC2D3D5F0C46CC75DB570 /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
@@ -169,6 +171,7 @@
 		143FF4D7BC383FD9DF5C3D49 /* SpineTests */ = {
 			isa = PBXGroup;
 			children = (
+				3F8602304781AC94265A0C08 /* LibraryTests.swift */,
 				ECA1D47CD53C03ACB4B1072A /* SpineTests.swift */,
 			);
 			path = SpineTests;
@@ -546,6 +549,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B41FE62F195D716B816ED233 /* LibraryTests.swift in Sources */,
 				B937C0AC60E0CE8215F6ACAF /* SpineTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Spine privacy policy</title>
-    <meta name="description" content="What Spine sends, keeps and never does: the browser extension, Spine on the web and Spine for iPhone." />
+    <meta name="description" content="What Spine sends, keeps and never does: Spine for iPhone, the browser extension and Spine on the web." />
     <link rel="icon" href="assets/icon-128.png" />
     <link rel="stylesheet" href="site.css" />
   </head>
@@ -12,12 +12,37 @@
     <main class="page prose">
       <a class="home" href="./"><img src="assets/icon-128.png" alt="" width="28" height="28" /> Spine</a>
       <h1>Privacy policy</h1>
-      <p class="updated">Last updated 3 December 2026, for Spine for iPhone</p>
+      <p class="updated">Last updated 8 December 2026</p>
 
-      <p class="lead">Spine collects no data for its developer. It has no analytics and no tracking, and no server of its own apart from one that publishes share links, which only works with a key. While Spine for iPhone is being tested, Apple’s TestFlight shares crash reports and the feedback you send with the developer. When you agree to have articles read, Spine sends the text of the articles you open to the reader you chose: ChatGPT, your own Claude Code or Codex, or Anthropic’s API with your key.</p>
+      <p class="lead">Spine collects no data for its developer. It has no analytics and no tracking. Its only server publishes share links and fetches pages for Spine on the web, and it works only with a key you add. While Spine for iPhone is being tested, Apple’s TestFlight shares crash reports and the feedback you send with the developer.</p>
 
-      <h2>What Spine sends, and where</h2>
-      <p>When you open Spine on a page, and you have agreed to have articles read, Spine sends:</p>
+      <p>When you agree to have articles read, Spine sends the articles you open to be read. Where they go depends on which Spine you use, so each has its own part of this policy:</p>
+      <ul>
+        <li><a href="#iphone">Spine for iPhone</a>, the app, sends them only to ChatGPT</li>
+        <li><a href="#extension">the browser extension</a> sends them to the reader you chose: ChatGPT, your own Claude Code or Codex, or Anthropic’s API with your key</li>
+        <li><a href="#web">Spine on the web</a>, the web app, sends them only to ChatGPT</li>
+      </ul>
+      <p>The parts from <a href="#asked">Other things Spine does when you ask</a> onwards cover all 3.</p>
+
+      <h2 id="iphone">Spine for iPhone</h2>
+      <p>Spine for iPhone is the app you install on your iPhone, for now through Apple’s TestFlight. It reads only with ChatGPT, on your own ChatGPT plan. It uses no server of Spine’s. It fetches pages, reads them with ChatGPT and keeps your library, all from your phone.</p>
+      <p>When you add a link, the app fetches the page itself, straight from the article’s website, as Safari would. Some sites turn that request away, or build their articles with scripts. For those, the app opens the page in a hidden browser view on your phone and takes the article from there. Websites can set cookies in the app, as they can in a browser. Those cookies stay on your phone.</p>
+      <p>When you share a page from Safari, Safari passes Spine the page as you see it. Articles you are signed in to come through whole. Spine keeps that page on your phone with the article. The page itself never leaves your phone.</p>
+      <p>To read with ChatGPT, you sign in to OpenAI in a sheet in the app and allow Spine to use your plan. OpenAI then sends the sign-in back to an address on the iPhone itself, 127.0.0.1. Spine listens there only while you sign in. Nothing outside your iPhone can reach that address.</p>
+      <p>Your ChatGPT sign-in stays in your iPhone’s Keychain: the tokens OpenAI issues to Spine, and your account’s name and email address. It is not copied to your other devices. Spine sends it only to OpenAI, and the reader inside the app never sees it. When you sign in, Spine also gives OpenAI a random number that identifies this copy of the app.</p>
+      <p>Once you have signed in and agreed, Spine sends each new article you open to OpenAI’s API at api.openai.com, straight from your phone. It sends the title, author, site name, language and text, and nothing else. It uses your own ChatGPT plan, under OpenAI’s <a href="https://openai.com/policies/terms-of-use/">terms of use</a> and <a href="https://openai.com/policies/privacy-policy/">privacy policy</a>. Each request sets <code>store: false</code>, which tells OpenAI not to save the reply for later.</p>
+      <p>The notes, your place in each article, your library and your settings stay in the app’s storage on your phone. Opening an article again sends nothing. The sample essay, Emerson’s ‘Self-Reliance’, comes with its notes, so reading it sends nothing either.</p>
+      <p>While Spine for iPhone is in testing, TestFlight shares crash reports with the developer, and any feedback and screenshots you choose to send. TestFlight’s privacy notice, which Apple shows when you start testing, lists what else Apple shares. The developer uses these only to fix and improve Spine.</p>
+      <p>To stop or delete:</p>
+      <ul>
+        <li>To stop sending articles, turn off Send articles to ChatGPT in the app’s settings.</li>
+        <li>To stop reading with ChatGPT, select Sign out of ChatGPT in the app’s settings, or disconnect Spine for iPhone in your ChatGPT settings. Signing out deletes the tokens. Spine keeps only your email address, to fill in when you sign in again.</li>
+        <li>To delete an article, swipe left on it in the library and select Delete. Its notes and the page it came from go with it.</li>
+        <li>To delete your library, notes and saved pages from your iPhone, delete the app.</li>
+      </ul>
+
+      <h2 id="extension">The browser extension</h2>
+      <p>When you open Spine on a page, and you have agreed to have articles read, the extension sends:</p>
       <ul>
         <li>the article’s title, author, site name and language</li>
         <li>the article’s text, split into numbered sentences, with its headings, list items and image captions</li>
@@ -29,13 +54,24 @@
         <li>Codex on your computer, which sends them to OpenAI under your ChatGPT plan and OpenAI’s <a href="https://openai.com/policies/terms-of-use/">terms of use</a> and <a href="https://openai.com/policies/privacy-policy/">privacy policy</a></li>
         <li>Anthropic’s API at api.anthropic.com, with your API key, under Anthropic’s <a href="https://www.anthropic.com/legal/commercial-terms">commercial terms</a> and <a href="https://www.anthropic.com/legal/privacy">privacy policy</a></li>
       </ul>
-      <p>To reach Claude Code or Codex, Spine uses a small connector program you install yourself. Your browser starts it only when Spine asks for a reading; it hands the article to your own Claude Code or Codex, returns the reply and exits. It keeps nothing, and it never reads your Claude or ChatGPT sign-in.</p>
+      <p>To reach Claude Code or Codex, the extension uses a small connector program you install yourself on your computer. Your browser starts it only when Spine asks for a reading; it hands the article to your own Claude Code or Codex, returns the reply and exits. It keeps nothing, and it never reads your Claude or ChatGPT sign-in.</p>
       <p>To read with ChatGPT, you sign in to OpenAI in a small window and allow Spine to use your plan. OpenAI then sends that window back to an address on your own computer, 127.0.0.1, which Spine watches for so it can finish signing in; nothing is sent there. Spine keeps the sign-in in its own storage in your browser, which websites can’t read, and sends it only to OpenAI.</p>
-      <p>With ChatGPT or the API, Spine sends the article straight from your browser to OpenAI or Anthropic. It does not pass through any server run by Spine’s developer.</p>
-      <p>Spine sends each article once. It saves the notes in your browser, so opening the article again sends nothing.</p>
-      <p>If you change Spine’s API address in its settings, Spine sends API requests to that address instead.</p>
+      <p>With ChatGPT or the API, the extension sends the article straight from your browser to OpenAI or Anthropic. It does not pass through any server run by Spine’s developer.</p>
+      <p>The extension sends each article once. It saves the notes in your browser, so opening the article again sends nothing.</p>
+      <p>If you change Spine’s API address in its settings, the extension sends API requests to that address instead.</p>
+      <p>The extension keeps these in your browser:</p>
+      <ul>
+        <li>your Anthropic API key, in Spine’s extension storage on this device</li>
+        <li>your ChatGPT sign-in, if you read with ChatGPT: your account’s name and email address and the tokens OpenAI issued to Spine, in Spine’s own storage on this device</li>
+        <li>the notes written for the last 400 articles you read, and your place in each</li>
+        <li>which reader you chose, whether you agreed to have articles read, and when</li>
+        <li>your settings, such as theme and text size, which your browser may sync to your other devices if you use its sync</li>
+        <li>your share key, if you added one, and the link for each article you shared</li>
+      </ul>
+      <p>None of this leaves your browser, apart from your settings through your browser’s sync, your key sent to Anthropic, your ChatGPT sign-in sent to OpenAI and your share key sent to the share server, as described in this policy.</p>
+      <p>The extension’s use of the information it handles follows the <a href="https://developer.chrome.com/docs/webstore/program-policies/user-data-faq">Chrome Web Store User Data Policy</a>, including its Limited Use requirements.</p>
 
-      <h2>Share links</h2>
+      <h2 id="share">Share links, in the browser extension and Spine on the web</h2>
       <p>Share links are off unless you add a share key in Spine’s settings. When you select Share a link, Spine sends the share server:</p>
       <ul>
         <li>the article as Spine shows it: its text, headings, lists, links and image addresses, with its title, author, site and address</li>
@@ -45,32 +81,11 @@
       <p>Spine’s own share server runs on Vercel, which keeps standard request logs. If you set a different share server in Spine’s settings, Spine sends shares there instead.</p>
       <p>A shared page keeps the settings and place of whoever reads it in that browser’s storage for the page. It loads images and site icons from the article’s own website.</p>
 
-      <h2>Spine on the web</h2>
-      <p>Spine on the web is the web app at read-with-spine.vercel.app/app, which you can add to your phone’s home screen. When you add an article, it sends Spine’s server the article’s address and your share key. The server fetches that page and passes it back to your phone. It keeps nothing. Vercel keeps standard request logs.</p>
+      <h2 id="web">Spine on the web</h2>
+      <p>Spine on the web is the web app at read-with-spine.vercel.app/app, which you can add to your phone’s home screen. It reads only with ChatGPT. When you add an article, it sends Spine’s server the article’s address and your share key. The server fetches that page and passes it back to your phone. It keeps nothing. Vercel keeps standard request logs.</p>
       <p>Spine on the web sends the text of each article you open to OpenAI, straight from your phone, and nothing else. Your ChatGPT sign-in, your articles, their notes and your place in each stay in its storage on your phone. When you select Sign in for your iPhone on your computer, Spine passes the phone’s sign-in to that settings page only, and keeps none of its tokens.</p>
 
-      <h2>Spine for iPhone</h2>
-      <p>Spine for iPhone is the app you install on your iPhone, for now through Apple’s TestFlight. It uses no server of Spine’s. It fetches pages, reads them with ChatGPT and keeps your library, all from your phone.</p>
-      <p>When you add a link, the app fetches the page itself, straight from the article’s website, as Safari would. Some sites turn that request away, or build their articles with scripts. For those, the app opens the page in a hidden browser view on your phone and takes the article from there. Websites can set cookies in the app, as they can in a browser. Those cookies stay on your phone.</p>
-      <p>When you share a page from Safari, Safari passes Spine the page as you see it. Articles you are signed in to come through whole. Spine keeps that page on your phone with the article. The page itself never leaves your phone.</p>
-      <p>To read with ChatGPT, you sign in to OpenAI in a sheet in the app and allow Spine to use your plan. OpenAI then sends the sign-in back to an address on the iPhone itself, 127.0.0.1. Spine listens there only while you sign in. Nothing outside your iPhone can reach that address.</p>
-      <p>Your ChatGPT sign-in stays in your iPhone’s Keychain: the tokens OpenAI issues to Spine, and your account’s name and email address. It is not copied to your other devices. Spine sends it only to OpenAI, and the reader inside the app never sees it. When you sign in, Spine also gives OpenAI a random number that identifies this copy of the app.</p>
-      <p>Once you have signed in and agreed, Spine sends each new article you open to OpenAI’s API at api.openai.com, straight from your phone. It sends the title, author, site name, language and text, and nothing else. It uses your own ChatGPT plan, under OpenAI’s <a href="https://openai.com/policies/terms-of-use/">terms of use</a> and <a href="https://openai.com/policies/privacy-policy/">privacy policy</a>. Each request sets <code>store: false</code>, which tells OpenAI not to save the reply for later.</p>
-      <p>The notes, your place in each article, your library and your settings stay in the app’s storage on your phone. Opening an article again sends nothing. The sample essay, Emerson’s ‘Self-Reliance’, comes with its notes, so reading it sends nothing either.</p>
-      <p>While Spine for iPhone is in testing, TestFlight shares crash reports with the developer, and any feedback and screenshots you choose to send. TestFlight’s privacy notice, which Apple shows when you start testing, lists what else Apple shares. The developer uses these only to fix and improve Spine.</p>
-
-      <h2>What Spine keeps in your browser</h2>
-      <ul>
-        <li>your Anthropic API key, in Spine’s extension storage on this device</li>
-        <li>your ChatGPT sign-in, if you read with ChatGPT: your account’s name and email address and the tokens OpenAI issued to Spine, in Spine’s own storage on this device</li>
-        <li>the notes written for the last 400 articles you read, and your place in each</li>
-        <li>which reader you chose, whether you agreed to have articles read, and when</li>
-        <li>your settings, such as theme and text size, which your browser may sync to your other devices if you use its sync</li>
-        <li>your share key, if you added one, and the link for each article you shared</li>
-      </ul>
-      <p>None of this leaves your browser, apart from your settings through your browser’s sync, your key sent to Anthropic, your ChatGPT sign-in sent to OpenAI and your share key sent to the share server, as described above.</p>
-
-      <h2>Other things Spine does when you ask</h2>
+      <h2 id="asked">Other things Spine does when you ask</h2>
       <ul>
         <li>Images and site icons load from the article’s own website, as they would if you read the page normally.</li>
         <li>The copy actions put text on your clipboard.</li>
@@ -83,9 +98,9 @@
         <li>use your data for advertising, analytics or to decide creditworthiness</li>
         <li>read pages you have not opened Spine on or sent to it</li>
       </ul>
-      <p>Spine’s use of the information it handles follows the <a href="https://developer.chrome.com/docs/webstore/program-policies/user-data-faq">Chrome Web Store User Data Policy</a>, including its Limited Use requirements.</p>
 
-      <h2>Stop or delete</h2>
+      <h2>Stop or delete in the browser extension</h2>
+      <p>Spine for iPhone has its own list, at the end of <a href="#iphone">its part of this policy</a>.</p>
       <ul>
         <li>To stop sending articles, turn off “Send the articles I open to be read” in Spine’s settings.</li>
         <li>To stop reading with ChatGPT, select Sign out in Spine’s settings, or disconnect Spine in your ChatGPT settings.</li>
@@ -93,9 +108,6 @@
         <li>To delete saved notes and reading places, select Clear saved notes in Spine’s settings.</li>
         <li>To delete a share link and the copy behind it, select Stop sharing in the reader’s share menu.</li>
         <li>To delete everything Spine keeps, remove Spine from your browser.</li>
-        <li>To stop reading with ChatGPT on Spine for iPhone, select Sign out of ChatGPT in the app’s settings, or disconnect Spine in your ChatGPT settings. Signing out deletes the tokens. Spine keeps only your email address, to fill in when you sign in again.</li>
-        <li>To delete an article from Spine for iPhone, swipe left on it in the library and select Delete. Its notes and the page it came from go with it.</li>
-        <li>To delete your library, notes and saved pages from your iPhone, delete the app.</li>
       </ul>
       <p>Anthropic and OpenAI keep what they receive according to their own policies.</p>
 

@@ -151,24 +151,24 @@ private struct ShareCard: View {
                         .lineLimit(3)
                         .padding(.top, 10)
                     if article != site {
-                        Text(site).font(.system(size: 14)).foregroundStyle(ink3).padding(.top, 6)
+                        Text(site).font(.subheadline).foregroundStyle(ink3).padding(.top, 6)
                     }
                 case .failed(let message):
                     title("Not saved")
-                    Text(message).font(.system(size: 15)).foregroundStyle(ink2).multilineTextAlignment(.center).padding(.top, 10)
+                    Text(message).font(.subheadline).foregroundStyle(ink2).multilineTextAlignment(.center).padding(.top, 10)
                 }
                 Spacer()
                 Text("It’s in your library, ready when you open Spine.")
-                    .font(.system(size: 14))
+                    .font(.subheadline)
                     .foregroundStyle(ink3)
                     .multilineTextAlignment(.center)
                     .opacity(stateKey == "saved" ? 1 : 0)
                     .padding(.bottom, 18)
                 Button(action: onClose) {
                     Text("Done")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.headline)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 52)
+                        .frame(minHeight: 52)
                         .foregroundStyle(paper)
                         .background(ink, in: Capsule())
                 }
