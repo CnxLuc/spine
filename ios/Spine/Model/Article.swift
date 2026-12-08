@@ -12,6 +12,18 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
         case failed
     }
 
+    /// Why finding the article failed, which decides what the reader offers.
+    enum Failure: String, Codable {
+        /// The page didn't load, the site had an error or Spine wasn't ready.
+        /// Trying again can work.
+        case temporary
+        /// Spine got the page and found no article in it.
+        case noArticle
+        /// Spine can't read the link: a PDF, a page that's gone or a site that
+        /// keeps Spine out. Safari can open it.
+        case unreadable
+    }
+
     var id: String
     var url: URL
     var title: String
@@ -32,9 +44,17 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     var hasNotes: Bool = false
     var state: State = .finding
     var failure: String?
+    // Optional, as every field added later is, so an index saved before it
+    // still loads.
+    var failureKind: Failure?
+    /// The site showed only the start of the piece, as it does to anyone not
+    /// signed in.
+    var preview: Bool?
 
     /// About how long the whole piece takes, at an unhurried pace.
     var minutes: Int? { words.map { max(1, Int((Double($0) / 238).rounded())) } }
+
+    var isPreview: Bool { preview == true }
 
     /// Who to name above the title: the publication, or for a personal site
     /// or a platform like Medium, the person who wrote it.
@@ -54,6 +74,36 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     var minutesLeft: Int? {
         guard let minutes else { return nil }
         return max(1, Int((Double(minutes) * (1 - progress)).rounded()))
+    }
+
+    /// How long it takes, or how long is left of a piece already begun, as
+    /// the library's cards say it.
+    var readingTime: String? {
+        if inProgress, let left = minutesLeft { return "\(left) min left" }
+        return minutes.map { "\($0) min" }
+    }
+
+    /// Fills in what Spine found on the page.
+    mutating func fill(from content: ArticleContent) {
+        title = content.string("title") ?? title
+        site = content.string("siteName") ?? site
+        host = content.string("host") ?? host
+        byline = content.string("byline")
+        published = content.string("published")
+        excerpt = content.string("summary")
+        favicon = content.string("favicon").flatMap(URL.init(string:))
+        image = content.string("image").flatMap(URL.init(string:))
+        words = content.words
+        preview = content.isPreview ? true : nil
+        state = .ready
+    }
+
+    /// The reader's place, as a share of the way down. Reaching the end
+    /// finishes the piece, unless Spine has only a preview: the rest of it
+    /// is still to read.
+    mutating func read(to ratio: Double) {
+        progress = ratio
+        if ratio > 0.985, finishedAt == nil, !isPreview { finishedAt = Date() }
     }
 
     static func id(for url: URL) -> String {
@@ -106,6 +156,9 @@ struct ArticleContent {
 
     var meta: [String: Any] { json["meta"] as? [String: Any] ?? [:] }
     var words: Int { json["words"] as? Int ?? 0 }
+    /// The extractor found the site's paywall: this is only the part a
+    /// visitor who isn't signed in sees.
+    var isPreview: Bool { meta["preview"] as? Bool == true }
 
     func string(_ key: String) -> String? {
         guard let value = meta[key] as? String, !value.isEmpty else { return nil }

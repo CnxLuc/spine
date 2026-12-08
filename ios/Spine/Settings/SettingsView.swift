@@ -22,39 +22,51 @@ struct SettingsView: View {
                             Image("ChatGPTLogo").resizable().frame(width: 22, height: 22).foregroundStyle(palette.ink)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(account.name.isEmpty ? "ChatGPT" : account.name)
-                                    .font(.system(size: 16, weight: .semibold))
+                                    .font(.callout.weight(.semibold))
                                     .foregroundStyle(palette.ink)
                                 if !account.email.isEmpty {
-                                    Text(account.email).font(.system(size: 14)).foregroundStyle(palette.ink2)
+                                    Text(account.email).font(.subheadline).foregroundStyle(palette.ink2)
                                 }
                             }
                         }
                         .padding(.vertical, 4)
-                        HStack {
-                            Text("Using ChatGPT plan").foregroundStyle(palette.ink)
-                            Spacer()
-                            Link("Manage usage", destination: ChatGPTAccount.manageUsage)
-                                .foregroundStyle(palette.accent)
-                        }
-                        if !account.models.isEmpty {
-                            Picker("Model", selection: Binding(
-                                get: { account.chosenModel ?? account.models.first?.slug ?? "" },
-                                set: { account.chosenModel = $0 }
-                            )) {
-                                ForEach(account.models) { model in Text(model.name).tag(model.slug) }
+                        if account.planRefused {
+                            // OpenAI turned this account's plan down: Spine isn't using it.
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Spine needs ChatGPT Plus or Pro").font(.body).foregroundStyle(palette.ink)
+                                Text("This account’s plan can’t be used in apps like Spine. To read with ChatGPT, sign out, then sign in with Plus or Pro.")
+                                    .font(.footnote)
+                                    .foregroundStyle(palette.ink2)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                            .foregroundStyle(palette.ink)
+                            .padding(.vertical, 2)
+                        } else {
+                            HStack {
+                                Text("Using ChatGPT plan").foregroundStyle(palette.ink)
+                                Spacer()
+                                Link("Manage usage", destination: ChatGPTAccount.manageUsage)
+                                    .foregroundStyle(palette.accent)
+                            }
+                            if !account.models.isEmpty {
+                                Picker("Model", selection: Binding(
+                                    get: { account.chosenModel ?? account.models.first?.slug ?? "" },
+                                    set: { account.chosenModel = $0 }
+                                )) {
+                                    ForEach(account.models) { model in Text(model.name).tag(model.slug) }
+                                }
+                                .foregroundStyle(palette.ink)
+                            }
                         }
                         Button("Sign out of ChatGPT", role: .destructive) { confirmSignOut = true }
                     } else {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(account.lapsed ? "Sign in to ChatGPT again" : "Use your ChatGPT plan")
-                                .font(.system(size: 17, weight: .semibold))
+                                .font(.headline)
                                 .foregroundStyle(palette.ink)
                             Text(account.lapsed
                                 ? "ChatGPT signed Spine out. Sign in again to keep reading on your ChatGPT Plus or Pro plan."
-                                : "ChatGPT picks the sentences that carry each piece, folds the rest and writes a note for each section. Reading uses your ChatGPT Plus or Pro plan, with nothing extra to pay.")
-                                .font(.system(size: 14.5))
+                                : "ChatGPT picks the sentences that carry each piece, folds the rest and writes a note for each section. Reading uses your ChatGPT Plus or Pro plan, with nothing extra to pay. ChatGPT Free can’t be used.")
+                                .font(.subheadline)
                                 .foregroundStyle(palette.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
                             ContinueWithChatGPT(busy: account.signingIn) { signIn() }
@@ -67,14 +79,16 @@ struct SettingsView: View {
                     Text("Spine sends the text of the articles you open to OpenAI’s ChatGPT, and nothing else. Your sign-in stays in this phone’s Keychain.")
                 }
 
-                Section("Reading") {
-                    Toggle("Read with ChatGPT when I open an article", isOn: $settings.autoRead)
+                Section {
+                    // Sending comes first: reading when you open an article needs it.
                     Toggle("Send articles to ChatGPT", isOn: $consent)
+                    Toggle("Read with ChatGPT when I open an article", isOn: $settings.autoRead)
+                        .disabled(!consent)
                     Picker("Start in", selection: $settings.lens) {
                         ForEach(Lens.allCases) { lens in Text(lens.label).tag(lens) }
                     }
                     Stepper(value: $settings.minWords, in: 0...3000, step: 100) {
-                        HStack {
+                        AdaptiveStack {
                             Text("Skip pieces under")
                             Spacer()
                             Text(settings.minWords == 0 ? "Never skip" : "\(settings.minWords) words")
@@ -82,6 +96,10 @@ struct SettingsView: View {
                                 .monospacedDigit()
                         }
                     }
+                } header: {
+                    Text("Reading")
+                } footer: {
+                    Text(sending)
                 }
 
                 Section("Reading ideas") {
@@ -99,7 +117,7 @@ struct SettingsView: View {
                         ForEach(ReaderFont.allCases) { font in Text(font.label).tag(font) }
                     }
                     Stepper(value: $settings.size, in: ReaderSettings.sizes) {
-                        HStack {
+                        AdaptiveStack {
                             Text("Text size")
                             Spacer()
                             Text("\(settings.size)").foregroundStyle(palette.ink2).monospacedDigit()
@@ -112,7 +130,7 @@ struct SettingsView: View {
 
                 Section {
                     Text("The reading ideas come from Tareq Ismail’s Reading Long Form, episode 2 of Interfaces that think. Spine takes them from one essay to any article.")
-                        .font(.system(size: 14.5))
+                        .font(.subheadline)
                         .foregroundStyle(palette.ink2)
                     Link("Interfaces that think", destination: URL(string: "https://tareqistyping.com/interfaces-that-think/")!)
                     Link("Spine’s website", destination: URL(string: "https://cnxluc.github.io/spine/")!)
@@ -134,10 +152,13 @@ struct SettingsView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .confirmationDialog("Sign out of ChatGPT?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            // An alert, not a dialog: iOS anchors a dialog's bubble to the
+            // form, over the account, with no Cancel.
+            .alert("Sign out of ChatGPT?", isPresented: $confirmSignOut) {
                 Button("Sign out", role: .destructive) {
                     Task { signOutUnconfirmed = !(await account.signOut()) }
                 }
+                Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Notes Spine already saved stay. New articles won’t be read until you sign in again.")
             }
@@ -155,6 +176,16 @@ struct SettingsView: View {
             }
         }
         .chatGPTWelcome(over: .settings, palette: palette)
+    }
+
+    /// Whether the articles you open go to ChatGPT, in one sentence.
+    private var sending: String {
+        if !account.signedIn { return "Nothing goes to ChatGPT until you sign in." }
+        if account.planRefused { return "Spine sends nothing to ChatGPT while your plan can’t be used." }
+        if !consent { return "Spine sends nothing to ChatGPT. It asks before it reads an article." }
+        return settings.autoRead
+            ? "Spine sends ChatGPT the text of each article you open."
+            : "Spine sends ChatGPT an article only when you ask it to read."
     }
 
     private func signIn() {

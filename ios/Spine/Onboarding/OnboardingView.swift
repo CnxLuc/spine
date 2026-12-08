@@ -32,95 +32,111 @@ struct OnboardingView: View {
     // MARK: Pages
 
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Spine")
-                .font(.serif(20, weight: .semibold))
-                .foregroundStyle(palette.ink2)
-                .padding(.bottom, 18)
-            LensDemo()
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 300, maxHeight: 470)
-                .layoutPriority(1)
-                .padding(.bottom, 24)
-            Text("Read long writing,\ncalmly.")
-                .font(.serif(32, weight: .semibold, relativeTo: .largeTitle))
-                .foregroundStyle(palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 10)
-            Text("Every piece has a spine: the sentences that carry it. Spine brings them forward and lets you choose how much of the rest you see.")
-                .font(.serif(18, relativeTo: .body))
-                .foregroundStyle(palette.ink2)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 16)
+        OnboardingPage {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Spine")
+                    .font(.serif(20, weight: .semibold))
+                    .foregroundStyle(palette.ink2)
+                    .padding(.bottom, 18)
+                LensDemo()
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 300, maxHeight: 470)
+                    .layoutPriority(1)
+                    .padding(.bottom, 24)
+                Text("Read long writing,\ncalmly.")
+                    .font(.serif(32, weight: .semibold, relativeTo: .largeTitle))
+                    .foregroundStyle(palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 10)
+                Text("Every piece has a spine: the sentences that carry it. Spine brings them forward and lets you choose how much of the rest you see.")
+                    .font(.serif(18, relativeTo: .body))
+                    .foregroundStyle(palette.ink2)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 16)
+            }
+            .padding(.horizontal, 26)
+            .padding(.top, 12)
+        } actions: {
             primary("Continue") { page = 1 }
+                .padding(.horizontal, 26)
+                .padding(.bottom, 12)
         }
-        .padding(.horizontal, 26)
-        .padding(.top, 12)
-        .padding(.bottom, 12)
     }
 
     private var chatgpt: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Spacer(minLength: 20)
-            Image("ChatGPTLogo")
-                .resizable()
-                .frame(width: 40, height: 40)
-                .foregroundStyle(palette.ink)
-                .padding(.bottom, 24)
-            Text("Let ChatGPT read with you")
-                .font(.serif(32, weight: .semibold, relativeTo: .largeTitle))
-                .foregroundStyle(palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 14)
-            Text("ChatGPT reads each article once, picks the sentences that carry it, folds the rest and writes a note for each section. It runs on your ChatGPT Plus or Pro plan, with nothing extra to pay.")
-                .font(.serif(18, relativeTo: .body))
-                .foregroundStyle(palette.ink2)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 22)
-            VStack(alignment: .leading, spacing: 12) {
-                Point(icon: "doc.text", text: "Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.",
-                      link: ("Privacy policy", Self.privacy))
-                Point(icon: "lock", text: "Your sign-in stays in this phone’s Keychain and only ever goes to OpenAI.")
-                Point(icon: "gauge.with.dots.needle.33percent", text: "Reading counts toward your plan’s usage limits, like any other use.")
+        OnboardingPage {
+            VStack(alignment: .leading, spacing: 0) {
+                Spacer(minLength: 20)
+                Image("ChatGPTLogo")
+                    .resizable()
+                    .frame(width: 40, height: 40)
+                    .foregroundStyle(palette.ink)
+                    .padding(.bottom, 24)
+                Text("Let ChatGPT read with you")
+                    .font(.serif(32, weight: .semibold, relativeTo: .largeTitle))
+                    .foregroundStyle(palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 14)
+                Text("ChatGPT reads each article once, picks the sentences that carry it, folds the rest and writes a note for each section. It runs on your ChatGPT Plus or Pro plan, with nothing extra to pay. ChatGPT Free can’t be used. The sample essay works without signing in.")
+                    .font(.serif(18, relativeTo: .body))
+                    .foregroundStyle(palette.ink2)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 22)
+                VStack(alignment: .leading, spacing: 12) {
+                    Point(icon: "doc.text", text: "Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.",
+                          link: ("Privacy policy", Self.privacy))
+                    Point(icon: "lock", text: "Your sign-in stays in this phone’s Keychain and only ever goes to OpenAI.")
+                    Point(icon: "gauge.with.dots.needle.33percent", text: "Reading counts toward your plan’s usage limits, like any other use.")
+                }
+                Spacer(minLength: 24)
             }
-            Spacer(minLength: 24)
-            ContinueWithChatGPT(busy: account.signingIn) { signIn() }
-            Button("Not now") { page = 2 }
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(palette.ink2)
-                .frame(maxWidth: .infinity)
-                .frame(height: 48)
+            .padding(.horizontal, 26)
+        } actions: {
+            VStack(spacing: 0) {
+                ContinueWithChatGPT(busy: account.signingIn) { signIn() }
+                Button("Not now") { page = 2 }
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(palette.ink2)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 48)
+            }
+            .padding(.horizontal, 26)
+            .padding(.bottom, 8)
         }
-        .padding(.horizontal, 26)
-        .padding(.bottom, 8)
     }
 
     private var share: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Spacer(minLength: 20)
-            ShareSheetSketch()
-                .frame(maxWidth: .infinity)
-                .padding(.bottom, 34)
-            Text("Send Spine an article")
-                .font(.serif(32, weight: .semibold, relativeTo: .largeTitle))
-                .foregroundStyle(palette.ink)
-                .padding(.bottom, 12)
-            Text("In Safari or any app, tap Share, then Spine. It keeps the article in your library, ready when you are. You can also paste a link.")
-                .font(.serif(18, relativeTo: .body))
-                .foregroundStyle(palette.ink2)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Don’t see Spine? Scroll the row of apps to the end, tap More, and add it.")
-                .font(.system(size: 14))
-                .foregroundStyle(palette.ink3)
-                .padding(.top, 14)
-            Spacer(minLength: 24)
+        OnboardingPage {
+            VStack(alignment: .leading, spacing: 0) {
+                Spacer(minLength: 20)
+                ShareSheetSketch()
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 34)
+                Text("Send Spine an article")
+                    .font(.serif(32, weight: .semibold, relativeTo: .largeTitle))
+                    .foregroundStyle(palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 12)
+                Text("In Safari or any app, tap Share, then Spine. It keeps the article in your library, ready when you are. You can also paste a link.")
+                    .font(.serif(18, relativeTo: .body))
+                    .foregroundStyle(palette.ink2)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Don’t see Spine? Scroll the row of apps to the end, tap More, and add it.")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 14)
+                Spacer(minLength: 24)
+            }
+            .padding(.horizontal, 26)
+        } actions: {
             primary("Start reading", action: onDone)
+                .padding(.horizontal, 26)
+                .padding(.bottom, 12)
         }
-        .padding(.horizontal, 26)
-        .padding(.bottom, 12)
     }
 
     // MARK: Pieces
@@ -128,9 +144,12 @@ struct OnboardingView: View {
     private func primary(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 17, weight: .semibold))
+                .font(.headline)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
                 .frame(maxWidth: .infinity)
-                .frame(height: 54)
+                .frame(minHeight: 54)
                 .foregroundStyle(palette.bg)
                 .background(palette.ink, in: Capsule())
         }
@@ -154,6 +173,33 @@ struct OnboardingView: View {
     }
 }
 
+/// A first-run page: its words, then its buttons, always at the bottom of the
+/// screen. When the words fit, they're laid out as on a page that doesn't
+/// scroll, spacers and all. At the larger text sizes they scroll, so the
+/// buttons can always be reached.
+private struct OnboardingPage<Content: View, Actions: View>: View {
+    @ViewBuilder var content: Content
+    @ViewBuilder var actions: Actions
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                content.frame(minHeight: proxy.size.height, alignment: .top)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        // Paper under the status bar, so words scrolled up don't run behind
+        // the time.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Color.clear.frame(height: 0).background(palette.bg)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            actions.background(palette.bg)
+        }
+    }
+}
+
 private struct Point: View {
     let icon: String
     let text: String
@@ -164,11 +210,11 @@ private struct Point: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 14, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .foregroundStyle(palette.accent)
-                .frame(width: 20)
+                .frame(minWidth: 20)
             Text(words)
-                .font(.system(size: 15))
+                .font(.subheadline)
                 .foregroundStyle(palette.ink2)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -243,12 +289,18 @@ struct LensDemo: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(palette.line, lineWidth: 0.5))
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
             // The same lens bar the reader uses, so it's already familiar.
             LensBar(lens: lens, info: [:], compact: true, onSelect: { _ in }, onUnavailable: { _ in }, onXray: { _ in })
                 .frame(maxWidth: 360)
                 .allowsHitTesting(false)
                 .animation(.spring(duration: 0.45, bounce: 0.15), value: lens)
         }
+        // Nothing here can be tapped, so VoiceOver hears one description
+        // instead of the page's words and four buttons that do nothing.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("A sample page, shown in Read, Skim, Supercut and Outline in turn")
+        .accessibilityAddTraits(.isImage)
         .task {
             await controller.ready()
             var appearance = settings.appearance(scheme)
