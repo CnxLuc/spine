@@ -23,8 +23,9 @@ final class ComfortJourney: Journey {
     /// A new install's theme, which follows the phone between light and dark.
     private static let autoTheme = ["-SpineTheme", "auto"]
     /// The theme Auto picks in dark mode. On CI, XCUIDevice's dark mode leaves
-    /// the phone light, so the journeys that don't turn the phone dark in iOS's
-    /// Settings choose this theme, as Eve could in the appearance sheet.
+    /// the phone light, and the simulator's Settings has no Display &
+    /// Brightness, so the journeys choose this theme, as Eve could in the
+    /// appearance sheet, to see Spine as a dark phone shows it.
     private static let dusk = ["-SpineTheme", "dusk"]
 
     // MARK: Journeys
@@ -33,9 +34,7 @@ final class ComfortJourney: Journey {
     @MainActor
     func test1FirstRunPages() throws {
         inDarkMode()
-        addTeardownBlock { @MainActor in ComfortJourney.choosePhoneLook("Light")?.terminate() }
-        turnThePhone("Dark")
-        launchAsNewInstall(Self.largestText + Self.autoTheme)
+        launchAsNewInstall(Self.largestText + Self.dusk)
 
         let start = button("Continue")
         XCTAssertTrue(start.waitForExistence(timeout: 20), "The first page never showed Continue")
@@ -238,36 +237,9 @@ final class ComfortJourney: Journey {
         pageDown("contents sheet", most: 8)
         inspect("contents sheet, at the end")
         names("contents sheet, at the end")
+        // Its title has scrolled away by now; the grabber is still there to watch.
+        closeSheet(showing: button("Sheet Grabber"), called: "The contents")
         backToLight()
-    }
-
-    /// Eve's phone turns dark in the evening while she reads. Spine, on Auto,
-    /// should turn dark with it, in the reader, in the library and when it
-    /// opens next.
-    @MainActor
-    func test6AutoFollowsThePhone() throws {
-        addTeardownBlock { @MainActor in ComfortJourney.choosePhoneLook("Light")?.terminate() }
-        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim + Self.autoTheme)
-        guard openSample() else { return }
-        shot("sample on Auto, the phone light")
-
-        guard turnThePhone("Dark") else { return }
-        app.activate()
-        sleep(3)
-        shot("sample on Auto, back after the phone turned dark")
-
-        let back = button("Back")
-        if back.waitForExistence(timeout: 5), reach(back, on: "the reader's top bar") {
-            back.tap()
-            sleep(2)
-        }
-        shot("library on Auto, the phone dark")
-
-        app.terminate()
-        launch(Self.largestText + Self.onboarded + Self.autoTheme, reset: false)
-        _ = text("Self-Reliance").waitForExistence(timeout: 15)
-        sleep(2)
-        shot("library on Auto, opened with the phone dark")
     }
 
     // MARK: Steps
@@ -279,49 +251,6 @@ final class ComfortJourney: Journey {
         XCUIDevice.shared.appearance = .dark
         addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
         sleep(2)
-    }
-
-    /// Light or dark for the whole phone, chosen the way a person does it, in
-    /// iOS's Settings under Display & Brightness, with a screenshot of
-    /// Settings afterwards to show the phone changed.
-    @MainActor
-    @discardableResult
-    private func turnThePhone(_ look: String) -> Bool {
-        guard let settings = Self.choosePhoneLook(look) else { return false }
-        shot("iOS Settings, the phone set to \(look)")
-        settings.terminate()
-        return true
-    }
-
-    /// iOS's Settings, left open at Display & Brightness after choosing Light
-    /// or Dark, or nil when it couldn't be done. Without a screenshot, so a
-    /// teardown can use it.
-    @MainActor
-    private static func choosePhoneLook(_ look: String) -> XCUIApplication? {
-        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        settings.launch()
-        let option = settings.descendants(matching: .any).matching(NSPredicate(format: "label == %@", look)).firstMatch
-        // Settings can reopen where it was left, at Display & Brightness.
-        if !option.waitForExistence(timeout: 3) {
-            let row = settings.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Display & Brightness")).firstMatch
-            for _ in 0..<8 where !(row.exists && row.isHittable) {
-                settings.swipeUp()
-            }
-            guard row.exists, row.isHittable else {
-                print("EVE STEP iOS Settings shows no Display & Brightness:\n\(settings.debugDescription)")
-                settings.terminate()
-                return nil
-            }
-            row.tap()
-        }
-        guard option.waitForExistence(timeout: 5) else {
-            print("EVE STEP Display & Brightness has no \(look):\n\(settings.debugDescription)")
-            settings.terminate()
-            return nil
-        }
-        option.tap()
-        sleep(2)
-        return settings
     }
 
     @MainActor
@@ -432,19 +361,37 @@ final class ComfortJourney: Journey {
         sleep(2)
     }
 
-    /// Swipes a sheet down, from inside it, until the element in it has gone,
-    /// with a look after each swipe. It waits for the sheet to go before
-    /// swiping again: a swipe down on the page at its top leaves the reader.
+    /// Pulls a sheet down by its grabber until the element in it leaves the
+    /// screen, with a look after each pull. It stops once the element can't be
+    /// touched: one more pull would land on the page and, at its top, take
+    /// the reader away. Then it checks that the sheet left what VoiceOver
+    /// reads too, not just the screen.
     @MainActor
     private func closeSheet(showing element: XCUIElement, called name: String) {
-        for swipe in 1...3 where element.exists {
-            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        for pull in 1...3 where element.exists && element.isHittable {
+            let grabber = button("Sheet Grabber")
+            let onGrabber = grabber.exists && grabber.isHittable
+            // Without a grabber, only one pull from inside the sheet.
+            guard onGrabber || pull == 1 else { break }
+            let from = onGrabber
+                ? grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                : app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
             let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0)
             _ = element.waitForNonExistence(timeout: 4)
-            shot("\(name.lowercased()), after swipe \(swipe) down")
+            shot("\(name.lowercased()), after pull \(pull) down")
         }
-        XCTAssertFalse(element.exists, "\(name) didn't close when swiped down")
+        guard element.exists else { return }
+        if element.isHittable {
+            XCTFail("\(name) didn't close when pulled down by its grabber")
+            return
+        }
+        print("EVE STEP \(name) left the screen, but “\(element.label)” is still in the accessibility tree at \(element.frame)")
+        inspect("reader after \(name.lowercased()) closed")
+        let gone = element.waitForNonExistence(timeout: 15)
+        print("EVE STEP \(name): “\(element.label)” \(gone ? "had left" : "was still there") 15 seconds later")
+        shot("\(name.lowercased()), 15 seconds after closing")
+        XCTAssertTrue(gone, "\(name) left the screen but stayed in the accessibility tree")
     }
 
     @MainActor
