@@ -445,6 +445,7 @@ final class FirstRunJourney: Journey {
     @discardableResult
     private func chooseChapter(_ title: String, landsOn words: String, in lensName: String) -> Bool {
         bringBackChrome()
+        note("In \(lensName), before the contents, the first line on screen: \(firstLineOnScreen())")
         let more = button("More")
         guard more.waitForExistence(timeout: 10) else {
             stuck("The reader has no More button", at: "no More button")
@@ -467,12 +468,18 @@ final class FirstRunJourney: Journey {
         }
         sleep(1)
         shot("contents, in \(lensName)")
+        note("In \(lensName), the contents open with the chapter she's in: \(currentChapter())")
         // VoiceOver reads the whole row. The first testers heard “Chapter ChatGPT suggested”.
         check("The contents tell VoiceOver that ChatGPT suggested the sample's chapters", gone: !chapter.label.contains("ChatGPT suggested"),
               "VoiceOver reads “\(title)” as “\(chapter.label.prefix(70))…”.")
         if !chapter.isHittable {
             pullUpSheet()
             shot("contents, pulled up, in \(lensName)")
+        }
+        // The list can open at its top: a person scrolls it to find the chapter.
+        for _ in 1...3 where !chapter.isHittable {
+            scrollPage(by: 0.35)
+            shot("contents, scrolled, in \(lensName)")
         }
         guard chapter.isHittable else {
             XCTFail("“\(title)” can't be tapped in the contents")
@@ -667,6 +674,23 @@ final class FirstRunJourney: Journey {
     @MainActor
     private func contentsHeader() -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Contents, ")).firstMatch
+    }
+
+    /// The row the open contents mark as the chapter she's in, and whether
+    /// it's on screen.
+    @MainActor
+    private func currentChapter() -> String {
+        guard let root = try? app.snapshot() else { return "no snapshot" }
+        var found: (label: String, frame: CGRect)?
+        func visit(_ node: any XCUIElementSnapshot) {
+            if found != nil || node.elementType == .webView { return }
+            if node.elementType == .button, node.isSelected, node.label.contains(" min, ") { found = (node.label, node.frame) }
+            for child in node.children { visit(child) }
+        }
+        visit(root)
+        guard let found else { return "none marked" }
+        let shows = found.frame.midY > 0 && found.frame.midY < root.frame.maxY
+        return "“\(found.label.prefix(50))…”, on screen: \(shows)"
     }
 
     /// The first line of the page below the reader's top buttons.
