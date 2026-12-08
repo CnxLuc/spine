@@ -20,6 +20,12 @@ final class ComfortJourney: Journey {
     private static let onboarded = ["-SpineOnboarded", "YES"]
     /// Where a new reader starts, whichever lens an earlier journey left.
     private static let inSkim = ["-SpineLens", "skim"]
+    /// A new install's theme, which follows the phone between light and dark.
+    private static let autoTheme = ["-SpineTheme", "auto"]
+    /// The theme Auto picks in dark mode. The first run showed the light theme
+    /// on a phone told to go dark, so the later journeys choose this one, as
+    /// Eve would in the appearance sheet, to see the screens dark.
+    private static let dusk = ["-SpineTheme", "dusk"]
 
     // MARK: Journeys
 
@@ -27,7 +33,8 @@ final class ComfortJourney: Journey {
     @MainActor
     func test1FirstRunPages() throws {
         inDarkMode()
-        launchAsNewInstall(Self.largestText)
+        lookAtThePhone()
+        launchAsNewInstall(Self.largestText + Self.autoTheme)
 
         let start = button("Continue")
         XCTAssertTrue(start.waitForExistence(timeout: 20), "The first page never showed Continue")
@@ -66,7 +73,7 @@ final class ComfortJourney: Journey {
     @MainActor
     func test2LibraryAndSettings() throws {
         inDarkMode()
-        launchAsNewInstall(Self.largestText + Self.onboarded)
+        launchAsNewInstall(Self.largestText + Self.onboarded + Self.dusk)
 
         let sample = text("Self-Reliance")
         XCTAssertTrue(sample.waitForExistence(timeout: 20), "The library has no sample essay")
@@ -101,7 +108,7 @@ final class ComfortJourney: Journey {
     @MainActor
     func test3SampleInEachLens() throws {
         inDarkMode()
-        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim)
+        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim + Self.dusk)
         guard openSample() else { return }
 
         shot("sample in Skim, where a new reader starts")
@@ -110,6 +117,11 @@ final class ComfortJourney: Journey {
 
         for lens in ["Read", "Supercut", "Outline"] {
             let segment = button(lens)
+            if !segment.exists {
+                // The lenses hide while the page moves down; a small pull up shows them.
+                drag(from: 0.45, to: 0.6)
+                sleep(1)
+            }
             guard segment.waitForExistence(timeout: 10), reach(segment, on: "the lens bar") else {
                 XCTFail("The lens bar has no \(lens) to tap")
                 print("EVE STEP no \(lens) in the lens bar:\n\(app.debugDescription)")
@@ -118,7 +130,9 @@ final class ComfortJourney: Journey {
             segment.tap()
             sleep(3)
             shot("sample in \(lens)")
-            look("reader in \(lens)", audit: nil)
+            // Read is the plain page Skim's audit has seen; the other two dim
+            // and fold text, so their contrast is checked too.
+            look("reader in \(lens)", audit: lens == "Read" ? nil : .contrast)
             readDown("sample in \(lens)")
         }
 
@@ -135,7 +149,7 @@ final class ComfortJourney: Journey {
     @MainActor
     func test4AppearanceAndNotes() throws {
         inDarkMode()
-        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim)
+        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim + Self.dusk)
         guard openSample() else { return }
 
         let appearance = button("Appearance")
@@ -185,7 +199,15 @@ final class ComfortJourney: Journey {
     @MainActor
     func test5Contents() throws {
         inDarkMode()
-        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim)
+        // The last of Eve's journeys puts the theme back to Auto, as a new
+        // install has it, for the tests that run after hers.
+        addTeardownBlock { @MainActor in
+            let spine = XCUIApplication()
+            spine.launchArguments = ComfortJourney.autoTheme
+            spine.launch()
+            spine.terminate()
+        }
+        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim + Self.dusk)
         guard openSample() else { return }
 
         let more = button("More")
@@ -226,6 +248,18 @@ final class ComfortJourney: Journey {
     private func inDarkMode() {
         XCUIDevice.shared.appearance = .dark
         addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
+        sleep(2)
+    }
+
+    /// iOS's own Settings app, to see whether the phone itself went dark.
+    @MainActor
+    private func lookAtThePhone() {
+        print("EVE STEP the phone's appearance reads \(XCUIDevice.shared.appearance.rawValue) (1 light, 2 dark)")
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.launch()
+        sleep(3)
+        shot("iOS Settings, to see whether the phone went dark")
+        settings.terminate()
     }
 
     @MainActor
@@ -308,15 +342,20 @@ final class ComfortJourney: Journey {
         print("EVE STEP \(screen): still more after \(most) screens down")
     }
 
-    /// About half a screen down the page and a look, then back to the top,
-    /// where the lenses always show.
+    /// About half a screen down the page and a look, then most of the way back
+    /// up, which shows the lenses again. Never back past the top: pulling down
+    /// there takes the reader away, back to the library.
     @MainActor
     private func readDown(_ name: String) {
+        let before = XCUIScreen.main.screenshot().pngRepresentation
         drag(from: 0.68, to: 0.22)
         sleep(2)
         shot("\(name), half a screen down")
-        drag(from: 0.25, to: 0.75)
-        drag(from: 0.25, to: 0.75)
+        guard XCUIScreen.main.screenshot().pngRepresentation != before else {
+            print("EVE STEP \(name): the page didn't move")
+            return
+        }
+        drag(from: 0.3, to: 0.7)
         sleep(2)
     }
 
