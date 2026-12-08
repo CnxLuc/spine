@@ -293,6 +293,9 @@ struct LensDemo: View {
             // The same lens bar the reader uses, so it's already familiar.
             LensBar(lens: lens, info: [:], compact: true, onSelect: { _ in }, onUnavailable: { _ in }, onXray: { _ in })
                 .frame(maxWidth: 360)
+                // Part of the picture: its names grow only as far as
+                // “Supercut” still fits a 375-point phone.
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .allowsHitTesting(false)
                 .animation(.spring(duration: 0.45, bounce: 0.15), value: lens)
         }
