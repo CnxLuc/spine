@@ -349,10 +349,15 @@ final class LibraryJourney: Journey {
             check("[4] Up next shows a half-read piece's full length", gone: nil,
                   "Up next isn't the piece he began: “\(nextLabel)”; the library's card: “\(cardLabel ?? "none")”")
         }
-        upNext.tap()
+        // The tap waits for Spine to settle, about 2 seconds, so the clock
+        // starts before it and the screen is measured as soon as it returns.
         let tapped = Date()
-        // The word that it picked up his place shows for a few seconds only.
-        let picked = staticText(containing: "Picked up where you left off").waitForExistence(timeout: 10)
+        upNext.tap()
+        // The word that it picked up his place shows for 5 seconds only.
+        let pickedUp = staticText(containing: "Picked up where you left off")
+        var picked = pickedUp.exists
+        checkNotBlank("the piece Up next opened", since: tapped)
+        if !picked { picked = pickedUp.waitForExistence(timeout: 10) }
         shot("Up next opens")
         guard waitForReader() else {
             XCTFail("Up next didn't open an article")
@@ -361,7 +366,6 @@ final class LibraryJourney: Journey {
         }
         note("Up next opened: \(page().summary); said it picked up: \(picked)")
         XCTAssertTrue(picked, "No word that it picked up where he left off")
-        checkNotBlank("the piece Up next opened", since: tapped)
 
         // He reads that one to the end too.
         let second = scrollToTheEnd()
