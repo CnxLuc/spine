@@ -101,6 +101,7 @@ const heard = () =>
     return {
       at: max > 0 ? scrollY / max : 0,
       finished: posts.some(post => post.type === 'meter' && post.finished),
+      unfinished: posts.some(post => post.type === 'meter' && !post.finished),
       lastMeter: posts.filter(post => post.type === 'meter').at(-1)?.finished ?? null,
       furthest: Math.max(-1, ...posts.filter(post => post.type === 'position').map(post => post.ratio)),
     };
@@ -181,6 +182,15 @@ console.log('reading to the end in Read:', JSON.stringify(readToEnd));
 await check('reading to the end in Read finishes the piece', () => {
   assert.equal(readToEnd.lastMeter, true);
   assert.ok(readToEnd.furthest > END, `saved ${readToEnd.furthest}`);
+});
+// Finished, she changes to Supercut there: the piece is still finished.
+await command('lens', { lens: 'supercut' });
+await rest();
+const finishedThenSupercut = await heard();
+console.log('read to the end, then Supercut there:', JSON.stringify(finishedThenSupercut));
+await check('read to the end, then changed to Supercut there, the top bar still says Finished', () => {
+  assert.ok(finishedThenSupercut.at > END, `at ${finishedThenSupercut.at}`);
+  assert.equal(finishedThenSupercut.unfinished, false);
 });
 await command('close');
 await heard();

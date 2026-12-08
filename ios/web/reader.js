@@ -168,6 +168,7 @@ export class MobileReader {
     this.wantedLens = null;
     this.pastTitle = false;
     this.meter = '';
+    this.readToEnd = false;
     this.section = null;
   }
 
@@ -796,8 +797,11 @@ export class MobileReader {
     const total = this.lensMinutes(this.lens) ?? this.lensMinutes('read');
     const left = Math.max(0, Math.round(total * (1 - fraction)));
     // The end of a preview isn't the end of the piece, and an end the person
-    // didn't scroll to, as after a change of lens, isn't read.
-    const finished = fraction > END && !this.article.meta.preview && !this.placed;
+    // didn't scroll to, as after a change of lens, isn't read. Once she has
+    // read to it, the end stays finished in every lens.
+    const end = fraction > END && !this.article.meta.preview;
+    if (end && !this.placed) this.readToEnd = true;
+    const finished = end && this.readToEnd;
     const meter = `${Math.round(fraction * 100)}|${left}|${finished}`;
     if (meter === this.meter) return;
     this.meter = meter;
