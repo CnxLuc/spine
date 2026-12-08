@@ -59,10 +59,10 @@ struct ContentsSheet: View {
                 }
                 .padding(.vertical, 3)
             VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                AdaptiveStack(alignment: .firstTextBaseline, spacing: 6) {
                     if section.synthetic {
-                        Text("✦").font(.system(size: 11)).foregroundStyle(palette.accent)
-                            .accessibilityLabel("Chapter ChatGPT suggested")
+                        Text("✦").font(.caption2).foregroundStyle(palette.accent)
+                            .accessibilityLabel("Suggested chapter")
                     }
                     Text(section.heading)
                         .font(.serif(18, weight: section.current ? .semibold : .medium, relativeTo: .headline))
@@ -71,7 +71,7 @@ struct ContentsSheet: View {
                     Spacer(minLength: 8)
                     if let minutes = section.minutes {
                         Text("\(minutes) min")
-                            .font(.system(size: 12).monospacedDigit())
+                            .font(.caption.monospacedDigit())
                             .foregroundStyle(palette.ink3)
                     }
                 }
@@ -80,7 +80,7 @@ struct ContentsSheet: View {
                         .font(.serif(15.5, relativeTo: .subheadline))
                         .foregroundStyle(palette.ink2)
                         .lineSpacing(2)
-                        .lineLimit(section.current ? nil : 4)
+                        .lineLimit(usually: section.current ? nil : 4)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -116,7 +116,7 @@ struct FootnoteSheet: View {
                     .textSelection(.enabled)
                 Button(action: onGo) {
                     Label("Go to the note", systemImage: "arrow.down.to.line")
-                        .font(.system(size: 14.5, weight: .medium))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(palette.ink2)
                 }
                 .buttonStyle(PressStyle())
@@ -160,7 +160,7 @@ struct RegroupSheet: View {
                                         .multilineTextAlignment(.leading)
                                     if !option.about.isEmpty {
                                         Text(option.about)
-                                            .font(.system(size: 14))
+                                            .font(.subheadline)
                                             .foregroundStyle(palette.ink2)
                                             .multilineTextAlignment(.leading)
                                             .fixedSize(horizontal: false, vertical: true)
@@ -168,7 +168,7 @@ struct RegroupSheet: View {
                                 }
                                 Spacer(minLength: 8)
                                 Image(systemName: "checkmark")
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(palette.accent)
                                     .opacity(option.checked ? 1 : 0)
                                     .padding(.top, 3)

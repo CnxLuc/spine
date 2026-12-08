@@ -29,20 +29,28 @@ nonisolated struct ReadError: LocalizedError {
     /// ChatGPT signed Spine out, or turned its sign-in down even once renewed.
     static let signInAgain = ReadError(code: "chatgpt-signin", message: "Sign in to ChatGPT again to keep reading.")
     static let unreachable = ReadError(code: "network", message: "ChatGPT couldn’t be reached. Check your connection and try again.")
+    /// The limit may be the plan's or one set for Spine, as OpenAI warns. The
+    /// usage-limit card and the reading notes both say this.
+    static let usageLimit = ReadError(code: "limit", message: "You’ve reached a ChatGPT usage limit, for your plan or for Spine. Read still works. Open this piece again later and Spine will read it.")
+    /// The sign-in's words too, when OpenAI turns the plan down there.
+    static let notEligible = ReadError(code: "chatgpt-plan", message: "Spine needs ChatGPT Plus or Pro. Your ChatGPT plan can’t be used in apps like Spine.")
+    /// Under that title, on the reader's card and in the reading notes: what
+    /// still works, and how to read with ChatGPT.
+    static let planAdvice = "Your ChatGPT plan can’t be used in apps like Spine. Read still works. To read with ChatGPT, sign out in Settings, then sign in with Plus or Pro."
 
     static func explain(status: Int?, body: Any?) -> ReadError {
         let json = body as? [String: Any]
         let error = json?["error"] as? [String: Any] ?? [:]
         let code = (error["code"] as? String) ?? (error["type"] as? String) ?? (json?["detail"] as? String) ?? ""
         if code.contains("usage_limit_exceeded") || status == 429 {
-            return ReadError(code: "limit", message: "Usage limit reached. Review your plan or Spine’s limit in ChatGPT settings.")
+            return usageLimit
         }
         // OpenAI's side, for a while: worth trying again, not signing in again.
         if code.contains("usage_unavailable") || code.contains("user_unavailable") {
             return ReadError(code: "network", message: "Your ChatGPT plan isn’t available to Spine right now. Try again in a few minutes.")
         }
         if code.contains("user_not_eligible") {
-            return ReadError(code: "chatgpt-plan", message: "Your ChatGPT plan can’t be used in other apps. ChatGPT Plus and Pro can.")
+            return notEligible
         }
         if code.contains("invalid_user") || status == 401 {
             return signInAgain
@@ -65,7 +73,7 @@ nonisolated struct ReadError: LocalizedError {
 /// One read on the reader's plan, through OpenAI's Responses API: the reply
 /// streams back as text, then completes or fails.
 enum ChatGPTClient {
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 180
         configuration.timeoutIntervalForResource = 900
@@ -80,8 +88,22 @@ enum ChatGPTClient {
         let model: String
     }
 
-    static func read(kind: String, user: String, onDelta: @escaping (String) -> Void) async throws -> Reply {
-        let account = ChatGPTAccount.shared
+    /// Once OpenAI says the plan can't be used in apps like Spine, it asks
+    /// apps not to send the same request again: Spine sends none until the
+    /// reader signs in again.
+    static func read(kind: String, user: String, account: ChatGPTAccount = .shared, session: URLSession = ChatGPTClient.session,
+                     onDelta: @escaping (String) -> Void) async throws -> Reply {
+        if account.planRefused { throw ReadError.notEligible }
+        do {
+            return try await ask(kind: kind, user: user, account: account, session: session, onDelta: onDelta)
+        } catch let error as ReadError where error.code == ReadError.notEligible.code {
+            account.refusePlan()
+            throw error
+        }
+    }
+
+    private static func ask(kind: String, user: String, account: ChatGPTAccount, session: URLSession,
+                            onDelta: @escaping (String) -> Void) async throws -> Reply {
         guard let system = Prompts.shared.systems[kind], let schema = Prompts.shared.schemas[kind] else {
             throw ReadError(code: "request", message: "Spine doesn’t know that kind of request.")
         }

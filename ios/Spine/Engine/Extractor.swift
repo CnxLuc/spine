@@ -204,6 +204,11 @@ private final class RenderJob: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // WebKit won't connect to some ports, such as 127.0.0.1:9. It shows an
+        // empty page instead of failing, so the page itself never loaded.
+        guard let url = webView.url, url.scheme != "about" else {
+            return finish(.failure(URLError(.cannotConnectToHost)))
+        }
         finish(.success(()))
     }
 

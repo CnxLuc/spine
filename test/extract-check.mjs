@@ -1,0 +1,220 @@
+// Checks the extractor on small pages shaped like real ones: Ars Technica's
+// text split in two around an ad, pieces a site keeps for subscribers (cut
+// short by a line that offers the rest, or well short of the words the page
+// declares), whole pieces that must not count as previews, a box laid over
+// the piece that asks you to sign in, the authors' names above the text, and
+// a description written in Markdown. In WebKit, with src/content/extract.js
+// bundled as Spine for iPhone bundles it.
+//
+//   node test/extract-check.mjs
+import assert from 'node:assert/strict';
+import * as esbuild from 'esbuild';
+import { webkit } from 'playwright';
+
+const { outputFiles } = await esbuild.build({
+  entryPoints: ['src/content/extract.js'],
+  bundle: true,
+  write: false,
+  format: 'iife',
+  globalName: 'spineExtract',
+  logLevel: 'warning',
+});
+const browser = await webkit.launch();
+const tab = await browser.newPage();
+await tab.route('**/*', route => route.abort());
+await tab.setContent('<!doctype html><title>extract</title>');
+await tab.addScriptTag({ content: outputFiles[0].text });
+
+// The page parsed from its HTML, as the app reads it, at its own address.
+const extract = (html, url) =>
+  tab.evaluate(
+    ({ html, url }) => {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const base = doc.createElement('base');
+      base.href = url;
+      doc.head.prepend(base);
+      const found = window.spineExtract.extractArticle(doc, { url });
+      if (!found) return null;
+      return {
+        preview: found.meta.preview,
+        dek: found.meta.dek ?? '',
+        excerpt: found.meta.excerpt,
+        words: found.words,
+        texts: found.blocks.map(block => block.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean),
+      };
+    },
+    { html, url },
+  );
+
+const TOPICS = ['harbour', 'keeper', 'lantern', 'archive', 'storm', 'ledger', 'coast', 'signal', 'tide', 'beacon'];
+const paragraphs = (label, count) =>
+  Array.from(
+    { length: count },
+    (_, i) =>
+      `<p>${label}, paragraph ${i + 1}: the ${TOPICS[i % TOPICS.length]} comes up again here, with names, dates and numbers, so that the piece reads as a piece and each paragraph stays its own, and this one ends with its number, ${i + 1}.</p>`,
+  ).join('\n');
+const SUJETS = ['port', 'gardien', 'phare', 'archive', 'tempête', 'registre', 'côte', 'signal', 'marée', 'balise'];
+const paragraphes = count =>
+  Array.from(
+    { length: count },
+    (_, i) =>
+      `<p class="article__paragraph">Paragraphe ${i + 1} : le ${SUJETS[i % SUJETS.length]} revient ici, avec des noms, des dates et des chiffres, pour que l’article se lise comme un article, et ce paragraphe finit par son numéro, ${i + 1}.</p>`,
+  ).join('\n');
+const head = ({ title, site, lang = 'en', extra = '' }) =>
+  `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><title>${title}</title><meta property="og:title" content="${title}"><meta property="og:site_name" content="${site}">${extra}</head>`;
+
+const results = [];
+const check = async (name, fn) => {
+  try {
+    await fn();
+    results.push(`✓ ${name}`);
+  } catch (error) {
+    results.push(`✗ ${name}: ${error.message.split('\n')[0]}`);
+  }
+};
+
+// Ars Technica: the text comes in two blocks, each beside a rail for ads, with
+// an ad between them and the author's note after the second.
+const rail = '<div class="dusk:bg-gray-100 hidden min-w-[300px] justify-self-end"><div class="ad-wrapper is-sticky is-rail"></div></div>';
+const ars = await extract(
+  `${head({ title: 'Here’s what we know about a test in orbit', site: 'Ars Technica', extra: '<meta name="description" content="The test unfolded several hundred miles above Earth.">' })}
+<body><div id="app"><main id="main"><article class="double-column h-entry">
+<header><h1>Here’s what we know about a test in orbit</h1><p class="dek">The test unfolded several hundred miles above Earth.</p><p class="byline">Stephen Clark</p></header>
+<div class="my-2.5 mx-auto"><div class="relative lg:col-span-2"><div class="post-content post-content-double">${paragraphs('First part', 8)}</div></div>${rail}</div>
+<div class="ad-wrapper with-label is-fullwidth"><div class="ad">Advertisement</div></div>
+<div class="mt-2.5 mx-auto"><div class="relative lg:col-span-2"><div class="post-content post-content-double">${paragraphs('Second part', 10)}</div>
+<div class="-mx-2.5 sm:mx-0"></div>
+<div class="author-mini-bio"><a href="/author/stephen-clark/">Stephen Clark</a> Space reporter <a href="https://x.com/stephenclark1">@stephenclark1</a></div>
+<div class="story-tools"><a href="#comments">Comments</a></div></div>${rail}</div>
+</article></main></div></body></html>`,
+  'https://arstechnica.com/space/2026/12/a-test-in-orbit/',
+);
+await check('Ars Technica: both blocks of text, in order, from the first paragraph', () => {
+  assert.match(ars.texts[0], /^First part, paragraph 1:/);
+  assert.equal(ars.texts.filter(text => /^(First|Second) part, paragraph/.test(text)).length, 18);
+  assert.match(ars.texts.at(-1), /^Second part, paragraph 10:/);
+  assert.equal(ars.preview, false);
+});
+
+// Stratechery: a line offers the rest to subscribers, then the offer itself.
+const strat = await extract(
+  `${head({ title: 'AWS re:Invent, Structural Security, Ergo', site: 'Stratechery by Ben Thompson' })}
+<body><main><article class="post"><h1>AWS re:Invent, Structural Security, Ergo</h1>
+<div class="entry-content">${paragraphs('Free part', 4)}
+<div class="wp-block-passport-logged-out-view"><p class="has-text-align-center"><strong>Subscribe to Stratechery Plus for full access.</strong></p>
+<div class="wp-block-passport-restricted-content"><p>Stratechery Plus includes the Stratechery Update, interviews with founders and executives, and podcasts you can listen to in your own player.</p>
+<h3>Frequently asked questions</h3><p>How do I subscribe? Choose a plan on the subscribe page and pay by card, and your subscription renews each year until you cancel it from your account.</p>
+<p>Can I give a subscription as a gift? Yes, to send a gift visit the gifts page, choose a plan and say who it is for.</p></div></div>
+</div></article></main></body></html>`,
+  'https://stratechery.com/2026/aws-reinvent-structural-security/',
+);
+await check('Stratechery: a preview, ending before the line that offers the rest', () => {
+  assert.equal(strat.preview, true);
+  assert.match(strat.texts.at(-1), /^Free part, paragraph 4:/);
+  assert.ok(!strat.texts.some(text => /subscri|gift/i.test(text)), strat.texts.find(text => /subscri|gift/i.test(text)));
+});
+
+// Substack: no line, but the page says how many words the whole piece has.
+const substack = `${head({ title: 'Humanity was hitting a wall', site: 'Noahpinion' })}
+<body><script>window._preloads = JSON.parse("{\\"post\\":{\\"id\\":1,\\"title\\":\\"Humanity was hitting a wall\\",\\"wordcount\\":WORDS}}")</script>
+<main><article class="post"><h1>Humanity was hitting a wall</h1><div class="body markup">${paragraphs('Opening', 8)}</div></article></main></body></html>`;
+const noah = await extract(substack.replace('WORDS', '2482'), 'https://www.noahpinion.blog/p/humanity-was-hitting-a-wall');
+await check('Substack: a preview, well short of the words the page declares', () => {
+  assert.equal(noah.preview, true);
+  assert.equal(noah.texts.length, 8);
+});
+const noahWhole = await extract(substack.replace('WORDS', '330'), 'https://www.noahpinion.blog/p/humanity-was-hitting-a-wall');
+await check('Substack: the whole piece, near the words the page declares, is no preview', () => {
+  assert.equal(noahWhole.preview, false);
+});
+
+// A subscriber's page: marked as not free to read, but all of it is there.
+const subscriber = await extract(
+  `${head({ title: 'A whole piece for subscribers', site: 'The Paper', extra: '<script type="application/ld+json">{"@context":"https://schema.org","@type":"NewsArticle","headline":"A whole piece for subscribers","isAccessibleForFree":false,"wordCount":420,"hasPart":{"@type":"WebPageElement","isAccessibleForFree":false,"cssSelector":".paywalled"}}</script>' })}
+<body><main><article><h1>A whole piece for subscribers</h1><div class="paywalled">${paragraphs('Subscriber', 10)}</div></article></main></body></html>`,
+  'https://paper.example/2026/a-whole-piece',
+);
+await check('A subscriber’s page, marked not free but whole, is no preview', () => {
+  assert.equal(subscriber.preview, false);
+  assert.equal(subscriber.texts.length, 10);
+});
+
+// A forum: a count for the post and one for each comment says nothing.
+const forum = await extract(
+  `${head({ title: 'A cat-belling problem', site: 'LessWrong' })}
+<body><script>window.__APOLLO_STATE__ = {"Post:1":{"wordCount":2397},"Comment:1":{"wordCount":120},"Comment:2":{"wordCount":64}}</script>
+<main><div id="postContent">${paragraphs('Post', 8)}</div></main></body></html>`,
+  'https://www.lesswrong.com/posts/1/a-cat-belling-problem',
+);
+await check('A forum page with a count for each comment is no preview', () => {
+  assert.equal(forum.preview, false);
+});
+
+// A piece that quotes a paywall's words in its own sentence reads on.
+const quoting = await extract(
+  `${head({ title: 'What paywalls say', site: 'Media Notes' })}
+<body><main><article><h1>What paywalls say</h1>${paragraphs('Before', 4)}
+<p>Most of the sites we looked at ask readers to subscribe to continue reading after a few paragraphs, and most readers, given that choice, close the tab and look for the story elsewhere, which is what the numbers in this piece show.</p>
+${paragraphs('After', 4)}</article></main></body></html>`,
+  'https://media.example/what-paywalls-say',
+);
+await check('A piece that quotes a paywall’s words reads on to its end', () => {
+  assert.equal(quoting.preview, false);
+  assert.match(quoting.texts.at(-1), /^After, paragraph 4:/);
+});
+
+// Le Monde, as its page reads once its scripts have run: a box over the piece
+// asks you to sign in, the authors come first, and a line says how much is left.
+const lemonde = await extract(
+  `${head({ title: 'Comment les futurs data centers risquent d’accaparer l’eau', site: 'Le Monde.fr', lang: 'fr' })}
+<body><main><section class="article__wrapper">
+<h1 class="article__title">Comment les futurs data centers risquent d’accaparer l’eau</h1>
+<div class="modal modal--gift" id="modal-gift" role="dialog"><div class="modal__content"><p class="modal__title">Cet article vous est offert</p>
+<p>Pour lire gratuitement cet article réservé aux abonnés, connectez-vous</p><a class="button" href="https://secure.lemonde.fr/sfuser/connexion">Se connecter</a>
+<p>Vous n’êtes pas inscrit sur Le Monde ? <a href="https://secure.lemonde.fr/sfuser/register">Inscrivez-vous gratuitement</a></p></div></div>
+<article class="article__content">
+<p class="meta__authors">Par <a href="/signataires/lea-prati/">Léa Prati</a>, <a href="/signataires/elsa-delmas/">Elsa Delmas</a> et <a href="/signataires/lea-girardot/">Léa Girardot</a></p>
+<p class="article__status">Article réservé aux abonnés</p>
+${paragraphes(5)}
+<p class="article__paragraph">Il vous reste 91.83% de cet article à lire. La suite est réservée aux abonnés.</p>
+<p>Déjà abonné ? <a href="https://secure.lemonde.fr/sfuser/connexion">Se connecter</a></p>
+</article></section></main></body></html>`,
+  'https://www.lemonde.fr/les-decodeurs/article/2026/12/03/data-centers_6817826_4355771.html',
+);
+await check('Le Monde: a preview, from its first paragraph to the line that says how much is left', () => {
+  assert.equal(lemonde.preview, true);
+  assert.match(lemonde.texts[0], /^Paragraphe 1 :/);
+  assert.match(lemonde.texts.at(-1), /^Paragraphe 5 :/);
+});
+await check('Le Monde: without the box that asks you to sign in, or the authors as the line under the title', () => {
+  assert.ok(!lemonde.texts.some(text => /offert|connectez|abonnés|Léa Prati/.test(text)), lemonde.texts.find(text => /offert|connectez|abonnés|Léa Prati/.test(text)));
+  assert.doesNotMatch(lemonde.dek, /offert|connectez|Par|, et/);
+});
+
+// A sentence with links in it at the top is the piece itself.
+const linked = await extract(
+  `${head({ title: 'Two companies in court', site: 'Court Notes' })}
+<body><main><article><h1>Two companies in court</h1><p><a href="/apple">Apple</a> sued <a href="/google">Google</a>.</p>${paragraphs('Story', 6)}</article></main></body></html>`,
+  'https://court.example/two-companies',
+);
+await check('A short sentence of links at the top stays in the piece', () => {
+  assert.equal(linked.texts[0], 'Apple sued Google.');
+});
+
+// The Ethereum blog writes its description in Markdown.
+const markdown = await extract(
+  `${head({ title: 'Devcon 8 recap', site: 'Ethereum Foundation Blog', extra: '<meta name="description" content="*Thousands of builders* met in Mumbai for **four days**, and 5 * 3 talks ran at once.">' })}
+<body><main><article><h1>Devcon 8 recap</h1>${paragraphs('Recap', 6)}</article></main></body></html>`,
+  'https://blog.ethereum.org/en/2026/11/25/devcon-recap',
+);
+await check('A description in Markdown loses its stars, and only those', () => {
+  assert.equal(markdown.excerpt, 'Thousands of builders met in Mumbai for four days, and 5 * 3 talks ran at once.');
+});
+
+await check('Every result says whether it is a preview, as true or false', () => {
+  for (const found of [ars, strat, noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown]) assert.equal(typeof found.preview, 'boolean');
+});
+
+await browser.close();
+console.log(results.join('\n'));
+if (results.some(line => line.startsWith('✗'))) process.exit(1);

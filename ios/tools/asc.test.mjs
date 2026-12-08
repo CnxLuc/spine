@@ -48,7 +48,7 @@ function section(title) {
 /** A small App Store Connect, in memory: the part of it Spine's tool uses. */
 async function fakeAppStoreConnect(t, options = {}) {
   const db = {
-    bundleIds: [], capabilities: [], apps: [], builds: [], betaAppLocalizations: [], betaAppReviewDetails: [],
+    bundleIds: [], capabilities: [], devices: [], apps: [], builds: [], betaAppLocalizations: [], betaAppReviewDetails: [],
     betaBuildLocalizations: [], betaGroups: [], groupBuilds: {}, submissions: [],
   };
   // arrives: looks at the build list before the build shows up; processes: looks while it processes.
@@ -129,6 +129,12 @@ async function fakeAppStoreConnect(t, options = {}) {
       const capability = { type: 'bundleIdCapabilities', id: id('C'), attributes: body.data.attributes, bundleId: body.data.relationships.bundleId.data.id };
       db.capabilities.push(capability);
       return created(capability);
+    }],
+    ['GET', /^\/v1\/devices$/, (url) => page(url, db.devices.filter((d) => d.attributes.udid === url.searchParams.get('filter[udid]')))],
+    ['POST', /^\/v1\/devices$/, (url, body) => {
+      const item = { type: 'devices', id: id('D'), attributes: { ...body.data.attributes, status: 'ENABLED' } };
+      db.devices.push(item);
+      return created(item);
     }],
     ['GET', /^\/v1\/apps$/, (url) => page(url, db.apps.filter((a) => a.attributes.bundleId === url.searchParams.get('filter[bundleId]')))],
     ['GET', /^\/v1\/builds$/, (url) => {
@@ -292,6 +298,19 @@ test('ids explains an identifier another team holds', async (t) => {
   assert.equal(result.code, 1);
   assert.match(result.stderr, /Apple won't register com\.cnxluc\.spine for this team: An App ID with Identifier 'com\.cnxluc\.spine' is not available/);
   assert.match(result.stderr, /Choose another SPINE_ID in ios\/project\.yml/);
+});
+
+test('device registers an iPhone once', async (t) => {
+  const fake = await fakeAppStoreConnect(t);
+  const udid = '00008150-001A2B3C4D5E6F70';
+  const first = await run(['device', '--udid', udid, '--name', "Luc's iPhone"], fake);
+  assert.equal(first.code, 0, first.stderr);
+  assert.match(first.stdout, /Registered Luc's iPhone/);
+  assert.deepEqual(fake.db.devices.map((d) => d.attributes), [{ name: "Luc's iPhone", udid, platform: 'IOS', status: 'ENABLED' }]);
+  const again = await run(['device', '--udid', udid], fake);
+  assert.equal(again.code, 0, again.stderr);
+  assert.match(again.stdout, /Luc's iPhone is registered/);
+  assert.equal(fake.db.devices.length, 1);
 });
 
 test('app finds the record, or says it must be made on the website', async (t) => {
@@ -558,5 +577,5 @@ test('every request matches Apple\'s OpenAPI spec', { skip: !process.env.ASC_SPE
   }
   assert.deepEqual(problems, []);
   console.log(`Checked ${sent.length} requests, ${operations.size} operations: ${[...operations].sort().join(', ')}`);
-  assert.equal(operations.size, 22, 'every operation the tool uses was exercised');
+  assert.equal(operations.size, 24, 'every operation the tool uses was exercised');
 });

@@ -154,6 +154,7 @@ export class MobileReader {
     this.article = article;
     this.scroller.replaceChildren(article.root);
     this.titleEl = article.root.querySelector('.doc-title');
+    if (article.meta.preview) article.root.querySelector('.doc-foot')?.prepend(previewNote(article.meta));
     this.watchImages(article);
 
     this.outline = new TouchOutline(article, this);
@@ -549,11 +550,12 @@ export class MobileReader {
     this.updateDock();
   }
 
-  // Reading again, from the reader's own choice.
+  // Reading again, from the reader's own choice. The notes on the page stay
+  // until a new read can start: signed in, with the reader's agreement.
   read(force = true) {
     if (!this.article) return;
     this.analysis?.cancel();
-    if (force) {
+    if (force && this.access.ready && this.access.consent) {
       clearRuns(this.runs, this.article.root);
       this.runs = [];
       this.runKeys = null;
@@ -572,11 +574,12 @@ export class MobileReader {
     this.setAI('paused');
   }
 
-  // The app signed in, or the reader agreed: read now if it was waiting for that.
+  // The app signed in, or the reader agreed: read now if it was waiting for
+  // that, afresh if that's what the reader asked for.
   setAccess(access) {
     Object.assign(this.access, access);
     if (!this.article) return;
-    if (['no-key', 'consent'].includes(this.ai.state) && this.access.ready && this.access.consent) this.read(false);
+    if (['no-key', 'consent'].includes(this.ai.state) && this.access.ready && this.access.consent) this.read(Boolean(this.ai.force));
   }
 
   toast(message, options = {}) {
@@ -640,7 +643,8 @@ export class MobileReader {
     const fraction = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
     const total = this.lensMinutes(this.lens) ?? this.lensMinutes('read');
     const left = Math.max(0, Math.round(total * (1 - fraction)));
-    const finished = fraction > 0.985;
+    // The end of a preview isn't the end of the piece.
+    const finished = fraction > 0.985 && !this.article.meta.preview;
     const meter = `${Math.round(fraction * 100)}|${left}|${finished}`;
     if (meter === this.meter) return;
     this.meter = meter;
@@ -691,7 +695,10 @@ export class MobileReader {
 
   jump(index) {
     const section = this.article?.sections.find(s => s.index === index);
-    const target = section?.headingEl ?? section?.el;
+    // Its heading, unless the lens hides it, as every lens but Outline hides
+    // the chapters ChatGPT suggests: then the section's first words.
+    const heading = section?.headingEl;
+    const target = heading?.getClientRects().length ? heading : section?.el;
     if (!target) return;
     const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 16;
     this.quiet(900);
@@ -1028,6 +1035,20 @@ export class MobileReader {
       outline: Boolean(this.outline?.summaries.size),
     };
   }
+}
+
+// Where a piece the site keeps for subscribers stops: Spine has only what the
+// site shows everyone, and Safari, signed in, can share the rest.
+function previewNote(meta) {
+  const note = document.createElement('aside');
+  note.className = 'preview-note';
+  const label = document.createElement('span');
+  label.className = 'preview-note-label';
+  label.textContent = 'Only a preview';
+  const text = document.createElement('p');
+  text.textContent = `Spine has only the part of this piece that ${meta.siteName || meta.host} shows everyone. To read all of it, open it in Safari, sign in, then share it to Spine.`;
+  note.append(label, text);
+  return note;
 }
 
 // Finding the article in a page's HTML, for the app's library. Runs in its own
