@@ -5,11 +5,13 @@ import XCTest
 /// gives it anything. She goes through the first screens without signing in,
 /// opens the sample essay, tries each lens, changes how the page looks, finds
 /// the contents and the reading notes, and reads Settings. Last, still without
-/// an account, she asks ChatGPT to read the sample again.
+/// an account, she tries to have ChatGPT read the sample again.
 ///
 /// The tests run in order, each from a new install, as one first evening.
 /// Lines in ui-tests.log that start with ANA are this journey's notes; ANA TREE
 /// lines list what was on screen where the journey needed to learn a label.
+/// ANA CHECK lines say whether a problem the first testers found on
+/// 8 December is gone.
 final class FirstRunJourney: Journey {
     static let lensNames = ["Read", "Skim", "Supercut", "Outline"]
     /// The reader's text size before Ana changes it, put back at the end.
@@ -48,6 +50,11 @@ final class FirstRunJourney: Journey {
         shot("ChatGPT screen")
         inventory("ChatGPT screen")
         checkButtonsHaveNames("the ChatGPT screen")
+        // Before she's asked to sign in: Free can't be used, and the sample needs no account.
+        let free = staticText("ChatGPT Free can").exists
+        let sampleFree = staticText("sample essay works without signing in").exists
+        check("Nothing tells a ChatGPT Free user where she stands, on the ChatGPT screen", gone: free && sampleFree,
+              "Says ChatGPT Free can’t be used: \(free). Says the sample essay works without signing in: \(sampleFree).")
 
         // Before giving Spine anything, she reads what it does with her things.
         readPrivacyPolicy()
@@ -144,13 +151,23 @@ final class FirstRunJourney: Journey {
         shot("Settings")
         inventory("Settings")
         checkButtonsHaveNames("Settings")
+        let free = staticText("ChatGPT Free can").exists
+        check("Nothing tells a ChatGPT Free user where she stands, in Settings", gone: free,
+              "Settings says ChatGPT Free can’t be used: \(free).")
+        let switches = readSwitches()
+        // Under the switches, one sentence says what goes to ChatGPT.
+        let sending = staticText("Nothing goes to ChatGPT until you sign in")
+        var saidSending = sending.exists
         let last = element("Source code")
         for page in 1...6 {
             app.swipeUp(velocity: .slow)
             sleep(1)
             shot("Settings, further down \(page)")
+            saidSending = saidSending || sending.exists
             if last.exists, last.isHittable { break }
         }
+        check("Two Settings switches seem to contradict each other", gone: switches.clear && saidSending,
+              "\(switches.said) Settings says “Nothing goes to ChatGPT until you sign in”: \(saidSending).")
         inventory("Settings, at the bottom")
         let done = button("Done")
         if done.waitForExistence(timeout: 5) {
@@ -162,8 +179,9 @@ final class FirstRunJourney: Journey {
         }
     }
 
-    /// Without an account, she asks ChatGPT to read the sample again, says
-    /// not now, and opens the sample once more.
+    /// Without an account, she looks in the reading notes for a way to have
+    /// ChatGPT read the sample again, and says not now if one asks her to sign
+    /// in. Then Supercut, and the sample opened once more.
     @MainActor
     func test4_AsksChatGPTToReadTheSampleWithoutAnAccount() throws {
         defer { putBackAsFound() }
@@ -177,38 +195,49 @@ final class FirstRunJourney: Journey {
         }
         sleep(1)
         shot("reading notes, signed out")
-        let again = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "read again")).firstMatch
+        checkCredit()
+        // For the sample, the button says "Ask ChatGPT to read it".
+        let again = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Ask ChatGPT to read")).firstMatch
         if again.waitForExistence(timeout: 3), !again.isHittable {
             pullUpSheet()
         }
-        guard again.exists, again.isHittable else {
+        let offered = again.exists && again.isHittable
+        check("Ask ChatGPT to read again is offered to a signed-out reader", gone: !offered,
+              offered ? "The reading notes offer “\(again.label)”." : "The reading notes offer no Ask ChatGPT to read it or read again.")
+        let kept: Bool
+        if offered {
+            again.tap()
+            sleep(3)
+            shot("after asking ChatGPT to read again")
+            note("After asking ChatGPT to read again: \(glance().summary)")
+
+            // Not now, on the card that asks her to sign in.
+            let notNow = button("Not now")
+            if notNow.waitForExistence(timeout: 5) {
+                notNow.tap()
+                sleep(2)
+                shot("after Not now")
+                note("After Not now: \(glance().summary)")
+            } else {
+                note("Nothing on the page offered Not now")
+                shot("no Not now")
+                inventory("no Not now")
+            }
+            // Signed out, asking again starts nothing, so the sample keeps its notes.
+            kept = expectNotes(after: "asking ChatGPT to read again while signed out")
+        } else {
             note("No Ask ChatGPT to read again for a signed-out reader")
             shot("reading notes, no read again")
             inventory("reading notes, no read again")
             closeSheet(marker, name: "the reading notes")
-            return
+            kept = expectNotes(after: "closing the reading notes, signed out")
         }
-        again.tap()
-        sleep(3)
-        shot("after asking ChatGPT to read again")
-        note("After asking ChatGPT to read again: \(glance().summary)")
-
-        // Not now, on the card that asks her to sign in.
-        let notNow = button("Not now")
-        if notNow.waitForExistence(timeout: 5) {
-            notNow.tap()
-            sleep(2)
-            shot("after Not now")
-            note("After Not now: \(glance().summary)")
-        } else {
-            note("Nothing on the page offered Not now")
-            shot("no Not now")
-            inventory("no Not now")
-        }
+        check("The sample loses its lenses after the reading notes, signed out", gone: kept,
+              "After the reading notes: \(glance().summary)")
 
         // Supercut, now: does it still work, or does it ask?
         tapLens("Supercut")
-        shot("Supercut after asking")
+        shot(offered ? "Supercut after asking" : "Supercut after the reading notes")
         let sheet = notesMarker()
         if sheet.waitForExistence(timeout: 2) {
             inventory("the sheet from Supercut")
@@ -243,6 +272,10 @@ final class FirstRunJourney: Journey {
         let words = safari.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "collects no data")).firstMatch
         let loaded = opened && words.waitForExistence(timeout: 30)
         note("The privacy policy's words showed in Safari: \(loaded)")
+        if loaded {
+            let others = safari.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Claude Code")).firstMatch.exists
+            note("The privacy policy in Safari, which the site serves from main, names Claude Code: \(others)")
+        }
         sleep(1)
         shot("privacy policy")
         if loaded {
@@ -256,6 +289,29 @@ final class FirstRunJourney: Journey {
             inventory("after the privacy policy")
         }
         sleep(1)
+        readBranchPolicy()
+    }
+
+    /// The policy as this branch has it. The link opens the site, which shows
+    /// main's copy until this branch merges, so the journey reads the file in
+    /// the checkout too.
+    private func readBranchPolicy() {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let file = root.appendingPathComponent("docs/privacy.html")
+        guard let html = try? String(contentsOf: file, encoding: .utf8) else {
+            return note("Couldn't read this branch's docs/privacy.html at \(file.path)")
+        }
+        // The iPhone app's part: from its heading to the next one.
+        guard let start = html.range(of: "id=\"iphone\"") else {
+            return check("The privacy policy names readers the iPhone app doesn't offer, in this branch's docs/privacy.html", gone: false,
+                         "It has no part for Spine for iPhone.")
+        }
+        let rest = html[start.upperBound...]
+        let part = String(rest[..<(rest.range(of: "<h2")?.lowerBound ?? rest.endIndex)])
+        let others = ["Claude", "Codex", "Anthropic", "connector"].filter { part.contains($0) }
+        let onlyChatGPT = part.contains("It reads only with ChatGPT")
+        check("The privacy policy names readers the iPhone app doesn't offer, in this branch's docs/privacy.html", gone: onlyChatGPT && others.isEmpty,
+              "Its Spine for iPhone part says “It reads only with ChatGPT”: \(onlyChatGPT). It names \(others.isEmpty ? "no other reader" : others.joined(separator: ", ")).")
     }
 
     /// In Skim, a tap on a faded paragraph, then another on the same place.
@@ -364,7 +420,8 @@ final class FirstRunJourney: Journey {
     }
 
     /// Partway into the essay, a chapter chosen from the contents in Skim; then
-    /// another in Outline, where chapters show their headings.
+    /// another in Outline, where chapters show their headings; then the next
+    /// ones in Supercut and Read, which hide those headings as Skim does.
     @MainActor
     private func useContents() {
         scrollPage(by: 0.5)
@@ -376,6 +433,10 @@ final class FirstRunJourney: Journey {
         guard chooseChapter("Who is the Trustee?", landsOn: "The magnetism", in: "Skim") else { return }
         tapLens("Outline")
         chooseChapter("We must go alone", landsOn: "We must go alone", in: "Outline")
+        tapLens("Supercut")
+        chooseChapter("Prayers, regrets and creeds", landsOn: "It is easy to see", in: "Supercut")
+        tapLens("Read")
+        chooseChapter("Insist on yourself; never imitate", landsOn: "It is for want of self-culture", in: "Read")
     }
 
     /// The contents, from the More menu, and a chapter chosen there. Says
@@ -406,6 +467,9 @@ final class FirstRunJourney: Journey {
         }
         sleep(1)
         shot("contents, in \(lensName)")
+        // VoiceOver reads the whole row. The first testers heard “Chapter ChatGPT suggested”.
+        check("The contents tell VoiceOver that ChatGPT suggested the sample's chapters", gone: !chapter.label.contains("ChatGPT suggested"),
+              "VoiceOver reads “\(title)” as “\(chapter.label.prefix(70))…”.")
         if !chapter.isHittable {
             pullUpSheet()
             shot("contents, pulled up, in \(lensName)")
@@ -422,6 +486,8 @@ final class FirstRunJourney: Journey {
             $0.type == .staticText && $0.label.hasPrefix(words) && $0.frame.minY > 60 && $0.frame.minY < 420
         }
         note("In \(lensName), after choosing “\(title)” in the contents, the first line on screen: \(firstLineOnScreen()); “\(words)” near the top: \(landed)")
+        check("Choosing a chapter in Contents doesn't go to it, in \(lensName)", gone: landed,
+              "After choosing “\(title)”, “\(words)” near the top: \(landed).")
         return true
     }
 
@@ -441,6 +507,7 @@ final class FirstRunJourney: Journey {
         sleep(1)
         shot("reading notes, \(moment)")
         inventory("reading notes")
+        checkCredit()
         pullUpSheet()
         shot("reading notes, pulled up")
         closeSheet(marker, name: "the reading notes")
@@ -664,15 +731,64 @@ final class FirstRunJourney: Journey {
         return (lenses, "lenses [\(bar)] status [\(lines.joined(separator: " | "))]")
     }
 
-    /// The sample's notes came with it: every lens has its reading time.
+    /// The sample's notes came with it: every lens has its reading time, said
+    /// as “1 minute” or “15 minutes”.
     @MainActor
-    private func expectNotes(after moment: String) {
+    @discardableResult
+    private func expectNotes(after moment: String) -> Bool {
         let view = glance()
         note("After \(moment): \(view.summary)")
+        var all = true
         for name in Self.lensNames {
             let value = view.lenses[name] ?? "missing"
-            XCTAssertTrue(value.contains("minutes"), "After \(moment), \(name) shows no reading time: \(value)")
+            let timed = value.contains("minute")
+            XCTAssertTrue(timed, "After \(moment), \(name) shows no reading time: \(value)")
+            all = all && timed
         }
+        return all
+    }
+
+    /// The words on screen outside the page: sheets, cards and bars.
+    @MainActor
+    private func textsOutsidePage() -> [String] {
+        guard let root = try? app.snapshot() else { return [] }
+        var texts: [String] = []
+        func visit(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .webView { return }
+            if node.elementType == .staticText, !node.label.isEmpty { texts.append(node.label) }
+            for child in node.children { visit(child) }
+        }
+        visit(root)
+        return texts
+    }
+
+    /// Who the open reading notes say wrote the sample's notes. The first
+    /// testers read “Read by Claude Opus 5.5” in an app where ChatGPT reads.
+    @MainActor
+    private func checkCredit() {
+        let lines = textsOutsidePage()
+        let credit = lines.filter { $0.hasPrefix("Notes") || $0.hasPrefix("Read by") || $0.hasPrefix("This essay") }
+        let claude = lines.filter { $0.localizedCaseInsensitiveContains("Claude") }
+        check("The reading notes credit the sample's notes to Claude, not ChatGPT", gone: claude.isEmpty,
+              "The notes say \(credit.isEmpty ? "nothing about who wrote them" : credit.map { "“\($0)”" }.joined(separator: " ")). Lines naming Claude: \(claude.isEmpty ? "none" : claude.joined(separator: " | ")).")
+    }
+
+    /// The two ChatGPT switches in Settings, in the order they show. They're
+    /// clear when sending comes first and reading can't be on while sending
+    /// is off.
+    @MainActor
+    private func readSwitches() -> (clear: Bool, said: String) {
+        let send = app.switches.matching(NSPredicate(format: "label == %@", "Send articles to ChatGPT")).firstMatch
+        let read = app.switches.matching(NSPredicate(format: "label == %@", "Read with ChatGPT when I open an article")).firstMatch
+        guard send.waitForExistence(timeout: 5), read.exists else {
+            return (false, "Settings is missing a ChatGPT switch: Send articles \(send.exists), Read with ChatGPT \(read.exists).")
+        }
+        func isOn(_ toggle: XCUIElement) -> Bool { String(describing: toggle.value ?? "") == "1" }
+        func state(_ toggle: XCUIElement) -> String {
+            "\(isOn(toggle) ? "on" : "off")\(toggle.isEnabled ? "" : " and greyed out") at y \(Int(toggle.frame.minY))"
+        }
+        let clear = send.frame.minY < read.frame.minY && (isOn(send) || !isOn(read) || !read.isEnabled)
+        return (clear, "“Send articles to ChatGPT” is \(state(send)). “Read with ChatGPT when I open an article” is \(state(read)).")
     }
 
     /// Everything on screen outside the page, and the buttons and some text
@@ -732,6 +848,13 @@ final class FirstRunJourney: Journey {
     /// A line in ui-tests.log, with the time, to match the stand-ins' logs.
     private func note(_ text: String) {
         print("ANA \(Date().formatted(.iso8601)): \(text)")
+    }
+
+    /// A problem the first testers found on 8 December, looked at again. Its
+    /// ANA CHECK line says plainly whether it's gone, and the test fails if not.
+    private func check(_ problem: String, gone: Bool, _ evidence: String) {
+        print("ANA CHECK \(problem): \(gone ? "gone" : "still there"). \(evidence)")
+        XCTAssertTrue(gone, "\(problem): still there. \(evidence)")
     }
 
     private static func typeName(_ type: XCUIElement.ElementType) -> String {
