@@ -2,8 +2,9 @@ import XCTest
 
 /// Dan reads a lot and keeps many articles in Spine. One evening he sends it
 /// six at once and watches them arrive, reads one halfway and comes back to
-/// it, reads another to the end to see what comes next, tidies the library,
-/// and opens Spine again to check it kept everything.
+/// it, reads another to the end to see what comes next, reads a third whose
+/// site keeps most of it for subscribers, tidies the library, and opens Spine
+/// again to check it kept everything.
 ///
 /// The tests run in order, as one evening: each picks up the library the one
 /// before it left. The last one empties the simulator again, as the tests
@@ -21,7 +22,10 @@ final class LibraryJourney: Journey {
 
     /// Words that pick out a row, by its site or its title.
     static let halfwayPick = ["Noahpinion", "hitting a wall", "Humanity"]
-    static let endPick = ["Ars Technica", "Pentagon", "space weapon"]
+    /// The piece Spine had to read in its hidden browser.
+    static let endPick = ["Le Monde", "lemonde", "data centers", "accaparer"]
+    /// A piece whose site keeps most of it for subscribers.
+    static let teaserPick = ["Stratechery", "re:Invent", "Structural Security"]
     static let deletePick = ["LessWrong", "Cat-Belling", "cat belling", "FDT"]
     static let sample = "Self-Reliance"
     static let lensNames = ["Read", "Skim", "Supercut", "Outline"]
@@ -61,9 +65,6 @@ final class LibraryJourney: Journey {
         listSwipeUp()
         while findingCount() > 0, Date().timeIntervalSince(opened) < 130 { sleep(3) }
         shot("further down the library")
-        for label in visibleRows() where !seen.contains(label) { seen.append(label) }
-        listSwipeUp()
-        shot("the bottom of the library")
         for label in visibleRows() where !seen.contains(label) { seen.append(label) }
         note("Every row, top to bottom, \(seconds(since: opened)) s after opening:\n" + seen.joined(separator: "\n"))
 
@@ -181,46 +182,52 @@ final class LibraryJourney: Journey {
         note("At the end: \(end.summary)")
         XCTAssertTrue(end.meter?.hasPrefix("Finished") == true, "The top bar doesn't say Finished at the end: \(end.meter ?? "no meter")")
 
-        // He turns the phone on its side, as he would lying down.
-        tryLandscape("the phone on its side")
-
         // What comes next.
-        let upNext = app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "up next")).firstMatch
-        if upNext.waitForExistence(timeout: 3) {
-            note("Up next: \(upNext.label)")
-            upNext.tap()
-            if waitForReader() {
-                let picked = staticText(containing: "Picked up where you left off").waitForExistence(timeout: 4)
-                shot("Up next opens")
-                note("Up next opened: \(page().summary); said it picked up: \(picked)")
-            } else {
-                shot("Up next didn't open")
-                XCTFail("Up next didn't open an article")
-            }
-        } else {
+        let upNext = upNextButton()
+        guard upNext.waitForExistence(timeout: 3) else {
             XCTFail("Nothing comes next at the end of the article")
             note("The page's last buttons: \(app.webViews.firstMatch.buttons.allElementsBoundByIndex.suffix(8).map(\.label))")
+            goBack()
+            return
+        }
+        note("Up next: \(upNext.label)")
+        upNext.tap()
+        // The word that it picked up his place shows for a few seconds only.
+        let picked = staticText(containing: "Picked up where you left off").waitForExistence(timeout: 10)
+        shot("Up next opens")
+        guard waitForReader() else {
+            XCTFail("Up next didn't open an article")
+            goBack()
+            return
+        }
+        note("Up next opened: \(page().summary); said it picked up: \(picked)")
+        XCTAssertTrue(picked, "No word that it picked up where he left off")
+
+        // He reads that one to the end too.
+        let second = scrollToTheEnd()
+        sleep(1)
+        shot("the end of the next one")
+        note("At the end of the next one: \(second.summary)")
+        let then = upNextButton()
+        if then.waitForExistence(timeout: 3) {
+            if !then.isHittable {
+                app.webViews.firstMatch.swipeUp()
+                sleep(1)
+            }
+            shot("what comes after it")
+            note("Up next after it: \(then.label)")
+        } else {
+            note("Nothing comes next after it")
         }
 
-        // He reads on a little, then swipes back from the edge with the bars hidden.
-        app.webViews.firstMatch.swipeUp()
-        sleep(1)
-        shot("reading on, the bars step aside")
-        note("Reading on: \(page().summary)")
-        swipeFromTheEdge()
-        let back = addButton.waitForExistence(timeout: 8) && addButton.isHittable
-        note("A swipe from the edge, with the bars hidden, went back to the library: \(back)")
-        if !back {
-            shot("the swipe from the edge did nothing")
-            goBack()
-        }
-        sleep(1)
-        shot("library after finishing one")
+        goBack()
+        shot("library after finishing two")
         note("Library: \(visibleRows())")
 
-        // The one he finished.
+        // The ones he finished.
         let finished = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Finished ·")).firstMatch
         if scrollTo(finished) {
+            note("The finished section: \(finished.label)")
             finished.tap()
             sleep(1)
             listSwipeUp()
@@ -228,12 +235,39 @@ final class LibraryJourney: Journey {
             note("With the finished pieces: \(visibleRows())")
         } else {
             shot("no finished section")
-            XCTFail("No Finished section after reading one to the end")
+            XCTFail("No Finished section after reading two to the end")
         }
     }
 
     @MainActor
-    func testD_TidiesUpAndOpensSpineAgain() throws {
+    func testD_ReadsOneKeptForSubscribers() throws {
+        launch(reset: false)
+        XCTAssertTrue(addButton.waitForExistence(timeout: 30), "The library never showed")
+        sleep(1)
+        shot("library")
+        guard let found = findRow(preferring: Self.teaserPick, avoiding: [Self.halfwayKey]) else {
+            XCTFail("No article was ready to read")
+            return
+        }
+        note("Opening, to read through: \(found.row.label)")
+        found.row.tap()
+        guard waitForReader() else {
+            shot("the article doesn't open")
+            XCTFail("The article didn't open")
+            return
+        }
+        sleep(2)
+        shot("the third article opens")
+        note("Opened: \(page().summary)")
+        let end = scrollToTheEnd()
+        sleep(1)
+        shot("the end of the third article")
+        note("At the end: \(end.summary)")
+        goBack()
+    }
+
+    @MainActor
+    func testE_TidiesUpAndOpensSpineAgain() throws {
         launch(reset: false)
         XCTAssertTrue(addButton.waitForExistence(timeout: 30), "The library never showed")
         sleep(1)
@@ -250,9 +284,13 @@ final class LibraryJourney: Journey {
             if offered { undo.tap() } else { XCTFail("No Undo after deleting") }
             sleep(1)
             shot("after Undo")
-            let restored = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", key)).firstMatch.waitForExistence(timeout: 3)
-            XCTAssertTrue(restored, "Undo didn't bring “\(key)” back")
-            note("After Undo: \(visibleRows())")
+            note("After Undo, on screen: \(visibleRows())")
+            // Where it went: he looks down the list for it.
+            let rows = allRows(shooting: "after Undo")
+            let place = rows.firstIndex { $0.localizedCaseInsensitiveContains(key) }
+            note("After Undo, the whole list:\n" + rows.joined(separator: "\n"))
+            note("“\(key)” is back at row \(place.map { String($0 + 1) } ?? "none") of \(rows.count)")
+            XCTAssertNotNil(place, "Undo didn't bring “\(key)” back")
         } else {
             XCTFail("No article to delete")
         }
@@ -415,6 +453,12 @@ final class LibraryJourney: Journey {
     }
 
     // MARK: The reader
+
+    /// The card at the foot of an article that opens the next one.
+    @MainActor
+    func upNextButton() -> XCUIElement {
+        app.webViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "up next")).firstMatch
+    }
 
     @MainActor
     var backButton: XCUIElement {
