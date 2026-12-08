@@ -23,7 +23,13 @@ const INLINE = new Set(
 const BLOCKISH = 'p,div,section,article,main,ul,ol,li,h1,h2,h3,h4,h5,h6,blockquote,pre,figure,table,hr,dl,picture,video,header,footer,details';
 const TOOLTIP = 'div, p, aside, [class*="tooltip"], [class*="popover"], [class*="footnote-content"], [class*="footnote-text"]';
 const READ_TIME = /^\d+\s*(min|minute)s?\s*(read|reading)?$/i;
-const JUNK = /^(advertisement|sponsored|share( this( article| story| post)?)?|subscribe( now)?|sign up( now)?|read more|related( articles| stories)?|continue reading|follow us|click to share|loading\.*)$/i;
+const JUNK = /^(advertisement|sponsored|share( this( article| story| post)?)?|subscribe( now)?|sign up( now)?|read more|related( articles| stories)?|continue reading|follow us|click to share|loading\.*|subscribers? only|article réservé aux abonnés)$/i;
+// The line where a site stops the part of a piece it shows everyone and offers
+// the rest to subscribers, as Stratechery, Substack and Le Monde do. Only a
+// short block counts, so an article that quotes such a line reads on.
+const PAYWALL = /subscri(be|ption).* for full access|(subscribe|sign up|sign in|log in)( now)? to (continue|keep) reading|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article/i;
+// Where a box laid over the piece sends you: signing in or subscribing.
+const SIGN_IN = /log-?in|sign-?in|sign-?up|register|subscribe|connexion|abonn/i;
 
 const make = (tag, attrs = {}) => {
   const element = document.createElement(tag);
@@ -231,6 +237,26 @@ function bestContainer(doc) {
   return most >= 150 ? best : null;
 }
 
+// Boxes a page lays over the piece to ask you to sign in or subscribe, like Le
+// Monde's "Cet article vous est offert": a few words and a link to sign in.
+function dropPrompts(root) {
+  for (const box of root.querySelectorAll('[class*="modal" i], [id*="modal" i], [role="dialog"], [aria-modal="true"]')) {
+    if (wordCount(box.textContent) >= 80) continue;
+    if ([...box.querySelectorAll('a[href]')].some(link => SIGN_IN.test(link.getAttribute('href')))) box.remove();
+  }
+}
+
+// How many words the page says the piece has, when it gives one count: in its
+// structured data, or in its scripts, as Substack does. A page that gives
+// several, like a forum with a count for each comment, says nothing reliable.
+function declaredWords(doc) {
+  const counts = new Set();
+  for (const script of doc.querySelectorAll('script')) {
+    for (const match of script.textContent.matchAll(/\\?"wordcount\\?"\s*:\s*\\?"?(\d+)/gi)) counts.add(Number(match[1]));
+  }
+  return counts.size === 1 ? [...counts][0] : null;
+}
+
 // Readability on just one part of the page, with the page's head for its title
 // and metadata.
 function readPart(doc, element) {
@@ -241,12 +267,14 @@ function readPart(doc, element) {
   part.body.append(article);
   wakeImages(part);
   freeHeadings(part);
+  dropPrompts(part);
   try {
     const parsed = new Readability(part, { charThreshold: 200, keepClasses: true, serializer: node => node }).parse();
     if (parsed?.content && paragraphWords(parsed.content) >= paragraphWords(element) * 0.6) return parsed;
   } catch {}
   // Readability cleaned away too much: keep the part as the page has it.
   const raw = copyOf(element, part);
+  dropPrompts(raw);
   return { content: raw, title: doc.title };
 }
 
@@ -896,6 +924,7 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   clone.getElementById(HOST_ID)?.remove();
   wakeImages(clone);
   freeHeadings(clone);
+  dropPrompts(clone);
   let parsed = null;
   try {
     // The content comes back as an element, not HTML: parsing HTML again would
@@ -944,13 +973,21 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   cleanTitle(meta, doc);
   const rebuilder = new Rebuilder(base, page.href);
   let blocks = rebuilder.blocks(root);
+  // A piece the site keeps for subscribers: Spine keeps the part it shows
+  // everyone, without the line that stops it or the offer after it.
+  const paywall = blocks.findIndex(block => wordCount(block.textContent) <= 30 && PAYWALL.test(squash(block.textContent)));
+  if (paywall > -1) blocks = blocks.slice(0, paywall);
   blocks = tidy(blocks, meta);
   blocks = lift(blocks, meta);
   const words = blocks.reduce(
     (sum, block) => sum + (/^(P|UL|OL|BLOCKQUOTE)$/.test(block.nodeName) ? wordCount(block.textContent) : 0),
     0,
   );
-  if (!force && words < 80) return null;
+  // Only a preview: the site says where it stops, or Spine has well short of
+  // the words the page says the piece has.
+  const declared = declaredWords(doc);
+  meta.preview = paywall > -1 || Boolean(declared && words < declared * 0.6 && declared - words >= 200);
+  if (!force && words < (meta.preview ? 20 : 80)) return null;
   return { meta, blocks, words };
 }
 
@@ -1042,13 +1079,16 @@ function lift(blocks, meta) {
   while (at < Math.min(blocks.length, 4)) {
     const block = blocks[at];
     if (block.nodeName !== 'P' || block.querySelector('img')) break;
-    // Short links here are navigation, like "See all posts".
+    // Short links here are navigation, like "See all posts", or the authors,
+    // like "Par Léa Prati et Elsa Delmas": the header has those already. A
+    // sentence with links in it is the piece itself.
     const links = [...block.querySelectorAll('a')];
     if (links.some(link => wordCount(link.textContent) > 4)) break;
     const bare = block.cloneNode(true);
     for (const link of bare.querySelectorAll('a')) link.remove();
     const text = squash(bare.textContent);
-    if (!text && links.length) {
+    const linked = links.reduce((sum, link) => sum + wordCount(link.textContent), 0);
+    if (links.length && (!text || (!/[.!?…]$/.test(text) && linked >= wordCount(text)))) {
       at++;
       continue;
     }
