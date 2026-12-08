@@ -55,6 +55,7 @@ class TouchOutline extends Outline {
     const body = section.body;
     const from = body.getBoundingClientRect().height;
     super.open(section);
+    this.hide();
     if (reduceMotion.matches) return;
     const to = body.scrollHeight;
     if (to - from < 40) return;
@@ -77,6 +78,7 @@ class TouchOutline extends Outline {
   // A finger needs to know what the note opens: the section, and how long it is.
   set(index, summary) {
     super.set(index, summary);
+    this.hide();
     const section = this.article.sections[index];
     const pill = section?.callout.querySelector('.callout-pill');
     if (!pill || !summary) return;
@@ -88,8 +90,26 @@ class TouchOutline extends Outline {
   fold(section) {
     section.el.classList.remove('open');
     section.callout.setAttribute('aria-expanded', 'false');
+    this.hide();
     this.place();
     native.post('haptic', { style: 'soft' });
+  }
+
+  foldAll() {
+    super.foldAll();
+    this.hide();
+  }
+
+  // VoiceOver reads only what shows. In the outline a folded section shows its
+  // heading and note, so the text under the note is hidden from VoiceOver until
+  // the section opens. Notes and references are left alone: the outline folds
+  // them out of sight whole, and a footnote opens them without it.
+  hide() {
+    for (const section of this.article.sections) {
+      const folded = this.active() && !section.back && section.el.matches('.foldable:not(.open)');
+      if (folded) section.body.setAttribute('aria-hidden', 'true');
+      else section.body.removeAttribute('aria-hidden');
+    }
   }
 }
 
@@ -277,6 +297,7 @@ export class MobileReader {
     this.root.dataset.lens = lens;
     for (const block of this.article?.root.querySelectorAll('.tb.lit') ?? []) block.classList.remove('lit');
     if (lens === 'outline') this.outline?.foldAll();
+    else this.outline?.hide();
     this.updateSkim();
     if (keep) {
       this.restoreAnchor(keep);
@@ -611,6 +632,7 @@ export class MobileReader {
       this.setKeys([]);
       this.outline.summaries.clear();
       for (const section of this.article.sections) section.el.classList.remove('foldable', 'open');
+      this.outline.hide();
       this.savedNotes = null;
     }
     const analysis = (this.analysis = new Analysis(this));
