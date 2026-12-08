@@ -100,15 +100,69 @@ final class SpineTests: XCTestCase {
         }
     }
 
+    /// Once OpenAI has turned the plan down, the line above the lenses offers
+    /// no reading either. Before ChatGPT reads and for a short piece, it shows
+    /// what it shows for the refusal itself: the card until the reader puts
+    /// it away, then a quiet line (TroubleJourney c, polish review).
+    func testTheReaderOffersNoReadingOnAPlanOpenAITurnedDown() async throws {
+        let eligible = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture))
+        for seen in [false, true] {
+            let refused = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture,
+                                                       planRefused: true, refusalSeen: seen))
+            let refusal = try await status(AIStatus(state: "error", code: "chatgpt-plan"), refused)
+            for state in ["consent", "short"] {
+                let offered = try await status(AIStatus(state: state, words: 120), refused)
+                XCTAssertEqual(differences(offered, refusal), 0, "The \(state) line offers reading on a plan OpenAI turned down (card put away: \(seen))")
+                // The pictures hold the line: a plan that can read is offered it.
+                let offeredToEligible = try await status(AIStatus(state: state, words: 120), eligible)
+                XCTAssertGreaterThan(differences(offeredToEligible, refusal), 300, "The \(state) line wasn’t drawn")
+            }
+        }
+    }
+
+    /// Once OpenAI has turned the plan down, Settings' switches for sending
+    /// articles to ChatGPT read off and can't be changed, whatever they were:
+    /// Spine sends nothing on that plan (TroubleJourney c, 8B68E137).
+    func testSettingsSendNothingOnAPlanOpenAITurnedDown() async throws {
+        let consent = AppGroup.defaults.object(forKey: "consent")
+        defer { AppGroup.defaults.set(consent, forKey: "consent") }
+        func settings(consent: Bool, refused: Bool) async throws -> CGImage {
+            AppGroup.defaults.set(consent, forKey: "consent")
+            let account = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture,
+                                                       planRefused: refused))
+            return try await picture(SettingsView().environment(account))
+        }
+        let on = try await settings(consent: true, refused: true)
+        let off = try await settings(consent: false, refused: true)
+        XCTAssertEqual(differences(on, off), 0, "Settings offers to send articles on a plan OpenAI turned down")
+        // The pictures hold the switches: on a plan that can read, they change.
+        let eligibleOn = try await settings(consent: true, refused: false)
+        let eligibleOff = try await settings(consent: false, refused: false)
+        XCTAssertGreaterThan(differences(eligibleOn, eligibleOff), 300, "The switches weren’t drawn")
+    }
+
+    /// The line above the lenses, at the foot of a window.
+    private func status(_ ai: AIStatus, _ account: ChatGPTAccount) async throws -> CGImage {
+        try await picture(VStack {
+            Spacer()
+            ReaderStatus(ai: ai, signingIn: false, onSignIn: {}, onRead: { _ in }, onConsent: {}, onLater: {})
+                .padding(16)
+        }
+        .environment(account))
+    }
+
     /// The reading notes as the phone draws them, filling a window.
     private func notes(_ ai: AIStatus, _ account: ChatGPTAccount) async throws -> CGImage {
+        try await picture(NotesSheet(ai: ai, lens: .read, onSignIn: {}, onRead: { _ in }, onConsent: {}, onStop: {}, onToggleAll: {})
+            .environment(account))
+    }
+
+    /// A view as the phone draws it, filling a window.
+    private func picture(_ view: some View) async throws -> CGImage {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        window.rootViewController = UIHostingController(rootView: NotesSheet(ai: ai, lens: .read, onSignIn: {}, onRead: { _ in },
-                                                                             onConsent: {}, onStop: {}, onToggleAll: {})
-            .environment(ReaderSettings.shared)
-            .environment(account))
+        window.rootViewController = UIHostingController(rootView: view.environment(ReaderSettings.shared))
         window.isHidden = false
         defer { window.isHidden = true }
         try await Task.sleep(for: .milliseconds(300))
@@ -315,6 +369,18 @@ final class SpineTests: XCTestCase {
         XCTAssertEqual(Minutes.spoken(1), "1 minute")
         XCTAssertEqual(Minutes.spoken(0), "0 minutes")
         XCTAssertEqual(Minutes.spoken(15), "15 minutes")
+    }
+
+    /// Once OpenAI has turned the plan down, VoiceOver says why Skim,
+    /// Supercut and Outline have no time, not “Not available yet”, which
+    /// waits for something that won't come (TroubleJourney c, log 1085).
+    func testALensSaysItNeedsAnotherPlanOnceOpenAITurnedItDown() {
+        let none = LensInfo(unavailable: true)
+        XCTAssertEqual(LensBar.spoken(none, planRefused: true), "Needs ChatGPT Plus or Pro")
+        XCTAssertEqual(LensBar.spoken(none, planRefused: false), "Not available yet")
+        XCTAssertEqual(LensBar.spoken(LensInfo(waiting: true), planRefused: false), "Getting ready")
+        // Notes saved before still give their times.
+        XCTAssertEqual(LensBar.spoken(LensInfo(minutes: 4), planRefused: true), "4 minutes")
     }
 
     /// The DER Spine builds from a JWK must be the key Security itself writes.

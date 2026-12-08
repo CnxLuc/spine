@@ -80,10 +80,13 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    // Sending comes first: reading when you open an article needs it.
-                    Toggle("Send articles to ChatGPT", isOn: $consent)
-                    Toggle("Read with ChatGPT when I open an article", isOn: $settings.autoRead)
-                        .disabled(!consent)
+                    // Sending comes first: reading when you open an article
+                    // needs it. On a plan OpenAI turned down, both are off.
+                    let refused = account.planRefused
+                    Toggle("Send articles to ChatGPT", isOn: refused ? .constant(false) : $consent)
+                        .disabled(refused)
+                    Toggle("Read with ChatGPT when I open an article", isOn: refused ? .constant(false) : $settings.autoRead)
+                        .disabled(!consent || refused)
                     Picker("Start in", selection: $settings.lens) {
                         ForEach(Lens.allCases) { lens in Text(lens.label).tag(lens) }
                     }
