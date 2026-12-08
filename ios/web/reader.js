@@ -926,7 +926,7 @@ export class MobileReader {
     // The person chose where to go: a short last chapter is the end, read.
     this.placed = false;
     debug(`jump ${index} from y ${Math.round(scrollY)} to ${Math.round(top)} max ${debugMax()}`);
-    window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+    window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
     debugScrolls = 6;
     debugLater('jump', this);
   }
@@ -935,7 +935,7 @@ export class MobileReader {
     this.quiet(900);
     // The person chose to start over: the top bar says what's left again.
     this.placed = false;
-    window.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
   /* Scrolling */
