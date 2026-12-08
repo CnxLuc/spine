@@ -5,8 +5,13 @@
 //
 // The piece here ends with a long list of notes, which Outline folds to its
 // heading: from that heading in Read, changing to Outline leaves the reader
-// nowhere to put the page but its very end. The sample essay is checked too,
-// from the chapter where the first testers met "Finished".
+// nowhere to put the page but its very end. There, a picture that fails to
+// load long after the change shrinks the page, and the browser pins it to its
+// new end: that isn't the person scrolling either. The sample essay is
+// checked too, from the chapter where the first testers met "Finished", and,
+// with Dario Amodei's essay (dario.mjs), from bulleted chapters at the
+// largest reading sizes, where a list indents its text far in, and from the
+// footnotes at the end, which have no sentences.
 //
 //   node ios/web/build.mjs --dev && node ios/web/test/lens-finish.mjs
 import assert from 'node:assert/strict';
@@ -14,6 +19,7 @@ import { webkit } from 'playwright';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dario } from './dario.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const web = resolve(here, '../../Spine/Web');
@@ -41,14 +47,20 @@ const sections = [
   ]],
 ];
 const notes = Array.from({ length: 14 }, (_, i) => `County archive, harbour board papers, box ${i + 3}, folder ${i + 11}: letters and accounts for the year ${1921 + i}.`);
-const html = `<!doctype html>
+const piece = extra => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>The keeper's questions</title>
 <meta property="og:site_name" content="Harbour Notes"></head><body><main><article>
 <h1>The keeper's questions</h1>
 ${sections.map(([heading, paragraphs]) => `<h2>${heading}</h2>\n${paragraphs.map(text => `<p>${text}</p>`).join('\n')}`).join('\n')}
+${extra}
 <h2>Notes</h2>
 <ol>${notes.map(text => `<li>${text}</li>`).join('')}</ol>
 </article></main></body></html>`;
+const html = piece('');
+// The same piece with a picture before the notes, in a section with no note,
+// so the outline shows it whole.
+const picture = 'https://harbour.example/lamp-room.jpg';
+const pictured = piece(`<h2>The lamp room</h2>\n<figure><img src="${picture}" width="1200" height="900" alt="The lamp room"><figcaption>The lamp room in 1921.</figcaption></figure>`);
 
 const browser = await webkit.launch();
 const page = await browser.newPage({ viewport: { width: 402, height: 874 } });
@@ -56,7 +68,15 @@ await page.addInitScript(() => {
   window.__posts = [];
   window.webkit = { messageHandlers: { spine: { postMessage: m => window.__posts.push(m) }, spineReply: { postMessage: async () => null } } };
 });
-await page.route('**/*', route => (route.request().url().startsWith('file:') ? route.continue() : route.abort()));
+// The picture fails to load only when the check says so.
+let failPicture;
+const pictureFails = new Promise(done => (failPicture = done));
+await page.route('**/*', async route => {
+  const url = route.request().url();
+  if (url.startsWith('file:')) return route.continue();
+  if (url === picture) await pictureFails;
+  return route.abort();
+});
 await page.goto(pathToFileURL(join(web, 'reader.html')).href);
 await page.waitForFunction(() => window.__posts.some(post => post.type === 'ready'), null, { timeout: 10000 });
 
@@ -186,6 +206,97 @@ await check('the sample, changed from Skim to Outline in its fourth chapter, isn
   assert.equal(trustee.finished, false);
   assert.ok(Math.max(trustee.furthest, trusteeOut.furthest) <= END, `saved ${Math.max(trustee.furthest, trusteeOut.furthest)}`);
 });
+await command('close');
+await heard();
+
+// The piece with a picture before its notes. From the notes' heading in Read,
+// Outline leaves the page at its end. Well after the change, the picture
+// fails to load and goes, and the page, shorter, keeps to its new end.
+const picturedContent = await command('extract', { html: pictured, url: 'https://harbour.example/keepers-questions' });
+await command('open', { content: picturedContent, settings: { lens: 'read', autoRead: false }, access: {}, insets });
+const picturedNotes = { ...saved, fingerprint: await page.evaluate(() => window.spine.reader.article.fingerprint) };
+await command('open', { content: picturedContent, notes: picturedNotes, settings: { lens: 'read' }, access: {}, insets });
+await page.waitForTimeout(400);
+await page.evaluate(insets => {
+  const heading = [...document.querySelectorAll('.sec-title')].find(h => h.textContent.trim() === 'Notes');
+  const box = heading.getBoundingClientRect();
+  window.scrollTo(0, scrollY + box.top + box.height / 2 - (insets.top + 24));
+}, insets);
+await rest();
+await heard();
+await command('lens', { lens: 'outline' });
+await page.waitForTimeout(1500);
+const beforeFailing = await page.evaluate(() => ({ height: document.scrollingElement.scrollHeight, figure: !document.querySelector('figure').hidden }));
+failPicture();
+await page.waitForFunction(() => document.querySelector('figure').hidden);
+await rest();
+const late = await heard();
+await command('save');
+const lateOut = await heard();
+const afterFailing = await page.evaluate(() => document.scrollingElement.scrollHeight);
+console.log('a picture fails to load 1.5 s after the change to Outline:', JSON.stringify({ ...late, height: [beforeFailing.height, afterFailing] }), JSON.stringify(lateOut));
+await check('a picture that fails to load after the change to Outline shortens the page, at its end', () => {
+  assert.ok(beforeFailing.figure && afterFailing < beforeFailing.height, `${beforeFailing.height} → ${afterFailing}`);
+  assert.ok(late.at > END, `at ${late.at}`);
+});
+await check('the page keeping to its new end, without the person, finishes nothing', () => {
+  assert.equal(late.finished, false);
+  assert.ok(Math.max(late.furthest, lateOut.furthest) <= END, `saved ${Math.max(late.furthest, lateOut.furthest)}`);
+});
+await command('close');
+await heard();
+
+// Changes of lens from a long piece, at a reading size, from a place in it:
+// a share of the way into a section, or into the notes at the end. Whether
+// the app heard Finished or a position past the end before she leaves.
+const fromPlace = async ({ content, notes, size, section, notesAt, depth, to }) => {
+  await command('open', { content, notes, settings: { lens: 'read', size, autoRead: false }, access: {}, insets });
+  await page.waitForTimeout(500);
+  await page.evaluate(
+    ({ section, notesAt, depth, insets }) => {
+      const { reader } = window.spine;
+      const where = notesAt ? reader.article.sections.find(s => s.back) : reader.article.sections.find(s => s.index === section);
+      const box = where.el.getBoundingClientRect();
+      window.scrollTo(0, box.top + scrollY + box.height * (notesAt ?? depth) - insets.top - (notesAt ? 0 : 24));
+    },
+    { section, notesAt, depth, insets },
+  );
+  await rest();
+  const was = await heard();
+  await command('lens', { lens: to });
+  await page.waitForTimeout(2000);
+  await command('save');
+  const now = await heard();
+  await command('close');
+  await heard();
+  return { from: was.at, at: now.at, finished: now.finished, furthest: now.furthest };
+};
+const long = await dario(page);
+const finishes = [];
+// Bulleted chapters at the largest reading sizes: Dario's “Basic assumptions
+// and framework” and “1. Biology and health”, and the sample's lists.
+for (const size of [49, 53, 59]) {
+  for (const [section, depth] of [[1, 0.2], [2, 0.7]]) {
+    finishes.push([`Dario’s essay at size ${size}, Read to Outline ${depth * 100}% into section ${section}`, await fromPlace({ ...long, size, section, depth, to: 'outline' })]);
+  }
+}
+for (const [section, depth] of [[5, 0.2], [6, 0.5]]) {
+  finishes.push([`the sample at size 59, Read to Outline ${depth * 100}% into chapter ${section}`, await fromPlace({ content: essay, notes: essayNotes, size: 59, section, depth, to: 'outline' })]);
+}
+// The footnotes at the end of Dario's essay, which have no sentences.
+for (const to of ['supercut', 'outline']) {
+  for (const notesAt of [0.3, 0.6]) {
+    finishes.push([`Dario’s essay at size 19, Read to ${to} ${notesAt * 100}% into the footnotes`, await fromPlace({ ...long, size: 19, notesAt, to })]);
+  }
+}
+for (const [name, result] of finishes) {
+  console.log(`${name}:`, JSON.stringify(result));
+  await check(`${name} finishes nothing`, () => {
+    assert.ok(result.from < END, `she was already at the end, ${result.from}`);
+    assert.equal(result.finished, false);
+    assert.ok(result.furthest <= END, `saved ${result.furthest}`);
+  });
+}
 
 await browser.close();
 console.log(results.join('\n'));

@@ -22,6 +22,8 @@ const REST_MS = 150;
 const SKIM_AFTER = 0.6;
 // How far down the page counts as the end, as ArticleRecord.read(to:) has it.
 const END = 0.985;
+// How long after the page changes size its scrolling is still its own.
+const RELAID_MS = 300;
 const sameSet = (a, b) => a.size === b.size && [...a].every(value => b.has(value));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -133,6 +135,16 @@ export class MobileReader {
       this.outline?.place();
       this.onFrame();
     });
+    // When the page changes size, it scrolls itself: to its new end, or to
+    // keep what shows in place. However late that comes after a change of
+    // lens, it isn't the person scrolling.
+    this.relaidAt = 0;
+    new ResizeObserver(() => this.relaid()).observe(this.scroller);
+  }
+
+  relaid() {
+    this.relaidAt = performance.now();
+    this.height = document.scrollingElement.scrollHeight;
   }
 
   // Outline asks its layer for these.
@@ -299,6 +311,9 @@ export class MobileReader {
     if (lens === 'outline') this.outline?.foldAll();
     else this.outline?.hide();
     this.updateSkim();
+    // The page moves with the change, not by the person's hand, even where
+    // there is nothing to hold in place.
+    if (anchor && this.article) this.quiet();
     if (keep) {
       this.restoreAnchor(keep);
       this.settle(keep);
@@ -354,23 +369,29 @@ export class MobileReader {
   captureAnchor() {
     const docBox = this.article?.root.querySelector('.doc-body')?.getBoundingClientRect();
     if (!docBox) return null;
-    const x = docBox.left + Math.min(40, docBox.width / 3);
+    // Near the start of a line, or else in the middle of the column: at large
+    // sizes a list indents its text past the first.
+    const xs = [docBox.left + Math.min(40, docBox.width / 3), docBox.left + docBox.width / 2];
     for (let y = this.insets.top + 24; y < innerHeight * 0.6; y += 18) {
-      const hit = document.elementFromPoint(x, y);
-      let target =
-        hit?.closest?.('.s, .pill, .callout, figure, h2, h3, h4, .tb, pre') ??
-        hit?.closest?.('.spine[data-lens="outline"] .sec.foldable:not(.open) > .sec-fold');
-      if (!target || !this.article.root.contains(target)) continue;
-      // Between two lines of a paragraph, or on a section's opening lines in
-      // the outline: the sentence or pill on that line.
-      if (target.matches('.tb, .sec-fold')) {
-        target = [...target.querySelectorAll('.s, .pill')].find(element => this.shows(element) && element.getBoundingClientRect().bottom > y);
-        if (!target) continue;
+      for (const x of xs) {
+        const hit = document.elementFromPoint(x, y);
+        let target =
+          hit?.closest?.('.s, .pill, .callout, figure, h2, h3, h4, .tb, pre') ??
+          hit?.closest?.('.spine[data-lens="outline"] .sec.foldable:not(.open) > .sec-fold') ??
+          // Notes and references have no sentences: the note itself.
+          hit?.closest?.('.back-matter li, .back-matter p');
+        if (!target || !this.article.root.contains(target)) continue;
+        // Between two lines of a paragraph, or on a section's opening lines in
+        // the outline: the sentence or pill on that line.
+        if (target.matches('.tb, .sec-fold')) {
+          target = [...target.querySelectorAll('.s, .pill')].find(element => this.shows(element) && element.getBoundingClientRect().bottom > y);
+          if (!target) continue;
+        }
+        // A pill stands for the first sentence it holds.
+        const run = target.matches('.pill') ? this.runs.find(entry => entry.id === target.dataset.run) : null;
+        const sentence = target.closest('.s')?.dataset.s ?? run?.hidden[0]?.n;
+        return { sentence, element: target, section: target.closest('.sec'), offset: target.getBoundingClientRect().top };
       }
-      // A pill stands for the first sentence it holds.
-      const run = target.matches('.pill') ? this.runs.find(entry => entry.id === target.dataset.run) : null;
-      const sentence = target.closest('.s')?.dataset.s ?? run?.hidden[0]?.n;
-      return { sentence, element: target, section: target.closest('.sec'), offset: target.getBoundingClientRect().top };
     }
     return null;
   }
@@ -801,7 +822,9 @@ export class MobileReader {
   /* Scrolling */
 
   onScroll() {
-    const quiet = performance.now() < this.quietUntil;
+    // A page laid out again before the observer hears of it.
+    if (document.scrollingElement.scrollHeight !== this.height) this.relaid();
+    const quiet = performance.now() < Math.max(this.quietUntil, this.relaidAt + RELAID_MS);
     if (quiet) this.restY = scrollY;
     else {
       this.placed = false;
