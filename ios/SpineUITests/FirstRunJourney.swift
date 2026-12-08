@@ -171,40 +171,29 @@ final class FirstRunJourney: Journey {
         guard openSample() else { return }
 
         button("Reading notes").tap()
-        let ideas = staticText("Reading ideas")
-        guard ideas.waitForExistence(timeout: 10) else {
+        let marker = notesMarker()
+        guard marker.waitForExistence(timeout: 10) else {
             return stuck("Reading notes opened no sheet", at: "no reading notes")
         }
         sleep(1)
         shot("reading notes, signed out")
         let again = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "read again")).firstMatch
         if again.waitForExistence(timeout: 3), !again.isHittable {
-            drag(from: ideas, by: -320)
-            sleep(1)
+            pullUpSheet()
         }
         guard again.exists, again.isHittable else {
             note("No Ask ChatGPT to read again for a signed-out reader")
             shot("reading notes, no read again")
             inventory("reading notes, no read again")
-            closeSheet(ideas, name: "the reading notes")
+            closeSheet(marker, name: "the reading notes")
             return
         }
-        shot("reading notes, read again in reach")
         again.tap()
         sleep(3)
         shot("after asking ChatGPT to read again")
-        inventory("after asking ChatGPT to read again")
         note("After asking ChatGPT to read again: \(glance().summary)")
 
-        // Supercut, now: does it still work, or does it ask?
-        tapLens("Supercut")
-        shot("Supercut after asking")
-        if staticText("Reading ideas").waitForExistence(timeout: 2) {
-            inventory("reading notes from Supercut")
-            closeSheet(staticText("Reading ideas"), name: "the reading notes")
-        }
-
-        // Not now, on whatever asked her to sign in.
+        // Not now, on the card that asks her to sign in.
         let notNow = button("Not now")
         if notNow.waitForExistence(timeout: 5) {
             notNow.tap()
@@ -213,6 +202,19 @@ final class FirstRunJourney: Journey {
             note("After Not now: \(glance().summary)")
         } else {
             note("Nothing on the page offered Not now")
+            shot("no Not now")
+            inventory("no Not now")
+        }
+
+        // Supercut, now: does it still work, or does it ask?
+        tapLens("Supercut")
+        shot("Supercut after asking")
+        let sheet = notesMarker()
+        if sheet.waitForExistence(timeout: 2) {
+            inventory("the sheet from Supercut")
+            closeSheet(sheet, name: "the sheet from Supercut")
+            shot("after closing the sheet from Supercut")
+            note("After closing the sheet from Supercut: \(glance().summary)")
         }
 
         // The sample, opened again.
@@ -237,9 +239,13 @@ final class FirstRunJourney: Journey {
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
         let opened = safari.wait(for: .runningForeground, timeout: 15)
         note("The privacy policy opened in Safari: \(opened)")
-        sleep(5)
+        // Safari's first launch on a new simulator is slow: wait for the policy's words.
+        let words = safari.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "collects no data")).firstMatch
+        let loaded = opened && words.waitForExistence(timeout: 30)
+        note("The privacy policy's words showed in Safari: \(loaded)")
+        sleep(1)
         shot("privacy policy")
-        if opened {
+        if loaded {
             safari.swipeUp()
             sleep(1)
             shot("privacy policy, further down")
@@ -357,44 +363,66 @@ final class FirstRunJourney: Journey {
         shot("the page, in Night and larger")
     }
 
-    /// Contents from the More menu, then a chapter chosen from it.
+    /// Partway into the essay, a chapter chosen from the contents in Skim; then
+    /// another in Outline, where chapters show their headings.
     @MainActor
     private func useContents() {
+        scrollPage(by: 0.5)
+        scrollPage(by: 0.5)
+        bringBackChrome()
+        sleep(1)
+        shot("partway down, before the contents")
+        note("Partway down in Skim, the first line on screen: \(firstLineOnScreen())")
+        guard chooseChapter("Who is the Trustee?", landsOn: "The magnetism", in: "Skim") else { return }
+        tapLens("Outline")
+        chooseChapter("We must go alone", landsOn: "We must go alone", in: "Outline")
+    }
+
+    /// The contents, from the More menu, and a chapter chosen there. Says
+    /// whether the chapter's first words then show near the top of the page.
+    @MainActor
+    @discardableResult
+    private func chooseChapter(_ title: String, landsOn words: String, in lensName: String) -> Bool {
         bringBackChrome()
         let more = button("More")
         guard more.waitForExistence(timeout: 10) else {
-            return stuck("The reader has no More button", at: "no More button")
+            stuck("The reader has no More button", at: "no More button")
+            return false
         }
         more.tap()
         let item = element("Contents")
         guard item.waitForExistence(timeout: 5) else {
-            return stuck("More has no Contents", at: "More without Contents")
+            stuck("More has no Contents", at: "More without Contents")
+            return false
         }
         sleep(1)
-        shot("More menu")
-        inventory("More menu")
+        shot("More menu, in \(lensName)")
         item.tap()
-        let chapter = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "A foolish consistency")).firstMatch
+        let chapter = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", title)).firstMatch
         guard chapter.waitForExistence(timeout: 10) else {
-            stuck("The contents never listed “A foolish consistency”", at: "contents without chapters")
-            closeSheet(staticText("Contents"), name: "the contents")
-            return
+            stuck("The contents never listed “\(title)”", at: "contents without chapters")
+            closeSheet(contentsHeader(), name: "the contents")
+            return false
         }
         sleep(1)
-        shot("contents")
-        inventory("contents")
-        drag(from: chapter, by: -300)
-        sleep(1)
-        shot("contents, pulled up")
-        if chapter.isHittable {
-            chapter.tap()
-            sleep(3)
-            shot("after choosing A foolish consistency")
-            note("After choosing a chapter: \(glance().summary)")
-        } else {
-            XCTFail("“A foolish consistency” can't be tapped in the contents")
-            closeSheet(chapter, name: "the contents")
+        shot("contents, in \(lensName)")
+        if !chapter.isHittable {
+            pullUpSheet()
+            shot("contents, pulled up, in \(lensName)")
         }
+        guard chapter.isHittable else {
+            XCTFail("“\(title)” can't be tapped in the contents")
+            closeSheet(contentsHeader(), name: "the contents")
+            return false
+        }
+        chapter.tap()
+        sleep(3)
+        shot("\(lensName), after choosing \(title)")
+        let landed = pageElements().contains {
+            $0.type == .staticText && $0.label.hasPrefix(words) && $0.frame.minY > 60 && $0.frame.minY < 420
+        }
+        note("In \(lensName), after choosing “\(title)” in the contents, the first line on screen: \(firstLineOnScreen()); “\(words)” near the top: \(landed)")
+        return true
     }
 
     /// The reading notes, the whole sheet, then closed.
@@ -406,17 +434,18 @@ final class FirstRunJourney: Journey {
             return stuck("The reader has no Reading notes button", at: "no Reading notes button")
         }
         notes.tap()
-        let ideas = staticText("Reading ideas")
-        guard ideas.waitForExistence(timeout: 10) else {
+        let marker = notesMarker()
+        guard marker.waitForExistence(timeout: 10) else {
             return stuck("Reading notes opened no sheet", at: "no reading notes")
         }
         sleep(1)
         shot("reading notes, \(moment)")
         inventory("reading notes")
-        drag(from: ideas, by: -320)
-        sleep(1)
+        pullUpSheet()
         shot("reading notes, pulled up")
-        closeSheet(ideas, name: "the reading notes")
+        closeSheet(marker, name: "the reading notes")
+        shot("after closing the reading notes")
+        note("After closing the reading notes: \(glance().summary)")
     }
 
     // MARK: Moving around
@@ -485,22 +514,35 @@ final class FirstRunJourney: Journey {
         sleep(1)
     }
 
-    /// Pulls a sheet down by an element inside it until that element goes.
+    /// Pulls a sheet down by its grabber until something only the sheet has
+    /// goes. It never drags the page underneath.
     @MainActor
     private func closeSheet(_ marker: XCUIElement, name: String) {
-        for _ in 1...4 where marker.exists {
-            if marker.isHittable {
-                drag(from: marker, by: 420)
-            } else {
-                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-                from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)), withVelocity: .fast, thenHoldForDuration: 0)
+        for attempt in 1...3 where marker.exists {
+            let grabber = button("Sheet Grabber")
+            guard grabber.exists else {
+                note("\(name) has no grabber to pull down")
+                break
             }
-            sleep(1)
+            drag(from: grabber, by: app.frame.height)
+            if marker.waitForNonExistence(timeout: 3) { break }
+            note("\(name) still open after pull \(attempt)")
         }
-        if marker.exists, marker.isHittable {
+        if marker.exists {
             shot("\(name) won't close")
-            XCTFail("\(name) didn't close when pulled down")
+            inventory("\(name) won't close")
+            XCTFail("\(name) didn't close when pulled down by its grabber")
         }
+        sleep(1)
+    }
+
+    /// Pulls an open sheet up to the top of the screen by its grabber.
+    @MainActor
+    private func pullUpSheet() {
+        let grabber = button("Sheet Grabber")
+        guard grabber.exists else { return note("No sheet grabber to pull up") }
+        drag(from: grabber, by: -500)
+        sleep(1)
     }
 
     /// A quick drag from an element's middle, down for a positive distance.
@@ -545,6 +587,30 @@ final class FirstRunJourney: Journey {
     @MainActor
     private func element(_ label: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    /// A switch only the reading notes sheet has: the essay's own last lines
+    /// also say "Reading ideas", so those words can't mark the sheet.
+    @MainActor
+    private func notesMarker() -> XCUIElement {
+        app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", "Accent the key sentences")).firstMatch
+    }
+
+    /// The title row at the top of the contents sheet.
+    @MainActor
+    private func contentsHeader() -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Contents, ")).firstMatch
+    }
+
+    /// The first line of the page below the reader's top buttons.
+    @MainActor
+    private func firstLineOnScreen() -> String {
+        let line = pageElements().first {
+            $0.type == .staticText && !$0.label.trimmingCharacters(in: .whitespaces).isEmpty
+                && $0.frame.minY > 100 && $0.frame.minY < Self.pageBottom
+        }
+        guard let line else { return "nothing" }
+        return "“\(line.label.prefix(70))” at y \(Int(line.frame.minY))"
     }
 
     /// The number between the two text-size buttons on the Aa sheet.
