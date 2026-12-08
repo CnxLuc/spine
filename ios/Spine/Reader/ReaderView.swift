@@ -100,6 +100,7 @@ struct ReaderView: View {
             Text(signInError ?? "")
         }
         .task(id: record?.state) { await open() }
+        .task(id: retrying) { await holdWhileTrying() }
         .onChange(of: settings.appearanceKey(scheme)) {
             controller.send("appearance", settings.appearance(scheme))
         }
@@ -448,15 +449,24 @@ struct ReaderView: View {
     private func tryAgain(_ id: String) {
         retrying = true
         library.find(id)
-        Task {
-            try? await Task.sleep(for: .seconds(2))
-            while record?.state == .finding { try? await Task.sleep(for: .milliseconds(250)) }
-            retrying = false
-            guard let record, record.state == .failed else { return }
-            var said = AttributedString("Tried again. \(record.failure ?? "Spine couldn’t find a piece of writing on this page.")")
-            said.accessibilitySpeechAnnouncementPriority = .high
-            AccessibilityNotification.Announcement(said).post()
+    }
+
+    /// Keeps “Finding the article…” up while Spine looks, and a moment longer
+    /// for a page that fails again at once, then says how it went. A page
+    /// found is opened straight away. It runs with the reader: once the
+    /// reader has gone back to the library, VoiceOver hears nothing.
+    private func holdWhileTrying() async {
+        guard retrying else { return }
+        let start = ContinuousClock.now
+        while !Task.isCancelled, let state = record?.state,
+              state == .finding || state == .failed && ContinuousClock.now - start < Debug.retryHold {
+            try? await Task.sleep(for: .milliseconds(100))
         }
+        retrying = false
+        guard !Task.isCancelled, let record, record.state == .failed else { return }
+        var said = AttributedString("Tried again. \(record.failure ?? "Spine couldn’t find a piece of writing on this page.")")
+        said.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(said).post()
     }
 
     /// The reader agreed on the card: Spine may send what they open to
