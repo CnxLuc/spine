@@ -65,7 +65,7 @@ struct SettingsView: View {
                                 .foregroundStyle(palette.ink)
                             Text(account.lapsed
                                 ? "ChatGPT signed Spine out. Sign in again to keep reading on your ChatGPT Plus or Pro plan."
-                                : "ChatGPT picks the sentences that carry each piece, folds the rest and writes a note for each section. Reading uses your ChatGPT Plus or Pro plan, with nothing extra to pay.")
+                                : "ChatGPT picks the sentences that carry each piece, folds the rest and writes a note for each section. Reading uses your ChatGPT Plus or Pro plan, with nothing extra to pay. ChatGPT Free can’t be used.")
                                 .font(.system(size: 14.5))
                                 .foregroundStyle(palette.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
