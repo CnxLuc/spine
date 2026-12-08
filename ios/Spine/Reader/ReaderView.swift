@@ -186,27 +186,25 @@ struct ReaderView: View {
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             // How long is left, once the title has scrolled away. A tap shows
-            // the contents.
-            Button { sheet = .contents } label: {
-                Text(controller.meter.finished ? "Finished" : "\(controller.meter.left) min left")
-                    .font(.footnote.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(palette.ink2)
-                    .contentTransition(.numericText())
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 32)
-                    .opacity(controller.pastTitle ? 1 : 0)
-                    .offset(y: controller.pastTitle ? 0 : 6)
+            // the contents. Until then it isn't there at all, so VoiceOver
+            // can't find it either: hiding it from VoiceOver in the bar didn't.
+            if controller.pastTitle {
+                Button { sheet = .contents } label: {
+                    Text(controller.meter.finished ? "Finished" : "\(controller.meter.left) min left")
+                        .font(.footnote.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(palette.ink2)
+                        .contentTransition(.numericText())
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 32)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(controller.meter.finished ? "Finished. Contents" : "\(Minutes.spoken(controller.meter.left)) left. Contents")
+                // A bar, like iOS's own: it grows only so far, and at the
+                // accessibility sizes a long press shows it large instead.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .accessibilityShowsLargeContentViewer()
+                .transition(.opacity.combined(with: .offset(y: 6)))
             }
-            .buttonStyle(.plain)
-            .disabled(!controller.pastTitle)
-            .accessibilityLabel(controller.meter.finished ? "Finished. Contents" : "\(Minutes.spoken(controller.meter.left)) left. Contents")
-            // Out of sight until the title has scrolled away, and out of
-            // VoiceOver's reach with it.
-            .accessibilityHidden(!controller.pastTitle)
-            // A bar, like iOS's own: it grows only so far, and at the
-            // accessibility sizes a long press shows it large instead.
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .accessibilityShowsLargeContentViewer()
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button { sheet = .appearance } label: {
