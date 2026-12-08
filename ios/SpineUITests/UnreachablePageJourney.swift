@@ -24,6 +24,10 @@ final class UnreachablePageJourney: Journey {
         let why = app.staticTexts["Spine couldn’t open this page, so there’s nothing for ChatGPT to read."]
         XCTAssertTrue(why.waitForExistence(timeout: 10), "The reading notes don’t say Spine couldn’t open the page")
         shot("the reading notes")
+        // VoiceOver reads no picture there: it read the notes' sparkles as
+        // “Sparkle” (skeptic review of 3bcb500).
+        let pictures = app.images.allElementsBoundByIndex.map(\.label)
+        XCTAssertFalse(pictures.contains { $0.lowercased().hasPrefix("sparkle") }, "VoiceOver reads a picture in the reading notes: \(pictures)")
 
         // In the library the row names the site once, and VoiceOver with it:
         // it said “127.0.0.1, 127.0.0.1” (TroubleJourney run 1, E78612E5).

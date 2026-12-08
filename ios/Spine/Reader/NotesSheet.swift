@@ -86,6 +86,8 @@ struct NotesSheet: View {
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 }
                 .frame(width: 40, height: 40)
+                // A picture only: VoiceOver read it as “Sparkle”.
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(headline)
                         .font(.serif(21, weight: .semibold, relativeTo: .title3))
