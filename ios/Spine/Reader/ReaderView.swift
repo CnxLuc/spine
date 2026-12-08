@@ -398,7 +398,9 @@ struct ReaderView: View {
                 onStop: { controller.send("stop") },
                 onToggleAll: { self.sheet = nil; controller.send("toggleAll") }
             )
-            .presentationDetents([.fraction(0.64), .large])
+            // Tall enough, signed in, for “Ask ChatGPT to read again” whole
+            // below the plan: at 0.64 it was cut in half (ChatGPTJourney run 1).
+            .presentationDetents([.fraction(0.72), .large])
             .presentationDragIndicator(.visible)
         case .contents:
             ContentsLoader(controller: controller, title: record?.title ?? "") { index in

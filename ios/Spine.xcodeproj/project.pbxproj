@@ -28,6 +28,7 @@
 		53A9AEB3252F22DCFCE052A0 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46ECC2D3D5F0C46CC75DB570 /* Haptics.swift */; };
 		57324A1381785E40F43FA632 /* AppearanceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B17387575E2D6DA04ADB0570 /* AppearanceSheet.swift */; };
 		5E727FA93648B6F01C735870 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6E5B5D78311AA1A98C8E8C44 /* PrivacyInfo.xcprivacy */; };
+		5F1911A7C2F4E2A1B15E7A8E /* SignedInNotesJourney.swift in Sources */ = {isa = PBXBuildFile; fileRef = 306DEABFB6E1AEB1BC086833 /* SignedInNotesJourney.swift */; };
 		6286308D04CB7E3D9699DE3C /* ChatGPTClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9FA712AA9D7CA3F07E333BC /* ChatGPTClient.swift */; };
 		630C71DCEC513A85680FD613 /* AddLinkSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C753565A42EE7C63EB9E776 /* AddLinkSheet.swift */; };
 		68F93D9524AA3BC51F2D2B5F /* WebViewHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = A269DEBF2A95687A47ED0063 /* WebViewHost.swift */; };
@@ -109,6 +110,7 @@
 		248402B5F87B057DFC52AF94 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		2A465D3D60FC70D3CE50D260 /* SpineTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SpineTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		2C753565A42EE7C63EB9E776 /* AddLinkSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddLinkSheet.swift; sourceTree = "<group>"; };
+		306DEABFB6E1AEB1BC086833 /* SignedInNotesJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignedInNotesJourney.swift; sourceTree = "<group>"; };
 		39E22E2399B92BD11391F63A /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		3F8602304781AC94265A0C08 /* LibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryTests.swift; sourceTree = "<group>"; };
 		411CD64734E8064021E11934 /* AddLinkJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddLinkJourney.swift; sourceTree = "<group>"; };
@@ -230,6 +232,7 @@
 				411CD64734E8064021E11934 /* AddLinkJourney.swift */,
 				04F804B80606C5E42C7EC8C4 /* Journey.swift */,
 				CCBEEB732D18E28F400F8244 /* ReaderUITests.swift */,
+				306DEABFB6E1AEB1BC086833 /* SignedInNotesJourney.swift */,
 				9B9A487078BAD125F607F87F /* SmokeJourney.swift */,
 				F30940B6C88CAFAE9D032462 /* UnreachablePageJourney.swift */,
 			);
@@ -574,6 +577,7 @@
 				E95A2C0302CE77509E9EC5D7 /* AddLinkJourney.swift in Sources */,
 				3A0010082A2FEFDFA0D6693C /* Journey.swift in Sources */,
 				068EB019532145D28A0485E5 /* ReaderUITests.swift in Sources */,
+				5F1911A7C2F4E2A1B15E7A8E /* SignedInNotesJourney.swift in Sources */,
 				BE323848BEAD305C962EC891 /* SmokeJourney.swift in Sources */,
 				AB2760841082D64AE8965809 /* UnreachablePageJourney.swift in Sources */,
 			);

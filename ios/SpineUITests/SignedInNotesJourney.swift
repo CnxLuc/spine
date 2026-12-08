@@ -1,0 +1,33 @@
+import XCTest
+
+/// The reading notes, signed in, on the sample essay. They open with the last
+/// thing in them, “Ask ChatGPT to read it”, whole: at their first height it
+/// was cut in half by the sheet's foot (ChatGPTJourney run 1, polish review).
+final class SignedInNotesJourney: Journey {
+    @MainActor
+    func testTheNotesOpenWithTheirLastButtonWhole() throws {
+        launchAsNewInstall(["-SpineOnboarded", "YES"])
+        tapButton("Settings", timeout: 20)
+        tapButton("Continue with ChatGPT", timeout: 15)
+        allowSignInSheet(timeout: 20)
+        // OpenAI's notice, once, after signing in.
+        let gotIt = app.buttons["Got it"]
+        if gotIt.waitForExistence(timeout: 45) { gotIt.tap() }
+        XCTAssertTrue(app.buttons["Sign out of ChatGPT"].waitForExistence(timeout: 30), "Signing in from Settings didn’t sign in")
+        shot("Settings, signed in")
+        tapButton("Done")
+
+        let sample = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Self-Reliance")).firstMatch
+        XCTAssertTrue(sample.waitForExistence(timeout: 15), "The library has no sample essay")
+        sample.tap()
+        tapButton("Reading notes", timeout: 15)
+        let again = app.buttons["Ask ChatGPT to read it"]
+        XCTAssertTrue(again.waitForExistence(timeout: 10), "The notes don’t offer to read the sample")
+        // The sheet settles at its first height.
+        sleep(1)
+        shot("the reading notes")
+        // The sheet floats 8 points above the foot of the screen.
+        let foot = app.windows.firstMatch.frame.maxY - 8
+        XCTAssertLessThanOrEqual(again.frame.maxY, foot, "“Ask ChatGPT to read it” runs past the sheet: \(again.frame), foot \(foot)")
+    }
+}
