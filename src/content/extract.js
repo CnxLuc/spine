@@ -315,13 +315,19 @@ function readMeta(doc, parsed, page, base) {
     title: squash(parsed?.title || meta('og:title') || doc.title || host),
     byline,
     siteName: siteName || host,
-    excerpt: squash(parsed?.excerpt || meta('description') || ''),
+    excerpt: unmark(squash(parsed?.excerpt || meta('description') || '')),
     published: formatDate(published, lang),
     lang,
     dir: parsed?.dir || doc.documentElement.dir || doc.body?.dir || 'ltr',
     favicon: icons[0]?.href || `${page.origin}/favicon.ico`,
     image: absolute(meta('og:image'), base),
   };
+}
+
+// Some sites write their description in Markdown, as the Ethereum blog does:
+// its *emphasis* would show as stars.
+function unmark(text) {
+  return text.replace(/(^|[\s(“"‘'])(\*{1,3}|_{1,3})(?=\S)(.+?)(?<=\S)\2(?=$|[\s.,;:!?)”"’'…])/g, '$1$3');
 }
 
 function formatDate(value, lang) {
