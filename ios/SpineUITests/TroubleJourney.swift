@@ -741,9 +741,10 @@ final class TroubleJourney: Journey {
         } ?? ""
     }
 
-    /// The rows under the library's To read heading.
+    /// The rows under the library's To read heading, which says Up next once
+    /// a piece is under way and sits above it in Continue reading.
     private func libraryRows(_ seen: [Seen]) -> [Seen] {
-        guard let heading = seen.first(where: { $0.type == .staticText && $0.label == "To read" }) else { return [] }
+        guard let heading = seen.first(where: { $0.type == .staticText && ["To read", "Up next"].contains($0.label) }) else { return [] }
         let finished = seen.first { $0.type == .button && $0.label.hasPrefix("Finished") }?.frame.minY ?? .infinity
         return seen.filter { $0.type == .button && $0.frame.minY >= heading.frame.maxY - 1 && $0.frame.minY < finished }
     }
