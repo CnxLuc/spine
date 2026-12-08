@@ -97,6 +97,59 @@ final class LibraryTests: XCTestCase {
         }
     }
 
+    /// Safari sent a page with no article, and the address then answers 404,
+    /// 410, 400, JSON, a PDF or an empty page. Spine stops there with "No
+    /// article here". It used to render the address, and kept the site's own
+    /// "not found" page as an article (skeptic review of cdfa28a). A refused
+    /// fetch still renders, as a browser often gets in.
+    func testASharedPageWhoseAddressIsGoneIsntRendered() async throws {
+        let home = "<html><head><title>Home</title></head><body><nav><a href='/'>Home</a> <a href='/about'>About</a></nav><p>Welcome to the site.</p></body></html>"
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+        let cases: [(name: String, reply: Stub.Reply, rendered: Bool)] = [
+            ("404", .init(status: 404, json: [:]), false),
+            ("410", .init(status: 410, json: [:]), false),
+            ("400", .init(status: 400, json: [:]), false),
+            ("JSON", .init(status: 200, json: [:]), false),
+            ("PDF", .init(status: 200, type: "application/pdf", body: Data("%PDF-1.4".utf8)), false),
+            ("empty", .init(status: 200, type: "text/html", body: Data()), false),
+            ("403", .init(status: 403, json: [:]), true),
+        ]
+        for (name, reply, rendered) in cases {
+            Fetcher.session = Stub.session([reply])
+            let id = library.add(url: Self.notFound(name), page: home).id
+            defer { library.remove(id) }
+            let record = try await found(id)
+            XCTAssertEqual(Stub.tokens().count, 1, "Spine’s fetch should have reached the stand-in (\(name))")
+            if rendered {
+                XCTAssertEqual(record.state, .ready, name)
+                XCTAssertTrue(record.title.hasPrefix("Oops!"), "\(name): \(record.title)")
+            } else {
+                XCTAssertEqual(record.state, .failed, "\(name): \(record.title)")
+                XCTAssertEqual(record.failureKind, .noArticle, name)
+                XCTAssertEqual(record.failure, "Spine couldn’t find an article on this page.", name)
+            }
+        }
+    }
+
+    /// A site's own "not found" page, rich enough to read as an article, at
+    /// an address the renderer loads offline. The tag keeps each one apart.
+    private static func notFound(_ tag: String) -> URL {
+        let teaser = "A short summary of a popular story on the site, written to tempt a reader into clicking through to the full piece, with enough words in it to look like a paragraph of real writing to a machine that counts words."
+        let html = """
+            <html><head><title>Oops! We can’t find that page — The Daily Example</title></head><body><main>
+            <h1>Oops! We can’t find that page</h1>
+            <p>The page you were looking for may have moved, or the link you followed may be broken. Try one of our most popular stories below.</p>
+            \((1...6).map { "<h3>Popular story number \($0)</h3><p>\(teaser) Story \($0).</p>" }.joined())
+            <!-- \(tag) --></main></body></html>
+            """
+        return URL(string: "data:text/html;charset=utf-8;base64,\(Data(html.utf8).base64EncodedString())")!
+    }
+
     /// The record once Spine has stopped looking for its article.
     private func found(_ id: String) async throws -> ArticleRecord {
         for _ in 0..<300 {
