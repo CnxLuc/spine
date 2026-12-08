@@ -39,12 +39,13 @@ final class Library {
             .max { ($0.openedAt ?? .distantPast) < ($1.openedAt ?? .distantPast) }
     }
 
-    private var sorted: [ArticleRecord] {
-        articles.sorted { activity($0) > activity($1) }
-    }
+    private var sorted: [ArticleRecord] { Self.newestFirst(articles) }
 
-    private func activity(_ record: ArticleRecord) -> Date {
-        max(record.addedAt, record.openedAt ?? .distantPast)
+    /// Added or opened most recently first. Only the dates decide, so a piece
+    /// put back with Undo goes back where it was.
+    static func newestFirst(_ records: [ArticleRecord]) -> [ArticleRecord] {
+        func activity(_ record: ArticleRecord) -> Date { max(record.addedAt, record.openedAt ?? .distantPast) }
+        return records.sorted { activity($0) > activity($1) }
     }
 
     func record(_ id: String) -> ArticleRecord? {
@@ -297,9 +298,7 @@ final class Library {
         }
         guard let data = try? Data(contentsOf: indexURL) else { return }
         do {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            articles = try decoder.decode([ArticleRecord].self, from: data)
+            articles = try Self.decodeIndex(data)
         } catch {
             log.error("The library index couldn’t be read: \(error.localizedDescription, privacy: .public)")
         }
@@ -318,10 +317,29 @@ final class Library {
 
     func saveNow() {
         saveTask?.cancel()
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        guard let data = try? encoder.encode(articles) else { return }
+        guard let data = try? Self.encodeIndex(articles) else { return }
         try? data.write(to: indexURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// The index keeps each date to the microsecond, as seconds since 2001,
+    /// so pieces added in the same second come back in the order they went
+    /// in. ISO 8601 text keeps whole seconds, or milliseconds at most, and
+    /// several shares picked up at once are added within one.
+    static func encodeIndex(_ records: [ArticleRecord]) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .deferredToDate
+        return try encoder.encode(records)
+    }
+
+    /// Reads the index, and an index saved before, with its dates as ISO 8601 text.
+    static func decodeIndex(_ data: Data) throws -> [ArticleRecord] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let value = try decoder.singleValueContainer()
+            if let seconds = try? value.decode(Double.self) { return Date(timeIntervalSinceReferenceDate: seconds) }
+            return try Date(value.decode(String.self), strategy: .iso8601)
+        }
+        return try decoder.decode([ArticleRecord].self, from: data)
     }
 
     /// Clears everything, for a fresh start in tests.
