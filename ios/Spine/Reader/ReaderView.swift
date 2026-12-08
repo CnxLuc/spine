@@ -47,7 +47,11 @@ struct ReaderView: View {
             }
             .overlay(alignment: .top) { topShade(proxy) }
             .overlay(alignment: .bottom) { bottomShade(proxy) }
-            .overlay(alignment: .bottom) { bottom(proxy) }
+            .overlay(alignment: .bottom) {
+                // The appearance sheet leaves the page live behind it, and
+                // covers the lenses: VoiceOver can't press what isn't seen.
+                bottom(proxy).accessibilityHidden(sheet == .appearance)
+            }
             .onChange(of: proxy.size) {
                 insets = Self.chromeInsets()
                 controller.setInsets(insets)
