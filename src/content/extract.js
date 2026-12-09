@@ -72,8 +72,11 @@ function trimEnd(text, characters) {
   return text.slice(0, end);
 }
 const stops = text => PAYWALL.test(trimSeparators(text.replace(NUDGE_PART, ' ')));
-// The sign-in on a line of its own, under the question.
+// The sign-in on a line of its own, under the question on its own. Under a
+// whole "Already a subscriber? Sign in", a "Sign in" is the writer's own,
+// as the heading of a help piece's section (extractor review of 4c6cf85).
 const SIGN_IN_ALONE = new RegExp(`^${SIGN_IN_WORDS}[\\s.,:!…→›»]*$`, 'i');
+const ASKS_ALONE = new RegExp(`^${ASKS}[\\s.,:!…→›»]*$`, 'i');
 // Where a box laid over the piece sends you: signing in or subscribing.
 const SIGN_IN = /log-?in|sign-?in|sign-?up|register|subscribe|connexion|abonn/i;
 
@@ -1063,8 +1066,8 @@ function tidy(blocks, meta) {
   const line = block => (/^(P|H\d)$/.test(block?.nodeName) ? squash(block.textContent) : '');
   let out = blocks.filter((block, i) => {
     // A bold line comes here as a heading. A sign-in on the line under the
-    // question goes with it.
-    if (NUDGE.test(line(block)) || SIGN_IN_ALONE.test(line(block)) && NUDGE.test(line(blocks[i - 1]))) return false;
+    // question on its own goes with it.
+    if (NUDGE.test(line(block)) || SIGN_IN_ALONE.test(line(block)) && ASKS_ALONE.test(line(blocks[i - 1]))) return false;
     if (block.nodeName !== 'P') return true;
     const text = squash(block.textContent);
     // Only small pictures and no words: an avatar or an icon.

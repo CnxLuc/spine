@@ -491,6 +491,29 @@ for (const [name, body, kept] of own) {
     assert.ok(!found.texts.some(text => /subscriber/.test(text)), found.texts.find(text => /subscriber/.test(text)));
   });
 }
+// The site's whole “Already a subscriber? Sign in” goes alone: a “Sign in”
+// under it is the writer's own, as the heading of a help piece's part. It
+// went too, and its part ran on under the one before (extractor review of
+// 4c6cf85).
+const helped = [];
+for (const [name, heading] of [
+  ['a part headed “Sign in”', '<h2>Sign in</h2>'],
+  ['a part headed “Log in”', '<h3>Log in</h3>'],
+]) {
+  const found = await extract(
+    `${head({ title: 'Getting started', site: 'The City Paper' })}<body><main><article><h1>Getting started</h1>${paragraphs('Story', 3)}<p>Already a subscriber? <a href="https://city.example/login">Sign in</a></p>${heading}${renumber(paragraphs('Story', 6), 3)}</article></main></body></html>`,
+    'https://city.example/help/getting-started',
+  );
+  helped.push(found);
+  const title = heading.replace(/<[^>]+>/g, '');
+  await check(`A help piece with the site’s “Already a subscriber? Sign in” over ${name} loses the site’s line and keeps the heading`, () => {
+    assert.ok(found, 'no article');
+    assert.equal(found.preview, false);
+    assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, 9);
+    assert.ok(found.texts.includes(title), `lost the heading “${title}”`);
+    assert.ok(!found.texts.some(text => /subscriber/.test(text)), found.texts.find(text => /subscriber/.test(text)));
+  });
+}
 const button = await extract(
   `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${paragraphs('Story', 3)}<p>Comments are open to every reader. <button type="button">Sign in</button></p>${renumber(paragraphs('Story', 6), 3)}</article></main></body></html>`,
   'https://city.example/2026/12/keepers-log',
@@ -560,7 +583,7 @@ await check('A summary keeps the underscores in __init__.py', () => {
 });
 
 await check('Every result says whether it is a preview, as true or false', () => {
-  for (const found of [ars, strat, ...paid.map(([, found]) => found), noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, dashes.found, ...long, ...stopped, ...nudged, ...carded, ...owned, button, ending, asksThenStops, hugo, dunder]) {
+  for (const found of [ars, strat, ...paid.map(([, found]) => found), noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, dashes.found, ...long, ...stopped, ...nudged, ...carded, ...owned, ...helped, button, ending, asksThenStops, hugo, dunder]) {
     assert.equal(typeof found?.preview, 'boolean');
   }
 });
