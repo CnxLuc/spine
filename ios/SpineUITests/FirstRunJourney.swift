@@ -12,6 +12,8 @@ import XCTest
 /// lines list what was on screen where the journey needed to learn a label.
 /// ANA CHECK lines say whether a problem the first testers found on
 /// 8 December is gone, or whether something that should now be true holds.
+/// Those marked “logged only” are known problems or small things to report:
+/// they never fail the test.
 final class FirstRunJourney: Journey {
     static let lensNames = ["Read", "Skim", "Supercut", "Outline"]
     /// The reader's text size before Ana changes it, put back at the end.
@@ -171,7 +173,8 @@ final class FirstRunJourney: Journey {
 
         // Flicks down at the usual text size until she's in the fourth chapter
         // or past it, then Outline to see where she is, and back to Skim.
-        // Three flicks took her only 7% of the way.
+        // Three flicks took her only 7% of the way. Straight back, Skim puts
+        // the chapter's first words at the top, not her passage: known.
         var reached = topChapter(pageElements())
         for _ in 1...20 {
             if let at = Self.chapters.firstIndex(where: { $0.title == reached.chapter }), at >= 3 { break }
@@ -184,10 +187,11 @@ final class FirstRunJourney: Journey {
         sleep(1)
         shot("Skim, partway down")
         note("Partway down in Skim, the first line on screen: \(firstLineOnScreen()). After the flicks, at the top: \(reached.said). The top bar says \(topBarTime().map { "“\($0)”" } ?? "nothing").")
-        changeLens(to: "Outline")
+        let into = changeLens(to: "Outline")
         shot("Outline, from partway down in Skim")
-        changeLens(to: "Skim")
+        let back = changeLens(to: "Skim")
         shot("Skim, back from Outline")
+        checkStraightBack(to: "Skim", left: into.before, back: back.after)
 
         // Lens changes alone: the sample isn't finished.
         closeArticle()
@@ -362,10 +366,10 @@ final class FirstRunJourney: Journey {
         let words = safari.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "collects no data")).firstMatch
         let loaded = opened && words.waitForExistence(timeout: 30)
         note("The privacy policy's words showed in Safari: \(loaded)")
-        if loaded {
-            let others = safari.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Claude Code")).firstMatch.exists
-            note("The privacy policy in Safari, which the site serves from main, names Claude Code: \(others)")
-        }
+        let others = loaded && safari.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Claude Code")).firstMatch.exists
+        observe("The privacy policy Safari shows names only ChatGPT as Spine for iPhone's reader (known: the site serves main's copy until pull request #7 merges)",
+                holds: loaded ? !others : nil,
+                loaded ? "The page in Safari names Claude Code: \(others)." : "The policy's words never showed in Safari.")
         sleep(1)
         shot("privacy policy")
         if loaded {
@@ -517,7 +521,8 @@ final class FirstRunJourney: Journey {
     /// another in Outline, where chapters show their headings; then the next
     /// ones in Supercut and Read, which hide those headings as Skim does. Each
     /// change of lens comes just after a chapter was chosen, so she knows where
-    /// she is. Last, from Read to Outline and back, near the end of Outline.
+    /// she is. Last, from Read to Outline and back, near the end of Outline,
+    /// which should bring her back to her chapter, not the last one.
     @MainActor
     private func useContents() {
         scrollPage(by: 0.5)
@@ -542,8 +547,13 @@ final class FirstRunJourney: Journey {
         changeLens(to: "Outline", in: fourth == true ? insist : nil)
         shot("Outline, from Read in \(insist)")
         // Back to Read from wherever Outline put her: judged against Outline's top.
-        changeLens(to: "Read")
+        let back = changeLens(to: "Read")
         shot("Read, back from Outline in \(insist)")
+        // And against where she was before Outline. On 8 December, Read came
+        // back in the last chapter, 5 minutes short of the end.
+        verify("Read to Outline to Read comes back in “\(insist)”, not the last chapter",
+               holds: fourth == true ? back.top.chapter == insist : nil,
+               "Back in Read, at the top: \(back.top.said). The top bar says \(back.time.map { "“\($0)”" } ?? "nothing").")
     }
 
     /// The contents, from the More menu, and a chapter chosen there. Says
@@ -580,7 +590,10 @@ final class FirstRunJourney: Journey {
         }
         sleep(1)
         shot("contents, in \(lensName)")
-        note("In \(lensName), the contents open with the chapter she's in: \(currentChapter())")
+        let opened = lookAtContents()
+        note("In \(lensName), the contents open with the chapter she's in: \(opened.current)")
+        observe("When the contents open, in \(lensName), the sheet's top edge cuts through no row (cosmetic)",
+                holds: opened.cut.map { $0.isEmpty }, opened.said)
         // The chapter they mark is the one being read, in view as they open.
         let marked = markedChapter()
         let shown = marked.exists && marked.isHittable
@@ -617,6 +630,11 @@ final class FirstRunJourney: Journey {
         note("In \(lensName), after choosing “\(title)” in the contents, the first line on screen: \(firstLineOnScreen()); “\(words)” near the top: \(landed)")
         check("Choosing a chapter in Contents doesn't go to it, in \(lensName)", gone: landed,
               "After choosing “\(title)”, “\(words)” near the top: \(landed).")
+        // A chapter short of the last is not the end: the minutes left, not Finished.
+        let time = topBarTime()
+        verify("After choosing “\(title)” in the contents, in \(lensName), the top bar shows the minutes left, not Finished",
+               holds: time.map { !$0.hasPrefix("Finished") && $0.contains("left") },
+               "The top bar says \(time.map { "“\($0)”" } ?? "nothing").")
         return landed
     }
 
@@ -691,22 +709,37 @@ final class FirstRunJourney: Journey {
     }
 
     /// The library, back from the essay: the sample is still there to read.
-    /// The first re-testers found “All read” after lens changes alone.
+    /// The first re-testers found “All read” after lens changes alone. The
+    /// line under the title counts it: “1 piece to read”, with “· 1 under way”
+    /// once she has started. “All read. Share an article…”, or since 326e204
+    /// “All read, as far as the previews go…”, would mean it was counted read.
     @MainActor
     private func checkLibraryStillToRead(after moment: String) {
         let texts = textsOutsidePage()
         let header = texts.first { $0.hasPrefix("Spine, ") }
         let allRead = texts.contains { $0.contains("All read") }
+        let toRead = header.map { $0.contains("piece to read") || $0.contains("pieces to read") } ?? false
         let finished = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Finished ·")).firstMatch.exists
-        verify("After \(moment), the library doesn't say All read or put the sample under Finished", holds: !allRead && !finished,
-               "Under the title: \(header.map { "“\($0)”" } ?? "nothing"). A Finished heading: \(finished).")
+        verify("After \(moment), the library still lists the sample to read: it doesn't say All read or put the sample under Finished",
+               holds: toRead && !allRead && !finished,
+               "Under the title: \(header.map { "“\($0)”" } ?? "nothing"). It counts a piece to read: \(toRead). It says All read: \(allRead). A Finished heading: \(finished).")
+    }
+
+    /// What a change of lens left: the page before and after it, the chapter
+    /// at the top afterwards, and what the top bar said then.
+    struct Change {
+        let before: [Seen]
+        let after: [Seen]
+        let top: (chapter: String?, said: String)
+        let time: String?
     }
 
     /// A lens chosen from the bar, as a person does, and whether the passage
     /// at the top of the screen stays there and the sample stays unfinished.
     /// `known` is the chapter she's in, when she has just chosen it.
     @MainActor
-    private func changeLens(to name: String, in known: String? = nil) {
+    @discardableResult
+    private func changeLens(to name: String, in known: String? = nil) -> Change {
         bringBackChrome()
         let from = Self.lensNames.first { lens($0).isSelected } ?? "her lens"
         let before = pageElements()
@@ -719,13 +752,17 @@ final class FirstRunJourney: Journey {
         let chapter = known ?? was.chapter
         note("From \(from) to \(name). Before, the top of the page: \(topLines(before)). After: \(topLines(after)).")
         let lineSaid = line.map { "“\($0.label.prefix(60))” at y \(Int($0.frame.minY))" } ?? "no line of words"
-        let same = line.flatMap { sameLine($0, in: after) }
+        // A chapter's heading has no same words to find: Skim hides the
+        // headings, and its sentence “Who is the Trustee?” isn't the heading.
+        let same = line.flatMap { Self.isHeading($0) ? nil : sameLine($0, in: after) }
         let moved: Int? = line.flatMap { line in same.map { Int($0.frame.minY - line.frame.minY) } }
         // Words are what was at the top, unless a pill, a note or a heading sat above them.
-        let wordsOnTop = line != nil && thing.map { $0.type == .staticText } ?? false
+        let wordsOnTop = line != nil && thing.map { $0.type == .staticText && !Self.isHeading($0) } ?? false
+        // The essay's opening still on screen, not just somewhere in the page's tree.
+        let openingShows = now.chapter == "the title" || same.map { $0.frame.minY > 0 && $0.frame.minY < Self.pageBottom } ?? false
         var holds: Bool?
         var said: String
-        if chapter == "the title", same != nil || now.chapter == "the title" {
+        if chapter == "the title", openingShows {
             holds = true
             said = "At the top of the essay, its opening stays on screen: \(lineSaid) before\(same.map { ", at y \(Int($0.frame.minY)) after" } ?? ""), and \(now.said) after."
         } else if name == "Outline", let chapter, let heading = after.first(where: { $0.type == .staticText && $0.label == chapter }),
@@ -733,8 +770,9 @@ final class FirstRunJourney: Journey {
             // Outline folds the words under the chapter's note: its heading comes to the top.
             holds = heading.frame.minY < 320 ? true : nil
             said = "Before, \(lineSaid), in “\(chapter)”. In Outline, its heading “\(chapter)” is at y \(Int(heading.frame.minY))\(heading.frame.minY < 320 ? "" : ", below the top: the journey can't tell whether the page ends there"). At the top: \(now.said)."
-        } else if wordsOnTop, name != "Outline", let same, let line {
-            // The same words, where they were.
+        } else if wordsOnTop, from != "Outline", name != "Outline", let same, let line {
+            // The same words, where they were. Not from Outline, whose top is a
+            // heading, a note or the few lines above one: there, the chapter.
             holds = abs(same.frame.minY - line.frame.minY) <= 24
             said = "The words at the top, \(lineSaid) before, are at y \(Int(same.frame.minY)) after: moved \(moved ?? 0) points. At the top after: \(now.said)."
         } else if let chapter, let then = now.chapter {
@@ -745,9 +783,39 @@ final class FirstRunJourney: Journey {
             said = "Before: \(was.said). After: \(now.said). The journey can't place one of them in a chapter."
         }
         verify("Changing lens from \(from) to \(name) keeps the passage at the top of the screen", holds: holds, said)
+        if was.chapter == "the title" { checkSiteName(from: from, to: name, before: before, after: after) }
         let time = topBarTime()
         verify("Changing lens from \(from) to \(name) doesn't mark the sample finished", holds: !(time?.hasPrefix("Finished") ?? false),
                "The top bar says \(time.map { "“\($0)”" } ?? "nothing, as the essay's title is still in view").")
+        return Change(before: before, after: after, top: now, time: time)
+    }
+
+    /// At the top of the essay, the site's name above the title: whether a
+    /// change of lens slides it under the reader's top buttons. On 8 December,
+    /// Supercut to Outline moved it 53 points up, from y 138 to y 85.
+    private func checkSiteName(from: String, to name: String, before: [Seen], after: [Seen]) {
+        func site(_ seen: [Seen]) -> Seen? {
+            seen.first { $0.type == .staticText && Self.plain($0.label).uppercased() == "STANDARD EBOOKS" }
+        }
+        guard let was = site(before), was.frame.minY >= Self.topLine else { return }
+        let now = site(after)
+        observe("At the top of the essay, changing lens from \(from) to \(name) keeps “STANDARD EBOOKS” below the top bar",
+                holds: now.map { $0.frame.minY >= Self.topLine } ?? false,
+                "“STANDARD EBOOKS” at y \(Int(was.frame.minY)) before\(now.map { ", at y \(Int($0.frame.minY)) after: moved \(Int($0.frame.minY - was.frame.minY)) points" } ?? ", and not on the page after"). The top bar's buttons end at about y \(Int(Self.topLine)).")
+    }
+
+    /// Known, left for later: Outline and straight back, without scrolling,
+    /// puts the chapter's first words at the top, not the passage she left.
+    private func checkStraightBack(to lensName: String, left: [Seen], back: [Seen]) {
+        let point = "Going to Outline and straight back to \(lensName) without scrolling puts back the passage she left at the top (known, left for later)"
+        guard let passage = firstWords(left), !Self.isHeading(passage) else {
+            return observe(point, holds: nil, "No line of words was at the top before Outline.")
+        }
+        let same = sameLine(passage, in: back)
+        let moved = same.map { Int($0.frame.minY - passage.frame.minY) }
+        let first = firstWords(back)
+        observe(point, holds: moved.map { abs($0) <= 24 } ?? false,
+                "Before Outline, “\(passage.label.prefix(60))” at y \(Int(passage.frame.minY)). Back in \(lensName), \(same.map { "it is at y \(Int($0.frame.minY)), moved \(Int($0.frame.minY - passage.frame.minY)) points" } ?? "it isn't on the page"), and the first line below the top bar is \(first.map { "“\($0.label.prefix(60))” at y \(Int($0.frame.minY))" } ?? "nothing").")
     }
 
     // MARK: Moving around
@@ -760,11 +828,16 @@ final class FirstRunJourney: Journey {
             stuck("The library has no sample essay", at: "no sample in the library")
             return false
         }
+        let tapped = Date()
         sample.tap()
-        guard lens("Skim").waitForExistence(timeout: 20) else {
-            stuck("The sample essay never showed its lenses", at: "the sample never opened")
+        // On a slow runner the app once stayed busy for a minute after this
+        // tap, and one look at the screen then took 19 seconds: 20 seconds
+        // for the lenses weren't enough, though they showed. A person waits.
+        guard lens("Skim").waitForExistence(timeout: 90) else {
+            stuck("The sample essay never showed its lenses, \(Int(Date().timeIntervalSince(tapped))) seconds after the tap", at: "the sample never opened")
             return false
         }
+        note("The sample's lenses showed \(Int(Date().timeIntervalSince(tapped))) seconds after she tapped it")
         sleep(2)
         return true
     }
@@ -919,21 +992,42 @@ final class FirstRunJourney: Journey {
         return time.exists ? time.label : nil
     }
 
-    /// The row the open contents mark as the chapter she's in, and whether
-    /// it's on screen.
+    /// The open contents, from one look: the row marked as the chapter she's
+    /// in and whether it's on screen, and the rows the sheet's top edge cuts
+    /// through. On 8 December the contents opened scrolled so far that the
+    /// sheet's top sliced the row above hers, under the grabber, and hid the
+    /// sheet's own title row. `cut` is nil when there's no grabber to find
+    /// the sheet's top by.
     @MainActor
-    private func currentChapter() -> String {
-        guard let root = try? app.snapshot() else { return "no snapshot" }
-        var found: (label: String, frame: CGRect)?
+    private func lookAtContents() -> (current: String, cut: [String]?, said: String) {
+        guard let root = try? app.snapshot() else { return ("no snapshot", nil, "No snapshot of the screen.") }
+        var marked: (label: String, frame: CGRect)?
+        var rows: [(label: String, frame: CGRect)] = []
+        var title: CGRect?
+        var grabber: CGRect?
         func visit(_ node: any XCUIElementSnapshot) {
-            if found != nil || node.elementType == .webView { return }
-            if node.elementType == .button, node.isSelected, node.label.contains(" min, ") { found = (node.label, node.frame) }
+            if node.elementType == .webView { return }
+            if node.elementType == .button {
+                if node.label == "Sheet Grabber" {
+                    grabber = node.frame
+                } else if node.label.hasPrefix("Contents, ") {
+                    title = node.frame
+                } else if node.label.contains(" min, ") {
+                    rows.append((node.label, node.frame))
+                    if marked == nil, node.isSelected { marked = (node.label, node.frame) }
+                }
+            }
             for child in node.children { visit(child) }
         }
         visit(root)
-        guard let found else { return "none marked" }
-        let shows = found.frame.midY > 0 && found.frame.midY < root.frame.maxY
-        return "“\(found.label.prefix(50))…”, on screen: \(shows)"
+        let current = marked.map { "“\($0.label.prefix(50))…”, on screen: \($0.frame.midY > 0 && $0.frame.midY < root.frame.maxY)" } ?? "none marked"
+        guard let grabber else { return (current, nil, "The contents have no grabber to find the sheet's top by.") }
+        // The sheet's top edge runs about 5 points below the top of its grabber's frame.
+        let top = grabber.minY + 5
+        let cut = rows.filter { $0.frame.minY < top - 2 && $0.frame.maxY > top + 4 }
+            .map { "“\($0.label.prefix(60))…” from y \(Int($0.frame.minY)) to \(Int($0.frame.maxY))" }
+        let titleSaid = title.map { $0.minY >= top - 2 ? "in view at y \(Int($0.minY))" : "above the sheet's top, out of view (y \(Int($0.minY)))" } ?? "not in the tree"
+        return (current, cut, "The sheet's top is at about y \(Int(top)). Rows it cuts through: \(cut.isEmpty ? "none" : cut.joined(separator: "; ")). The sheet's title row is \(titleSaid).")
     }
 
     /// The first line of the page below the reader's top buttons.
@@ -1051,6 +1145,13 @@ final class FirstRunJourney: Journey {
             return (chapter, "“\(item.label.prefix(50))…” \(at), in “\(chapter)”")
         }
         return nil
+    }
+
+    /// A line with the very words of a chapter's heading: the heading Outline
+    /// shows, or Skim's sentence “Who is the Trustee?”. Either way not a line
+    /// of words to follow through a change of lens.
+    static func isHeading(_ item: Seen) -> Bool {
+        item.type == .staticText && chapters.contains { $0.title == plain(item.label) }
     }
 
     /// The chapter a line of the essay is in, by where its words fall in the
@@ -1239,6 +1340,14 @@ final class FirstRunJourney: Journey {
         let verdict = holds.map { $0 ? "holds" : "fails" } ?? "cannot tell"
         print("ANA CHECK \(point): \(verdict). \(evidence)")
         if holds == false { XCTFail("\(point): fails. \(evidence)") }
+    }
+
+    /// A known problem left for later, or a small thing to report, looked at.
+    /// Its ANA CHECK line says whether it holds, and says it's logged only:
+    /// the test never fails on it.
+    private func observe(_ point: String, holds: Bool?, _ evidence: String) {
+        let verdict = holds.map { $0 ? "holds" : "fails" } ?? "cannot tell"
+        print("ANA CHECK \(point): \(verdict), logged only. \(evidence)")
     }
 
     private static func typeName(_ type: XCUIElement.ElementType) -> String {
