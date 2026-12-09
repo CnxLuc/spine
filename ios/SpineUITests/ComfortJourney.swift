@@ -10,14 +10,21 @@ import XCTest
 /// too small to tap and buttons VoiceOver can't name. Then she reads further
 /// in, with another Emerson essay waiting in her library: she goes to a
 /// chapter that opens on a numbered passage, changes lens there, leaves for
-/// her library and comes back, and reads to the end of the piece.
+/// her library and comes back, and reads to the end of the piece. Then the
+/// contents at the four accessibility text sizes below hers, and a piece
+/// with bulleted lists, signed in to ChatGPT, changing lens with a bullet at
+/// the top.
+///
+/// Every launch sets her reading size as a new install would: a reset keeps
+/// the size stored, and ChapterThenLensJourney, which runs before hers,
+/// leaves 21.
 ///
 /// Besides the screenshots, each screen is looked at in ways a person can't,
 /// printed to ui-tests.log on lines that start with EVE:
 ///   LOOK   every element in one snapshot of the app, with its frame, flagged
 ///          when it hangs off the screen, overlaps another, or is a control
 ///          under 44 points or without a name
-///   NAMES  Journey's check that every button on screen has a name
+///   NAMES  every button on screen has a name, from one snapshot
 ///   AUDIT  Apple's accessibility audit: contrast, Dynamic Type, clipped text,
 ///          hit regions, descriptions and traits
 ///   READ   words read off a screenshot by Vision, as Eve's eyes read them,
@@ -39,6 +46,22 @@ final class ComfortJourney: Journey {
     /// Brightness, so the journeys choose this theme, as Eve could in the
     /// appearance sheet, to see Spine as a dark phone shows it.
     private static let dusk = ["-SpineTheme", "dusk"]
+    /// Her reading size, as a new install sets it at the largest text size.
+    @MainActor
+    private static var herSize: [String] { ["-SpineSize", String(readingSize(largestText[1]))] }
+    /// The accessibility text sizes below hers, as iOS names them.
+    private static let smallerAccessibilitySizes = [
+        ("AX1", "UICTContentSizeCategoryAccessibilityM"), ("AX2", "UICTContentSizeCategoryAccessibilityL"),
+        ("AX3", "UICTContentSizeCategoryAccessibilityXL"), ("AX4", "UICTContentSizeCategoryAccessibilityXXL"),
+    ]
+
+    /// The reading size a new install starts at with this text size: 19
+    /// points, grown as iOS grows Body text (ReaderSettings.defaultSize).
+    @MainActor
+    private static func readingSize(_ category: String) -> Int {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(rawValue: category))
+        return Int(UIFontMetrics(forTextStyle: .body).scaledValue(for: 19, compatibleWith: traits).rounded())
+    }
 
     /// Text shorter than this hasn't grown with the largest text size: one
     /// line of iOS's smallest text style, Caption 2, is about 46 points tall
@@ -69,6 +92,48 @@ final class ComfortJourney: Journey {
     /// The top of the reading area, just under the reader's top bar.
     private static let pageTop: CGFloat = 118
 
+    /// A piece with bulleted lists, served by the test itself: the sample's
+    /// lists are numbered. The bullet she keeps at the top is the second of
+    /// its first list.
+    private static let gardenTitle = "Keeping a garden through a dry summer"
+    private static let bullet = "Soak the ground, not the leaves"
+    private static let gardenSection = "Water deeply and seldom"
+    private static let gardenFirst = "A plant watered a little every day"
+    /// Served from this process for the whole run: the simulator shares the
+    /// Mac's network, so Spine reaches it at 127.0.0.1. Spine asks for it
+    /// over https first, which fails, then its renderer loads it as given.
+    private static let gardenServer = PageServer(page: gardenPage)
+    private static let gardenPage = """
+        <!doctype html>
+        <html lang="en"><head><meta charset="utf-8"><title>\(gardenTitle)</title></head>
+        <body><article>
+        <h1>\(gardenTitle)</h1>
+        <p>A dry summer tests a garden more than any frost, and the plants that come through it are rarely the ones that were watered most.</p>
+        <h2>\(gardenSection)</h2>
+        <p>\(gardenFirst) keeps its roots near the surface, where the soil dries first. Water it deeply once or twice a week, and the roots follow the water down.</p>
+        <ul>
+        <li>Water at dawn, before the sun is on the bed.</li>
+        <li>\(bullet). Water that sits on leaves in the afternoon sun is lost to the air, and wet leaves at night invite mildew and rot.</li>
+        <li>Water less often, but give each plant a full can. A light sprinkle wets the top inch of soil and teaches the roots to stay there.</li>
+        <li>Check the soil with a finger before you water. If it is damp at the first knuckle, the plant can wait another day without harm.</li>
+        </ul>
+        <p>Containers are the exception. A pot in full sun can dry out in an afternoon, and its roots have nowhere deeper to go. Group pots together in the shade of a wall, stand them in saucers, and water them every evening while the heat lasts. A pot that has dried right through sheds water down its sides, so plunge it in a bucket until the bubbles stop.</p>
+        <p>The difference between the two habits shows in the third week of a heatwave. Shallow roots give up first, and the plants that were watered every day wilt by noon. Deep roots carry on, because the ground a spade's depth down stays cool and damp long after the surface has cracked.</p>
+        <h2>Shade, mulch and patience</h2>
+        <p>Bare soil loses water fast. A layer of mulch, five centimetres of compost, bark or even grass cuttings, slows evaporation and keeps the ground cool. Put it down after a good soaking, never on dry soil, or it will keep the rain out as well as the water in.</p>
+        <ul>
+        <li>Mulch around plants, not against their stems. A collar of damp mulch rots the bark and lets disease in.</li>
+        <li>Rig temporary shade for young plants. An old sheet on canes through the hottest hours can save a row of seedlings.</li>
+        <li>Stop feeding in a drought. Fertiliser pushes soft new growth that the plant cannot keep alive without water.</li>
+        <li>Let the lawn go brown. Grass is tougher than it looks, and it greens again within a fortnight of the first rain.</li>
+        </ul>
+        <p>Patience is the last tool and the hardest to use. A wilting plant at four in the afternoon is often only resting, and it lifts again by evening without help. Water it then and its roots learn nothing. Look again at dusk, and water only what is still drooping.</p>
+        <p>When the rain finally comes, it rarely comes gently. The first storms after a drought run off hard ground instead of soaking in. Loosen the surface with a fork before the forecast rain, leave the mulch where it is, and the garden drinks what falls. By autumn the plants that came through are stronger for it, with roots that will see them through the next dry year as well.</p>
+        <p>None of this is new. Gardeners in hot countries have done these things for centuries, and most of them cost nothing but attention. The hard part is giving up habits that feel kind to plants but leave them weaker when the heat comes back, and trusting the soil to hold what the sky gave it.</p>
+        <p>A garden that has been through one drought is easier to keep through the next. Its gardener knows which beds dry first, which plants sulk and recover, and which ones were never worth the water. Write those things down in the autumn, while they are still fresh, and plant for them in the spring.</p>
+        </article></body></html>
+        """
+
     /// Everything a control said in minutes on this journey's screens.
     private var minutes: Set<String> = []
     /// What the top bar said about time left, in order.
@@ -78,6 +143,11 @@ final class ComfortJourney: Journey {
     /// Each contents summary whose end was read off the screen: full, cut
     /// short, or unclear.
     private var summaries: [String: String] = [:]
+    /// Each time she opened the contents from More: whether the menu opened
+    /// at the first tap.
+    private var moreTaps: [String] = []
+    /// What Apple's audit flagged on each screen: its kind, then the element.
+    private var auditIssues: [String: [String]] = [:]
     private var displayFrame: CGRect?
 
     /// The screen, asked of the app once. Each ask is a query that takes a
@@ -96,8 +166,9 @@ final class ComfortJourney: Journey {
     @MainActor
     func test1FirstRunPages() throws {
         inDarkMode()
-        launchAsNewInstall(Self.largestText + Self.dusk)
+        launchAsNewInstall(Self.largestText + Self.herSize + Self.inSkim + Self.dusk)
 
+        print("EVE STEP her reading size, as a new install sets it at the largest text size: \(Self.herSize[1])")
         let start = button("Continue")
         XCTAssertTrue(start.waitForExistence(timeout: 20), "The first page never showed Continue")
         sleep(3) // The demo fades in and starts changing lenses.
@@ -114,6 +185,7 @@ final class ComfortJourney: Journey {
         shot("first run, page 2, ChatGPT")
         look("first-run page 2")
         checkFirstRunPictures()
+        checkSignInPadding()
         checkFirstRunPage(2, button: notNow, named: "Not now", top: button("Continue with ChatGPT"), ending: "Reading counts toward")
         guard reach(notNow, on: "first-run page 2") else { return }
         notNow.tap()
@@ -142,13 +214,14 @@ final class ComfortJourney: Journey {
     @MainActor
     func test2LibraryAndSettings() throws {
         inDarkMode()
-        launchAsNewInstall(Self.largestText + Self.onboarded + Self.dusk)
+        launchAsNewInstall(Self.largestText + Self.herSize + Self.onboarded + Self.inSkim + Self.dusk)
 
         let sample = text("Self-Reliance")
         XCTAssertTrue(sample.waitForExistence(timeout: 20), "The library has no sample essay")
         sleep(2)
         shot("library")
         look("library")
+        checkRowMarks()
         pageDown("library", most: 4)
 
         let settings = button("Settings")
@@ -171,6 +244,7 @@ final class ComfortJourney: Journey {
         if !skip { print("EVE CHECK Settings keeps “Skip pieces under” whole: CANNOT TELL, the stepper was never wholly on screen") }
         if !size { print("EVE CHECK reading text grows past 30 points, in Settings: CANNOT TELL, the Text size stepper was never wholly on screen") }
         look("Settings, at the bottom")
+        checkDoneGrows()
 
         let done = button("Done")
         if done.exists, reach(done, on: "Settings") {
@@ -189,7 +263,7 @@ final class ComfortJourney: Journey {
     @MainActor
     func test3SampleInEachLens() throws {
         inDarkMode()
-        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim + Self.dusk)
+        launchAsNewInstall(Self.largestText + Self.herSize + Self.onboarded + Self.inSkim + Self.dusk)
         guard openSample() else { return }
 
         shot("sample in Skim, where a new reader starts")
@@ -240,7 +314,7 @@ final class ComfortJourney: Journey {
     @MainActor
     func test4AppearanceAndNotes() throws {
         inDarkMode()
-        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim + Self.dusk)
+        launchAsNewInstall(Self.largestText + Self.herSize + Self.onboarded + Self.inSkim + Self.dusk)
         guard openSample() else { return }
 
         let appearance = button("Appearance")
@@ -316,7 +390,7 @@ final class ComfortJourney: Journey {
     func test5Contents() throws {
         inDarkMode()
         themeBackToAuto()
-        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim + Self.dusk)
+        launchAsNewInstall(Self.largestText + Self.herSize + Self.onboarded + Self.inSkim + Self.dusk)
         guard openSample() else { return }
 
         let more = button("More")
@@ -335,6 +409,7 @@ final class ComfortJourney: Journey {
         shot("More menu")
         inspect("More menu")
         names("the More menu")
+        checkMenuWhole()
         guard reach(contents, on: "the More menu") else { return }
         contents.tap()
         sleep(3)
@@ -361,14 +436,15 @@ final class ComfortJourney: Journey {
     /// Further in. Another Emerson essay waits in her library, so the sample
     /// ends on an Up next card. She goes to chapter 7 from the contents,
     /// where a numbered passage opens the chapter, and opens the contents
-    /// again there. She changes lens there in turn, goes back to her library
-    /// and returns, then reads to the end in Outline and goes on to the next
-    /// essay.
+    /// again there. She changes lens there in turn, then back to Read, where
+    /// she chooses chapter 7 again and changes to Outline. She goes back to
+    /// her library and returns, then reads to the end in Outline and goes on
+    /// to the next essay.
     @MainActor
     func test6ReadingFurtherIn() throws {
         inDarkMode()
         themeBackToAuto()
-        launchAsNewInstall(Self.largestText + Self.onboarded + Self.inSkim + Self.dusk + ["-SpineAdd", Self.nextPiece])
+        launchAsNewInstall(Self.largestText + Self.herSize + Self.onboarded + Self.inSkim + Self.dusk + ["-SpineAdd", Self.nextPiece])
         let next = waitForNextPiece()
         guard openSample() else { return }
         shot("sample, before going further in")
@@ -378,23 +454,152 @@ final class ComfortJourney: Journey {
         // contents opened.
         checkContentsOpenAtHerChapter()
         changeLenses(at: passage)
+        print("EVE STEP More, each time she opened the contents: \(moreTaps.joined(separator: "; "))")
         guard leaveAndComeBack(passage) else { return }
         readToTheEnd(next: next)
         if let next { goOnTo(next) }
         backToLight()
     }
 
+    /// The contents at the four accessibility text sizes below hers, each
+    /// opened from More halfway through the essay. At every accessibility
+    /// size a chapter can be taller than the sheet, so the contents should
+    /// open with the current chapter's heading at the top, as test 6 checks
+    /// at the largest size.
+    @MainActor
+    func test7ContentsAtTheOtherAccessibilitySizes() throws {
+        inDarkMode()
+        themeBackToAuto()
+        var results: [String] = []
+        for (index, size) in Self.smallerAccessibilitySizes.enumerated() {
+            let reading = Self.readingSize(size.1)
+            let arguments = ["-UIPreferredContentSizeCategoryName", size.1, "-SpineSize", String(reading)]
+                + Self.onboarded + Self.inSkim + Self.dusk + ["-SpineOpen", "first", "-SpineScroll", "0.55"]
+            // A new install the first time, then the same library at the next size.
+            if index == 0 { launchAsNewInstall(arguments) } else { launch(arguments, reset: false) }
+            let check = "at \(size.0) the contents open with the current chapter's heading at the top"
+            guard button("Skim").waitForExistence(timeout: 20) else {
+                shot("\(size.0), the sample never opened")
+                print("EVE CHECK \(check): CANNOT TELL, the sample never opened")
+                results.append("\(size.0) CANNOT TELL")
+                continue
+            }
+            sleep(3) // The page goes halfway down 600 ms after it opens.
+            let page = topOfPage(pageElements())
+            guard openContents("at \(size.0)") else {
+                print("EVE CHECK \(check): CANNOT TELL, the contents didn't open")
+                results.append("\(size.0) CANNOT TELL")
+                continue
+            }
+            shot("contents at \(size.0), opened halfway through the essay")
+            let verdict = currentChapterAtTop()
+            print("EVE CHECK \(check): \(verdict). Reading size \(reading); on the page before, at the top: \(Self.describe(page))")
+            results.append("\(size.0) \(verdict.prefix { $0 != "," && $0 != "." })")
+        }
+        let held = results.filter { $0.hasSuffix("HOLDS") }.count
+        let verdict = held == results.count ? "HOLDS" : held > 0 ? "PARTLY" : results.allSatisfy { $0.hasSuffix("CANNOT TELL") } ? "CANNOT TELL" : "FAILS"
+        print("EVE CHECK at AX1 to AX4 the contents open with the current chapter's heading at the top: \(verdict), \(results.joined(separator: "; "))")
+        backToLight()
+    }
+
+    /// A piece with bulleted lists, which the test serves itself, read
+    /// signed in to ChatGPT (the stand-in), so every lens has notes. With a
+    /// bullet at the top of the page in Read, she changes to Supercut, Skim,
+    /// Outline and back to Read. The bullet should stay at the top, or, in
+    /// Outline, its section's heading or note should take its place.
+    @MainActor
+    func test8ABulletAtTheTop() throws {
+        inDarkMode()
+        themeBackToAuto(signedOut: true)
+        let check = "changing lens at the largest reading size with a bullet at the top keeps it there and never marks the piece finished"
+        guard let server = Self.gardenServer else {
+            XCTFail("The test couldn't serve its page with bulleted lists")
+            print("EVE CHECK \(check): CANNOT TELL, the test couldn't serve its page")
+            return
+        }
+        let address = "http://127.0.0.1:\(server.port)/garden.html"
+        launchAsNewInstall(Self.largestText + Self.herSize + Self.onboarded + Self.inSkim + Self.dusk + ["-SpineAdd", address])
+        // Its title shows in the library once Spine has found the piece.
+        let piece = text(Self.gardenTitle)
+        guard piece.waitForExistence(timeout: 60) else {
+            shot("library, the piece with bullets never found")
+            print("EVE CHECK \(check): CANNOT TELL, the library never showed “\(Self.gardenTitle)”:\n\(app.debugDescription)")
+            return
+        }
+        sleep(1)
+        shot("library, with the piece with bullets")
+        guard reach(piece, on: "the library") else { return }
+        piece.tap()
+        let card = app.staticTexts["Let ChatGPT read this with you"]
+        guard card.waitForExistence(timeout: 60) else {
+            shot("the piece with bullets, no ChatGPT card")
+            print("EVE CHECK \(check): CANNOT TELL, the piece never showed the card that signs in to ChatGPT:\n\(app.debugDescription)")
+            return
+        }
+        sleep(1)
+        shot("the piece with bullets, signed out")
+        guard signIn() else {
+            print("EVE CHECK \(check): CANNOT TELL, signing in to ChatGPT didn't finish")
+            return
+        }
+        guard notesReady() else {
+            print("EVE CHECK \(check): CANNOT TELL, the lenses never got their notes")
+            return
+        }
+        let read = button("Read")
+        if !(read.exists && read.isHittable) {
+            drag(from: 0.45, to: 0.55) // A small pull up shows the lenses.
+            sleep(1)
+        }
+        guard read.exists, read.isHittable else {
+            XCTFail("No Read lens to tap on the piece with bullets")
+            return
+        }
+        read.tap()
+        sleep(2)
+        guard bringBulletToTheTop() else {
+            print("EVE CHECK \(check): CANNOT TELL, the bullet “\(Self.bullet)…” never came to the top of the page")
+            return
+        }
+        var changes: [LensChange] = []
+        for lens in ["Supercut", "Skim", "Outline", "Read"] {
+            changes.append(changeLens(to: lens, shot: "a bullet at the top, changed to \(lens)", place: "its section", under: "its section",
+                                      ours: Self.inGardenSection, stands: Self.standsForGardenSection))
+        }
+        // Back from Outline without scrolling is known to land on the
+        // section's first words, not the passage left (known-final.txt).
+        let back = changes.last
+        let early = changes.dropLast()
+        let lost = early.filter(\.lost).count
+        let moved = early.filter { $0.moved && !$0.lost }.count
+        let finished = changes.contains(where: \.finished)
+        var verdict = finished ? "FAILS, the top bar said Finished"
+            : lost > 0 ? "FAILS, \(lost) of 3 changes lost the bullet"
+            : moved > 0 ? "PARTLY, \(moved) of 3 changes moved the words at the top by more than 60 points"
+            : "HOLDS, Supercut, Skim and Outline each kept the bullet at the top, or its section in Outline"
+        if let back, !back.held {
+            verdict += "; back to Read from Outline \(back.lost ? "lost it" : "moved it"), as known for going to Outline and straight back"
+        }
+        print("EVE CHECK \(check): \(verdict). \(changes.map(\.line).joined(separator: " | ")). The top bar: \(topBar.joined(separator: "; "))")
+        backToLight()
+    }
+
     // MARK: Steps
 
-    /// After the last of Eve's journeys, the theme goes back to Auto and the
-    /// lens to Skim, as a new install has them, for the tests after hers. A
-    /// reset keeps both: in run 1 of the final check the smoke journey's
-    /// sample opened in Outline, the lens she left, and its words weren't found.
+    /// After the last of Eve's journeys, the theme goes back to Auto, the lens
+    /// to Skim and the reading size to 19, as a new install has them at the
+    /// usual text size, for the tests after hers. A reset keeps all three: in
+    /// run 1 of the final check the smoke journey's sample opened in Outline,
+    /// the lens she left, and its words weren't found. After she signed in,
+    /// a reset signs her out too, so no later launch takes the stand-in's
+    /// sign-in to OpenAI; it empties the library for that launch only.
     @MainActor
-    private func themeBackToAuto() {
+    private func themeBackToAuto(signedOut: Bool = false) {
         addTeardownBlock { @MainActor in
             let spine = XCUIApplication()
-            spine.launchArguments = ComfortJourney.autoTheme + ComfortJourney.inSkim
+            let server = "http://127.0.0.1:\(Journey.StandIn.normal.rawValue)"
+            let reset = ["-SpineReset", "YES", "-SpineOpenAIIssuer", server, "-SpineOpenAIAPI", "\(server)/v1"]
+            spine.launchArguments = (signedOut ? reset : []) + ComfortJourney.autoTheme + ComfortJourney.inSkim + ["-SpineSize", "19"]
             spine.launch()
             spine.terminate()
         }
@@ -868,39 +1073,68 @@ final class ComfortJourney: Journey {
 
     /// The colour of the page's sentences against the page, measured off a
     /// screenshot. In Skim on 8 December every sentence but the key ones faded
-    /// to about 2:1 on the Dusk page; 3:1 is the least for large text.
+    /// to about 2:1 on the Dusk page; 3:1 is the least for large text. At her
+    /// reading size one key sentence can fill the screen, so in Skim she reads
+    /// on, up to three short drags, until a dimmer sentence shows, then goes
+    /// back up: in run 3 of the final check the check measured only a key
+    /// sentence and called the fade gone.
     @MainActor
     private func checkFade(_ lens: String) {
-        guard let root = try? app.snapshot() else { return }
+        var measured: [String] = []
+        var seen: Set<String> = []
+        var lowest = Double.infinity
+        var drags = 0
+        while true {
+            let screenshot = XCUIScreen.main.screenshot()
+            for sentence in sentencesOnScreen() where !seen.contains(sentence.words) {
+                seen.insert(sentence.words)
+                guard let found = colours(in: sentence.frame, of: screenshot) else { continue }
+                lowest = min(lowest, found.ratio)
+                measured.append("“\(sentence.words.prefix(30))…” \(found)")
+            }
+            // The page's text is about 14:1 on Dusk and a key sentence about
+            // 11:1: under 4.5:1 is a faded sentence.
+            guard lens == "Skim", lowest >= 4.5, drags < 3 else { break }
+            drag(from: 0.7, to: 0.4)
+            drags += 1
+            sleep(1)
+        }
+        if drags > 0 {
+            shot("sample in \(lens), \(drags) short drag\(drags == 1 ? "" : "s") further down, at faded text")
+            for _ in 0..<drags { drag(from: 0.4, to: 0.7) }
+            sleep(1)
+        }
+        let summary = measured.prefix(8).joined(separator: "; ")
+        guard lens == "Skim" else {
+            print("EVE STEP text colours in \(lens), beside Skim's: \(summary)")
+            return
+        }
+        let ratio = String(format: "%.1f", lowest)
+        let verdict = measured.isEmpty ? "CANNOT TELL, no sentence on screen to measure"
+            : lowest < 3 ? "STILL THERE (known, Luc's call), the faintest sentence is \(ratio):1, under 3:1"
+            : lowest < 4.5 ? "GONE, the faded sentences are \(ratio):1 or more, at least the 3:1 large text needs"
+            : "CANNOT TELL, every sentence measured is 4.5:1 or more: no faded sentence came on screen in \(drags) drags"
+        print("EVE CHECK Skim's faded text can be read on the dark page: \(verdict). \(measured.count) sentences measured, after \(drags) drags: \(summary)")
+    }
+
+    /// The page's sentences on screen, between the top bar and the lenses,
+    /// each with the part that shows: 40 points or more, most of a line at
+    /// her size.
+    @MainActor
+    private func sentencesOnScreen() -> [(words: String, frame: CGRect)] {
+        guard let root = try? app.snapshot() else { return [] }
+        let band = CGRect(x: 0, y: Self.pageTop, width: display.width, height: display.height - Self.pageTop - 100)
         var sentences: [(words: String, frame: CGRect)] = []
-        // Clear of the top bar and the lens bar.
-        let band = CGRect(x: 0, y: 130, width: display.width, height: display.height - 240)
         func visit(_ node: any XCUIElementSnapshot, inPage: Bool) {
             let page = inPage || node.elementType == .webView
-            let part = onScreen(node.frame).intersection(band)
-            if page, node.elementType == .staticText, node.label.count > 40, !part.isNull, part.height >= 60 {
+            let part = node.frame.intersection(band)
+            if page, node.elementType == .staticText, node.label.count > 40, !part.isNull, part.height >= 40 {
                 sentences.append((node.label, part))
             }
             for child in node.children { visit(child, inPage: page) }
         }
         visit(root, inPage: false)
-        let screenshot = XCUIScreen.main.screenshot()
-        var measured: [String] = []
-        var faint = 0
-        for sentence in sentences.prefix(5) {
-            guard let found = colours(in: sentence.frame, of: screenshot) else { continue }
-            if found.ratio < 3 { faint += 1 }
-            measured.append("“\(sentence.words.prefix(36))…” \(found)")
-        }
-        let summary = measured.joined(separator: "; ")
-        guard lens == "Skim" else {
-            print("EVE STEP text colours in \(lens), beside Skim's: \(summary)")
-            return
-        }
-        let verdict = measured.isEmpty ? "CANNOT TELL, no sentence on screen to measure"
-            : faint > 0 ? "STILL THERE, \(faint) of \(measured.count) sentences under 3:1"
-            : "GONE, every sentence measured is 3:1 or more"
-        print("EVE CHECK Skim's faded text can be read on the dark page: \(verdict). \(summary)")
+        return sentences
     }
 
     /// The appearance sheet's theme names. On 8 December they were 11-point
@@ -1380,6 +1614,26 @@ final class ComfortJourney: Journey {
             || [numbered, chapterSevenNote, "I have no churlish objection", "But the rage of travelling", "Insist on yourself"].contains { words.hasPrefix($0) }
     }
 
+    /// What Outline shows in chapter 7's place: its heading or its note.
+    private static func standsForChapterSeven(_ label: String) -> Bool {
+        bare(label) == chapterSeven || bare(label).hasPrefix(chapterSevenNote)
+    }
+
+    /// The garden piece's first section, around the bullet: its heading,
+    /// its first words, which the stand-in's note for it quotes, and its
+    /// bullets.
+    private static func inGardenSection(_ label: String) -> Bool {
+        let words = bare(label)
+        return standsForGardenSection(label)
+            || [bullet, "Water at dawn", "Water less often", "Check the soil"].contains { words.hasPrefix($0) }
+    }
+
+    /// What Outline shows in the bullet's place: its section's heading or note.
+    private static func standsForGardenSection(_ label: String) -> Bool {
+        let words = bare(label)
+        return words == gardenSection || words.contains(gardenFirst)
+    }
+
     /// The second essay in her library, once Spine has found it on the web.
     @MainActor
     private func waitForNextPiece() -> String? {
@@ -1387,7 +1641,26 @@ final class ComfortJourney: Journey {
         sleep(1)
         shot("library, with a second essay")
         print("EVE STEP the library \(found ? "has the second essay, “Friendship”, ready" : "never showed “Friendship” in 45 seconds: the site didn't answer, so the sample can't end on Up next")")
+        if found { checkSiteWhole() }
         return found ? "Friendship" : nil
+    }
+
+    /// The second essay's site line in the library. Known: in the last check
+    /// it broke as “STANDARDE-” / “BOOKS.ORG”, which reads as another address.
+    @MainActor
+    private func checkSiteWhole() {
+        let check = "the library keeps “standardebooks.org” whole, or breaks it only at the dot"
+        let site = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "standardebooks.org")).firstMatch
+        guard site.exists, wholly(site.frame) else {
+            print("EVE CHECK \(check): CANNOT TELL, the site line isn't wholly on screen")
+            return
+        }
+        let lines = read(site.frame, in: XCUIScreen.main.screenshot()) ?? []
+        let joined = lines.joined().replacingOccurrences(of: " ", with: "").lowercased()
+        let verdict = lines.dropLast().contains { $0.hasSuffix("-") } ? "STILL THERE (known), a line ends in a hyphen the address doesn't have"
+            : joined == "standardebooks.org" ? "GONE"
+            : "CANNOT TELL, Vision read something else"
+        print("EVE CHECK \(check): \(verdict). The site line is at \(Self.place(site.frame)), read off the screen as \(lines.isEmpty ? "nothing" : Self.quoted(lines))")
     }
 
     /// The contents, from the More menu, with their rows showing.
@@ -1404,7 +1677,19 @@ final class ComfortJourney: Journey {
             return false
         }
         more.tap()
-        let item = menuItem("Contents")
+        var item = menuItem("Contents")
+        if item.exists {
+            moreTaps.append("\(when): the menu opened at the first tap")
+        } else {
+            // Once in 3 runs of the final check, More opened nothing just
+            // after a jump from the contents. She taps it again.
+            shot("More opened nothing, \(when)")
+            print("EVE STEP More opened nothing at the first tap, \(when); she taps it again")
+            sleep(1)
+            if more.exists, more.isHittable { more.tap() }
+            item = menuItem("Contents")
+            moreTaps.append("\(when): nothing opened at the first tap, \(item.exists ? "the menu opened at the second" : "nor at the second")")
+        }
         guard item.exists else {
             shot("More without Contents, \(when)")
             XCTFail("More has no Contents, \(when)")
@@ -1472,75 +1757,114 @@ final class ComfortJourney: Journey {
     /// that loses chapter 7, she goes back to it from the contents, so the
     /// next change starts there too: in run 1 of the final check the change
     /// to Supercut took her to the end, and the last two changes started there.
+    /// Then, as ChapterThenLensJourney's third change at her size: back to
+    /// Read, chapter 7 chosen there, then Outline.
     @MainActor
     private func changeLenses(at passage: String) {
-        var results: [String] = []
-        var lost = 0
-        var moved = 0
-        var finished = false
+        var changes: [LensChange] = []
         var away = false
+        func change(to lens: String, shot name: String) {
+            let made = changeLens(to: lens, shot: name, place: "chapter 7", under: "the chapter",
+                                  ours: Self.inChapterSeven, stands: Self.standsForChapterSeven)
+            changes.append(made)
+            away = made.lost
+        }
         for lens in ["Read", "Supercut", "Outline", "Skim"] {
             if away {
                 backToChapterSeven(before: lens)
                 away = false
             }
-            let segment = button(lens)
-            if !(segment.exists && segment.isHittable) {
-                drag(from: 0.45, to: 0.55) // A small pull up shows the lenses.
-                sleep(1)
-            }
-            guard segment.exists, segment.isHittable else {
-                results.append("\(lens): no lens to tap")
-                lost += 1
-                continue
-            }
-            let before = topOfPage(pageElements())
-            segment.tap()
-            sleep(3)
-            shot("chapter 7, changed to \(lens)")
-            let seen = pageElements()
-            let after = topOfPage(seen)
-            if noteTopBar("after changing to \(lens)").hasPrefix("Finished") { finished = true }
-            let same = before.flatMap { first in seen.first { $0.label == first.label && abs($0.frame.minY - first.frame.minY) < 4000 } }
-            let shift = before.flatMap { first in same.map { $0.frame.minY - first.frame.minY } }
-            let ours = seen.filter { Self.inChapterSeven($0.label) && $0.frame.maxY > Self.pageTop - 10 && $0.frame.minY < Self.pageTop + 320 }
-                .min { $0.frame.minY < $1.frame.minY }
-            let heading = ours.map { Self.bare($0.label) == Self.chapterSeven || Self.bare($0.label).hasPrefix(Self.chapterSevenNote) } ?? false
-            // The essay's closing lines or its Up next card on screen: she's at its end.
-            let atEnd = seen.contains { item in
-                let words = Self.bare(item.label)
-                return onScreen(item.frame).height > 0 && (words == "⁂" || words == "Reading ideas from" || words.uppercased().hasPrefix("UP NEXT"))
-            }
-            let outcome: String
-            if lens == "Outline", heading, let ours {
-                outcome = "folded under the chapter, whose \(Self.describe(ours)) is at the top"
-            } else if let shift, abs(shift) <= 60 {
-                outcome = "kept, \(Int(shift)) points from where they were"
-            } else if same == nil, let ours {
-                outcome = "folded away, and chapter 7 stands in at the top: \(Self.describe(ours))"
-            } else if same == nil, lens == "Supercut", after?.type == .button, !atEnd {
-                outcome = "folded into the pill at the top"
-            } else if let shift {
-                moved += 1
-                if abs(shift) > 400 && ours == nil {
-                    lost += 1
-                    away = true
-                }
-                outcome = "moved \(Int(shift)) points\(ours.map { ", with chapter 7 still at the top: \(Self.describe($0))" } ?? "")\(atEnd ? ", to the end of the essay" : "")"
-            } else {
-                lost += 1
-                away = true
-                outcome = "gone from the top\(atEnd ? ": she is at the end of the essay, its closing lines on screen" : "")"
-            }
-            let line = "\(lens): before, \(Self.describe(before)); after, \(Self.describe(after)); the words from the top \(outcome)"
-            results.append(line)
-            print("EVE STEP lens change to \(line)")
+            change(to: lens, shot: "chapter 7, changed to \(lens)")
         }
-        let verdict = finished ? "FAILS, the top bar said Finished"
-            : lost > 0 ? "FAILS, \(lost) of 4 changes lost the passage"
-            : moved > 0 ? "PARTLY, \(moved) of 4 changes moved the words at the top by more than 60 points"
-            : "HOLDS, all 4 changes kept the passage at the top"
-        print("EVE CHECK changing lens at the largest reading size keeps the numbered passage at the top and never marks the essay finished: \(verdict). \(results.joined(separator: " | ")). The top bar: \(topBar.joined(separator: "; "))")
+        if away { backToChapterSeven(before: "Read") }
+        change(to: "Read", shot: "chapter 7, back to Read")
+        backToChapterSeven(before: "Outline, chosen in Read")
+        change(to: "Outline", shot: "chapter 7, chosen in Read, changed to Outline")
+        let count = changes.count
+        let lost = changes.filter(\.lost).count
+        let moved = changes.filter { $0.moved && !$0.lost }.count
+        let verdict = changes.contains(where: \.finished) ? "FAILS, the top bar said Finished"
+            : lost > 0 ? "FAILS, \(lost) of \(count) changes lost the passage"
+            : moved > 0 ? "PARTLY, \(moved) of \(count) changes moved the words at the top by more than 60 points"
+            : "HOLDS, all \(count) changes kept the passage at the top"
+        print("EVE CHECK changing lens at the largest reading size keeps the numbered passage at the top and never marks the essay finished: \(verdict). \(changes.map(\.line).joined(separator: " | ")). The top bar: \(topBar.joined(separator: "; "))")
+    }
+
+    /// What one change of lens did to the words at the top of the page.
+    private struct LensChange {
+        let line: String
+        /// The words at the top stayed, or what stands for them took their place.
+        var held = false
+        /// They moved more than 60 points.
+        var moved = false
+        /// Her place left the top of the screen.
+        var lost = false
+        var finished = false
+    }
+
+    /// One change of lens, and what it did to the words at the top of the
+    /// page. `ours` says whether words are her place's own (its heading,
+    /// note or first words), `stands` whether they're what Outline shows in
+    /// its place; `place` and `under` name it for the log.
+    @MainActor
+    private func changeLens(to lens: String, shot name: String, place: String, under: String,
+                            ours: (String) -> Bool, stands: (String) -> Bool) -> LensChange {
+        let segment = button(lens)
+        if !(segment.exists && segment.isHittable) {
+            drag(from: 0.45, to: 0.55) // A small pull up shows the lenses.
+            sleep(1)
+        }
+        guard segment.exists, segment.isHittable else {
+            print("EVE STEP lens change to \(lens): no lens to tap")
+            return LensChange(line: "\(lens): no lens to tap", lost: true)
+        }
+        let before = topOfPage(pageElements())
+        segment.tap()
+        sleep(3)
+        shot(name)
+        let seen = pageElements()
+        let after = topOfPage(seen)
+        let finished = noteTopBar("after changing to \(lens)").hasPrefix("Finished")
+        // The same words, by their start: a lens that folds part of a
+        // passage changes the rest of its label.
+        let start = { (label: String) in String(Self.bare(label).prefix(24)) }
+        let same = before.flatMap { first in seen.first { start($0.label) == start(first.label) && abs($0.frame.minY - first.frame.minY) < 4000 } }
+        let shift = before.flatMap { first in same.map { $0.frame.minY - first.frame.minY } }
+        // Outline keeps a few folded lines above a note, so the note can sit lower.
+        let reach: CGFloat = lens == "Outline" ? 420 : 320
+        let mine = seen.filter { ours($0.label) && $0.frame.maxY > Self.pageTop - 10 && $0.frame.minY < Self.pageTop + reach }
+            .min { $0.frame.minY < $1.frame.minY }
+        let standsIn = mine.map { stands($0.label) } ?? false
+        // The piece's closing lines or its Up next card on screen: she's at its end.
+        let atEnd = seen.contains { item in
+            let words = Self.bare(item.label)
+            return onScreen(item.frame).height > 0 && (words == "⁂" || words == "Reading ideas from" || words.uppercased().hasPrefix("UP NEXT"))
+        }
+        var change = LensChange(line: "", finished: finished)
+        let outcome: String
+        if lens == "Outline", standsIn, let mine {
+            change.held = true
+            outcome = "folded under \(under), whose \(Self.describe(mine)) is at the top"
+        } else if let shift, abs(shift) <= 60 {
+            change.held = true
+            outcome = "kept, \(Int(shift)) points from where they were"
+        } else if same == nil, let mine {
+            change.held = true
+            outcome = "folded away, and \(place) stands in at the top: \(Self.describe(mine))"
+        } else if same == nil, lens == "Supercut", after?.type == .button, !atEnd {
+            change.held = true
+            outcome = "folded into the pill at the top"
+        } else if let shift {
+            change.moved = true
+            change.lost = abs(shift) > 400 && mine == nil
+            outcome = "moved \(Int(shift)) points\(mine.map { ", with \(place) still at the top: \(Self.describe($0))" } ?? "")\(atEnd ? ", to the end of the piece" : "")"
+        } else {
+            change.lost = true
+            outcome = "gone from the top\(atEnd ? ": she is at the end of the piece, its closing lines on screen" : "")"
+        }
+        let line = "\(lens): before, \(Self.describe(before)); after, \(Self.describe(after)); the words from the top \(outcome)"
+        print("EVE STEP lens change to \(line)")
+        return LensChange(line: line, held: change.held, moved: change.moved, lost: change.lost, finished: finished)
     }
 
     /// Chapter 7 again, from the contents, after a change of lens took her
@@ -1613,7 +1937,11 @@ final class ComfortJourney: Journey {
         // Where she is, from the page: chapter 7's words on screen.
         let page = pageElements().filter { Self.inChapterSeven($0.label) && onScreen($0.frame).height > 0 }
         let inSeven = !page.isEmpty
-        guard openContents("in chapter 7") else {
+        let opened = openContents("in chapter 7, just after the jump")
+        let tap = moreTaps.last ?? "More was never tapped"
+        let first = tap.hasSuffix("opened at the first tap")
+        print("EVE CHECK More opens its menu at the first tap just after a jump from the contents: \(first ? "HOLDS" : "FAILS (known: once in 3 runs on 8 December)"). \(tap)\(opened ? "" : "; the contents never opened")")
+        guard opened else {
             print("EVE CHECK \(check): CANNOT TELL, the contents didn't open")
             return
         }
@@ -1800,6 +2128,191 @@ final class ComfortJourney: Journey {
         let spans = [headline, signIn, notNow].filter(\.exists).map(\.frame).reduce(CGRect.null) { $0.union($1) }
         let verdict = atCap && reach ? "HOLDS" : atCap ? "PARTLY, its buttons can't both be tapped" : "FAILS, it grew past the first accessibility size"
         print("EVE CHECK \(check): \(verdict). Its headline is \(Int(frame.height)) points tall in \(Int(frame.width)); set at the first accessibility size it would be \(capped), at the largest \(largest). Its words and buttons run from y=\(Int(spans.minY)) to y=\(Int(spans.maxY)) of \(Int(display.height)); Continue with ChatGPT and Not now \(reach ? "can both be tapped" : "can't both be tapped")")
+        // The skeptic's find in the last check: Not now was 92 by 30 points.
+        if notNow.exists {
+            let size = notNow.frame
+            print("EVE CHECK the card's Not now is at least 44 points tall, the least Apple asks for a tap: \(size.height >= 44 ? "HOLDS" : "FAILS"), it is \(Int(size.width)) by \(Int(size.height)) points at \(Self.place(size))")
+        }
+    }
+
+    // MARK: Known problems from the last check, and this round's new steps
+
+    /// The room either side of “Continue with ChatGPT”'s logo and words.
+    /// Known and cosmetic: in the last check the logo touched the button's
+    /// left edge and the words ran almost to its right.
+    @MainActor
+    private func checkSignInPadding() {
+        let check = "“Continue with ChatGPT” has room either side at this text size"
+        let start = button("Continue with ChatGPT")
+        guard start.exists, let span = inkSpan(in: start.frame, of: XCUIScreen.main.screenshot()) else {
+            print("EVE CHECK \(check): CANNOT TELL, the button or its words weren't found")
+            return
+        }
+        let left = Int(span.left.rounded())
+        let right = Int(span.right.rounded())
+        print("EVE CHECK \(check): \(min(left, right) >= 12 ? "GONE" : "STILL THERE (known, cosmetic)"). In the button at \(Self.place(start.frame)), its logo and words leave \(left) points on the left and \(right) on the right")
+    }
+
+    /// The library row's source icon and unread dot. Known and cosmetic: in
+    /// the last check they stayed 15 by 14 and 6 by 6 points at this text
+    /// size, beside words that had grown.
+    @MainActor
+    private func checkRowMarks() {
+        guard let root = try? app.snapshot() else { return }
+        var icon: CGRect?
+        var dot: CGRect?
+        func visit(_ node: any XCUIElementSnapshot, inCell: Bool) {
+            let cell = inCell || node.elementType == .cell
+            if cell, icon == nil, node.elementType == .image, node.label.isEmpty, !node.frame.isEmpty { icon = node.frame }
+            if cell, dot == nil, node.label == "New", node.elementType != .button, !node.frame.isEmpty { dot = node.frame }
+            for child in node.children { visit(child, inCell: cell) }
+        }
+        visit(root, inCell: false)
+        let size = { (frame: CGRect?) in frame.map { "\(Int($0.width)) by \(Int($0.height)) points" } ?? "not found" }
+        let small = [icon, dot].compactMap { $0 }.filter { $0.height < Self.grown }
+        let verdict = icon == nil && dot == nil ? "CANNOT TELL, neither was found" : small.isEmpty ? "GONE" : "STILL THERE (known, cosmetic)"
+        print("EVE CHECK the library's source icon and unread dot grow with the text size: \(verdict). The icon is \(size(icon)) and the dot \(size(dot)), beside words \(Int(Self.grown)) points tall or more")
+    }
+
+    /// Settings' Done, at the bottom. Known: Apple's audit said its text
+    /// size was partly unsupported, and it stayed 74 by 36 points.
+    @MainActor
+    private func checkDoneGrows() {
+        let done = button("Done")
+        let flagged = (auditIssues["Settings, at the bottom"] ?? []).filter { $0.hasPrefix("Dynamic Type") && $0.contains("“Done”") }
+        let verdict = !done.exists ? "CANNOT TELL, no Done" : flagged.isEmpty ? "GONE" : "STILL THERE (known)"
+        print("EVE CHECK Settings' Done grows with the text size: \(verdict). Done is at \(done.exists ? Self.place(done.frame) : "nowhere"); Apple's audit \(flagged.isEmpty ? "doesn't flag its Dynamic Type" : "flags it: " + flagged.joined(separator: "; "))")
+    }
+
+    /// The More menu's last item. Known, iOS's own menu: in the last check
+    /// “Copy the supercut” was cut by the menu's lower edge.
+    @MainActor
+    private func checkMenuWhole() {
+        let check = "the More menu shows “Copy the supercut” whole"
+        let item = button("Copy the supercut")
+        guard item.exists, !onScreen(item.frame).isNull else {
+            print("EVE CHECK \(check): CANNOT TELL, the item isn't on screen")
+            return
+        }
+        let lines = read(onScreen(item.frame), in: XCUIScreen.main.screenshot()) ?? []
+        let whole = lines.joined(separator: " ").lowercased().contains("supercut")
+        print("EVE CHECK \(check): \(whole ? "GONE" : "STILL THERE (known, iOS's own menu)"). The item is at \(Self.place(item.frame)); read off the screen: \(lines.isEmpty ? "nothing" : Self.quoted(lines))")
+    }
+
+    /// Whether the open contents show the chapter marked as current with
+    /// its heading at the top of the list.
+    @MainActor
+    private func currentChapterAtTop() -> String {
+        let current = app.buttons.matching(NSPredicate(format: "selected == true AND label CONTAINS %@", " min, ")).firstMatch
+        guard current.exists else { return "FAILS, no chapter is marked as the one she's reading" }
+        let list = app.scrollViews.containing(NSPredicate(format: "label BEGINSWITH %@", "Contents, ")).firstMatch
+        let top = list.exists ? list.frame.minY : sheetTop()
+        let frame = current.frame
+        let heading = chapters().first { abs($0.row.minY - frame.minY) < 2 }?.titleFrame ?? frame
+        let atTop = frame.minY >= top - 1 && frame.minY < top + 100
+        let shown = heading.minY >= top - 1 && heading.maxY <= display.height - 16
+        let verdict = atTop && shown ? "HOLDS" : shown ? "PARTLY, its heading shows, but not at the top" : "FAILS, its heading is off the sheet"
+        return "\(verdict). The chapter marked as current is “\(current.label.prefix(60))…” at \(Self.place(frame)), its heading at \(Self.place(heading)), and the list starts at y=\(Int(top))"
+    }
+
+    /// Continue with ChatGPT on the reader's card, iOS's question, the
+    /// stand-in's sign-in, then OpenAI's notice, as she goes through them.
+    @MainActor
+    private func signIn() -> Bool {
+        let start = button("Continue with ChatGPT")
+        guard start.exists, reach(start, on: "the reader's ChatGPT card") else { return false }
+        start.tap()
+        allowSignInSheet(timeout: 20)
+        let gotIt = app.buttons["Got it"]
+        guard gotIt.waitForExistence(timeout: 45) else {
+            shot("no notice after signing in")
+            XCTFail("OpenAI's notice never showed after signing in from the reader")
+            return false
+        }
+        sleep(1)
+        shot("signed in, OpenAI's notice")
+        // At this size the notice scrolls, with Got it below the fold.
+        for _ in 1...3 where !gotIt.isHittable {
+            drag(from: 0.75, to: 0.35)
+            sleep(1)
+        }
+        gotIt.tap()
+        _ = gotIt.waitForNonExistence(timeout: 10)
+        return true
+    }
+
+    /// The stand-in's notes, once in: Supercut then says its minutes.
+    @MainActor
+    private func notesReady() -> Bool {
+        let supercut = button("Supercut")
+        let start = Date()
+        while Date().timeIntervalSince(start) < 60 {
+            if supercut.exists, let value = supercut.value as? String, value.contains("minute") {
+                sleep(1)
+                shot("the piece with bullets, its notes in")
+                print("EVE STEP the notes came in \(seconds(since: start)) after the notice closed: Supercut says “\(value)”")
+                return true
+            }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        shot("the piece with bullets, no notes after a minute")
+        XCTFail("The lenses never got their notes after signing in")
+        return false
+    }
+
+    /// In Read, the page dragged until the bullet's first line sits just
+    /// under the top bar: short strokes, held at the end so nothing flings on.
+    @MainActor
+    private func bringBulletToTheTop() -> Bool {
+        let target = Self.pageTop + 24
+        for _ in 1...12 {
+            guard let item = pageElements().first(where: { Self.bare($0.label).hasPrefix(Self.bullet) }) else {
+                shot("the piece with bullets, no bullet")
+                XCTFail("The page has no “\(Self.bullet)”")
+                return false
+            }
+            let distance = item.frame.minY - target
+            if abs(distance) <= 30 {
+                shot("the piece with bullets in Read, a bullet at the top")
+                print("EVE STEP in Read, the bullet “\(Self.bullet)…” is at \(Self.place(item.frame)), at the top of the page")
+                return true
+            }
+            let from = distance > 0 ? display.height - 170 : Self.pageTop + 60
+            dragAt(from: from, to: from - min(max(distance, -400), 520))
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        shot("the piece with bullets, the bullet not at the top")
+        return false
+    }
+
+    /// How far a control's words and pictures stay from its left and right
+    /// edges, in points, measured off a screenshot across the middle of its
+    /// height, clear of its rounded corners.
+    @MainActor
+    private func inkSpan(in frame: CGRect, of screenshot: XCUIScreenshot) -> (left: CGFloat, right: CGFloat)? {
+        // Two points in from each side, past the edge's smoothing.
+        let band = frame.insetBy(dx: 2, dy: frame.height * 0.2)
+        guard let crop = crop(band, of: screenshot), let pixels = rgba(crop) else { return nil }
+        let width = crop.width
+        let height = crop.height
+        let scale = CGFloat(width) / band.width
+        func colour(_ x: Int, _ y: Int) -> RGB {
+            let i = (y * width + x) * 4
+            return RGB(r: Double(pixels[i]), g: Double(pixels[i + 1]), b: Double(pixels[i + 2]))
+        }
+        // The fill: the colour at most sampled points.
+        var counts: [Int: Int] = [:]
+        for y in stride(from: 0, to: height, by: 3) {
+            for x in stride(from: 0, to: width, by: 3) {
+                let i = (y * width + x) * 4
+                counts[(Int(pixels[i]) >> 3) << 10 | (Int(pixels[i + 1]) >> 3) << 5 | Int(pixels[i + 2]) >> 3, default: 0] += 1
+            }
+        }
+        guard let key = counts.max(by: { $0.value < $1.value })?.key else { return nil }
+        let fill = RGB(r: Double((key >> 10) << 3), g: Double(((key >> 5) & 31) << 3), b: Double((key & 31) << 3))
+        let inked = { (x: Int) in stride(from: 0, to: height, by: 2).contains { RGB.contrast(colour(x, $0), fill) >= 2 } }
+        guard let first = (0..<width).first(where: inked), let last = (0..<width).reversed().first(where: inked) else { return nil }
+        return (CGFloat(first) / scale + 2, CGFloat(width - 1 - last) / scale + 2)
     }
 
     // MARK: Reading the screen
@@ -1913,19 +2426,9 @@ final class ComfortJourney: Journey {
 
     @MainActor
     private func colours(in frame: CGRect, of screenshot: XCUIScreenshot) -> Colours? {
-        guard let crop = crop(frame, of: screenshot) else { return nil }
+        guard let crop = crop(frame, of: screenshot), let pixels = rgba(crop) else { return nil }
         let width = crop.width
         let height = crop.height
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-                  let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
-                                          bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-            else { return false }
-            context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        guard drawn else { return nil }
         // Colours counted at 5 bits a channel, every other pixel each way,
         // with their sums for an average.
         var buckets: [Int: (count: Int, r: Int, g: Int, b: Int)] = [:]
@@ -1949,6 +2452,22 @@ final class ComfortJourney: Journey {
         let inks = buckets.values.filter { RGB.contrast(average($0), background) >= 1.3 }
         guard let ink = inks.max(by: { $0.count < $1.count }) else { return nil }
         return Colours(background: background, text: average(ink))
+    }
+
+    /// An image's pixels in sRGB, four bytes each, top row first.
+    private func rgba(_ image: CGImage) -> [UInt8]? {
+        let width = image.width
+        let height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                          bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn ? pixels : nil
     }
 
     /// The largest text size there is, for measuring words as iOS sets them.
@@ -2128,19 +2647,31 @@ final class ComfortJourney: Journey {
         print(check)
     }
 
-    /// Journey's own check, unless the page holds so many buttons (the
-    /// supercut's pills) that checking them one by one would take minutes.
-    /// The snapshot above has already looked at every button on screen.
+    /// Every button on screen has a name, as Journey's own check asks, from
+    /// one snapshot: asking each button in turn took 104 seconds over these
+    /// screens in run 3 of the final check, and the run must end within CI's
+    /// 45 minutes. A button inside a named one is part of it, as VoiceOver
+    /// reads it.
     @MainActor
     private func names(_ screen: String) {
         let started = Date()
-        let count = app.buttons.count
-        if count > 100 {
-            print("EVE NAMES \(screen): \(count) buttons, too many to check one at a time; LOOK flagged any on screen without a name")
+        guard let root = try? app.snapshot() else {
+            print("EVE NAMES \(screen): no snapshot")
             return
         }
-        checkButtonsHaveNames(screen)
-        print("EVE NAMES \(screen): \(count) buttons checked, \(seconds(since: started))")
+        var count = 0
+        var unnamed: [String] = []
+        func visit(_ node: any XCUIElementSnapshot, insideNamed: Bool) {
+            let named = !node.label.trimmingCharacters(in: .whitespaces).isEmpty
+            if node.elementType == .button, !insideNamed, !node.frame.isEmpty, node.frame.intersects(display) {
+                count += 1
+                if !named { unnamed.append(Self.place(node.frame)) }
+            }
+            for child in node.children { visit(child, insideNamed: insideNamed || node.elementType == .button && named) }
+        }
+        visit(root, insideNamed: false)
+        XCTAssertTrue(unnamed.isEmpty, "On \(screen), \(unnamed.count) buttons have no name, at \(unnamed.joined(separator: ", "))")
+        print("EVE NAMES \(screen): \(count) buttons on screen, \(unnamed.isEmpty ? "all named" : "\(unnamed.count) without a name, at \(unnamed.joined(separator: ", "))"), \(seconds(since: started))")
     }
 
     /// Apple's accessibility audit of what's on screen. Issues are printed,
@@ -2154,6 +2685,7 @@ final class ComfortJourney: Journey {
         var count = 0
         var kinds: [String: Int] = [:]
         var explained: Set<String> = []
+        var flagged: [String] = []
         do {
             try app.performAccessibilityAudit(for: types) { issue in
                 count += 1
@@ -2169,6 +2701,7 @@ final class ComfortJourney: Journey {
                     }
                 }
                 print("EVE AUDIT \(screen) #\(count) \(kind): \(issue.compactDescription) | \(element)")
+                flagged.append("\(kind): \(element)")
                 if !explained.contains(kind) {
                     explained.insert(kind)
                     print("EVE AUDIT \(screen) about \(kind): \(issue.detailedDescription)")
@@ -2178,6 +2711,7 @@ final class ComfortJourney: Journey {
         } catch {
             print("EVE AUDIT \(screen): the audit couldn't run, \(error)")
         }
+        auditIssues[screen, default: []] += flagged
         let summary = kinds.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
         print("EVE AUDIT \(screen): \(count) issues\(summary.isEmpty ? "" : " (\(summary))"), \(seconds(since: started))")
         if let before = Self.dynamicTypeBefore[screen], types.contains(.dynamicType) {
@@ -2241,5 +2775,88 @@ final class ComfortJourney: Journey {
         case .decrementArrow: "Decrement"
         default: "Type\(type.rawValue)"
         }
+    }
+}
+
+/// A web page served from the test runner, for a piece no site offers as
+/// plainly. The simulator shares the Mac's network, so Spine reaches it at
+/// 127.0.0.1, on a port the system picks (as ChatGPTJourney's SilentServer
+/// does). It answers every address with the page, and lives as long as the
+/// test runner.
+final class PageServer: Sendable {
+    let port: UInt16
+
+    init?(page: String) {
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        guard listener >= 0 else { return nil }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = 0
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let ready = withUnsafeMutablePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { generic in
+                bind(listener, generic, length) == 0
+                    && listen(listener, 16) == 0
+                    && getsockname(listener, generic, &length) == 0
+            }
+        }
+        guard ready else {
+            close(listener)
+            return nil
+        }
+        port = UInt16(bigEndian: address.sin_port)
+        let body = Data(page.utf8)
+        let thread = Thread {
+            while true {
+                let client = accept(listener, nil, nil)
+                guard client >= 0 else {
+                    usleep(100_000)
+                    continue
+                }
+                PageServer.answer(client, with: body)
+            }
+        }
+        thread.start()
+    }
+
+    /// One request: its head read, then the page, then the connection closed.
+    private static func answer(_ client: Int32, with body: Data) {
+        var on: Int32 = 1
+        // A closed connection mustn't end the test runner with SIGPIPE.
+        setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        var wait = timeval(tv_sec: 2, tv_usec: 0)
+        setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
+        var request = [UInt8]()
+        var chunk = [UInt8](repeating: 0, count: 4096)
+        while request.count < 65536 {
+            let count = recv(client, &chunk, chunk.count, 0)
+            guard count > 0 else { break }
+            request += chunk.prefix(count)
+            // Spine asks over https first: a TLS hello, which nothing here speaks.
+            if request.first == 0x16 {
+                close(client)
+                return
+            }
+            if String(decoding: request, as: UTF8.self).contains("\r\n\r\n") { break }
+        }
+        let line = String(decoding: request.prefix(200), as: UTF8.self)
+        let found = !line.hasPrefix("GET /favicon")
+        let content = found ? body : Data()
+        let head = "HTTP/1.1 \(found ? "200 OK" : "404 Not Found")\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(content.count)\r\nConnection: close\r\n\r\n"
+        let response = Data(head.utf8) + content
+        response.withUnsafeBytes { bytes in
+            var sent = 0
+            while sent < bytes.count {
+                let count = send(client, bytes.baseAddress! + sent, bytes.count - sent, 0)
+                guard count > 0 else { break }
+                sent += count
+            }
+        }
+        // Closed gently: the reader reads to the end before the socket goes.
+        shutdown(client, SHUT_WR)
+        while recv(client, &chunk, chunk.count, 0) > 0 {}
+        close(client)
     }
 }
