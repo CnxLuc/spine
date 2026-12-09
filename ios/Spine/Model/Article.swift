@@ -94,19 +94,24 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
         return minutes.map { "\($0) min" }
     }
 
-    /// Fills in what Spine found on the page.
-    mutating func fill(from content: ArticleContent) {
+    /// Fills in what Spine found on the page. Returns how far the reader's
+    /// place moved, as a share of where it was, when the whole piece replaced
+    /// its preview: 0 for a preview read past its end.
+    @discardableResult
+    mutating func fill(from content: ArticleContent) -> Double? {
         // The whole piece in place of its preview: the reader puts her back
         // at the preview's sentence, as far down the whole piece as the
         // preview's words go into it. Kept as it was, the preview's share
         // showed the whole piece nearly read (app review of 4c60ed3). Read
         // past its end, the preview's place opens the whole piece at the top.
+        var moved: Double?
         if isPreview, !content.isPreview {
             if progress > Self.end {
-                progress = 0
+                moved = 0
             } else if let before = words, content.words > before {
-                progress *= Double(before) / Double(content.words)
+                moved = Double(before) / Double(content.words)
             }
+            if let moved { progress *= moved }
         }
         title = content.string("title") ?? title
         site = content.string("siteName") ?? site
@@ -119,6 +124,7 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
         words = content.words
         preview = content.isPreview ? true : nil
         state = .ready
+        return moved
     }
 
     /// The reader's place, as a share of the way down. Reaching the end

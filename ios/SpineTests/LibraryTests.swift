@@ -376,6 +376,59 @@ final class LibraryTests: XCTestCase {
         XCTAssertNil(Library.shared.position(id)?["letter"])
     }
 
+    /// The whole piece shared again in place of its preview opens where the
+    /// library says she is: the reader's saved share moves with the record's,
+    /// her sentence kept. Kept as it was, a place with no sentence opened the
+    /// whole piece thousands of words on, and a place a screen into the
+    /// preview said not begun while the reader picked it up (app review of
+    /// 4c6cf85). A preview read past its end leaves no place. A reader still
+    /// showing the preview saves its place, and Up next, as far down the
+    /// whole piece as the preview goes, and finishes nothing.
+    func testTheWholePieceKeepsTheReadersPlaceInStep() async throws {
+        let library = Library.shared
+        defer { library.saveNow() }
+        let topics = ["harbour", "keeper", "lantern", "archive", "storm", "ledger", "coast", "signal", "tide", "beacon"]
+        func page(_ count: Int, stop: Bool) -> String {
+            let paragraphs = (1...count).map { i in
+                "<p>Story, paragraph \(i): the \(topics[i % topics.count]) comes up again here, with names, dates and numbers, so that the piece reads as a piece and each paragraph stays its own, and this one ends with its number, \(i).</p>"
+            }
+            let end = stop ? "<h2>Subscribe to continue reading</h2><p>Offer: $1 a week for a year.</p>" : ""
+            return "<html><head><title>The keeper’s log</title></head><body><main><article><h1>The keeper’s log</h1>\(paragraphs.joined())\(end)</article></main></body></html>"
+        }
+        for (place, n) in [(0.6, 12 as Int?), (0.6, nil), (0.99, 14)] {
+            let url = URL(string: "https://city.example/2026/12/keepers-log-\(UUID().uuidString)")!
+            let id = library.add(url: url, page: page(5, stop: true)).id
+            defer { library.remove(id) }
+            let preview = try await found(id)
+            XCTAssertEqual(preview.state, .ready, preview.failure ?? "")
+            XCTAssertTrue(preview.isPreview)
+            library.savePosition(id, n: n, letter: n.map { _ in 40 }, ratio: place)
+            library.add(url: url, page: page(20, stop: false))
+            let whole = try await found(id)
+            XCTAssertFalse(whole.isPreview)
+            let share = Double(try XCTUnwrap(preview.words)) / Double(try XCTUnwrap(whole.words))
+            XCTAssertLessThan(share, 0.5)
+            if place > ArticleRecord.end {
+                XCTAssertEqual(whole.progress, 0)
+                XCTAssertNil(library.position(id))
+                continue
+            }
+            XCTAssertEqual(whole.progress, place * share, accuracy: 0.0001)
+            let position = try XCTUnwrap(library.position(id))
+            XCTAssertEqual((position["ratio"] as? NSNumber)?.doubleValue ?? -1, place * share, accuracy: 0.0001)
+            XCTAssertEqual(position["n"] as? Int, n)
+            XCTAssertEqual(position["letter"] as? Int, n.map { _ in 40 })
+
+            // A reader still showing the preview, on its last screen, then Up next.
+            library.savePosition(id, n: 14, ratio: 0.99, preview: preview.words)
+            XCTAssertEqual(library.record(id)?.progress ?? -1, 0.99 * share, accuracy: 0.0001)
+            library.savePosition(id, n: nil, ratio: 1, preview: preview.words)
+            XCTAssertEqual(library.record(id)?.progress ?? -1, share, accuracy: 0.0001)
+            XCTAssertFalse(library.record(id)?.isFinished ?? true)
+            XCTAssertTrue(library.record(id)?.inProgress ?? false)
+        }
+    }
+
     /// Once only previews read as far as they go are left, the library says
     /// everything has been read. It said “Nothing to read yet.”, as if
     /// something were on its way (skeptic review of 3bcb500). It says as far

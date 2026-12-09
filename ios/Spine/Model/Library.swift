@@ -194,7 +194,9 @@ final class Library {
                     return
                 }
                 try write(JSONSerialization.data(withJSONObject: content.json), id, "article.json")
-                update(id) { $0.fill(from: content) }
+                var moved: Double?
+                update(id) { moved = $0.fill(from: content) }
+                if let moved { movePosition(id, by: moved) }
             } catch {
                 log.error("Finding \(record.url.absoluteString, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 let failure = Self.failure(error)
@@ -309,12 +311,37 @@ final class Library {
 
     /// The sentence at the top, and how far into it the line there starts,
     /// in letters: inside a long sentence, its first line was screens above.
-    func savePosition(_ id: String, n: Int?, letter: Int? = nil, ratio: Double) {
+    /// A reader still showing a preview, its words given, that the whole
+    /// piece has since replaced saves its place as far down the whole piece
+    /// as the preview's words go into it. Kept as it was, a place on the
+    /// preview's last screen, or Up next under it, finished the whole piece
+    /// unread (app review of 4c6cf85).
+    func savePosition(_ id: String, n: Int?, letter: Int? = nil, ratio: Double, preview words: Int? = nil) {
+        var ratio = ratio
+        if let words, let record = record(id), !record.isPreview, let whole = record.words, whole > words {
+            ratio *= Double(words) / Double(whole)
+        }
         var position: [String: Any] = ["ratio": ratio, "at": Date().timeIntervalSince1970]
         if let n { position["n"] = n }
         if n != nil, let letter, letter > 0 { position["letter"] = letter }
         if let data = try? JSONSerialization.data(withJSONObject: position) { try? write(data, id, "position.json") }
         update(id) { $0.read(to: ratio) }
+    }
+
+    /// The reader's place, moved with its record's when the whole piece
+    /// replaced its preview: the share by as much, her sentence kept. Kept
+    /// as it was, a place with no sentence opened the whole piece thousands
+    /// of words on, and a place a screen into the preview said not begun
+    /// while the reader picked it up (app review of 4c6cf85). A preview read
+    /// past its end leaves no place, and the whole piece opens at the top.
+    private func movePosition(_ id: String, by share: Double) {
+        guard var position = position(id) else { return }
+        guard share > 0, let ratio = (position["ratio"] as? NSNumber)?.doubleValue else {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true).appendingPathComponent("position.json"))
+            return
+        }
+        position["ratio"] = ratio * share
+        if let data = try? JSONSerialization.data(withJSONObject: position) { try? write(data, id, "position.json") }
     }
 
     private func read(_ id: String, _ name: String) -> Data? {

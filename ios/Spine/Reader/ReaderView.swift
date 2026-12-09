@@ -159,9 +159,10 @@ struct ReaderView: View {
             // piece to its end. Left on its last screen without a scroll, as
             // Continue reading puts it, the piece stayed under way, and the
             // next piece's Up next offered it straight back (app review of
-            // 4c60ed3). A preview stays unfinished, read as far as it goes.
-            controller.onNext = {
-                library.savePosition(record.id, n: nil, ratio: 1)
+            // 4c60ed3). A preview stays unfinished, read as far as it goes,
+            // and so does the whole piece that replaced it while it was open.
+            controller.onNext = { [weak controller] in
+                library.savePosition(record.id, n: nil, ratio: 1, preview: controller?.shownPreview)
                 openArticle(next.id)
             }
         }

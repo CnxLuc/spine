@@ -116,6 +116,9 @@ final class ReaderController: NSObject {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     /// What a tap on Up next at the end of the page does.
     @ObservationIgnored var onNext: (() -> Void)?
+    /// The words of the preview the reader shows, if it shows one: the whole
+    /// piece can replace it in the library while the page is open.
+    @ObservationIgnored private(set) var shownPreview: Int?
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -182,7 +185,9 @@ final class ReaderController: NSObject {
         ]
         let opened = await command("open", payload) as? [String: Any]
         isOpen = true
-        return (opened?["words"] as? NSNumber)?.intValue
+        let words = (opened?["words"] as? NSNumber)?.intValue
+        shownPreview = content.isPreview ? words ?? content.words : nil
+        return words
     }
 
     /// Closes the article, saving where the reader got to.
@@ -331,7 +336,7 @@ final class ReaderController: NSObject {
         case "position":
             guard let id = articleID else { return }
             let ratio = (body["ratio"] as? NSNumber)?.doubleValue ?? 0
-            Library.shared.savePosition(id, n: (body["n"] as? NSNumber)?.intValue, letter: (body["letter"] as? NSNumber)?.intValue, ratio: ratio)
+            Library.shared.savePosition(id, n: (body["n"] as? NSNumber)?.intValue, letter: (body["letter"] as? NSNumber)?.intValue, ratio: ratio, preview: shownPreview)
         case "notes":
             guard let id = articleID, let notes = body["notes"] else { return }
             Library.shared.saveNotes(id, notes, supercut: (body["supercut"] as? NSNumber)?.intValue, outline: (body["outline"] as? NSNumber)?.intValue)
