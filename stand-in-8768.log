@@ -1,0 +1,5 @@
+01:25:17 OpenAI stand-in on http://127.0.0.1:8768
+01:41:39 authorize dynamic_agent_client http://127.0.0.1:46433/auth/callback Spine for iPhone
+01:41:40 token authorization_code oaiapp_standin
+01:41:40 models
+01:42:09 responses notes gpt-6.1 16211 chars effort medium
