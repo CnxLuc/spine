@@ -347,9 +347,11 @@ struct ReaderView: View {
     }
 
     /// What to read after this: the newest piece not read yet. A preview read
-    /// as far as it goes stays unfinished, but has nothing more to offer.
+    /// as far as it goes stays unfinished, but has nothing more to offer. The
+    /// whole piece that replaces it does, though its place is still the
+    /// preview's end: Up next skipped it until it was opened.
     private var upNext: ArticleRecord? {
-        library.reading.first { $0.id != id && $0.state == .ready && $0.progress < 0.97 }
+        library.reading.first { $0.id != id && $0.state == .ready && !$0.previewRead }
     }
 
     @ViewBuilder

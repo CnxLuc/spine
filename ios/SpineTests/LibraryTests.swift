@@ -269,6 +269,37 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(whole.isFinished)
     }
 
+    /// A piece is under way as far down as Continue reading brings her back:
+    /// to the end, where reading finishes it. Left at 98%, as Outline's last
+    /// chapter can be, the library called it not begun, with no Continue
+    /// reading card, though the reader opened it where she left it (review
+    /// of 79c7d24). A preview is read as far as it goes where the reader
+    /// says End of preview.
+    func testAPieceLeftOnItsLastScreenIsStillUnderWay() throws {
+        var record = ArticleRecord.placeholder(for: URL(string: "https://example.com/essay")!, title: "An essay")
+        record.words = 2380
+        record.state = .ready
+        record.read(to: 0.98)
+        XCTAssertTrue(record.inProgress)
+        XCTAssertFalse(record.isFinished)
+        XCTAssertEqual(record.readingTime, "1 min left")
+        XCTAssertEqual(LibraryView.summary([record]), "1 piece to read · 1 under way")
+        record.read(to: 0.99)
+        XCTAssertTrue(record.isFinished)
+        XCTAssertFalse(record.inProgress)
+
+        var preview = ArticleRecord.placeholder(for: URL(string: "https://www.lemonde.fr/economie/article/data-centers")!, title: nil)
+        preview.fill(from: try content(#"{"html":"<p>Le début.</p>","words":238,"meta":{"title":"Data centers","preview":true}}"#))
+        preview.read(to: 0.98)
+        XCTAssertTrue(preview.inProgress)
+        XCTAssertFalse(preview.previewRead)
+        XCTAssertEqual(LibraryView.summary([preview]), "1 piece to read · 1 under way")
+        preview.read(to: 0.99)
+        XCTAssertFalse(preview.inProgress)
+        XCTAssertTrue(preview.previewRead)
+        XCTAssertFalse(preview.isFinished)
+    }
+
     /// Once only previews read as far as they go are left, the library says
     /// everything has been read. It said “Nothing to read yet.”, as if
     /// something were on its way (skeptic review of 3bcb500). It says as far

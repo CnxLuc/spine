@@ -68,11 +68,19 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
         return site
     }
 
+    /// The share of the page past which a piece is read to its end, as the
+    /// reader counts it (END in ios/web/reader.js). Reading past it finishes
+    /// a piece, and a preview as far as it goes. Short of it, Continue
+    /// reading brings her back where she left off, so the piece is under way:
+    /// at 97% the library called it not begun, with no Continue reading card,
+    /// though the reader opened it where she left it (review of 79c7d24).
+    static let end = 0.985
+
     var isFinished: Bool { finishedAt != nil }
-    var inProgress: Bool { !isFinished && progress > 0.03 && progress < 0.97 }
+    var inProgress: Bool { !isFinished && progress > 0.03 && progress <= Self.end }
     /// A preview read as far as Spine has it: nothing more to read until the
     /// whole piece comes from Safari, but not finished either.
-    var previewRead: Bool { isPreview && progress >= 0.97 }
+    var previewRead: Bool { isPreview && progress > Self.end }
 
     var minutesLeft: Int? {
         guard let minutes else { return nil }
@@ -106,7 +114,7 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     /// is still to read.
     mutating func read(to ratio: Double) {
         progress = ratio
-        if ratio > 0.985, finishedAt == nil, !isPreview { finishedAt = Date() }
+        if ratio > Self.end, finishedAt == nil, !isPreview { finishedAt = Date() }
     }
 
     static func id(for url: URL) -> String {
