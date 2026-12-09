@@ -1,0 +1,141 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project ios/Spine.xcodeproj -scheme Spine -destination id=8670E6AF-5319-4748-8377-A0562972F623 -derivedDataPath build/DerivedData "-only-testing:SpineUITests/ChapterThenLensJourney/testContinueReadingInOutline" -resultBundlePath build/UITests.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/spine/spine/build/UITests.xcresult
+
+2026-12-09 06:53:10.784971+0000 SpineUITests-Runner[14971:49032] [Default] Running tests...
+2026-12-09 06:53:11.251007+0000 SpineUITests-Runner[14971:50131] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+    t =      nans Interface orientation changed to Portrait
+2026-12-09 06:53:11.401536+0000 SpineUITests-Runner[14971:50131] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+Test Suite 'Selected tests' started at 2026-12-09 06:53:11.463.
+Test Suite 'SpineUITests.xctest' started at 2026-12-09 06:53:11.464.
+Test Suite 'ChapterThenLensJourney' started at 2026-12-09 06:53:11.464.
+Test Case '-[SpineUITests.ChapterThenLensJourney testContinueReadingInOutline]' started.
+    t =     0.00s Start Test at 2026-12-09 06:53:11.465
+objc[14971]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x109574310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x1085d8398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     1.25s Set Up
+    t =     1.25s Setting device orientation to Portrait
+    t =     1.34s     Device orientation changed to Portrait
+    t =     1.48s     Wait for com.apple.springboard to idle
+    t =     1.69s Open com.cnxluc.spine
+    t =     1.69s     Launch com.cnxluc.spine
+    t =     9.78s         Setting up automation session
+    t =    15.89s         Wait for com.cnxluc.spine to idle
+    t =    19.96s Terminate com.cnxluc.spine:15640
+    t =    21.98s Setting device orientation to Portrait
+    t =    21.99s     Wait for com.apple.springboard to idle
+    t =    22.06s Open com.cnxluc.spine
+    t =    22.07s     Launch com.cnxluc.spine
+    t =    22.53s         Setting up automation session
+    t =    24.54s         Wait for com.cnxluc.spine to idle
+    t =    26.79s Waiting 20.0s for StaticText (First Match) to exist
+    t =    27.86s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    27.86s         Checking existence of `StaticText (First Match)`
+    t =    28.99s Tap StaticText (First Match)
+    t =    28.99s     Wait for com.cnxluc.spine to idle
+    t =    29.00s     Find the StaticText (First Match)
+    t =    29.65s     Check for interrupting elements affecting "Self-Reliance" StaticText
+    t =    30.00s     Synthesize event
+    t =    30.55s     Wait for com.cnxluc.spine to idle
+    t =    32.02s Waiting 20.0s for Button (First Match) to exist
+    t =    33.04s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    33.04s         Checking existence of `Button (First Match)`
+    t =    36.93s Waiting 5.0s for Button (First Match) to exist
+    t =    37.96s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    37.96s         Checking existence of `Button (First Match)`
+    t =    38.07s Find the Button (First Match)
+    t =    38.44s Tap "Outline" Button
+    t =    38.44s     Wait for com.cnxluc.spine to idle
+    t =    38.44s     Find the "Outline" Button
+    t =    38.75s     Check for interrupting elements affecting "Outline" Button
+    t =    39.17s     Synthesize event
+    t =    39.48s     Wait for com.cnxluc.spine to idle
+    t =    41.50s Waiting 10.0s for Button (First Match) to exist
+    t =    42.59s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    42.59s         Checking existence of `Button (First Match)`
+    t =    42.64s Tap Button (First Match)
+    t =    42.64s     Wait for com.cnxluc.spine to idle
+    t =    42.64s     Find the Button (First Match)
+    t =    42.68s     Check for interrupting elements affecting "More" Button
+    t =    42.77s     Synthesize event
+    t =    43.11s     Wait for com.cnxluc.spine to idle
+    t =    44.59s Waiting 5.0s for Any (First Match) to exist
+    t =    45.65s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    45.65s         Checking existence of `Any (First Match)`
+    t =    46.16s Tap Any (First Match)
+    t =    46.16s     Wait for com.cnxluc.spine to idle
+    t =    46.16s     Find the Any (First Match)
+    t =    46.22s     Check for interrupting elements affecting "list.bullet" Button
+    t =    46.35s     Synthesize event
+    t =    46.66s     Wait for com.cnxluc.spine to idle
+    t =    51.97s Waiting 10.0s for Button (First Match) to exist
+    t =    53.02s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    53.02s         Checking existence of `Button (First Match)`
+    t =    54.18s Find the Button (First Match)
+    t =    54.33s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    54.46s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    54.60s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    54.75s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    54.87s Tap "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    54.87s     Wait for com.cnxluc.spine to idle
+    t =    54.88s     Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    55.00s     Check for interrupting elements affecting "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    55.12s     Synthesize event
+    t =    55.50s     Wait for com.cnxluc.spine to idle
+    t =    61.26s Added attachment named 'ChapterThenLensJourney 01 Outline, after choosing Who is the Trustee?'
+    t =    61.26s Checking existence of `Button (First Match)`
+    t =    61.37s Find the Button (First Match)
+    t =    61.43s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Who is the Trustee?"'
+    t =    61.78s Find the Any (Element at index 0)
+    t =    62.23s Find the Any (Element at index 1)
+    t =    62.42s Find the Target Application 'com.cnxluc.spine'
+    t =    62.49s Find the Target Application 'com.cnxluc.spine'
+    t =    62.58s Waiting 5.0s for Button (First Match) to exist
+    t =    63.63s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    63.63s         Checking existence of `Button (First Match)`
+    t =    63.67s Find the Button (First Match)
+    t =    63.81s Tap "BackButton" Button
+    t =    63.81s     Wait for com.cnxluc.spine to idle
+    t =    63.81s     Find the "BackButton" Button
+    t =    63.88s     Check for interrupting elements affecting "BackButton" Button
+    t =    64.00s     Synthesize event
+    t =    64.36s     Wait for com.cnxluc.spine to idle
+    t =    65.46s Waiting 10.0s for Button (First Match) to exist
+    t =    66.51s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    66.51s         Checking existence of `Button (First Match)`
+    t =    66.63s Find the Button (First Match)
+    t =    66.94s Added attachment named 'ChapterThenLensJourney 02 the library, with Continue reading'
+    t =    66.95s Tap "Continue reading, Self-Reliance, 23 min left, Standard Ebooks" Button
+    t =    66.95s     Wait for com.cnxluc.spine to idle
+    t =    66.95s     Find the "Continue reading, Self-Reliance, 23 min left, Standard Ebooks" Button
+    t =    67.05s     Check for interrupting elements affecting "Continue reading, Self-Reliance, 23 min left, Standard Ebooks" Button
+    t =    67.12s     Synthesize event
+    t =    67.45s     Wait for com.cnxluc.spine to idle
+    t =    68.45s Waiting 20.0s for Button (First Match) to exist
+    t =    69.53s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    69.53s         Checking existence of `Button (First Match)`
+    t =    73.05s Added attachment named 'ChapterThenLensJourney 03 Continue reading, in Outline'
+    t =    73.05s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Who is the Trustee?"'
+    t =    73.25s Find the Any (Element at index 0)
+    t =    73.40s Find the Any (Element at index 1)
+    t =    73.54s Find the Target Application 'com.cnxluc.spine'
+    t =    73.63s Find the Target Application 'com.cnxluc.spine'
+    t =    73.76s Checking existence of `Button (First Match)`
+    t =    73.91s Find the Button (First Match)
+/Users/runner/work/spine/spine/ios/SpineUITests/ChapterThenLensJourney.swift:74: error: -[SpineUITests.ChapterThenLensJourney testContinueReadingInOutline] : XCTAssertLessThanOrEqual failed: ("97.0") is greater than ("40.0") - Continue reading in Outline: “Who is the Trustee?” was at y 126 on leaving, and is at y 223 now. Top bar on leaving: 2 minutes left. Contents; now: 2 minutes left. Contents.
+    t =    74.81s Checking existence of `Button (First Match)`
+    t =    74.93s Find the Button (First Match)
+    t =    75.05s Tear Down
+Test Case '-[SpineUITests.ChapterThenLensJourney testContinueReadingInOutline]' failed (78.741 seconds).
+Test Suite 'ChapterThenLensJourney' failed at 2026-12-09 06:54:30.207.
+	 Executed 1 test, with 1 failure (0 unexpected) in 78.741 (78.743) seconds
+Test Suite 'SpineUITests.xctest' failed at 2026-12-09 06:54:30.208.
+	 Executed 1 test, with 1 failure (0 unexpected) in 78.741 (78.744) seconds
+Test Suite 'Selected tests' failed at 2026-12-09 06:54:30.208.
+	 Executed 1 test, with 1 failure (0 unexpected) in 78.741 (78.745) seconds
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/spine/spine/build/UITests.xcresult
+
+Testing started
