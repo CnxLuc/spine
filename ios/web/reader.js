@@ -392,13 +392,13 @@ export class MobileReader {
   // The sentence at the top of the screen, so changing how much shows never
   // loses your place. In the outline it can also be a section's heading, its
   // note, or the opening lines above the note, which let taps through.
-  captureAnchor(from = this.insets.top + 24) {
+  captureAnchor(from = this.insets.top + 24, step = 18) {
     const docBox = this.article?.root.querySelector('.doc-body')?.getBoundingClientRect();
     if (!docBox) return null;
     // Near the start of a line, or else in the middle of the column: at large
     // sizes a list indents its text past the first.
     const xs = [docBox.left + Math.min(40, docBox.width / 3), docBox.left + docBox.width / 2];
-    for (let y = from; y < innerHeight * 0.6; y += 18) {
+    for (let y = from; y < innerHeight * 0.6; y += step) {
       for (const x of xs) {
         // A pill's tap area reaches over the lines around it: through it, the
         // line there, and the pill only on its own line of words.
@@ -426,7 +426,11 @@ export class MobileReader {
         // is on.
         const line = lineOf(target) ?? target.getBoundingClientRect();
         const at = Math.min(Math.max(y, line.top + 2), line.bottom - 2);
-        const letter = this.firstLetter(target, line.left + 1, at) ?? (target.matches('.callout') ? this.firstLetter(target, x, at) : null);
+        // The line starts at its right edge in a right-to-left piece. At its
+        // left, its end, the caret found the space it wraps at, and no letter
+        // was kept (reader review of 4c60ed3).
+        const start = getComputedStyle(target).direction === 'rtl' ? line.right - 1 : line.left + 1;
+        const letter = this.firstLetter(target, start, at) ?? (target.matches('.callout') ? this.firstLetter(target, x, at) : null);
         // A note counts by its words, not the space around them.
         if (target.matches('.callout') && !letter) continue;
         const offset = target.getBoundingClientRect().top;
@@ -519,12 +523,29 @@ export class MobileReader {
   }
 
   // Folding, fonts and pictures can move the page once a lens has changed;
-  // the anchor goes back each time, until the person scrolls.
+  // the anchor goes back each time, until the person scrolls. Folds and fonts
+  // take less than a second. A picture just above the anchor can take longer
+  // on a slow network, and then pushed her line under the lens bar: the hold
+  // waits for it, up to 8 seconds (reader review of 4c60ed3). An emoji in the
+  // words counts too: until it comes, WebKit can wrap its line differently.
   settle(anchor) {
     this.settling?.disconnect();
     const observer = (this.settling = new ResizeObserver(() => this.article?.root.contains(anchor.element) && this.restoreAnchor(anchor)));
     observer.observe(this.article.root);
-    setTimeout(() => observer.disconnect(), 1000);
+    const above = [...this.article.root.querySelectorAll('img')].filter(
+      img =>
+        !img.complete &&
+        anchor.element.compareDocumentPosition(img) & (Node.DOCUMENT_POSITION_PRECEDING | Node.DOCUMENT_POSITION_CONTAINED_BY) &&
+        img.getBoundingClientRect().bottom > -innerHeight,
+    );
+    const wait = ms => new Promise(done => setTimeout(done, ms));
+    const come = img =>
+      new Promise(done => {
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', done, { once: true });
+      });
+    // A moment after the last picture, for the page to take its size.
+    Promise.all([wait(1000), Promise.race([Promise.all(above.map(come)), wait(8000)])]).then(() => setTimeout(() => observer.disconnect(), 100));
   }
 
   // Scrolling the reader does itself doesn't count as skimming, or as reading
@@ -589,6 +610,9 @@ export class MobileReader {
     if (settled && notes.collapseFolds) {
       const folds = new Set(notes.collapseFolds);
       if (!this.runKeys || !sameSet(keys, this.runKeys) || !sameSet(folds, this.runFolds)) {
+        // Her place first: holding her line, the page moves quietly, and the
+        // save her stop had coming posted nothing (reader review of 4c60ed3).
+        if (this.lens === 'supercut') this.keepPlace();
         const anchor = this.lens === 'supercut' ? this.captureAnchor() : null;
         clearRuns(this.runs, this.article.root);
         this.runs = computeRuns(this.article, keys, folds);
@@ -984,8 +1008,11 @@ export class MobileReader {
     // From 14 points under the top buttons, not the 24 a change of lens reads
     // from: Continue reading puts back the very line, and a whole line just
     // under the buttons didn't count, so it came back under them. From much
-    // higher, the line above the one it puts 16 points down would count.
-    const anchor = this.captureAnchor(this.insets.top + 14);
+    // higher, the line above the one it puts 16 points down would count. In
+    // steps of 9: at size 14, a paragraph's first line a point lower fell
+    // between 14 and 32, and the line under it was saved (reader review of
+    // 4c60ed3).
+    const anchor = this.captureAnchor(this.insets.top + 14, 9);
     if (anchor?.sentence) return this.startingOn(anchor);
     if (!anchor?.section || !anchor.element.matches('h2, h3, h4, .callout')) return { n: null };
     const spans = [...anchor.section.querySelectorAll('.s')];
@@ -1118,12 +1145,15 @@ export class MobileReader {
   // heading at the top. A long heading at a large size, or a picture under
   // it, pushed them under the bar (reader review of b8ce9fe). A picture whose
   // page gives no size takes no room until it comes, and then did (reader
-  // review of 5e31af1).
+  // review of 5e31af1). An emoji or icon in the words is set a line high
+  // before it comes, and kept the heading away for nothing (reader review of
+  // 4c60ed3).
   roomUnder(section) {
     const words = [...section.body.querySelectorAll('.s, .pill')].find(element => this.shows(element));
     const line = words?.getClientRects()[0];
     const coming = img =>
       !img.complete &&
+      !img.matches('.inline-img') &&
       !(Number(img.getAttribute('width')) > 0 && Number(img.getAttribute('height')) > 0) &&
       words.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_PRECEDING;
     return (
@@ -1166,6 +1196,9 @@ export class MobileReader {
       const parts = [...this.article.root.querySelectorAll('.h, .hb')];
       opening = parts.some(part => !part.classList.contains('open'));
       for (const element of this.article.root.querySelectorAll('.h, .hb, .pill')) element.classList.toggle('open', opening);
+      // VoiceOver says a pill is open: it said collapsed, and a double tap
+      // folded it (reader review of 4c60ed3).
+      for (const pill of this.article.root.querySelectorAll('.pill')) pill.setAttribute('aria-expanded', String(opening));
     } else {
       const foldable = this.article.sections.filter(s => this.outline.summaries.has(s.index));
       opening = !foldable.every(s => s.el.classList.contains('open'));
@@ -1291,6 +1324,7 @@ export class MobileReader {
     const found = this.regroup?.found.find(entry => entry.index === list);
     const option = found?.control.line.querySelectorAll('.regroup-option')[index];
     if (!option) return;
+    this.keepPlace();
     const anchor = this.captureAnchor();
     option.click();
     if (anchor) requestAnimationFrame(() => this.restoreAnchor(anchor));
