@@ -326,6 +326,16 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(order(), [preview, newer, older].map(\.url.absoluteString))
         preview.read(to: 1)
         XCTAssertEqual(order(), [newer, older, preview].map(\.url.absoluteString))
+        // Shared again from Safari, as the end of the preview asks: back at
+        // the top while Spine finds it, as Library.add() and find() leave it,
+        // and after, still a preview, until she opens it (app review of 90336c1).
+        preview.addedAt = start.addingTimeInterval(180)
+        preview.state = .finding
+        XCTAssertEqual(order(), [preview, newer, older].map(\.url.absoluteString))
+        preview.state = .ready
+        XCTAssertEqual(order(), [preview, newer, older].map(\.url.absoluteString))
+        preview.openedAt = start.addingTimeInterval(240)
+        XCTAssertEqual(order(), [newer, older, preview].map(\.url.absoluteString))
     }
 
     /// A finished row has no bar. A preview read to its end and then marked

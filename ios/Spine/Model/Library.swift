@@ -52,8 +52,15 @@ final class Library {
     }
 
     /// The same order, with previews read as far as they go moved to the end.
+    /// One shared again since she last opened it keeps its place at the top,
+    /// as add() says, while Spine finds it and after, until she opens it: the
+    /// end of a preview asks her to share the whole piece from Safari, and
+    /// her share left no trace at the foot of the list (app review of 90336c1).
     static func unreadFirst(_ records: [ArticleRecord]) -> [ArticleRecord] {
-        records.filter { !$0.previewRead } + records.filter(\.previewRead)
+        func done(_ record: ArticleRecord) -> Bool {
+            record.previewRead && record.state == .ready && record.addedAt <= (record.openedAt ?? .distantPast)
+        }
+        return records.filter { !done($0) } + records.filter(done)
     }
 
     func record(_ id: String) -> ArticleRecord? {
