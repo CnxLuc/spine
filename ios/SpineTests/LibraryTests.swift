@@ -300,6 +300,67 @@ final class LibraryTests: XCTestCase {
         XCTAssertFalse(preview.isFinished)
     }
 
+    /// The whole piece in place of its preview is under way as far down it as
+    /// the preview's words go, where the reader puts her back. It kept the
+    /// preview's share: read to 60% of its first 2,671 words, the essay of
+    /// 10,032 said “17 min left” of 42 (app review of 4c60ed3). A preview
+    /// read as far as it goes gives a whole piece not begun, as the reader
+    /// opens it at the top.
+    func testTheWholePieceStartsWhereItsPreviewLeftOff() throws {
+        let start = try content(#"{"html":"<p>The start.</p>","words":2671,"meta":{"title":"An essay","preview":true}}"#)
+        let all = try content(#"{"html":"<p>All of it.</p>","words":10032,"meta":{"title":"An essay"}}"#)
+        var preview = ArticleRecord.placeholder(for: URL(string: "https://example.com/essay")!, title: nil)
+        preview.fill(from: start)
+
+        preview.read(to: 0.6)
+        var whole = preview
+        whole.fill(from: all)
+        XCTAssertFalse(whole.isPreview)
+        XCTAssertEqual(whole.progress, 0.6 * 2671 / 10032, accuracy: 0.0001)
+        XCTAssertEqual(whole.readingTime, "35 min left")
+
+        // On its last screen, the preview is under way, and so is the whole piece.
+        preview.read(to: 0.98)
+        whole = preview
+        whole.fill(from: all)
+        XCTAssertEqual(whole.progress, 0.98 * 2671 / 10032, accuracy: 0.0001)
+        XCTAssertEqual(whole.readingTime, "31 min left")
+
+        preview.read(to: 1)
+        whole = preview
+        whole.fill(from: all)
+        XCTAssertEqual(whole.progress, 0)
+        XCTAssertEqual(whole.readingTime, "42 min")
+
+        // The preview found again keeps its place.
+        preview.read(to: 0.6)
+        preview.fill(from: start)
+        XCTAssertEqual(preview.progress, 0.6)
+    }
+
+    /// Marked not finished, a piece keeps its place short of the end, where
+    /// the reader opens it, and starts again past it, as the reader opens it
+    /// at the top. At 97% to 98.5% it said not begun, and the reader opened
+    /// it on its last screen (app review of 4c60ed3).
+    func testNotFinishedKeepsThePlaceTheReaderOpensAt() {
+        var record = ArticleRecord.placeholder(for: URL(string: "https://example.com/essay")!, title: "An essay")
+        record.words = 2380
+        record.state = .ready
+        record.read(to: 0.98)
+        record.finish(true)
+        XCTAssertTrue(record.isFinished)
+        record.finish(false)
+        XCTAssertFalse(record.isFinished)
+        XCTAssertEqual(record.progress, 0.98)
+        XCTAssertEqual(record.readingTime, "1 min left")
+
+        record.read(to: 0.99)
+        XCTAssertTrue(record.isFinished)
+        record.finish(false)
+        XCTAssertEqual(record.progress, 0)
+        XCTAssertEqual(record.readingTime, "10 min")
+    }
+
     /// The place inside a long sentence is kept with it: coming back to the
     /// sentence alone put its first line at the top, screens above where she
     /// left at large sizes (reader review of 5e31af1). A place at the start

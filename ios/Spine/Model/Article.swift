@@ -96,6 +96,18 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
 
     /// Fills in what Spine found on the page.
     mutating func fill(from content: ArticleContent) {
+        // The whole piece in place of its preview: the reader puts her back
+        // at the preview's sentence, as far down the whole piece as the
+        // preview's words go into it. Kept as it was, the preview's share
+        // showed the whole piece nearly read (app review of 4c60ed3). Read
+        // past its end, the preview's place opens the whole piece at the top.
+        if isPreview, !content.isPreview {
+            if progress > Self.end {
+                progress = 0
+            } else if let before = words, content.words > before {
+                progress *= Double(before) / Double(content.words)
+            }
+        }
         title = content.string("title") ?? title
         site = content.string("siteName") ?? site
         host = content.string("host") ?? host
@@ -115,6 +127,15 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     mutating func read(to ratio: Double) {
         progress = ratio
         if ratio > Self.end, finishedAt == nil, !isPreview { finishedAt = Date() }
+    }
+
+    /// Finished or not, as she marks it in the library. Not finished, a piece
+    /// read past the end starts again, as the reader opens it at the top.
+    /// Short of the end, it keeps her place, where the reader opens it: at
+    /// 97% to 98.5% it said not begun (app review of 4c60ed3).
+    mutating func finish(_ finished: Bool) {
+        finishedAt = finished ? Date() : nil
+        if !finished && progress > Self.end { progress = 0 }
     }
 
     static func id(for url: URL) -> String {

@@ -155,7 +155,15 @@ struct ReaderView: View {
             // whole: "Noahpinion · 1 min left" for a piece already begun.
             let line = [next.source, next.readingTime].compactMap { $0 }.joined(separator: " · ")
             controller.send("upNext", ["title": next.title, "source": line])
-            controller.onNext = { openArticle(next.id) }
+            // Up next sits past the piece's end, so a tap on it reads the
+            // piece to its end. Left on its last screen without a scroll, as
+            // Continue reading puts it, the piece stayed under way, and the
+            // next piece's Up next offered it straight back (app review of
+            // 4c60ed3). A preview stays unfinished, read as far as it goes.
+            controller.onNext = {
+                library.savePosition(record.id, n: nil, ratio: 1)
+                openArticle(next.id)
+            }
         }
         withAnimation(.easeOut(duration: 0.3)) { shown = true }
         #if DEBUG

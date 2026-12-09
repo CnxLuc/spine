@@ -272,10 +272,7 @@ final class Library {
     }
 
     func setFinished(_ id: String, _ finished: Bool) {
-        update(id) {
-            $0.finishedAt = finished ? Date() : nil
-            if !finished && $0.progress > 0.97 { $0.progress = 0 }
-        }
+        update(id) { $0.finish(finished) }
     }
 
     func opened(_ id: String) {
