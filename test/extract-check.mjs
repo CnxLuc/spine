@@ -304,6 +304,21 @@ for (const repeats of [26, 4]) {
   });
 }
 
+// A line short in words and long in characters: trimming the dashes around
+// what might be a stop line took seconds on a long run of them inside the
+// line, 2 at 64,000 in WebKit (extractor review of 5e31af1).
+const dashes = await (async () => {
+  const html = `${head({ title: 'A free piece', site: 'News' })}<body><main><article><h1>A free piece</h1>${paragraphs('Before', 4)}<p>Part two ${'—'.repeat(64000)} begins</p>${paragraphs('After', 6)}</article></main></body></html>`;
+  const start = performance.now();
+  const found = await extract(html, 'https://news.example/a-free-piece');
+  return { found, ms: Math.round(performance.now() - start) };
+})();
+await check(`A line with 64,000 dashes in it reads in under half a second, and the piece reads whole (${dashes.ms} ms)`, () => {
+  assert.ok(dashes.ms < 500, `${dashes.ms} ms`);
+  assert.equal(dashes.found.preview, false);
+  assert.match(dashes.found.texts.at(-1), /^After, paragraph 6:/);
+});
+
 // The lines real sites stop at, each a paragraph or heading of its own, and
 // the offer after them.
 const signIn = '<p>Déjà abonné ? <a href="https://secure.lemonde.fr/sfuser/connexion">Se connecter</a></p>';
@@ -380,6 +395,8 @@ const nudges = [
   ['“Already a subscriber? Log in here.” after paragraph 3', `${paragraphs('Story', 3)}<p>Already a subscriber? <a href="https://city.example/login">Log in here</a>.</p>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
   ['“Already a subscriber?Sign-in”, with no space, after paragraph 3', `${paragraphs('Story', 3)}<p><span>Already a subscriber?</span><a href="https://city.example/login">Sign-in</a></p>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
   ['“Already a subscriber?” and a sign-in button after paragraph 3', `${paragraphs('Story', 3)}<p>Already a subscriber? <button type="button">Sign in</button></p>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
+  ['“Already a subscriber?” and a sign-in button in their own spans after paragraph 3', `${paragraphs('Story', 3)}<div><span>Already a subscriber?</span> <button type="button">Sign in</button></div>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
+  ['“Already a subscriber?” and “Sign in” as two lines after paragraph 3', `${paragraphs('Story', 3)}<p>Already a subscriber?</p><p><a href="https://city.example/login">Sign in</a></p>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
   ['a heading “Sign up to keep reading” in the middle', `${paragraphs('Story', 4)}<h2>Sign up to keep reading</h2>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 4, true],
   ['an offer “Subscribe now for full access” in the middle', `${paragraphs('Story', 4)}<h3>Subscribe now for full access</h3><p>Grid Weekly Pro has the data behind every chart.</p>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 4, true],
 ];
@@ -396,8 +413,42 @@ for (const [name, body, count, cut] of nudges) {
     assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, count);
     assert.match(found.texts.at(-1), new RegExp(`^Story, paragraph ${count}:`));
     assert.ok(!found.texts.some(text => /subscriber/.test(text)), found.texts.find(text => /subscriber/.test(text)));
+    assert.ok(!found.texts.some(text => /^(sign|log)[ -]?in\b/i.test(text)), found.texts.find(text => /^(sign|log)[ -]?in\b/i.test(text)));
   });
 }
+
+// The question alone is the writer's own: a heading, or a reader's question
+// with its answer after it. The rule for a site's sign-in line took these
+// too, when it let the sign-in words go missing for a button the cleaner had
+// taken away (extractor review of 5e31af1). Now the button keeps its words.
+// One anywhere else still leaves none behind.
+const own = [
+  ['a heading “Already a subscriber?” over its own part', `${paragraphs('Story', 3)}<h2>New here?</h2>${renumber(paragraphs('Story', 2), 3)}<h2>Already a subscriber?</h2>${renumber(paragraphs('Story', 4), 5)}`, ['New here?', 'Already a subscriber?']],
+  ['a heading “Already a paid subscriber?”', `${paragraphs('Story', 3)}<h3>Already a paid subscriber?</h3>${renumber(paragraphs('Story', 6), 3)}`, ['Already a paid subscriber?']],
+  ['a reader’s question “Already a subscriber?” in bold, then its answer', `${paragraphs('Story', 3)}<p><strong>Already a subscriber?</strong></p><p>Yes, and the print edition still arrives on Saturdays, with the crossword.</p>${renumber(paragraphs('Story', 6), 3)}`, ['Already a subscriber?', 'Yes, and the print edition still arrives on Saturdays, with the crossword.']],
+];
+const owned = [];
+for (const [name, body, kept] of own) {
+  const found = await extract(
+    `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${body}</article></main></body></html>`,
+    'https://city.example/2026/12/keepers-log',
+  );
+  owned.push(found);
+  await check(`A free piece with ${name} keeps it, reads whole, and is no preview`, () => {
+    assert.ok(found, 'no article');
+    assert.equal(found.preview, false);
+    assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, 9);
+    for (const text of kept) assert.ok(found.texts.includes(text), `lost “${text}”`);
+  });
+}
+const button = await extract(
+  `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${paragraphs('Story', 3)}<p>Comments are open to every reader. <button type="button">Sign in</button></p>${renumber(paragraphs('Story', 6), 3)}</article></main></body></html>`,
+  'https://city.example/2026/12/keepers-log',
+);
+await check('A sign-in button after no question leaves no words behind', () => {
+  assert.ok(button.texts.includes('Comments are open to every reader.'), JSON.stringify(button.texts.slice(2, 5)));
+  assert.ok(!button.texts.some(text => /sign in/i.test(text)), button.texts.find(text => /sign in/i.test(text)));
+});
 
 // The same nudge after a free piece's last paragraph: the piece keeps every
 // paragraph and is no preview, and the line goes.
@@ -459,7 +510,7 @@ await check('A summary keeps the underscores in __init__.py', () => {
 });
 
 await check('Every result says whether it is a preview, as true or false', () => {
-  for (const found of [ars, strat, ...paid.map(([, found]) => found), noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, ...stopped, ...nudged, ending, asksThenStops, hugo, dunder]) {
+  for (const found of [ars, strat, ...paid.map(([, found]) => found), noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, dashes.found, ...stopped, ...nudged, ...owned, button, ending, asksThenStops, hugo, dunder]) {
     assert.equal(typeof found?.preview, 'boolean');
   }
 });

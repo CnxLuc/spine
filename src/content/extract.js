@@ -33,15 +33,36 @@ const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|si
 // under the byline, in the middle or at the end, so it ends nothing: Spine
 // only drops the line, as a paragraph or a heading, in bold or not. Sites
 // word it many ways ("paid", "Log in here", "Login", "Sign-in", an arrow after
-// it). The words after the question are gone when the cleaner has taken a
-// sign-in button away, and run on with no space where a page joins its tags.
-const NUDGE_WORDS = String.raw`already a (paid )?subscriber\?(\s*(sign|log)[ -]?in( here)?(?!\s*(or (subscribe|sign up) )?(now )?to (continue|keep) reading))?`;
-const NUDGE = new RegExp(`^${NUDGE_WORDS}[\\s.,:!…→›»]*$`, 'i');
-// The same words inside a longer line. A stop line with them in its own
-// paragraph or heading, before or after it, is still a stop line, as is a
-// sign-in that runs on into its own call to keep reading.
-const NUDGE_PART = new RegExp(`${NUDGE_WORDS}[\\s.,:!…→›»]*`, 'gi');
-const stops = text => PAYWALL.test(text.replace(NUDGE_PART, ' ').replace(/^[\s—–|·•]+|[\s—–|·•]+$/g, ''));
+// it), and run it on with no space where a page joins its tags. The question
+// alone stays: it is the writer's own, as a heading or a reader's question
+// (extractor review of 5e31af1). A sign-in button after it keeps its words
+// (keepSignIn), as the cleaner takes buttons away.
+const ASKS = String.raw`already a (paid )?subscriber\?`;
+const SIGN_IN_WORDS = String.raw`\s*(sign|log)[ -]?in( here)?`;
+const NUDGE = new RegExp(`^${ASKS}${SIGN_IN_WORDS}[\\s.,:!…→›»]*$`, 'i');
+// The same words inside a longer line, there with or without the sign-in, its
+// button gone. A stop line with them in its own paragraph or heading, before
+// or after it, is still a stop line, as is a sign-in that runs on into its
+// own call to keep reading.
+const NUDGE_PART = new RegExp(
+  `${ASKS}(${SIGN_IN_WORDS}(?!\\s*(or (subscribe|sign up) )?(now )?to (continue|keep) reading))?[\\s.,:!…→›»]*`,
+  'gi',
+);
+// Spaces, dashes, bars and dots around what is left, trimmed in one pass: a
+// pattern anchored at both ends took seconds on a long run of dashes inside a
+// line short in words (extractor review of 5e31af1).
+const SEPARATOR = /[\s—–|·•]/;
+function trimSeparators(text) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && SEPARATOR.test(text[start])) start++;
+  while (end > start && SEPARATOR.test(text[end - 1])) end--;
+  return text.slice(start, end);
+}
+const stops = text => PAYWALL.test(trimSeparators(text.replace(NUDGE_PART, ' ')));
+// A sign-in button's words, and the question with nothing after it.
+const SIGN_IN_BUTTON = new RegExp(`^${SIGN_IN_WORDS}[\\s.,:!…→›»]*$`, 'i');
+const ASKS_ALONE = new RegExp(`^${ASKS}[\\s.,:!…→›»]*$`, 'i');
 // Where a box laid over the piece sends you: signing in or subscribing.
 const SIGN_IN = /log-?in|sign-?in|sign-?up|register|subscribe|connexion|abonn/i;
 
@@ -257,6 +278,19 @@ function dropPrompts(root) {
   for (const box of root.querySelectorAll('[class*="modal" i], [id*="modal" i], [role="dialog"], [aria-modal="true"]')) {
     if (wordCount(box.textContent) >= 80) continue;
     if ([...box.querySelectorAll('a[href]')].some(link => SIGN_IN.test(link.getAttribute('href')))) box.remove();
+  }
+  keepSignIn(root);
+}
+
+// A sign-in button whose line is "Already a subscriber?" and that button, as
+// NZ Herald has it, keeps its words, so the line reads as the site's and goes
+// (NUDGE). The cleaner takes buttons away, which left the question alone, as
+// a writer's own reads.
+function keepSignIn(root) {
+  for (const button of root.querySelectorAll('button')) {
+    if (!SIGN_IN_BUTTON.test(squash(button.textContent))) continue;
+    const line = button.parentElement?.closest(BLOCKISH);
+    if (line && NUDGE.test(squash(line.textContent))) button.replaceWith(button.ownerDocument.createTextNode(button.textContent));
   }
 }
 
@@ -1026,7 +1060,14 @@ export function extractArticle(doc = document, { force = false, url = null } = {
 // Drops page debris and a repeated title, and sets heading levels so the
 // article's top level is h2.
 function tidy(blocks, meta) {
+  // The question and its sign-in as two lines of their own: the site's too.
+  const line = block => (/^(P|H\d)$/.test(block?.nodeName) ? squash(block.textContent) : null);
+  const asked = new Set();
+  blocks.forEach((block, i) => {
+    if (ASKS_ALONE.test(line(block) ?? '') && SIGN_IN_BUTTON.test(line(blocks[i + 1]) ?? '')) asked.add(block).add(blocks[i + 1]);
+  });
   let out = blocks.filter(block => {
+    if (asked.has(block)) return false;
     // A bold line comes here as a heading.
     if (/^(P|H\d)$/.test(block.nodeName) && NUDGE.test(squash(block.textContent))) return false;
     if (block.nodeName !== 'P') return true;
