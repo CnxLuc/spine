@@ -31,6 +31,12 @@ final class TroubleJourney: Journey {
     private static let essay = "https://paulgraham.com/hwh.html"
     private static let secondEssay = "https://paulgraham.com/useful.html"
 
+    /// A new install's reader settings: the Auto theme, text size 19 and Skim
+    /// to start in. A reset keeps the reader's settings, so without these she
+    /// started where ChapterThenLensJourney left them: Night, two sizes
+    /// larger and Supercut (run 48196146626).
+    private static let newInstallSettings = ["-SpineTheme", "auto", "-SpineSize", "19", "-SpineLens", "skim"]
+
     /// What the reading notes say where Spine has no article to give ChatGPT.
     private static let couldntOpenNotes = "Spine couldn’t open this page, so there’s nothing for ChatGPT to read."
     private static let noArticleNotes = "There’s no article here for ChatGPT to read."
@@ -53,7 +59,7 @@ final class TroubleJourney: Journey {
     @MainActor
     func testA_UsageLimit() throws {
         scene = "a"
-        launchAsNewInstall(standIn: .limit)
+        launchAsNewInstall(Self.newInstallSettings, standIn: .limit)
         guard signInDuringOnboarding() else { return }
         addLink(Self.essay, name: "an essay")
         let outcome = waitForReadTryingAgain("the essay")
@@ -153,7 +159,7 @@ final class TroubleJourney: Journey {
     @MainActor
     func testB_ShortSignIns() throws {
         scene = "b"
-        launchAsNewInstall(standIn: .shortLived)
+        launchAsNewInstall(Self.newInstallSettings, standIn: .shortLived)
         guard signInDuringOnboarding() else { return }
         addLink(Self.essay, name: "a first essay")
         let first = waitForReadTryingAgain("the first essay")
@@ -202,7 +208,7 @@ final class TroubleJourney: Journey {
     @MainActor
     func testC_PlanThatCantBeUsed() throws {
         scene = "c"
-        launchAsNewInstall(standIn: .ineligible)
+        launchAsNewInstall(Self.newInstallSettings, standIn: .ineligible)
         guard signInDuringOnboarding() else { return }
         addLink(Self.essay, name: "an essay")
         let outcome = waitForReadTryingAgain("the essay")
@@ -288,7 +294,7 @@ final class TroubleJourney: Journey {
               gone: startIn.map { !$0.enabled || $0.label.contains("Plus or Pro") },
               (startIn.map { "“\($0.label)” \($0.enabled ? "can be changed" : "is greyed out")" } ?? "No Start in was on screen") + ". "
                 + (skip.isEmpty ? "No Skip pieces under was on screen" : skip.map { "“\($0.label)” \($0.enabled ? "can be changed" : "is greyed out")" }.joined(separator: "; ")) + ".")
-        let settingsIdeas = settingsSeen.filter { $0.type == .switch && !names.contains($0.label) }
+        let settingsIdeas = settingsSeen.filter { $0.type == .switch && !$0.label.isEmpty && !names.contains($0.label) }
         let ideas = notesIdeas + settingsIdeas
         skeptic("with a plan OpenAI turned down, the Reading ideas switches stay on and can be changed",
                 gone: ideas.isEmpty ? nil : !ideas.contains { $0.enabled && $0.value == "1" },
@@ -370,7 +376,7 @@ final class TroubleJourney: Journey {
     func testD_ThingsThatArentArticles() throws {
         scene = "d"
         outcomes = []
-        launchAsNewInstall(["-SpineOnboarded", "YES"])
+        launchAsNewInstall(["-SpineOnboarded", "YES"] + Self.newInstallSettings)
         XCTAssertTrue(app.buttons["Add a link"].waitForExistence(timeout: 20), "The library has no Add a link button")
         look("the library")
         checkButtonsHaveNames("the library")
@@ -698,7 +704,7 @@ final class TroubleJourney: Journey {
         printChrome(name)
         guard open else { return [] }
         notesButtons = seen.filter { $0.type == .button }.map(\.label)
-        notesSwitches = seen.filter { $0.type == .switch }
+        notesSwitches = seen.filter { $0.type == .switch && !$0.label.isEmpty }
         closeSheet()
         return seen.filter { $0.type == .staticText }.map(\.label)
     }
@@ -1145,19 +1151,24 @@ final class TroubleJourney: Journey {
     }
 
     /// What Safari shows after Manage usage: the address, whether it is
-    /// still loading, and whether its Start Page is still up.
+    /// still loading, whether its Start Page is still up, and the words of
+    /// the page itself.
     private struct SafariPage {
         var looked = false
         var address = ""
         var loading = false
         var startPage = false
-        /// A page took the Start Page's place and stopped loading.
-        var loaded: Bool { looked && !loading && !startPage }
+        var words: [String] = []
+        /// A page with words took the Start Page's place and stopped
+        /// loading. Run 48196146626 showed a white page and a reload button.
+        var loaded: Bool { looked && !loading && !startPage && !words.isEmpty }
 
         var summary: String {
             guard looked else { return "Safari couldn’t be looked at" }
-            return "The address says “\(address)”. Safari \(loading ? "is still loading, with a Stop button" : "has stopped loading")"
-                + " and \(startPage ? "still shows its Start Page" : "shows no Start Page")"
+            let shows = startPage ? "still shows its Start Page"
+                : words.isEmpty ? "shows a page with no words on it"
+                : "shows a page that says “\(words.prefix(3).joined(separator: " / "))”"
+            return "The address says “\(address)”. Safari \(loading ? "is still loading, with a Stop button," : "has stopped loading") and \(shows)"
         }
     }
 
@@ -1175,9 +1186,16 @@ final class TroubleJourney: Journey {
         page.looked = true
         page.loading = nodes.contains { $0.identifier == "StopButton" }
         page.startPage = nodes.contains { $0.elementType == .staticText && $0.label == "Start Page" }
-        // The address bar's words start with a mark that sets their direction.
+        // The address is the value of Safari's Address field, after a mark
+        // that sets its direction.
         let marks = CharacterSet(charactersIn: "\u{200E}\u{200F}")
-        page.address = nodes.first { $0.label.localizedCaseInsensitiveContains("chatgpt.com") }?.label.trimmingCharacters(in: marks) ?? ""
+        let field = nodes.first { $0.elementType == .textField && ($0.label == "Address" || $0.identifier == "TabBarItemTitle") }
+        page.address = ((field?.value as? String) ?? "").trimmingCharacters(in: marks)
+        // The page's own words. Safari's bar has buttons, and the address as
+        // a field or, while it loads, as words: “‎chatgpt.com”.
+        page.words = nodes.filter { [.staticText, .link].contains($0.elementType) }
+            .map { $0.label.trimmingCharacters(in: marks) }
+            .filter { !$0.isEmpty && $0 != "chatgpt.com" && $0 != page.address }
         return page
     }
 
