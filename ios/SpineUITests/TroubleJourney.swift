@@ -21,6 +21,11 @@ import XCTest
 /// article…", what a refused plan is offered above the lenses, its Settings
 /// switches, what VoiceOver says its lenses hold, and how a failed row names
 /// its site.
+///
+/// Each problem the last round left gets a line as well, saying GONE, STILL
+/// THERE or CANNOT TELL: "TROUBLE KNOWN <what>" for one known-final.txt lists,
+/// such as the tap on Reading notes that opened nothing at the usage limit,
+/// and "TROUBLE SKEPTIC <what>" for one the skeptic saw in the screenshots.
 final class TroubleJourney: Journey {
     /// Essays long enough for ChatGPT to read: Spine skips pieces under 500 words.
     private static let essay = "https://paulgraham.com/hwh.html"
@@ -36,6 +41,11 @@ final class TroubleJourney: Journey {
     private var outcomes: [String] = []
     /// The buttons on the reading notes the last time they opened.
     private var notesButtons: [String] = []
+    /// The switches on the reading notes the last time they opened.
+    private var notesSwitches: [Seen] = []
+    /// Whether the last tap on Reading notes opened them at once: nil when
+    /// there was no Reading notes button to tap.
+    private var notesFirstTap: Bool?
 
     // MARK: a. Usage limit
 
@@ -72,16 +82,41 @@ final class TroubleJourney: Journey {
               gone: notes.isEmpty ? nil : card.contains("Open this piece again") && card == notesSay,
               notes.isEmpty ? "The card says “\(card)”. The reading notes didn’t open, so there was nothing to compare."
                   : "The card says “\(card)”. The reading notes say “\(notesSay)”.")
+        known("one tap on Reading notes opens nothing while the usage-limit card is up",
+              gone: notesFirstTap,
+              notesFirstTap == nil ? "The reader had no Reading notes button."
+                  : notesFirstTap == true ? "The notes opened at the first tap."
+                  : notes.isEmpty ? "The first tap opened nothing, nor did a second." : "The first tap opened nothing. A second tap opened the notes.")
+        let manageInNotes = notesButtons.filter { $0 == "Manage usage" }.count
+        skeptic("the notes at the usage limit offer Manage usage twice",
+                gone: notes.isEmpty ? nil : manageInNotes < 2,
+                notes.isEmpty ? "The notes didn’t open." : "The notes offer “Manage usage” \(manageInNotes) time\(manageInNotes == 1 ? "" : "s"): \(notesButtons.map { "“\($0)”" }.joined(separator: ", ")).")
 
         // The card's first action. Safari opens over Spine: where does it lead?
+        // She gives the page up to 20 seconds to load.
         if manage.exists {
             manage.tap()
             let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
             let inSafari = safari.wait(for: .runningForeground, timeout: 15)
-            sleep(inSafari ? 6 : 1)
+            var page = SafariPage()
+            if inSafari {
+                let start = Date()
+                sleep(6)
+                page = safariPage(safari)
+                while !page.loaded, Date().timeIntervalSince(start) < 20 {
+                    sleep(2)
+                    page = safariPage(safari)
+                }
+                print("TROUBLE a Safari after \(Int(Date().timeIntervalSince(start))) s: \(page.summary)")
+            } else {
+                sleep(1)
+            }
             look("Manage usage opens")
             print("TROUBLE a Manage usage: Safari \(inSafari ? "came to the front" : "didn’t come to the front within 15 s")")
             if inSafari { printOther(safari, "Safari after Manage usage") }
+            known("Manage usage opens Safari, but no page from chatgpt.com shows there on CI",
+                  gone: inSafari ? page.loaded : false,
+                  inSafari ? "Safari came to the front. \(page.summary)." : "Safari didn’t come to the front within 15 s.")
             app.activate()
             sleep(2)
             look("back in Spine")
@@ -187,6 +222,7 @@ final class TroubleJourney: Journey {
         var lenses: [(moment: String, values: [String])] = [("the card", lensValues(cardSeen))]
 
         let notes = openReadingNotes("the reading notes with a plan that can't be used")
+        let notesIdeas = notesSwitches
 
         // She puts the message away.
         let ok = app.buttons["OK"]
@@ -244,6 +280,19 @@ final class TroubleJourney: Journey {
               Self.verdict(switches.count == 2 ? switches.allSatisfy { $0.value == "0" && !$0.enabled } : nil),
               (switches.map { "“\($0.label)” is \($0.value == "0" ? "off" : "on (\($0.value))") and \($0.enabled ? "can be changed" : "greyed out")" }
                 + (switches.count < 2 ? ["only \(switches.count) of the 2 switches were on screen"] : [])).joined(separator: "; ") + ".")
+        // What else in Settings needs ChatGPT: the lens to start in, the
+        // length under which Spine skips a piece, and the reading ideas.
+        let startIn = settingsSeen.first { $0.type == .button && $0.label.hasPrefix("Start in") }
+        let skip = settingsSeen.filter { $0.type == .button && $0.label.hasPrefix("Skip pieces under") }
+        known("with a plan OpenAI turned down, Settings still offers Start in and Skip pieces under",
+              gone: startIn.map { !$0.enabled || $0.label.contains("Plus or Pro") },
+              (startIn.map { "“\($0.label)” \($0.enabled ? "can be changed" : "is greyed out")" } ?? "No Start in was on screen") + ". "
+                + (skip.isEmpty ? "No Skip pieces under was on screen" : skip.map { "“\($0.label)” \($0.enabled ? "can be changed" : "is greyed out")" }.joined(separator: "; ")) + ".")
+        let settingsIdeas = settingsSeen.filter { $0.type == .switch && !names.contains($0.label) }
+        let ideas = notesIdeas + settingsIdeas
+        skeptic("with a plan OpenAI turned down, the Reading ideas switches stay on and can be changed",
+                gone: ideas.isEmpty ? nil : !ideas.contains { $0.enabled && $0.value == "1" },
+                "In the reading notes: \(Self.describe(switches: notesIdeas)). In Settings: \(Self.describe(switches: settingsIdeas)).")
         tapButton("Done")
         sleep(1)
         tapButton("How to Work Hard")
@@ -267,6 +316,16 @@ final class TroubleJourney: Journey {
         look("the essay a little later")
         printChrome("ineligible plan, the essay a little later")
         lines.append(("the essay a little later", lineAbove(chrome())))
+
+        // The lenses look dim, and nothing on screen says why: she taps Skim.
+        let dim = tapDimLens("Skim")
+        skeptic("with a plan OpenAI turned down, nothing says why the lenses are dim, even when she taps one",
+                gone: dim.map { $0.opened && $0.words.contains { $0.hasPrefix("Spine needs ChatGPT Plus or Pro") } },
+                dim.map {
+                    "Skim says “\($0.value)” to VoiceOver. After a tap, "
+                        + ($0.opened ? "the reading notes opened and say “\($0.words.prefix(3).joined(separator: " / "))”."
+                            : "no sheet opened, and the screen says “\($0.words.prefix(4).joined(separator: " / "))”.")
+                } ?? "Skim wasn’t there to tap.")
 
         // A short page: on a plan that can read, Spine offers “Read it anyway”.
         goBack()
@@ -319,6 +378,7 @@ final class TroubleJourney: Journey {
         // A word, not a link: she taps Add, then Go on the keyboard.
         openAddSheet()
         type("hello")
+        waitForField("hello")
         let add = addButton()
         let enabled = add.isEnabled
         print("TROUBLE Add is \(enabled ? "enabled" : "disabled") with hello")
@@ -342,6 +402,7 @@ final class TroubleJourney: Journey {
         let clear = app.buttons["Clear"]
         if clear.exists { clear.tap() }
         type("example.com")
+        waitForField("example.com")
         look("Add with example.com")
         addButton().tap()
         outcome(of: "example.com")
@@ -429,6 +490,8 @@ final class TroubleJourney: Journey {
         point("failed links don’t count as pieces to read", Self.verdict(counted),
               "The library says “\(line)”, and \(readable) pieces can be read. \(rowsSay)")
         checkFailedRowsNameTheirSite(library, rows: failedRows)
+        known("failed links stay under To read, among the pieces she can read (Luc’s call)",
+              gone: rows.isEmpty ? nil : failedRows.isEmpty, rowsSay)
         app.swipeUp()
         sleep(1)
         look("the rest of the library")
@@ -528,8 +591,21 @@ final class TroubleJourney: Journey {
     private func addLink(_ link: String, name: String) {
         openAddSheet()
         type(link)
+        waitForField(link)
         look("adding \(name)")
         addButton().tap()
+    }
+
+    /// Waits up to 3 seconds for the Add field to show everything she typed:
+    /// one screenshot caught only “ex” of example.com.
+    @MainActor
+    private func waitForField(_ text: String) {
+        let field = app.textFields.firstMatch
+        for _ in 0..<12 {
+            if (field.value as? String) == text { return }
+            usleep(250_000)
+        }
+        print("TROUBLE \(scene) after 3 s the Add field shows “\((field.value as? String) ?? "")”, not “\(text)”")
     }
 
     /// Puts a link in Add and adds it, without stopping to look.
@@ -596,6 +672,8 @@ final class TroubleJourney: Journey {
     @discardableResult
     private func openReadingNotes(_ name: String) -> [String] {
         notesButtons = []
+        notesSwitches = []
+        notesFirstTap = nil
         let notes = app.buttons["Reading notes"]
         guard notes.waitForExistence(timeout: 5) else {
             printChrome("no Reading notes button")
@@ -603,7 +681,10 @@ final class TroubleJourney: Journey {
         }
         notes.tap()
         var open = notesOpen(within: 4)
-        if !open {
+        notesFirstTap = open
+        if open {
+            print("TROUBLE \(scene) \(name): the reading notes opened at the first tap")
+        } else {
             look("\(name) - after one tap")
             print("TROUBLE \(scene) \(name): the reading notes didn’t open after a tap on Reading notes. She taps it again.")
             printChrome("\(name), after one tap")
@@ -617,8 +698,30 @@ final class TroubleJourney: Journey {
         printChrome(name)
         guard open else { return [] }
         notesButtons = seen.filter { $0.type == .button }.map(\.label)
+        notesSwitches = seen.filter { $0.type == .switch }
         closeSheet()
         return seen.filter { $0.type == .staticText }.map(\.label)
+    }
+
+    /// Taps a lens that has nothing to show, as she would, and reads what
+    /// comes up: its VoiceOver value before the tap, whether the reading
+    /// notes opened, and the words on screen. Nil when the lens wasn't there.
+    @MainActor
+    private func tapDimLens(_ name: String) -> (value: String, opened: Bool, words: [String])? {
+        let lens = app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+        guard lens.waitForExistence(timeout: 5), lens.isHittable else {
+            printChrome("no \(name) lens to tap")
+            return nil
+        }
+        let value = (lens.value as? String) ?? ""
+        lens.tap()
+        let opened = notesOpen(within: 4)
+        sleep(1)
+        look("she taps the dim \(name)")
+        let seen = chrome()
+        printChrome("she taps the dim \(name)")
+        if opened { closeSheet() }
+        return (value, opened, seen.filter { $0.type == .staticText }.map(\.label))
     }
 
     /// Whether the reading notes are up, by their grabber or their
@@ -735,6 +838,27 @@ final class TroubleJourney: Journey {
 
     private static func verdict(_ holds: Bool?) -> String {
         holds.map { $0 ? "HOLDS" : "FAILS" } ?? "CANNOT TELL"
+    }
+
+    /// One plain line for a problem known-final.txt lists: is it still there?
+    private func known(_ problem: String, gone: Bool?, _ detail: String) {
+        print("TROUBLE KNOWN \(problem): \(Self.still(gone)). \(detail)")
+    }
+
+    /// One plain line for a problem the skeptic saw in the last screenshots.
+    private func skeptic(_ problem: String, gone: Bool?, _ detail: String) {
+        print("TROUBLE SKEPTIC \(problem): \(Self.still(gone)). \(detail)")
+    }
+
+    private static func still(_ gone: Bool?) -> String {
+        gone.map { $0 ? "GONE" : "STILL THERE" } ?? "CANNOT TELL"
+    }
+
+    /// Switches by their title, whether they're on, and whether they're greyed out.
+    private static func describe(switches: [Seen]) -> String {
+        switches.isEmpty ? "no switch on screen"
+            : switches.map { "“\($0.label.components(separatedBy: ", ").first ?? $0.label)” \($0.value == "1" ? "on" : "off")\($0.enabled ? "" : ", greyed out")" }
+                .joined(separator: "; ")
     }
 
     /// The reading notes on a page Spine has no article for: they shouldn't
@@ -1018,6 +1142,43 @@ final class TroubleJourney: Journey {
             return line
         }
         print("TROUBLE \(scene) \(moment):\n" + lines.joined(separator: "\n"))
+    }
+
+    /// What Safari shows after Manage usage: the address, whether it is
+    /// still loading, and whether its Start Page is still up.
+    private struct SafariPage {
+        var looked = false
+        var address = ""
+        var loading = false
+        var startPage = false
+        /// A page took the Start Page's place and stopped loading.
+        var loaded: Bool { looked && !loading && !startPage }
+
+        var summary: String {
+            guard looked else { return "Safari couldn’t be looked at" }
+            return "The address says “\(address)”. Safari \(loading ? "is still loading, with a Stop button" : "has stopped loading")"
+                + " and \(startPage ? "still shows its Start Page" : "shows no Start Page")"
+        }
+    }
+
+    @MainActor
+    private func safariPage(_ safari: XCUIApplication) -> SafariPage {
+        var page = SafariPage()
+        guard let root = try? safari.snapshot() else { return page }
+        var nodes: [XCUIElementSnapshot] = []
+        func walk(_ node: XCUIElementSnapshot) {
+            guard nodes.count < 3000 else { return }
+            nodes.append(node)
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        page.looked = true
+        page.loading = nodes.contains { $0.identifier == "StopButton" }
+        page.startPage = nodes.contains { $0.elementType == .staticText && $0.label == "Start Page" }
+        // The address bar's words start with a mark that sets their direction.
+        let marks = CharacterSet(charactersIn: "\u{200E}\u{200F}")
+        page.address = nodes.first { $0.label.localizedCaseInsensitiveContains("chatgpt.com") }?.label.trimmingCharacters(in: marks) ?? ""
+        return page
     }
 
     /// What another app shows, such as Safari: its address first, then up to
