@@ -899,14 +899,22 @@ export class MobileReader {
     this.quiet(900);
     // The person chose where to go: a short last chapter is the end, read.
     this.placed = false;
-    scrollToY(top);
+    this.moveTo(top);
   }
 
   scrollToTop() {
     this.quiet(900);
     // The person chose to start over: the top bar says what's left again.
     this.placed = false;
-    scrollToY(0);
+    this.moveTo(0);
+  }
+
+  // Where the reader takes the page at the person's request, any hold on
+  // where it was ends: a late change of size put it back there. The app's
+  // own buttons, as the toast's Start over, never touch the page to end it.
+  moveTo(top) {
+    this.settling?.disconnect();
+    scrollToY(top);
   }
 
   /* Scrolling */
@@ -954,9 +962,18 @@ export class MobileReader {
     this.updateMeter();
   }
 
+  // The sentence at the top, to come back to. Under a heading or a note, the
+  // first sentence after it in its section, or else the section's first:
+  // after a chapter chosen from the contents, its heading is at the top, and
+  // Spine came back by the share of the page instead, which Outline's folds
+  // change as they settle. A picture or code at the top keeps that share.
   topSentence() {
     const anchor = this.captureAnchor();
-    return anchor?.sentence ? Number(anchor.sentence) : null;
+    if (anchor?.sentence) return Number(anchor.sentence);
+    if (!anchor?.section || !anchor.element.matches('h2, h3, h4, .callout')) return null;
+    const spans = [...anchor.section.querySelectorAll('.s')];
+    const next = spans.find(span => anchor.element.compareDocumentPosition(span) & Node.DOCUMENT_POSITION_FOLLOWING) ?? spans[0];
+    return next ? Number(next.dataset.s) : null;
   }
 
   savePositionSoon() {
@@ -974,14 +991,27 @@ export class MobileReader {
     native.post('position', { n: this.topSentence(), ratio });
   }
 
+  // The sentence that was at the top goes back just under the top bar, held
+  // as a change of lens holds it: Outline's folds settle after this frame and
+  // moved it most of a screen down, under the chapter before (ComfortJourney).
+  // A section's first sentence comes back under its heading, where a jump
+  // from the contents puts it. Where this lens doesn't show the sentence, the
+  // pill that holds it, or in Outline its chapter's heading. Without a
+  // sentence, the same share of the page.
   restorePosition(saved) {
     if (!saved || saved.ratio < 0.03 || saved.ratio > 0.97) return;
     requestAnimationFrame(() => {
-      const target =
-        saved.n && [...this.article.root.querySelectorAll(`.s[data-s="${saved.n}"]`)].find(span => span.getClientRects().length);
+      const first = saved.n && this.article.byId.get(`s${saved.n}`)?.frags[0];
+      const section = first && this.article.sections.find(s => s.el === first.closest('.sec'));
+      const heading = section?.headingEl && section.el.querySelector('.s') === first && this.shows(section.headingEl);
+      const element = heading ? section.headingEl : first;
+      if (element) {
+        const line = this.insets.top + (heading ? 16 : 40);
+        const anchor = { sentence: String(saved.n), element, section: section?.el ?? null, offset: line, line };
+        this.restoreAnchor(anchor);
+        this.settle(anchor);
+      } else window.scrollTo(0, saved.ratio * (document.scrollingElement.scrollHeight - innerHeight));
       this.quiet(400);
-      if (target) window.scrollTo(0, Math.max(0, target.getBoundingClientRect().top + scrollY - this.insets.top - 40));
-      else window.scrollTo(0, saved.ratio * (document.scrollingElement.scrollHeight - innerHeight));
       this.toast('Picked up where you left off', { action: 'top', label: 'Start over' });
     });
   }
@@ -1156,7 +1186,7 @@ export class MobileReader {
       return;
     }
     const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 24;
-    scrollToY(top);
+    this.moveTo(top);
     target.animate(
       [{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' }, { backgroundColor: 'transparent' }],
       { duration: 1600, easing: 'ease-out' },
@@ -1189,7 +1219,7 @@ export class MobileReader {
     const section = block.closest('.back-matter');
     if (section && this.lens === 'outline') section.classList.add('open');
     const top = block.getBoundingClientRect().top + scrollY - this.insets.top - 24;
-    scrollToY(top);
+    this.moveTo(top);
     block.animate(
       [{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' }, { backgroundColor: 'transparent' }],
       { duration: 1600, easing: 'ease-out' },

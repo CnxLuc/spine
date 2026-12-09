@@ -46,6 +46,38 @@ final class ChapterThenLensJourney: Journey {
         for change in changes { check(change) }
     }
 
+    /// In Outline, she chooses a chapter, goes back to her library and taps
+    /// Continue reading: the chapter is at the top again. It opened most of a
+    /// screen above, under the chapter before: Outline's folds settled after
+    /// the reader had placed the page (ComfortJourney, 3428bfe).
+    @MainActor
+    func testContinueReadingInOutline() throws {
+        guard openSample() else { return }
+        let chapter = changes[0].chapter
+        tapLens("Outline")
+        guard choose(chapter) else { return }
+        shot("Outline, after choosing \(chapter)")
+        let left = topBar()
+        let before = top(of: chapter)
+        let back = app.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
+        guard back.waitForExistence(timeout: 5), back.isHittable else { return XCTFail("The reader has no Back button to tap") }
+        back.tap()
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Continue reading")).firstMatch
+        guard card.waitForExistence(timeout: 10), card.isHittable else { return XCTFail("The library has no Continue reading card to tap") }
+        shot("the library, with Continue reading")
+        card.tap()
+        guard button("Skim").waitForExistence(timeout: 20) else { return XCTFail("The essay never opened again") }
+        sleep(3)
+        shot("Continue reading, in Outline")
+        let after = top(of: chapter)
+        if let before, let after {
+            XCTAssertLessThanOrEqual(abs(after - before), 40, "Continue reading in Outline: “\(chapter)” was at y \(Int(before)) on leaving, and is at y \(Int(after)) now. Top bar on leaving: \(left); now: \(topBar()).")
+        } else {
+            XCTFail("Continue reading in Outline: “\(chapter)” isn't on the screen \(before == nil ? "on leaving" : "now"). Top bar on leaving: \(left); now: \(topBar()).")
+        }
+        XCTAssertFalse(topBar().hasPrefix("Finished"), "Continue reading in Outline: the top bar says “\(topBar())”.")
+    }
+
     @MainActor
     private func openSample() -> Bool {
         launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineLens", "skim"])
@@ -141,6 +173,13 @@ final class ChapterThenLensJourney: Journey {
         let found = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words))
         let height = app.frame.height
         return found.allElementsBoundByIndex.contains { $0.frame.minY > 60 && $0.frame.minY < height * 0.75 }
+    }
+
+    /// The top of the highest element on the screen whose words include these.
+    @MainActor
+    private func top(of words: String) -> CGFloat? {
+        let found = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words))
+        return found.allElementsBoundByIndex.map(\.frame.minY).filter { $0 > 40 && $0 < app.frame.height }.min()
     }
 
     @MainActor
