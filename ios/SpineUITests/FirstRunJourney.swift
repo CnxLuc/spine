@@ -153,7 +153,8 @@ final class FirstRunJourney: Journey {
 
     /// The sample essay in each lens: a pill opened in Supercut, a section
     /// note opened in Outline. Then back to the library, after lens changes
-    /// alone.
+    /// alone. Last, still at the usual size, a chapter near the end chosen
+    /// from the contents in Read, then Outline and back to Read.
     @MainActor
     func test2_TriesEachLensOnTheSample() throws {
         launchAsNewInstall(["-SpineOnboarded", "YES"] + Self.newLook)
@@ -215,6 +216,31 @@ final class FirstRunJourney: Journey {
         shot("library after trying every lens")
         inventory("library after trying every lens")
         checkLibraryStillToRead(after: "lens changes alone")
+
+        // The same evening, at the usual size: a chapter near the end from the
+        // contents, in Read, then Outline and back. Test3 does this at 21 in
+        // Night. ChapterThenLensJourney's own check can't see the page in
+        // Outline here (known-final.txt line 14), so this journey judges it.
+        guard openSample() else { return }
+        shot("the sample, opened again at the usual size")
+        changeLens(to: "Read")
+        shot("Read, partway, at the usual size")
+        let insist = "Insist on yourself; never imitate"
+        let chosen = chooseChapter(insist, landsOn: "It is for want of self-culture", in: "Read, at the usual size")
+        changeLens(to: "Outline", in: chosen == true ? insist : nil)
+        shot("Outline, from Read in \(insist), at the usual size")
+        let inRead = changeLens(to: "Read")
+        shot("Read, back from Outline in \(insist), at the usual size")
+        verify("At the usual size, Read to Outline to Read comes back in “\(insist)”, not the last chapter",
+               holds: chosen == true ? inRead.top.chapter == insist : nil,
+               "Back in Read, at the top: \(inRead.top.said). The top bar says \(inRead.time.map { "“\($0)”" } ?? "nothing").")
+        closeArticle()
+        guard button("Settings").waitForExistence(timeout: 10) else {
+            return stuck("Closing the essay didn't lead back to the library", at: "no library after a chapter at the usual size")
+        }
+        sleep(1)
+        shot("library after a chapter at the usual size")
+        checkLibraryStillToRead(after: "a chapter chosen at the usual size and lens changes")
     }
 
     /// The appearance sheet, the contents, the reading notes, then Settings.
