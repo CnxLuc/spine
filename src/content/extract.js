@@ -28,15 +28,20 @@ const JUNK = /^(advertisement|sponsored|share( this( article| story| post)?)?|su
 // the rest to subscribers, as Stratechery, Substack and Le Monde do. Only a
 // block that is such a line and nothing else counts, so an article that
 // mentions a subscription, or says it unlocked a paid post, reads on.
-const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|sign up|sign in|log in)( or (subscribe|sign up|sign in|log in))?( now)? to (continue|keep) reading( this (post|article|story))?|already a subscriber\? (sign|log) in to (continue|keep) reading|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
+const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|sign up|sign in|log in)( or (subscribe|sign up|sign in|log in))?( now)? to (continue|keep) reading( this (post|article|story))?|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
 // A site asking subscribers to sign in, and no more. Free pieces carry it too,
 // under the byline, in the middle or at the end, so it ends nothing: Spine
-// only drops the line, as a paragraph or a heading, in bold or not.
-const NUDGE = /^already a subscriber\? (sign|log) in[.,:!…]*$/i;
+// only drops the line, as a paragraph or a heading, in bold or not. Sites
+// word it many ways ("paid", "Log in here", "Login", "Sign-in", an arrow after
+// it). The words after the question are gone when the cleaner has taken a
+// sign-in button away, and run on with no space where a page joins its tags.
+const NUDGE_WORDS = String.raw`already a (paid )?subscriber\?(\s*(sign|log)[ -]?in( here)?(?!\s*(or (subscribe|sign up) )?(now )?to (continue|keep) reading))?`;
+const NUDGE = new RegExp(`^${NUDGE_WORDS}[\\s.,:!…→›»]*$`, 'i');
 // The same words inside a longer line. A stop line with them in its own
-// paragraph or heading, before or after it, is still a stop line.
-const NUDGE_PART = /already a subscriber\? (sign|log) in(?! to (continue|keep) reading)[.,:!…]*/gi;
-const stops = text => PAYWALL.test(text.replace(NUDGE_PART, ' ').trim());
+// paragraph or heading, before or after it, is still a stop line, as is a
+// sign-in that runs on into its own call to keep reading.
+const NUDGE_PART = new RegExp(`${NUDGE_WORDS}[\\s.,:!…→›»]*`, 'gi');
+const stops = text => PAYWALL.test(text.replace(NUDGE_PART, ' ').replace(/^[\s—–|·•]+|[\s—–|·•]+$/g, ''));
 // Where a box laid over the piece sends you: signing in or subscribing.
 const SIGN_IN = /log-?in|sign-?in|sign-?up|register|subscribe|connexion|abonn/i;
 

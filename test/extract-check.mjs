@@ -337,6 +337,14 @@ const together = [
   ['h2', 'This post is for paid subscribers. Already a subscriber? Log in'],
   ['p', 'Already a subscriber? Sign in<br>Subscribe to continue reading.'],
   ['h2', 'Keep reading with a 7-day free trial. Already a subscriber? Sign in'],
+  // Other ways sites word and lay it out (extractor review of 6c65860): run
+  // on with no space where the page joins its tags, after a bar, with an
+  // arrow, as a sign-in that runs on into the call, and with the sign-in
+  // a button.
+  ['p', '<span>Subscribe to continue reading.</span><span>Already a subscriber?</span><a href="https://city.example/login">Sign in</a>'],
+  ['p', 'Subscribe to continue reading | Already a subscriber? <a href="https://city.example/login">Log in →</a>'],
+  ['p', 'Already a subscriber? <a href="https://city.example/login">Sign in</a> or subscribe to continue reading.'],
+  ['h2', 'This post is for paid subscribers. Already a paid subscriber? <button type="button">Sign in</button>'],
 ];
 for (const [tag, line] of together) {
   const found = await extract(
@@ -344,7 +352,7 @@ for (const [tag, line] of together) {
     'https://city.example/2026/12/a-piece-for-subscribers',
   );
   stopped.push(found);
-  await check(`A preview that ends before a stop line with the nudge in one ${tag}: “${line.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')}”`, () => {
+  await check(`A preview that ends before a stop line with the nudge in one ${tag}: “${line.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}”`, () => {
     assert.equal(found.preview, true);
     assert.match(found.texts.at(-1), /^Free part, paragraph 4:/);
   });
@@ -367,6 +375,11 @@ const nudges = [
   ['“Already a subscriber? Sign in” in bold under a date line', `<p>8 December 2026</p><p><strong>Already a subscriber? Sign in</strong></p>${paragraphs('Story', 9)}`, 9, false],
   ['“Already a subscriber? Sign in” as a heading after paragraph 3', `${paragraphs('Story', 3)}<h3>Already a subscriber? Sign in</h3>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
   ['“Already a subscriber? Sign in:” after paragraph 3', `${paragraphs('Story', 3)}<p>Already a subscriber? <a href="https://city.example/login">Sign in</a>:</p>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
+  ['“Already a paid subscriber? Sign in →” after paragraph 3', `${paragraphs('Story', 3)}<p>Already a paid subscriber? <a href="https://city.example/login">Sign in →</a></p>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
+  ['“Already a subscriber? Login” under the byline', `<p class="byline">By A. Writer</p><p>Already a subscriber? <a href="https://city.example/login">Login</a></p>${paragraphs('Story', 9)}`, 9, false],
+  ['“Already a subscriber? Log in here.” after paragraph 3', `${paragraphs('Story', 3)}<p>Already a subscriber? <a href="https://city.example/login">Log in here</a>.</p>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
+  ['“Already a subscriber?Sign-in”, with no space, after paragraph 3', `${paragraphs('Story', 3)}<p><span>Already a subscriber?</span><a href="https://city.example/login">Sign-in</a></p>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
+  ['“Already a subscriber?” and a sign-in button after paragraph 3', `${paragraphs('Story', 3)}<p>Already a subscriber? <button type="button">Sign in</button></p>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
   ['a heading “Sign up to keep reading” in the middle', `${paragraphs('Story', 4)}<h2>Sign up to keep reading</h2>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 4, true],
   ['an offer “Subscribe now for full access” in the middle', `${paragraphs('Story', 4)}<h3>Subscribe now for full access</h3><p>Grid Weekly Pro has the data behind every chart.</p>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 4, true],
 ];
