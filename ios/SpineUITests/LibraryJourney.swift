@@ -97,14 +97,24 @@ final class LibraryJourney: Journey {
         // Ars Technica's piece from its first paragraph: about 850 words, not
         // the 480 after its first ad.
         let ars = seen.first { $0.localizedCaseInsensitiveContains("Ars Technica") || $0.localizedCaseInsensitiveContains("space weapon") }
-        let arsMinutes = ars.flatMap { label -> Int? in
-            guard let range = label.range(of: #"\d+(?= min)"#, options: .regularExpression) else { return nil }
-            return Int(label[range])
-        }
+        let arsMinutes = ars.flatMap { Self.rowMinutes($0) }
         note("Ars Technica's row: \(ars ?? "not found")")
         XCTAssertGreaterThanOrEqual(arsMinutes ?? 0, 4, "Ars Technica's piece reads in \(arsMinutes ?? 0) min: it starts partway down")
         check("[1] Ars Technica's piece starts partway down (its row)", gone: ars == nil ? nil : (arsMinutes ?? 0) >= 4,
               "the row says \(arsMinutes.map { "\($0) min" } ?? "no time"); the whole piece takes about 4")
+
+        // Stratechery's piece is its one-sentence teaser. On 8 December its row
+        // said 3 min: the subscription offer, prices and FAQ after the teaser
+        // counted as the piece.
+        let strat = seen.first { label in Self.teaserPick.contains { label.localizedCaseInsensitiveContains($0) } }
+        let stratMinutes = strat.flatMap { Self.rowMinutes($0) }
+        note("Stratechery's row: \(strat ?? "not found")")
+        check("Stratechery's row counts its subscription offer as the piece (3 min on 8 December)",
+              gone: stratMinutes.map { $0 <= 1 },
+              "the row says \(stratMinutes.map { "\($0) min" } ?? "no time"); its teaser alone takes 1")
+        if strat != nil {
+            XCTAssertLessThanOrEqual(stratMinutes ?? 99, 1, "Stratechery's row says \(stratMinutes.map { "\($0) min" } ?? "no time"): more than its teaser")
+        }
 
         // Three of the six are kept for subscribers: their rows say Preview,
         // and no other row does.
@@ -150,10 +160,11 @@ final class LibraryJourney: Journey {
     /// At the end of a piece its site keeps for subscribers: Spine says it has
     /// only the part the site shows everyone, doesn't call it finished, and
     /// its top bar says “End of preview”, not “0 min left”. walls are the
-    /// site's own sign-in and subscription lines, which stay out of the piece;
-    /// known names an issue already known on this build that leaves them in.
+    /// site's own sign-in and subscription lines, which stay out of the piece.
+    /// lastWords, when given, are the words the piece should end on, just
+    /// before the note.
     @MainActor
-    func expectPreviewEnd(_ end: Page, site: String, walls: [String] = [], known: String? = nil) {
+    func expectPreviewEnd(_ end: Page, site: String, walls: [String] = [], lastWords: String? = nil) {
         let preview = staticText(containing: "shows everyone").exists
         note("At the end of \(site)'s piece, the note that Spine has only a preview: \(preview)")
         XCTAssertTrue(preview, "No word at the end that Spine has only the part \(site) shows everyone")
@@ -170,16 +181,37 @@ final class LibraryJourney: Journey {
             XCTAssertTrue(endOfPreview, "The top bar at the end of \(site)'s preview says “\(end.meter ?? "")”, not “End of preview”")
         }
         let left = walls.filter { inThePage($0) }
-        let detail = "the site's own lines still in the piece: \(left)"
-        if let known {
-            check("\(site)'s own subscription offer stays in the piece after the preview (known: \(known))", gone: left.isEmpty, detail)
-            XCTExpectFailure("Known on this build: \(known)", strict: false) {
-                XCTAssertTrue(left.isEmpty, "\(site)'s own sign-in or subscription lines are still in the piece: \(left)")
-            }
-        } else {
-            check("\(site)'s own sign-in or subscription lines stay in the piece", gone: left.isEmpty, detail)
-            XCTAssertTrue(left.isEmpty, "\(site)'s own sign-in or subscription lines are still in the piece: \(left)")
+        check("\(site)'s own sign-in or subscription lines stay in the piece", gone: left.isEmpty,
+              "the site's own lines still in the piece: \(left)")
+        XCTAssertTrue(left.isEmpty, "\(site)'s own sign-in or subscription lines are still in the piece: \(left)")
+
+        // What the piece ends on, just before the note. The note's label is
+        // set in capitals, and the page's text says it so.
+        let texts = pageTexts()
+        let noteAt = texts.firstIndex { $0.localizedCaseInsensitiveContains("Only a preview") }
+            ?? texts.firstIndex { $0.contains("shows everyone") }
+        let last = noteAt.map { Array(texts[max(0, $0 - 3)..<$0]) } ?? []
+        note("\(site)'s piece ends on: \(last.map { "“\($0)”" }.joined(separator: " / ")), then the note")
+        if let lastWords {
+            let endsThere = last.last?.contains(lastWords) == true
+            expect("\(site)'s piece ends at its teaser, then says it is a preview",
+                   holds: noteAt == nil ? false : endsThere && left.isEmpty,
+                   "the last words before the note: “\(last.last ?? "none")”; the teaser ends “\(lastWords)”; the lenses: \(end.lenses)")
         }
+        checkNoSignInNudge(site)
+    }
+
+    /// No piece shows the line some sites put under a byline, by a date or in
+    /// the text, “Already a subscriber? Sign in”: Spine drops it from a free
+    /// piece, and a paid piece stops before it. None of the six pages this
+    /// journey reads carried that bare line when this check was written, so
+    /// it only shows that the line stays out.
+    @MainActor
+    func checkNoSignInNudge(_ site: String) {
+        let shown = inThePage("Already a subscriber")
+        check("“Already a subscriber? Sign in” shows in the piece (\(site))", gone: !shown,
+              shown ? "the page has the line" : "the page has no such line")
+        XCTAssertFalse(shown, "\(site)'s piece shows “Already a subscriber? Sign in”")
     }
 
     @MainActor
@@ -314,6 +346,7 @@ final class LibraryJourney: Journey {
         sleep(2)
         shot("another article opens")
         checkNotBlank("Le Monde", since: shown)
+        checkLeMondeOpening()
         let start = page()
         note("Opened: \(start.summary)")
         checkSpokenMinutes(start, at: "Le Monde opens")
@@ -350,13 +383,15 @@ final class LibraryJourney: Journey {
                   "Up next isn't the piece he began: “\(nextLabel)”; the library's card: “\(cardLabel ?? "none")”")
         }
         // The tap waits for Spine to settle, about 2 seconds, so the clock
-        // starts before it and the screen is measured as soon as it returns.
+        // starts before it and the screen is kept as soon as it returns. On
+        // 8 December the query for the word below came first and took 4 s.
         let tapped = Date()
         upNext.tap()
+        let first = firstLook("the piece Up next opened", since: tapped, from: "the tap")
         // The word that it picked up his place shows for 5 seconds only.
         let pickedUp = staticText(containing: "Picked up where you left off")
         var picked = pickedUp.exists
-        checkNotBlank("the piece Up next opened", since: tapped)
+        judgeNotBlank("the piece Up next opened", first, opening: app.staticTexts["Opening…"].exists, since: tapped, from: "the tap")
         if !picked { picked = pickedUp.waitForExistence(timeout: 10) }
         shot("Up next opens")
         guard waitForReader() else {
@@ -454,9 +489,11 @@ final class LibraryJourney: Journey {
         sleep(1)
         shot("the end of the third article")
         note("At the end: \(end.summary)")
+        // On 8 December the subscription offer, its prices and FAQ followed
+        // the teaser inside the piece. Round 5 ends the piece at the teaser.
         expectPreviewEnd(end, site: "Stratechery",
-                         walls: ["for full access", "Subscribe to Stratechery Plus", "Already subscribed", "With Stratechery Plus", "/ month"],
-                         known: "Stratechery's sales page, prices and FAQ follow its teaser; round 5 fixes it in finish-web")
+                         walls: ["for full access", "Subscribe to Stratechery Plus", "Already subscribed", "With Stratechery Plus", "/ month", "gifts page"],
+                         lastWords: "open weights model")
         checkUpNext(end.upNext, after: "Stratechery")
         goBack()
         checkPreviewRead("Stratechery", words: Self.teaserPick)
@@ -572,6 +609,24 @@ final class LibraryJourney: Journey {
         note("CHECK \(point): \(verdict). \(detail)")
     }
 
+    /// Known on this build: Le Monde's piece opens with the site's date line,
+    /// “Publié le … modifié le …”, which repeats the date under the byline,
+    /// and its kicker runs into the words after it, “Enquête« Black-out”. The
+    /// screenshot “another article opens” shows both.
+    @MainActor
+    func checkLeMondeOpening() {
+        let texts = pageTexts()
+        let date = texts.first { $0.localizedCaseInsensitiveContains("publié le") || $0.localizedCaseInsensitiveContains("modifié le") }
+        check("Le Monde's piece opens with the site's date line (known)", gone: texts.isEmpty ? nil : date == nil,
+              "the date line: “\(date.map { String($0.prefix(90)) } ?? "none")”")
+        let kicker = texts.firstIndex { $0.lowercased().hasPrefix("enquête") }
+        let words = kicker.map { texts[$0..<min(texts.count, $0 + 2)].map { String($0.prefix(50)) } } ?? []
+        let joined = words.first?.lowercased().hasPrefix("enquête«") == true
+        let spaced = words.first?.lowercased().hasPrefix("enquête «") == true
+        check("Le Monde's kicker runs into the next words, “Enquête« Black-out” (known)", gone: joined ? false : (spaced ? true : nil),
+              "the kicker and the words after it: \(words.map { "“\($0)”" }); the screenshot shows how they sit")
+    }
+
     /// Up next offers his own pieces before the sample essay he never added.
     @MainActor
     func checkUpNext(_ label: String?, after piece: String) {
@@ -657,6 +712,8 @@ final class LibraryJourney: Journey {
             XCTAssertTrue(finished, "The top bar at the end of the Ars Technica piece says “\(end.meter ?? "")”, not Finished")
         }
         XCTAssertFalse(previewNote, "The Ars Technica piece, which Spine has whole, ends with the note for a preview")
+        // A free piece reads whole: nothing in it asks subscribers to sign in.
+        checkNoSignInNudge("Ars Technica, a free piece read whole")
         checkUpNext(end.upNext, after: "Ars Technica")
         goBack()
         shot("library after finishing the Ars Technica piece")
@@ -680,6 +737,7 @@ final class LibraryJourney: Journey {
             return
         }
         shot("the Ars Technica piece under Finished")
+        checkFloatingButtons("the list scrolled to the Ars Technica row under Finished")
         let label = row.label
         let bar = bar(under: row, "the Ars Technica row under Finished")
         let saysFinished = Self.parts(label).contains("Finished")
@@ -764,6 +822,7 @@ final class LibraryJourney: Journey {
             return
         }
         shot("Stratechery under Finished")
+        checkFloatingButtons("the list scrolled to the Stratechery row under Finished")
         let label = done.label
         let bar = bar(under: done, "the Stratechery row under Finished")
         let saysFinished = Self.parts(label).contains("Finished") && !label.contains("Read as far as it goes")
@@ -775,8 +834,9 @@ final class LibraryJourney: Journey {
     }
 
     /// He deletes the two pieces he hasn't begun. What's left to read are
-    /// previews he has read as far as they go, and the line under the title
-    /// says “All read”, not “Nothing to read yet”.
+    /// previews he has read as far as they go, still under To read, and the
+    /// line under the title says why: “All read, as far as the previews go.”
+    /// On 8 December it said “All read.” alone, over a To read list of two.
     @MainActor
     func clearAllButReadPreviews() {
         for (name, words) in [("LessWrong", Self.deletePick), ("Ethereum", Self.ethereumPick)] {
@@ -793,14 +853,18 @@ final class LibraryJourney: Journey {
         scrollListToTop()
         shot("all read")
         let line = headerLine()
+        let heading = app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "To read")).firstMatch.exists
         let rows = allRows(shooting: "all read")
         let toRead = rows.filter { isReady($0) && !Self.parts($0).contains("Finished") }
         let onlyReadPreviews = !toRead.isEmpty && toRead.allSatisfy { $0.contains("Read as far as it goes") }
-        let allRead = line?.contains("All read. Share an article to Spine to add it.") == true
-        expect("a list holding only previews read to their end says “All read”", holds: onlyReadPreviews ? allRead : nil,
-               "the line under the title: “\(line ?? "none")”; left to read: \(toRead)")
+        let wanted = "All read, as far as the previews go. Share an article to Spine to add it."
+        let says = line?.contains(wanted) == true
+        let bare = line?.contains("All read. Share an article") == true
+        let under = "the line under the title: “\(line ?? "none")”; a To read heading: \(heading ? "yes" : "no"); under it: \(toRead.map { title(of: $0) })"
+        expect("a list holding only previews read to their end says “\(wanted)”", holds: onlyReadPreviews ? says : nil, under)
+        check("“All read” alone sits above a To read list of previews (8 December)", gone: onlyReadPreviews ? says && !bare : nil, under)
         if onlyReadPreviews {
-            XCTAssertTrue(allRead, "With only previews read as far as they go left to read, the line under the title says “\(line ?? "nothing")”")
+            XCTAssertTrue(says, "With only previews read as far as they go left to read, the line under the title says “\(line ?? "nothing")”")
         } else {
             note("The list still holds more than previews read to their end: \(toRead)")
         }
@@ -816,31 +880,43 @@ final class LibraryJourney: Journey {
     /// had none; a page of text has about 5 to 10%.
     @MainActor
     func checkNotBlank(_ piece: String, since opened: Date) {
+        let first = firstLook(piece, since: opened)
+        judgeNotBlank(piece, first, opening: app.staticTexts["Opening…"].exists, since: opened)
+    }
+
+    /// The screen about 2 seconds after the moment given, kept and measured
+    /// at once: what follows can take seconds to query on a long page.
+    @MainActor
+    func firstLook(_ piece: String, since opened: Date, from moment: String = "it opened") -> (seconds: String, share: Double?) {
         let wait = 2 - Date().timeIntervalSince(opened)
         if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+        return inkSinceOpening(piece, since: opened, from: moment)
+    }
+
+    @MainActor
+    func judgeNotBlank(_ piece: String, _ first: (seconds: String, share: Double?), opening: Bool, since opened: Date,
+                       from moment: String = "it opened") {
         let problem = "a piece shows blank paper 2 s after it opens (\(piece))"
-        let first = inkSinceOpening(piece, since: opened)
-        let opening = app.staticTexts["Opening…"].exists
         guard let share = first.share else {
             check(problem, gone: nil, "the screen couldn't be measured")
             return
         }
         let shows = share > 0.005 && !opening
-        var detail = "\(first.seconds) s after it opened, \(Self.percent(share)) of the page between the top bar and the middle of the screen is ink"
+        var detail = "\(first.seconds) s after \(moment), \(Self.percent(share)) of the page between the top bar and the middle of the screen is ink"
         if opening { detail += ", and it still says Opening…" }
         if !shows {
             sleep(3)
-            let later = inkSinceOpening(piece, since: opened)
+            let later = inkSinceOpening(piece, since: opened, from: moment)
             detail += "; \(later.seconds) s after, \(later.share.map { Self.percent($0) } ?? "not measured")"
         }
         check(problem, gone: shows, detail)
-        XCTAssertTrue(shows, "\(piece) shows blank paper about 2 s after it opened: \(detail)")
+        XCTAssertTrue(shows, "\(piece) shows blank paper about 2 s after \(moment): \(detail)")
     }
 
     @MainActor
-    func inkSinceOpening(_ piece: String, since opened: Date) -> (seconds: String, share: Double?) {
+    func inkSinceOpening(_ piece: String, since opened: Date, from moment: String = "it opened") -> (seconds: String, share: Double?) {
         let seconds = String(format: "%.1f", Date().timeIntervalSince(opened))
-        let pixels = measure("\(piece), \(seconds) s after it opened")
+        let pixels = measure("\(piece), \(seconds) s after \(moment)")
         return (seconds, pixels?.inkShare(from: 110, to: Double(app.frame.height) * 0.45))
     }
 
@@ -914,6 +990,12 @@ final class LibraryJourney: Journey {
         return Int(line[range])
     }
 
+    /// The minutes in a library row's label, such as "…, 4 min, ·, Preview".
+    static func rowMinutes(_ label: String) -> Int? {
+        guard let range = label.range(of: #"\d+(?= min\b)"#, options: .regularExpression) else { return nil }
+        return Int(label[range])
+    }
+
     /// The minutes in a lens's label and value, such as "Read 4 minutes, chosen".
     static func minutes(in text: String) -> Int? {
         guard let range = text.range(of: #"\d+(?= minutes?\b)"#, options: .regularExpression) else { return nil }
@@ -968,9 +1050,12 @@ final class LibraryJourney: Journey {
         return rows.sorted { $0.y < $1.y }.map(\.label)
     }
 
-    /// Every row, scrolling down the list and back up again.
+    /// Every row, from the top of the list down and back up again. It starts
+    /// at the top: on 8 December it started where showRow had left the list,
+    /// and missed the top row.
     @MainActor
     func allRows(shooting name: String? = nil) -> [String] {
+        scrollListToTop()
         var seen: [String] = []
         for pass in 0..<3 {
             for label in visibleRows() where !seen.contains(label) { seen.append(label) }
@@ -1128,6 +1213,29 @@ final class LibraryJourney: Journey {
         sleep(1)
     }
 
+    /// Known on this build: the floating Settings and + buttons sit over the
+    /// rows that scroll under them. Names the row text under each button,
+    /// from one snapshot, with a screenshot of the same moment.
+    @MainActor
+    func checkFloatingButtons(_ moment: String) {
+        guard let root = try? app.snapshot() else { return }
+        shot("the floating buttons, \(moment)")
+        var buttons: [(name: String, frame: CGRect)] = []
+        var texts: [(label: String, frame: CGRect)] = []
+        func walk(_ node: any XCUIElementSnapshot, inList: Bool) {
+            let inside = inList || node.elementType == .collectionView
+            if !inside, node.elementType == .button, ["Settings", "Add a link"].contains(node.label) { buttons.append((node.label, node.frame)) }
+            // A row's own lines, not the header's or a row's whole label.
+            if inside, node.elementType == .staticText, !node.label.isEmpty, node.frame.width < 380 { texts.append((node.label, node.frame)) }
+            for child in node.children { walk(child, inList: inside) }
+        }
+        walk(root, inList: false)
+        let under = buttons.map { button in (button.name, texts.filter { $0.frame.intersects(button.frame) }.map { String($0.label.prefix(40)) }) }
+        let covered = under.contains { !$0.1.isEmpty }
+        check("the floating Settings and + buttons sit over rows (known; \(moment))", gone: buttons.isEmpty ? nil : (covered ? false : nil),
+              under.map { "under \($0.0): \($0.1.isEmpty ? "nothing" : $0.1.map { "“\($0)”" }.joined(separator: ", "))" }.joined(separator: "; "))
+    }
+
     /// Taps the Finished section's heading, which opens it when closed, as it
     /// is each time Spine opens. Returns the heading, such as “Finished · 1”.
     @MainActor
@@ -1178,6 +1286,21 @@ final class LibraryJourney: Journey {
         let web = app.webViews.firstMatch
         let has = NSPredicate(format: "label CONTAINS[c] %@", text)
         return web.staticTexts.matching(has).firstMatch.exists || web.links.matching(has).firstMatch.exists || web.buttons.matching(has).firstMatch.exists
+    }
+
+    /// The page's text, top to bottom, from one snapshot: each piece of text
+    /// in the web view, in the order the page has it.
+    @MainActor
+    func pageTexts() -> [String] {
+        guard let root = try? app.snapshot() else { return [] }
+        var texts: [String] = []
+        func walk(_ node: any XCUIElementSnapshot, inWeb: Bool) {
+            let web = inWeb || node.elementType == .webView
+            if web, node.elementType == .staticText, !node.label.isEmpty { texts.append(node.label) }
+            for child in node.children { walk(child, inWeb: web) }
+        }
+        walk(root, inWeb: false)
+        return texts
     }
 
     /// A short drag up the page, the way a person nudges it. It starts above
