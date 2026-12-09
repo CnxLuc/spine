@@ -329,6 +329,27 @@ for (const [site, tag, line, offer] of stops) {
   });
 }
 
+// A stop line with “Already a subscriber? Sign in” in the same paragraph or
+// heading, before or after it, still ends the piece: only the bare line ends
+// nothing (code review of 71b21cf).
+const together = [
+  ['p', 'Subscribe to continue reading. Already a subscriber? <a href="https://city.example/login">Sign in</a>.'],
+  ['h2', 'This post is for paid subscribers. Already a subscriber? Log in'],
+  ['p', 'Already a subscriber? Sign in<br>Subscribe to continue reading.'],
+  ['h2', 'Keep reading with a 7-day free trial. Already a subscriber? Sign in'],
+];
+for (const [tag, line] of together) {
+  const found = await extract(
+    `${head({ title: 'A piece for subscribers', site: 'The City Paper' })}<body><main><article><h1>A piece for subscribers</h1>${paragraphs('Free part', 4)}<${tag}>${line}</${tag}><p>Get unlimited access from $1 a week, then $4 a week.</p><p>Cancel anytime from your account page.</p></article></main></body></html>`,
+    'https://city.example/2026/12/a-piece-for-subscribers',
+  );
+  stopped.push(found);
+  await check(`A preview that ends before a stop line with the nudge in one ${tag}: “${line.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')}”`, () => {
+    assert.equal(found.preview, true);
+    assert.match(found.texts.at(-1), /^Free part, paragraph 4:/);
+  });
+}
+
 // Free pieces with such a line and more of the piece after it. “Already a
 // subscriber? Sign in” alone only asks subscribers to sign in, and free pieces
 // carry it under the byline, under a date or in the middle: it ends nothing,
@@ -342,6 +363,10 @@ const nudges = [
   ['“Already a subscriber? Sign in” under the byline', `<p class="byline">By A. Writer</p>${nudge}${paragraphs('Story', 9)}`, 9, false],
   ['“Already a subscriber? Sign in” under a date line', `<p>8 December 2026</p>${nudge}${paragraphs('Story', 9)}`, 9, false],
   ['“Already a subscriber? Sign in” after paragraph 3', `${paragraphs('Story', 3)}${nudge}${renumber(paragraphs('Story', 6), 3)}`, 9, false],
+  ['“Already a subscriber? Sign in” in bold after paragraph 3', `${paragraphs('Story', 3)}<p><b>Already a subscriber? <a href="https://city.example/login">Sign in</a></b></p>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
+  ['“Already a subscriber? Sign in” in bold under a date line', `<p>8 December 2026</p><p><strong>Already a subscriber? Sign in</strong></p>${paragraphs('Story', 9)}`, 9, false],
+  ['“Already a subscriber? Sign in” as a heading after paragraph 3', `${paragraphs('Story', 3)}<h3>Already a subscriber? Sign in</h3>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
+  ['“Already a subscriber? Sign in:” after paragraph 3', `${paragraphs('Story', 3)}<p>Already a subscriber? <a href="https://city.example/login">Sign in</a>:</p>${renumber(paragraphs('Story', 6), 3)}`, 9, false],
   ['a heading “Sign up to keep reading” in the middle', `${paragraphs('Story', 4)}<h2>Sign up to keep reading</h2>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 4, true],
   ['an offer “Subscribe now for full access” in the middle', `${paragraphs('Story', 4)}<h3>Subscribe now for full access</h3><p>Grid Weekly Pro has the data behind every chart.</p>${paragraphs('Story', 6).replace(/paragraph (\d+)/g, (_, n) => `paragraph ${Number(n) + 4}`)}`, 4, true],
 ];

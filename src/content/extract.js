@@ -31,8 +31,12 @@ const JUNK = /^(advertisement|sponsored|share( this( article| story| post)?)?|su
 const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|sign up|sign in|log in)( or (subscribe|sign up|sign in|log in))?( now)? to (continue|keep) reading( this (post|article|story))?|already a subscriber\? (sign|log) in to (continue|keep) reading|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
 // A site asking subscribers to sign in, and no more. Free pieces carry it too,
 // under the byline, in the middle or at the end, so it ends nothing: Spine
-// only drops the line.
-const NUDGE = /^already a subscriber\? (sign|log) in[.!]?$/i;
+// only drops the line, as a paragraph or a heading, in bold or not.
+const NUDGE = /^already a subscriber\? (sign|log) in[.,:!…]*$/i;
+// The same words inside a longer line. A stop line with them in its own
+// paragraph or heading, before or after it, is still a stop line.
+const NUDGE_PART = /already a subscriber\? (sign|log) in(?! to (continue|keep) reading)[.,:!…]*/gi;
+const stops = text => PAYWALL.test(text.replace(NUDGE_PART, ' ').trim());
 // Where a box laid over the piece sends you: signing in or subscribing.
 const SIGN_IN = /log-?in|sign-?in|sign-?up|register|subscribe|connexion|abonn/i;
 
@@ -994,7 +998,7 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   // backtrack for minutes.
   const paywall = blocks.findIndex(
     block =>
-      /^(P|H\d)$/.test(block.nodeName) && wordCount(block.textContent) <= 30 && PAYWALL.test(squash(block.textContent)),
+      /^(P|H\d)$/.test(block.nodeName) && wordCount(block.textContent) <= 30 && stops(squash(block.textContent)),
   );
   if (paywall > -1) blocks = blocks.slice(0, paywall);
   blocks = tidy(blocks, meta);
@@ -1018,6 +1022,8 @@ export function extractArticle(doc = document, { force = false, url = null } = {
 // article's top level is h2.
 function tidy(blocks, meta) {
   let out = blocks.filter(block => {
+    // A bold line comes here as a heading.
+    if (/^(P|H\d)$/.test(block.nodeName) && NUDGE.test(squash(block.textContent))) return false;
     if (block.nodeName !== 'P') return true;
     const text = squash(block.textContent);
     // Only small pictures and no words: an avatar or an icon.
@@ -1025,8 +1031,7 @@ function tidy(blocks, meta) {
     if (block.querySelector('img, video')) return true;
     return (
       Boolean(text) &&
-      !(wordCount(text) <= 4 && (JUNK.test(text.replace(/[.:!…]+$/, '')) || READ_TIME.test(text))) &&
-      !NUDGE.test(text)
+      !(wordCount(text) <= 4 && (JUNK.test(text.replace(/[.:!…]+$/, '')) || READ_TIME.test(text)))
     );
   });
   // Some sites set the title as an image at the top, like Paul Graham's essays.
