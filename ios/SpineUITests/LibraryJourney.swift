@@ -55,7 +55,12 @@ final class LibraryJourney: Journey {
 
     @MainActor
     func testA_SendsSixArticlesAndWatchesThemArrive() throws {
-        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineAdd", Self.addresses.joined(separator: " ")])
+        // A new install reads in Auto (Paper by day), at size 19, in Skim.
+        // A reset keeps the reader's settings, so without these the classes
+        // before this one carry over: ChapterThenLensJourney leaves Night at
+        // two sizes larger, and the rows' bars can't be measured in Night.
+        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineAdd", Self.addresses.joined(separator: " "),
+                            "-SpineTheme", "auto", "-SpineSize", "19", "-SpineLens", "skim"])
         let opened = Date()
         XCTAssertTrue(addButton.waitForExistence(timeout: 30), "The library never showed")
         shot("library as Spine opens")
