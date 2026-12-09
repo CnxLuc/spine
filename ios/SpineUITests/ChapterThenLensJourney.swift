@@ -3,16 +3,21 @@ import XCTest
 /// She chooses a chapter from the contents, then another lens. The chapter
 /// stays at the top of the screen, and the sample isn't marked finished.
 /// The first testers, at reading sizes 21 and 54, were thrown to the end of
-/// Outline and Supercut instead, and at 21 the top bar said Finished.
-/// Playwright's WebKit never showed this: only the iPhone's web view does.
+/// Outline and Supercut instead, and at 21 the top bar said Finished: the
+/// contents scrolled to the chapter smoothly, and when the next lens made the
+/// page shorter, the iPhone's web view scrolled to that old target again,
+/// which only the new page's end could reach. Playwright's WebKit never did.
 final class ChapterThenLensJourney: Journey {
-    /// Each change starts from a chapter chosen in the contents. Outline
-    /// shows the chapter's heading, Supercut its first words.
-    private let changes: [(from: String, chapter: String, words: String, to: String)] = [
-        ("Skim", "Who is the Trustee?", "The magnetism which all original action", "Outline"),
-        ("Skim", "Insist on yourself; never imitate", "for want of self-culture", "Supercut"),
-        ("Read", "Insist on yourself; never imitate", "for want of self-culture", "Outline"),
-        ("Read", "Who is the Trustee?", "The magnetism which all original action", "Supercut"),
+    /// Each change starts from a chapter chosen in the contents. At the top
+    /// afterwards: the chapter's heading or its words. Outline keeps words
+    /// that were at the top there, above the chapter's note, but hides them
+    /// from VoiceOver as part of the folded section (reader.js), so a test
+    /// can't see them: in Outline the note's first words count too.
+    private let changes: [(from: String, chapter: String, words: String, note: String, to: String)] = [
+        ("Skim", "Who is the Trustee?", "The magnetism which all original action", "Self-trust rests on Spontaneity or Instinct", "Outline"),
+        ("Skim", "Insist on yourself; never imitate", "for want of self-culture", "my giant goes with me wherever I go", "Supercut"),
+        ("Read", "Insist on yourself; never imitate", "for want of self-culture", "my giant goes with me wherever I go", "Outline"),
+        ("Read", "Who is the Trustee?", "The magnetism which all original action", "Self-trust rests on Spontaneity or Instinct", "Supercut"),
     ]
 
     @MainActor
@@ -59,7 +64,7 @@ final class ChapterThenLensJourney: Journey {
     }
 
     @MainActor
-    private func check(_ change: (from: String, chapter: String, words: String, to: String)) {
+    private func check(_ change: (from: String, chapter: String, words: String, note: String, to: String)) {
         let name = "\(change.from), “\(change.chapter)” from the contents, then \(change.to)"
         tapLens(change.from)
         guard choose(change.chapter) else { return }
@@ -72,8 +77,9 @@ final class ChapterThenLensJourney: Journey {
         // DEBUG, on the chapter-lens branches only.
         let debug = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "DEBUG")).firstMatch
         print("CHAPTER-LENS \(name): top bar \(before) → \(after). \(debug.exists ? debug.label : "no DEBUG on the page")")
-        let shown = onScreen(change.chapter) || onScreen(change.words)
-        XCTAssertTrue(shown, "\(name): neither “\(change.chapter)” nor “\(change.words)” is near the top. Top bar before: \(before); after: \(after).")
+        let place = change.to == "Outline" ? [change.chapter, change.words, change.note] : [change.chapter, change.words]
+        let shown = place.contains { onScreen($0) }
+        XCTAssertTrue(shown, "\(name): none of “\(place.joined(separator: "”, “"))” is near the top. Top bar before: \(before); after: \(after).")
         XCTAssertFalse(after.hasPrefix("Finished"), "\(name): the top bar says “\(after)”.")
     }
 
