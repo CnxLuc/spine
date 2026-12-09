@@ -95,7 +95,7 @@ body.spine {
 }
 .doc-byline > :has(+ .sep)::after {
   content: '\2060·';
-  margin-left: 8px;
+  margin-inline-start: 8px;
   font-weight: 400;
   color: var(--ink-4);
 }
