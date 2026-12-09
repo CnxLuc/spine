@@ -26,6 +26,12 @@ const END = 0.985;
 const RELAID_MS = 300;
 const sameSet = (a, b) => a.size === b.size && [...a].every(value => b.has(value));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Where the reader takes the page itself, from the contents, a link or a
+// footnote, it goes at once, never smoothly. The iPhone's web view kept a
+// smooth scroll's target, and when the next lens made the page shorter, it
+// scrolled there again: to the end of Outline or Supercut, and the piece
+// counted as read (ChapterThenLensJourney). Playwright's WebKit never did.
+const scrollToY = top => window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
 
 export const DEFAULTS = {
   theme: 'paper',
@@ -127,6 +133,14 @@ export class MobileReader {
     this.quietUntil = 0;
     this.reset();
     window.addEventListener('scroll', () => this.onScroll(), { passive: true });
+    // Her own touch or wheel ends at once the reader's hold on the page after
+    // a change of lens or of the page's size: what she scrolls then is hers.
+    const hers = () => {
+      this.settling?.disconnect();
+      this.quietUntil = this.relaidAt = 0;
+    };
+    document.addEventListener('touchstart', hers, { passive: true });
+    window.addEventListener('wheel', hers, { passive: true });
     document.addEventListener('click', event => this.onClick(event));
     // The choice above a list opens the app's own sheet, before the list's
     // dropdown hears the tap.
@@ -169,6 +183,7 @@ export class MobileReader {
     this.pastTitle = false;
     this.meter = '';
     this.readToEnd = false;
+    this.finished = false;
     this.section = null;
   }
 
@@ -355,13 +370,14 @@ export class MobileReader {
     this.updateSkim();
   }
 
-  // Whether this lens shows an element. The outline lays a folded section out
-  // whole under its note, but only the lines above the note show.
-  shows(element) {
-    if (!element?.getClientRects().length) return false;
+  // Whether this lens shows an element, by its first line or the one given.
+  // The outline lays a folded section out whole under its note, but only the
+  // lines above the note show: a line shows when most of it is above the note.
+  shows(element, line = element?.getClientRects()[0]) {
+    if (!line) return false;
     const fold = this.lens === 'outline' && element.closest('.sec.foldable:not(.open) > .sec-fold');
     if (!fold || element.closest('.callout')) return true;
-    return element.getBoundingClientRect().top < fold.querySelector(':scope > .callout').getBoundingClientRect().top;
+    return (line.top + line.bottom) / 2 < fold.querySelector(':scope > .callout').getBoundingClientRect().top;
   }
 
   // The sentence at the top of the screen, so changing how much shows never
@@ -375,25 +391,35 @@ export class MobileReader {
     const xs = [docBox.left + Math.min(40, docBox.width / 3), docBox.left + docBox.width / 2];
     for (let y = this.insets.top + 24; y < innerHeight * 0.6; y += 18) {
       for (const x of xs) {
-        const hit = document.elementFromPoint(x, y);
+        // A pill's tap area reaches over the lines around it: through it, the
+        // line there, and the pill only on its own line of words.
+        const hit = document.elementsFromPoint(x, y).find(element => !element.matches('.pill') || this.onWords(element, y));
         let target =
           hit?.closest?.('.s, .pill, .callout, figure, h2, h3, h4, .tb, pre') ??
           hit?.closest?.('.spine[data-lens="outline"] .sec.foldable:not(.open) > .sec-fold') ??
           // Notes and references have no sentences: the note itself.
           hit?.closest?.('.back-matter li, .back-matter p');
         if (!target || !this.article.root.contains(target)) continue;
+        // An element's line at the top of the screen, of the lines it shows.
+        const lineOf = element => [...element.getClientRects()].find(rect => rect.bottom > y && this.shows(element, rect));
         // Between two lines of a paragraph, or on a section's opening lines in
         // the outline: the sentence or pill on that line.
         if (target.matches('.tb, .sec-fold')) {
-          target = [...target.querySelectorAll('.s, .pill')].find(element => this.shows(element) && element.getBoundingClientRect().bottom > y);
+          target = [...target.querySelectorAll('.s, .pill')].find(lineOf);
           if (!target) continue;
         }
         // A pill stands for the first sentence it holds.
         const run = target.matches('.pill') ? this.runs.find(entry => entry.id === target.dataset.run) : null;
         const sentence = target.closest('.s')?.dataset.s ?? run?.hidden[0]?.n;
-        // Its line at the top of the screen, and the first letter on it.
-        const line = [...target.getClientRects()].find(rect => rect.bottom > y) ?? target.getBoundingClientRect();
-        const letter = this.firstLetter(target, line.left + 1, Math.min(Math.max(y, line.top + 2), line.bottom - 2));
+        // Its line at the top of the screen, and the first letter on it. A
+        // note's last line starts with its "Read the section" pill, which the
+        // caret doesn't enter from the note's edge: there, the letter the scan
+        // is on.
+        const line = lineOf(target) ?? target.getBoundingClientRect();
+        const at = Math.min(Math.max(y, line.top + 2), line.bottom - 2);
+        const letter = this.firstLetter(target, line.left + 1, at) ?? (target.matches('.callout') ? this.firstLetter(target, x, at) : null);
+        // A note counts by its words, not the space around them.
+        if (target.matches('.callout') && !letter) continue;
         const offset = target.getBoundingClientRect().top;
         return { sentence, element: target, section: target.closest('.sec'), offset, line: letter?.top ?? line.top + this.inset(target), letter };
       }
@@ -426,17 +452,19 @@ export class MobileReader {
     range.setStart(node, at);
     range.setEnd(node, at + 1);
     const box = range.getClientRects()[0];
-    if (!box) return null;
     // The outline shows a folded section's lines only above its note.
-    const fold = this.lens === 'outline' && !parent.closest('.callout') && parent.closest('.sec.foldable:not(.open) > .sec-fold');
-    if (fold && box.top >= fold.querySelector(':scope > .callout').getBoundingClientRect().top) return null;
-    return box;
+    return box && this.shows(parent, box) ? box : null;
   }
 
   // How far below its edge a pill's line of words sits: its padding, 13
   // points deep at the largest size.
   inset(element) {
     return element.matches('.pill') ? parseFloat(getComputedStyle(element).paddingTop) : 0;
+  }
+
+  // Whether a pill's words are at this height.
+  onWords(pill, y) {
+    return [...pill.getClientRects()].some(rect => y >= rect.top + this.inset(pill) && y <= rect.bottom);
   }
 
   // Puts the anchor back where it was: the letter that began its line at the
@@ -805,10 +833,13 @@ export class MobileReader {
     const left = Math.max(0, Math.round(total * (1 - fraction)));
     // The end of a preview isn't the end of the piece, and an end the person
     // didn't scroll to, as after a change of lens, isn't read. Once she has
-    // read to it, the end stays finished in every lens.
+    // read to it, the end stays finished in every lens. A piece that says
+    // Finished keeps saying it wherever the reader itself puts the page, as a
+    // change of lens at the end does, until she scrolls.
     const end = fraction > END && !this.article.meta.preview;
     if (end && !this.placed) this.readToEnd = true;
-    const finished = end && this.readToEnd;
+    const finished = end ? this.readToEnd : this.placed && this.finished;
+    this.finished = finished;
     const meter = `${Math.round(fraction * 100)}|${left}|${finished}`;
     if (meter === this.meter) return;
     this.meter = meter;
@@ -868,12 +899,14 @@ export class MobileReader {
     this.quiet(900);
     // The person chose where to go: a short last chapter is the end, read.
     this.placed = false;
-    window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+    scrollToY(top);
   }
 
   scrollToTop() {
     this.quiet(900);
-    window.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+    // The person chose to start over: the top bar says what's left again.
+    this.placed = false;
+    scrollToY(0);
   }
 
   /* Scrolling */
@@ -1123,7 +1156,7 @@ export class MobileReader {
       return;
     }
     const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 24;
-    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    scrollToY(top);
     target.animate(
       [{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' }, { backgroundColor: 'transparent' }],
       { duration: 1600, easing: 'ease-out' },
@@ -1156,7 +1189,7 @@ export class MobileReader {
     const section = block.closest('.back-matter');
     if (section && this.lens === 'outline') section.classList.add('open');
     const top = block.getBoundingClientRect().top + scrollY - this.insets.top - 24;
-    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    scrollToY(top);
     block.animate(
       [{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' }, { backgroundColor: 'transparent' }],
       { duration: 1600, easing: 'ease-out' },

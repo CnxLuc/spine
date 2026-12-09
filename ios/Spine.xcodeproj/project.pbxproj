@@ -40,6 +40,7 @@
 		8CD341551DFAE202AACECE4D /* Extractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3360D7555A066BA6CAB5FD8 /* Extractor.swift */; };
 		90C8D96E1AE75A192B2AC8EE /* UnreachablePageJourney.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9009605F56A6D6EAA1201A4F /* UnreachablePageJourney.swift */; };
 		95F6B696BDD804E23900F061 /* AppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74F67F6C44A28008B568B280 /* AppGroup.swift */; };
+		9D7A59AF6E17B3DA1BFEF5BB /* ChapterThenLensJourney.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18461B4C0C1D3BC52069F731 /* ChapterThenLensJourney.swift */; };
 		A56826508966830575CF4A80 /* ContentsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 544F696A123B34E501A6FCAB /* ContentsSheet.swift */; };
 		A584721DDF021D2521E47C26 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F687366F535C661616E6DE39 /* SettingsView.swift */; };
 		AA61EDEDD77CB131FB7ABCBE /* self-reliance-notes.json in Resources */ = {isa = PBXBuildFile; fileRef = A2F4CED5ABA58FF4143EB162 /* self-reliance-notes.json */; };
@@ -108,6 +109,7 @@
 		04F804B80606C5E42C7EC8C4 /* Journey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Journey.swift; sourceTree = "<group>"; };
 		06FFEF6225AE50C66DBB474B /* SignedInNotesJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignedInNotesJourney.swift; sourceTree = "<group>"; };
 		11AE4699DEFC325C24D25295 /* NotesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesSheet.swift; sourceTree = "<group>"; };
+		18461B4C0C1D3BC52069F731 /* ChapterThenLensJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChapterThenLensJourney.swift; sourceTree = "<group>"; };
 		22B56C705610CF442EA497ED /* ImageViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageViewer.swift; sourceTree = "<group>"; };
 		248402B5F87B057DFC52AF94 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
 		2A465D3D60FC70D3CE50D260 /* SpineTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SpineTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -232,6 +234,7 @@
 			isa = PBXGroup;
 			children = (
 				411CD64734E8064021E11934 /* AddLinkJourney.swift */,
+				18461B4C0C1D3BC52069F731 /* ChapterThenLensJourney.swift */,
 				E8F0B8A7C2E59E7F37390F66 /* FirstRunJourney.swift */,
 				04F804B80606C5E42C7EC8C4 /* Journey.swift */,
 				CCBEEB732D18E28F400F8244 /* ReaderUITests.swift */,
@@ -578,6 +581,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E95A2C0302CE77509E9EC5D7 /* AddLinkJourney.swift in Sources */,
+				9D7A59AF6E17B3DA1BFEF5BB /* ChapterThenLensJourney.swift in Sources */,
 				DF7EAEF1C6E38FA85E67B94E /* FirstRunJourney.swift in Sources */,
 				3A0010082A2FEFDFA0D6693C /* Journey.swift in Sources */,
 				068EB019532145D28A0485E5 /* ReaderUITests.swift in Sources */,
