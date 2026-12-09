@@ -16,14 +16,25 @@ import XCTest
 /// they never fail the test.
 final class FirstRunJourney: Journey {
     static let lensNames = ["Read", "Skim", "Supercut", "Outline"]
+    /// The size a new reader starts at, at iOS's usual text size.
+    static let usualSize = "19"
     /// The reader's text size before Ana changes it, put back at the end.
-    @MainActor static var startingSize = "19"
+    @MainActor static var startingSize = usualSize
+    /// The reader's look as a new install has it. A reset empties the library
+    /// but keeps the look, and ChapterThenLensJourney, which runs before this
+    /// journey, leaves Night, size 21 and Supercut behind: in run 48197104041
+    /// Ana's first evening opened the sample in Supercut, at 21, in Night.
+    static let newLook = ["-SpineLens", "skim", "-SpineTheme", "auto", "-SpineSize", usualSize]
     /// Between the reader's top buttons and its lenses: where a finger can
     /// reach the page.
     static let pageTop: CGFloat = 130
     static let pageBottom: CGFloat = 760
     /// Where the page starts below the reader's top buttons.
     static let topLine: CGFloat = 100
+    /// Where the reader takes its bearings when the lens changes: the first
+    /// thing it finds from about 24 points below its top buttons down
+    /// (reader.js captureAnchor).
+    static let bearing: CGFloat = topLine + 30
 
     /// One of the sample's chapters, as its notes name it: the first words of
     /// its text, and of its note in Outline.
@@ -68,7 +79,8 @@ final class FirstRunJourney: Journey {
     /// sample essay in Skim, where a new reader starts.
     @MainActor
     func test1_MeetsSpineWithoutSigningIn() throws {
-        launchAsNewInstall()
+        launchAsNewInstall(Self.newLook)
+        note("A new install's look: Skim, the Auto theme, text size \(Self.usualSize)")
 
         // What Spine does.
         let next = button("Continue")
@@ -144,7 +156,8 @@ final class FirstRunJourney: Journey {
     /// alone.
     @MainActor
     func test2_TriesEachLensOnTheSample() throws {
-        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineLens", "skim"])
+        launchAsNewInstall(["-SpineOnboarded", "YES"] + Self.newLook)
+        note("A new install's look: Skim, the Auto theme, text size \(Self.usualSize)")
         guard openSample() else { return }
 
         // Everything, as written.
@@ -207,7 +220,8 @@ final class FirstRunJourney: Journey {
     /// The appearance sheet, the contents, the reading notes, then Settings.
     @MainActor
     func test3_ChangesTheLookAndFindsHerWayAround() throws {
-        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineLens", "skim"])
+        launchAsNewInstall(["-SpineOnboarded", "YES"] + Self.newLook)
+        note("A new install's look: Skim, the Auto theme, text size \(Self.usualSize)")
         guard openSample() else { return }
 
         changeAppearance()
@@ -756,8 +770,11 @@ final class FirstRunJourney: Journey {
         // headings, and its sentence “Who is the Trustee?” isn't the heading.
         let same = line.flatMap { Self.isHeading($0) ? nil : sameLine($0, in: after) }
         let moved: Int? = line.flatMap { line in same.map { Int($0.frame.minY - line.frame.minY) } }
-        // Words are what was at the top, unless a pill, a note or a heading sat above them.
-        let wordsOnTop = line != nil && thing.map { $0.type == .staticText && !Self.isHeading($0) } ?? false
+        // Words are what was at the top, unless a pill, a note or a heading sat
+        // above them, or a long sentence ran down across the top from above:
+        // then the reader holds that sentence, and the chapter is the measure.
+        let crossing = across(before)
+        let wordsOnTop = crossing == nil && line != nil && thing.map { $0.type == .staticText && !Self.isHeading($0) } ?? false
         // The essay's opening still on screen, not just somewhere in the page's tree.
         let openingShows = now.chapter == "the title" || same.map { $0.frame.minY > 0 && $0.frame.minY < Self.pageBottom } ?? false
         var holds: Bool?
@@ -777,7 +794,8 @@ final class FirstRunJourney: Journey {
             said = "The words at the top, \(lineSaid) before, are at y \(Int(same.frame.minY)) after: moved \(moved ?? 0) points. At the top after: \(now.said)."
         } else if let chapter, let then = now.chapter {
             holds = then == chapter
-            let top = thing.map { "the top was \(Self.typeName($0.type).lowercased()) “\($0.label.prefix(50))…” at y \(Int($0.frame.minY))" } ?? "nothing was at the top"
+            let top = crossing.map { "the top was \(Self.typeName($0.type).lowercased()) “\($0.label.prefix(50))…”, from y \(Int($0.frame.minY)) down to y \(Int($0.frame.maxY))" }
+                ?? thing.map { "the top was \(Self.typeName($0.type).lowercased()) “\($0.label.prefix(50))…” at y \(Int($0.frame.minY))" } ?? "nothing was at the top"
             said = "Before, \(top), in “\(chapter)”. After, the top is in “\(then)”: \(now.said)\(moved.map { ". The line \(lineSaid) moved \($0) points" } ?? "")."
         } else {
             said = "Before: \(was.said). After: \(now.said). The journey can't place one of them in a chapter."
@@ -808,14 +826,17 @@ final class FirstRunJourney: Journey {
     /// puts the chapter's first words at the top, not the passage she left.
     private func checkStraightBack(to lensName: String, left: [Seen], back: [Seen]) {
         let point = "Going to Outline and straight back to \(lensName) without scrolling puts back the passage she left at the top (known, left for later)"
-        guard let passage = firstWords(left), !Self.isHeading(passage) else {
+        // The sentence across the top, when a long one runs down from above.
+        let crossing = across(left).flatMap { $0.type == .staticText ? $0 : nil }
+        guard let passage = crossing ?? firstWords(left), !Self.isHeading(passage) else {
             return observe(point, holds: nil, "No line of words was at the top before Outline.")
         }
         let same = sameLine(passage, in: back)
         let moved = same.map { Int($0.frame.minY - passage.frame.minY) }
         let first = firstWords(back)
+        func at(_ line: Seen) -> String { "from y \(Int(line.frame.minY)) to \(Int(line.frame.maxY))" }
         observe(point, holds: moved.map { abs($0) <= 24 } ?? false,
-                "Before Outline, “\(passage.label.prefix(60))” at y \(Int(passage.frame.minY)). Back in \(lensName), \(same.map { "it is at y \(Int($0.frame.minY)), moved \(Int($0.frame.minY - passage.frame.minY)) points" } ?? "it isn't on the page"), and the first line below the top bar is \(first.map { "“\($0.label.prefix(60))” at y \(Int($0.frame.minY))" } ?? "nothing").")
+                "Before Outline, at the top: “\(passage.label.prefix(60))”, \(at(passage)). Back in \(lensName), \(same.map { "it runs \(at($0)): moved \(Int($0.frame.minY - passage.frame.minY)) points" } ?? "it isn't on the page"), and the first line below the top bar is \(first.map { "“\($0.label.prefix(60))” at y \(Int($0.frame.minY))" } ?? "nothing").")
     }
 
     // MARK: Moving around
@@ -1083,10 +1104,22 @@ final class FirstRunJourney: Journey {
         belowTop(seen).first { $0.type == .staticText && $0.label.count >= 12 }
     }
 
-    /// The first three things below the reader's top buttons, for the log.
+    /// The first three things below the reader's top buttons, for the log,
+    /// after the one that runs down across them, if any.
     private func topLines(_ seen: [Seen]) -> String {
+        let crossing = across(seen).map { "\(Self.typeName($0.type).lowercased()) “\($0.label.prefix(45))…” from y \(Int($0.frame.minY)) down to y \(Int($0.frame.maxY))" }
         let lines = belowTop(seen).prefix(3).map { "\(Self.typeName($0.type).lowercased()) “\($0.label.prefix(45))…” at y \(Int($0.frame.minY))" }
-        return lines.isEmpty ? "nothing" : lines.joined(separator: "; ")
+        let all = (crossing.map { [$0] } ?? []) + lines
+        return all.isEmpty ? "nothing" : all.joined(separator: "; ")
+    }
+
+    /// A line of the essay, a heading or a section's note that starts above
+    /// the reader's top buttons and runs down across its bearing: a long
+    /// sentence whose start has scrolled away. The reader holds on to it, so
+    /// it's what was at the top. Run 48197104041 judged a change by the
+    /// first line starting below the buttons, 330 points further down.
+    private func across(_ seen: [Seen]) -> Seen? {
+        seen.first { $0.frame.minY < Self.topLine && $0.frame.maxY > Self.bearing && Self.place($0) != nil }
     }
 
     /// The same words on the page after a change, nearest to where they were.
@@ -1103,6 +1136,9 @@ final class FirstRunJourney: Journey {
         if let title = seen.first(where: { $0.type == .staticText && $0.label == "Self-Reliance" && $0.frame.height >= 30 }),
            title.frame.minY > 40, title.frame.minY < 400 {
             return ("the title", "the essay's title at y \(Int(title.frame.minY))")
+        }
+        if let crossing = across(seen), let placed = Self.place(crossing) {
+            return (placed.chapter, "\(placed.said), running down to y \(Int(crossing.frame.maxY))")
         }
         for item in belowTop(seen) {
             if let placed = Self.place(item) { return placed }
