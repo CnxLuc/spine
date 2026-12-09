@@ -138,14 +138,17 @@ struct LibraryView: View {
 
     /// The line under the title. A link Spine couldn't open isn't a piece to
     /// read: its row says what went wrong. Nor is a preview read as far as
-    /// it goes: once only those are left, everything has been read.
+    /// it goes: once only those are left, everything has been read, as far
+    /// as the previews go. The line says so, as they still stand under To
+    /// read: “All read” alone sat over a list of two (LibraryJourney).
     static func summary(_ reading: [ArticleRecord]) -> String {
         let readable = reading.filter { $0.state != .failed && !$0.previewRead }
         let started = readable.filter(\.inProgress).count
         if readable.isEmpty {
-            return reading.isEmpty || reading.contains(where: \.previewRead)
-                ? "All read. Share an article to Spine to add it."
-                : "Nothing to read yet."
+            if reading.contains(where: \.previewRead) {
+                return "All read, as far as the previews go. Share an article to Spine to add it."
+            }
+            return reading.isEmpty ? "All read. Share an article to Spine to add it." : "Nothing to read yet."
         }
         let left = readable.count == 1 ? "1 piece to read" : "\(readable.count) pieces to read"
         return started > 0 ? "\(left) · \(started) under way" : left
