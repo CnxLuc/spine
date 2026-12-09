@@ -1,0 +1,202 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project ios/Spine.xcodeproj -scheme Spine -destination id=8670E6AF-5319-4748-8377-A0562972F623 -derivedDataPath build/DerivedData "-only-testing:SpineTests" -resultBundlePath build/UnitTests.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/spine/spine/build/UnitTests.xcresult
+
+2026-12-09 01:26:49.590471+0000 Spine[9653:32949] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-09 01:26:50.297850+0000 Spine[9653:32949] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-09 01:26:50.861069+0000 Spine[9653:32949] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-09 01:26:51.439421+0000 Spine[9653:32949] [Process] WebContent process (0x1190e8680) took 1.145535 seconds to launch
+2026-12-09 01:26:52.100517+0000 Spine[9653:34690] [default] Failed to resolve host network app id to config: bundleID: com.apple.WebKit.Networking instance ID: Optional([_EXExtensionInstanceIdentifier: 32243771-BAB4-4FE0-A783-121E9A2087E5])
+2026-12-09 01:26:52.685521+0000 Spine[9653:32949] [Process] WebContent process (0x1190e9200) took 1.776538 seconds to launch
+2026-12-09 01:26:52.890931+0000 Spine[9653:32949] [Process] Networking process (0x11918c190) took 1.927604 seconds to launch
+2026-12-09 01:26:53.113754+0000 Spine[9653:32949] [ResourceLoadStatistics] Failed to request storage access quirks from WebPrivacy.
+2026-12-09 01:26:53.114167+0000 Spine[9653:32949] [ResourceLoadStatistics] Failed to request known fingerprinting scripts from WebPrivacy: Error Domain=WebPrivacyErrorDomain Code=1001 "List data not found" UserInfo={NSLocalizedDescription=List data not found}
+2026-12-09 01:26:53.114250+0000 Spine[9653:32949] [ResourceLoadStatistics] Failed to request storage access user agent string quirks from WebPrivacy.
+2026-12-09 01:26:53.341464+0000 Spine[9653:32949] [ResourceLoadStatistics] Failed to request query parameters from WebPrivacy.
+2026-12-09 01:26:53.388940+0000 Spine[9653:34825] [ResourceLoadStatistics] WebContent[10339] Unable to filter tracking query parameters (missing data)
+2026-12-09 01:26:53.389086+0000 Spine[9653:34825] [ResourceLoadStatistics] WebContent[10344] Unable to filter tracking query parameters (missing data)
+2026-12-09 01:26:53.404350+0000 Spine[9653:34825] [ResourceLoadStatistics] WebContent[10334] Unable to filter tracking query parameters (missing data)
+2026-12-09 01:26:53.435201+0000 Spine[9653:34825] [ResourceLoadStatistics] WebContent[10334] Unable to hide query parameters from script (missing data)
+2026-12-09 01:26:53.435701+0000 Spine[9653:34825] [ResourceLoadStatistics] WebContent[10339] Unable to hide query parameters from script (missing data)
+2026-12-09 01:26:53.435991+0000 Spine[9653:34825] [ResourceLoadStatistics] WebContent[10344] Unable to hide query parameters from script (missing data)
+2026-12-09 01:26:53.455020+0000 Spine[9653:32949] [ResourceLoadStatistics] Failed to request allowed query parameters from WebPrivacy.
+2026-12-09 01:26:55.123429+0000 Spine[9653:32949] [ResourceLoadStatistics] Failed to request restricted opener domains from WebPrivacy
+Test Suite 'All tests' started at 2026-12-09 01:26:55.280.
+Test Suite 'SpineTests.xctest' started at 2026-12-09 01:26:55.282.
+Test Suite 'LibraryTests' started at 2026-12-09 01:26:55.283.
+Test Case '-[SpineTests.LibraryTests testAFinishedRowHasNoBar]' started.
+Test Case '-[SpineTests.LibraryTests testAFinishedRowHasNoBar]' passed (0.007 seconds).
+Test Case '-[SpineTests.LibraryTests testAListOfPreviewsReadToTheirEndIsAllRead]' started.
+Test Case '-[SpineTests.LibraryTests testAListOfPreviewsReadToTheirEndIsAllRead]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testAnIndexSavedBeforeStillLoads]' started.
+Test Case '-[SpineTests.LibraryTests testAnIndexSavedBeforeStillLoads]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testAnIndexSpineCantReadIsKeptAside]' started.
+2026-12-09 01:26:57.207145+0000 Spine[9653:32949] [app] The library index couldn’t be read, so it was kept as index-unreadable-2026-12-09T012655.json: The data couldn’t be read because it is missing.
+Test Case '-[SpineTests.LibraryTests testAnIndexSpineCantReadIsKeptAside]' passed (1.918 seconds).
+Test Case '-[SpineTests.LibraryTests testAPageSpineCantReachSaysSo]' started.
+Test Case '-[SpineTests.LibraryTests testAPageSpineCantReachSaysSo]' passed (0.012 seconds).
+Test Case '-[SpineTests.LibraryTests testAPreviewIsNeverMarkedFinished]' started.
+Test Case '-[SpineTests.LibraryTests testAPreviewIsNeverMarkedFinished]' passed (0.003 seconds).
+Test Case '-[SpineTests.LibraryTests testAPreviewReadAsFarAsItGoesIsntAPieceToRead]' started.
+Test Case '-[SpineTests.LibraryTests testAPreviewReadAsFarAsItGoesIsntAPieceToRead]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testARowNamesTheSiteOnce]' started.
+Test Case '-[SpineTests.LibraryTests testARowNamesTheSiteOnce]' passed (0.002 seconds).
+Test Case '-[SpineTests.LibraryTests testASharedPageWhoseAddressIsGoneIsntRendered]' started.
+2026-12-09 01:26:59.813790+0000 Spine[9653:34825] [ResourceLoadStatistics] WebContent[11129] Unable to hide query parameters from script (missing data)
+2026-12-09 01:27:00.429441+0000 Spine[9653:34825] [ResourceLoadStatistics] WebContent[11218] Unable to hide query parameters from script (missing data)
+2026-12-09 01:27:00.592040+0000 Spine[9653:32949] [app] The fetch found no page (This page doesn’t exist any more.), so no article
+2026-12-09 01:27:00.772643+0000 Spine[9653:32949] [app] The fetch found no page (This page doesn’t exist any more.), so no article
+2026-12-09 01:27:00.948763+0000 Spine[9653:32949] [app] The fetch found no page (The site answered with an error (400). Try again later.), so no article
+2026-12-09 01:27:01.085887+0000 Spine[9653:32949] [app] The fetch found no page (This link isn’t a web page Spine can read.), so no article
+2026-12-09 01:27:01.185357+0000 Spine[9653:32949] [app] The fetch found no page (Spine reads web pages. PDFs aren’t supported yet.), so no article
+2026-12-09 01:27:01.297697+0000 Spine[9653:32949] [app] The fetch found no page (This page came back empty.), so no article
+2026-12-09 01:27:01.391949+0000 Spine[9653:32949] [app] The site refused the fetch (403), rendering instead
+2026-12-09 01:27:02.629440+0000 Spine[9653:34825] [ProcessSuspension] WebContent[10339] 0x10f060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-09 01:27:02.923727+0000 Spine[9653:34825] [ProcessSuspension] WebContent[11129] 0x111060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-09 01:27:03.355739+0000 Spine[9653:34825] [ProcessSuspension] WebContent[11220] 0x10d060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-09 01:27:03.357677+0000 Spine[9653:34699] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 11220 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 11220 does not exist}>
+2026-12-09 01:27:03.357922+0000 Spine[9653:34699] [ProcessSuspension] 0x1191a89c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=11220, error: (null)
+2026-12-09 01:27:03.358918+0000 Spine[9653:34699] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 11220 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 11220 does not exist}>
+2026-12-09 01:27:03.359152+0000 Spine[9653:34699] [ProcessSuspension] 0x1191a8a80 - ProcessAsserti2026-12-09 01:27:03.381528+0000 Spine[9653:34825] [Sandbox] WebContent[11218] Could not create a sandbox extension for '/Users/runner/Library/Developer/CoreSimulator/Devices/8670E6AF-5319-4748-8377-A0562972F623/data/Containers/Bundle/Application/054AC963-E301-4892-B206-AA223A3AC8D2/Spine.app/Web/null/favicon.ico'
+on::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=11220, error: (null)
+2026-12-09 01:27:04.094278+0000 Spine[9653:34699] [Default] Task <5E941217-4118-42D6-9649-94485C4F6DB8>.<2> finished with error [-1002] Error Domain=NSURLErrorDomain Code=-1002 "unsupported URL" UserInfo={NSLocalizedDescription=unsupported URL, NSErrorFailingURLStringKey=null/favicon.ico, NSErrorFailingURLKey=null/favicon.ico, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <5E941217-4118-42D6-9649-94485C4F6DB8>.<2>"
+), _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <5E941217-4118-42D6-9649-94485C4F6DB8>.<2>, NSUnderlyingError=0x13ea99ec0 {Error Domain=kCFErrorDomainCFNetwork Code=-1002 "(null)"}}
+2026-12-09 01:27:04.745535+0000 Spine[9653:34825] [ProcessSuspension] WebContent[11218] 0x10f060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+Test Case '-[SpineTests.LibraryTests testASharedPageWhoseAddressIsGoneIsntRendered]' passed (7.955 seconds).
+Test Case '-[SpineTests.LibraryTests testASharedPageWithNoArticleSaysSoWhateverTheFetchMeets]' started.
+2026-12-09 01:27:05.358556+0000 Spine[9653:34825] [ProcessSuspension] WebContent[11218] 0x10f060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-09 01:27:05.361682+0000 Spine[9653:32949] [app] The site refused the fetch (403), rendering instead
+2026-12-09 01:27:06.158470+0000 Spine[9653:34699] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 11228 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 11228 does not exist}>
+2026-12-09 01:27:06.159035+0000 Spine[9653:34699] [ProcessSuspension] 0x1191a8780 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=11228, error: (null)
+2026-12-09 01:27:06.160272+0000 Spine[9653:34699] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 11228 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 11228 does not exist}>
+2026-12-09 01:27:06.160383+0000 Spine[9653:34699] [ProcessSuspension] 0x1191a8900 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=11228, error: (null)
+2026-12-09 01:27:06.199092+0000 Spine[9653:34825] [ProcessSuspension] WebContent[11218] 0x10f060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-09 01:27:06.204879+0000 Spine[9653:32949] [app] The site refused the fetch (429), rendering instead
+2026-12-09 01:27:06.779014+0000 Spine[9653:34825] [ProcessSuspension] WebContent[11232] 0x10e060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-09 01:27:06.800981+0000 Spine[9653:34762] [assertion] Error acquiring assertion: <Error Domain=RBSServiceErrorDomain Code=1 "((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))" UserInfo={NSLocalizedFailureReason=((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))}>
+2026-12-09 01:27:06.801237+0000 Spine[9653:34762] [ProcessSuspension] 0x1191a8900 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=11232, error: (null)
+2026-12-09 01:27:06.833500+0000 Spine[9653:34762] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 11232 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 11232 does not exist}>
+2026-12-09 01:27:06.833633+0000 Spine[9653:34762] [ProcessSuspension] 0x1191a8a80 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=11232, error: (null)
+2026-12-09 01:27:06.842776+0000 Spine[9653:34825] [ProcessSuspension] WebContent[11218] 0x10f060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-09 01:27:06.844778+0000 Spine[9653:32949] [app] The site refused the fetch (503), rendering instead
+2026-12-09 01:27:07.312118+0000 Spine[9653:34679] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 11235 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 11235 does not exist}>
+2026-12-09 01:27:07.312360+0000 Spine[9653:34679] [ProcessSuspension] 0x1191a8b40 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=11235, error: (null)
+2026-12-09 01:27:07.354169+0000 Spine[9653:34825] [ProcessSuspension] WebContent[11218] 0x10f060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-09 01:27:07.354935+0000 Spine[9653:32949] [app] The fetch found no page (This page doesn’t exist any more.), so no article
+2026-12-09 01:27:07.459121+0000 Spine[9653:34825] [ProcessSuspension] WebContent[11218] 0x10f060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-09 01:27:07.460739+0000 Spine[9653:32949] [app] The fetch found no page (The site answered with an error (400). Try again later.), so no article
+2026-12-09 01:27:07.559214+0000 Spine[9653:34825] [ProcessSuspension] WebContent[11218] 0x10f060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-09 01:27:07.560084+0000 Spine[9653:32949] [app] The fetch found no page (This link isn’t a web page Spine can read.), so no article
+2026-12-09 01:27:07.659696+0000 Spine[9653:32949] [app] The site refused the fetch (403), rendering instead
+2026-12-09 01:27:08.449038+0000 Spine[9653:32949] [app] Finding http://127.0.0.1:9/linked-404 failed: This page doesn’t exist any more.
+Test Case '-[SpineTests.LibraryTests testASharedPageWithNoArticleSaysSoWhateverTheFetchMeets]' passed (3.324 seconds).
+Test Case '-[SpineTests.LibraryTests testLinksThatFailedArentPiecesToRead]' started.
+Test Case '-[SpineTests.LibraryTests testLinksThatFailedArentPiecesToRead]' passed (0.003 seconds).
+Test Case '-[SpineTests.LibraryTests testPiecesAddedTogetherKeepTheirOrderWhenSpineOpensAgain]' started.
+Test Case '-[SpineTests.LibraryTests testPiecesAddedTogetherKeepTheirOrderWhenSpineOpensAgain]' passed (0.005 seconds).
+Test Case '-[SpineTests.LibraryTests testTheNotesSayWhyThereIsNothingToRead]' started.
+Test Case '-[SpineTests.LibraryTests testTheNotesSayWhyThereIsNothingToRead]' passed (0.003 seconds).
+Test Case '-[SpineTests.LibraryTests testTheRendererFailsWhenWebKitWontLoadThePage]' started.
+2026-12-09 01:27:09.192234+0000 Spine[9653:34693] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 11238 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 11238 does not exist}>
+2026-12-09 01:27:09.192923+0000 Spine[9653:34693] [ProcessSuspension] 0x1191a8540 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=11238, error: (null)
+2026-12-09 01:27:09.194128+0000 Spine[9653:34693] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 11238 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 11238 does not exist}>
+2026-12-09 01:27:09.194456+0000 Spine[9653:34693] [ProcessSuspension] 0x1191a86c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=11238, error: (null)
+2026-12-09 01:27:10.842258+0000 Spine[9653:34825] [ProcessSuspension] WebContent[11239] 0x10d060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+Test Case '-[SpineTests.LibraryTests testTheRendererFailsWhenWebKitWontLoadThePage]' passed (2.315 seconds).
+Test Case '-[SpineTests.LibraryTests testTheTopBarSaysWhereAPreviewEnds]' started.
+Test Case '-[SpineTests.LibraryTests testTheTopBarSaysWhereAPreviewEnds]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testUndoPutsAPieceBackWhereItWas]' started.
+Test Case '-[SpineTests.LibraryTests testUndoPutsAPieceBackWhereItWas]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testUpNextGivesTheTimeLeftOfAPieceAlreadyBegun]' started.
+Test Case '-[SpineTests.LibraryTests testUpNextGivesTheTimeLeftOfAPieceAlreadyBegun]' passed (0.001 seconds).
+Test Suite 'LibraryTests' passed at 2026-12-09 01:27:10.847.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 15.552 (15.564) seconds
+Test Suite 'SpineTests' started at 2026-12-09 01:27:10.849.
+Test Case '-[SpineTests.SpineTests testALensSaysItNeedsAnotherPlanOnceOpenAITurnedItDown]' started.
+Test Case '-[SpineTests.SpineTests testALensSaysItNeedsAnotherPlanOnceOpenAITurnedItDown]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testAnUnavailablePlanIsATemporaryProblem]' started.
+Test Case '-[SpineTests.SpineTests testAnUnavailablePlanIsATemporaryProblem]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testAPlanThatCantBeUsedSaysWhichCan]' started.
+Test Case '-[SpineTests.SpineTests testAPlanThatCantBeUsedSaysWhichCan]' passed (0.006 seconds).
+Test Case '-[SpineTests.SpineTests testAPlanTurnedDownIsNotAskedAgain]' started.
+Test Case '-[SpineTests.SpineTests testAPlanTurnedDownIsNotAskedAgain]' passed (0.012 seconds).
+Test Case '-[SpineTests.SpineTests testAPreviewReadAsFarAsItGoesLooksRead]' started.
+Test Case '-[SpineTests.SpineTests testAPreviewReadAsFarAsItGoesLooksRead]' passed (1.161 seconds).
+Test Case '-[SpineTests.SpineTests testCanonicalAddressDropsTrackingAndFragment]' started.
+Test Case '-[SpineTests.SpineTests testCanonicalAddressDropsTrackingAndFragment]' passed (0.004 seconds).
+Test Case '-[SpineTests.SpineTests testFormEncodingEscapesReservedCharacters]' started.
+Test Case '-[SpineTests.SpineTests testFormEncodingEscapesReservedCharacters]' passed (0.003 seconds).
+Test Case '-[SpineTests.SpineTests testIDTokenSignaturesAreChecked]' started.
+2026-12-09 01:27:12.227325+0000 Spine[9653:32949] [seckey] SecKeyVerifySignature failed: Error Domain=NSOSStatusErrorDomain Code=-67808 "RSA signature verification failed, no match" UserInfo={numberOfErrorsDeep=0, NSDescription=RSA signature verification failed, no match}
+Test Case '-[SpineTests.SpineTests testIDTokenSignaturesAreChecked]' passed (0.165 seconds).
+Test Case '-[SpineTests.SpineTests testLinksAreFoundInSharedText]' started.
+Test Case '-[SpineTests.SpineTests testLinksAreFoundInSharedText]' passed (0.018 seconds).
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenRenewalEndsTheSignIn]' started.
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenRenewalEndsTheSignIn]' passed (0.006 seconds).
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenTurnedDownTwice]' started.
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenTurnedDownTwice]' passed (0.006 seconds).
+Test Case '-[SpineTests.SpineTests testModelsExplainOtherFailures]' started.
+Test Case '-[SpineTests.SpineTests testModelsExplainOtherFailures]' passed (0.004 seconds).
+Test Case '-[SpineTests.SpineTests testModelsRenewOnceAfterA401]' started.
+Test Case '-[SpineTests.SpineTests testModelsRenewOnceAfterA401]' passed (0.002 seconds).
+Test Case '-[SpineTests.SpineTests testOneMinuteIsSpokenInTheSingular]' started.
+Test Case '-[SpineTests.SpineTests testOneMinuteIsSpokenInTheSingular]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testOnlyTerminalRefreshErrorsSignOut]' started.
+Test Case '-[SpineTests.SpineTests testOnlyTerminalRefreshErrorsSignOut]' passed (0.036 seconds).
+Test Case '-[SpineTests.SpineTests testPagesDecodeInTheirDeclaredEncoding]' started.
+Test Case '-[SpineTests.SpineTests testPagesDecodeInTheirDeclaredEncoding]' passed (0.002 seconds).
+Test Case '-[SpineTests.SpineTests testPKCEChallengeIsBase64URLWithoutPadding]' started.
+Test Case '-[SpineTests.SpineTests testPKCEChallengeIsBase64URLWithoutPadding]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testReadingSizesFollowThePhonesTextSize]' started.
+Test Case '-[SpineTests.SpineTests testReadingSizesFollowThePhonesTextSize]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testRSAKeysFromJWKMatchSecurity]' started.
+Test Case '-[SpineTests.SpineTests testRSAKeysFromJWKMatchSecurity]' passed (0.121 seconds).
+Test Case '-[SpineTests.SpineTests testSettingsSendNothingOnAPlanOpenAITurnedDown]' started.
+Test Case '-[SpineTests.SpineTests testSettingsSendNothingOnAPlanOpenAITurnedDown]' passed (2.932 seconds).
+Test Case '-[SpineTests.SpineTests testTheLineAboveTheLensesReadsNoPicture]' started.
+Test Case '-[SpineTests.SpineTests testTheLineAboveTheLensesReadsNoPicture]' passed (1.523 seconds).
+Test Case '-[SpineTests.SpineTests testTheNotesOfferNoReadingOnAPlanOpenAITurnedDown]' started.
+2026-12-09 01:27:17.222728+0000 Spine[9653:34825] [AXRuntimeCommon] WebContent[10334] Could not register system wide server: -25204
+2026-12-09 01:27:17.222948+0000 Spine[9653:34825] [AXRuntimeCommon] WebContent[10334] _AXAddToElementCache was called even though the element was in the cache: <WKAccessibilityWebPageObject: 0x10320aae0>
+objc[9653]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x13e34c310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x13f988398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+Test Case '-[SpineTests.SpineTests testTheNotesOfferNoReadingOnAPlanOpenAITurnedDown]' passed (4.943 seconds).
+Test Case '-[SpineTests.SpineTests testThePhoneRegistersAsSpineForIPhone]' started.
+Test Case '-[SpineTests.SpineTests testThePhoneRegistersAsSpineForIPhone]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testTheReaderOffersNoReadingOnAPlanOpenAITurnedDown]' started.
+2026-12-09 01:27:29.606485+0000 Spine[9653:32949] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x13f51a550 {Error Domain=RBSRequestErrorDomain Code=3 "No such process found" UserInfo={NSLocalizedFailureReason=No such process found}}}
+2026-12-09 01:27:33.359504+0000 Spine[9653:32949] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x13f518450 {Error Domain=RBSRequestErrorDomain Code=3 "No such process found" UserInfo={NSLocalizedFailureReason=No such process found}}}
+2026-12-09 01:27:36.481838+0000 Spine[9653:32949] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x13f518a80 {Error Domain=RBSRequestErrorDomain Code=3 "No such process found" UserInfo={NSLocalizedFailureReason=No such process found}}}
+2026-12-09 01:27:36.849668+0000 Spine[9653:32949] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x13f5182d0 {Error Domain=RBSRequestErrorDomain Code=3 "No such process found" UserInfo={NSLocalizedFailureReason=No such process found}}}
+2026-12-09 01:27:37.610203+0000 Spine[9653:32949] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x13f5193b0 {Error Domain=RBSRequestErrorDomain Code=3 "No such process found" UserInfo={NSLocalizedFailureReason=No such process found}}}
+2026-12-09 01:27:38.751602+0000 Spine[9653:32949] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x13f518c00 {Error Domain=RBSRequestErrorDomain Code=3 "No such process found" UserInfo={NSLocalizedFailureReason=No such process found}}}
+2026-12-09 01:27:39.190616+0000 Spine[9653:32949] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x13f518270 {Error Domain=RBSRequestErrorDomain Code=3 "No such process found" UserInfo={NSLocalizedFailureReason=No such process found}}}
+2026-12-09 01:27:41.191592+0000 Spine[9653:32949] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x13f519350 {Error Domain=RBSRequestErrorDomain Code=3 "No such process found" UserInfo={NSLocalizedFailureReason=No such process found}}}
+Test Case '-[SpineTests.SpineTests testTheReaderOffersNoReadingOnAPlanOpenAITurnedDown]' passed (29.063 seconds).
+Test Case '-[SpineTests.SpineTests testTheSignInListenerComesBackOnTheSamePort]' started.
+2026-12-09 01:27:50.911468+0000 Spine[9653:34699] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2026-12-09 01:27:51.499635+0000 Spine[9653:38215] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2026-12-09 01:27:51.556648+0000 Spine[9653:34693] [connection] [C3 127.0.0.1:52067 tcp, local: 127.0.0.1:29461, definite, attribution: developer, server, prohibit joining protocols] is already cancelled, ignoring cancel
+Test Case '-[SpineTests.SpineTests testTheSignInListenerComesBackOnTheSamePort]' passed (0.664 seconds).
+2026-12-09 01:27:51.559772+0000 Spine[9653:34693] [connection] [C5 127.0.0.1:52070 tcp, local: 127.0.0.1:29461, definite, attribution: developer, server, prohibit joining protocols] is already cancelled, ignoring cancel
+Test Case '-[SpineTests.SpineTests testTokenErrorsSayWhatWentWrong]' started.
+Test Case '-[SpineTests.SpineTests testTokenErrorsSayWhatWentWrong]' passed (0.019 seconds).
+Test Case '-[SpineTests.SpineTests testUsageLimitsAreExplained]' started.
+Test Case '-[SpineTests.SpineTests testUsageLimitsAreExplained]' passed (0.068 seconds).
+Test Case '-[SpineTests.SpineTests testWhatTheAppearanceSheetCoversIsOutOfVoiceOversReach]' started.
+Test Case '-[SpineTests.SpineTests testWhatTheAppearanceSheetCoversIsOutOfVoiceOversReach]' passed (0.646 seconds).
+Test Suite 'SpineTests' passed at 2026-12-09 01:27:52.295.
+	 Executed 28 tests, with 0 failures (0 unexpected) in 41.407 (41.446) seconds
+Test Suite 'SpineTests.xctest' passed at 2026-12-09 01:27:52.295.
+	 Executed 45 tests, with 0 failures (0 unexpected) in 56.958 (57.013) seconds
+Test Suite 'All tests' passed at 2026-12-09 01:27:52.295.
+	 Executed 45 tests, with 0 failures (0 unexpected) in 56.958 (57.015) seconds
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/spine/spine/build/UnitTests.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
