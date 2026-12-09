@@ -18,8 +18,7 @@ const notes = JSON.parse(await readFile(join(sample, 'self-reliance-notes.json')
 const insets = { top: 110, bottom: 104 };
 
 const browser = await webkit.launch();
-// With reduced motion, the reader jumps at once instead of scrolling smoothly.
-const page = await browser.newPage({ viewport: { width: 402, height: 874 }, reducedMotion: 'reduce' });
+const page = await browser.newPage({ viewport: { width: 402, height: 874 } });
 await page.addInitScript(() => {
   window.__posts = [];
   window.webkit = { messageHandlers: { spine: { postMessage: m => window.__posts.push(m) }, spineReply: { postMessage: async () => null } } };

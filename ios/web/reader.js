@@ -26,6 +26,12 @@ const END = 0.985;
 const RELAID_MS = 300;
 const sameSet = (a, b) => a.size === b.size && [...a].every(value => b.has(value));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Where the reader takes the page itself, from the contents, a link or a
+// footnote, it goes at once, never smoothly. The iPhone's web view kept a
+// smooth scroll's target, and when the next lens made the page shorter, it
+// scrolled there again: to the end of Outline or Supercut, and the piece
+// counted as read (ChapterThenLensJourney). Playwright's WebKit never did.
+const scrollToY = top => window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
 
 export const DEFAULTS = {
   theme: 'paper',
@@ -893,14 +899,14 @@ export class MobileReader {
     this.quiet(900);
     // The person chose where to go: a short last chapter is the end, read.
     this.placed = false;
-    window.scrollTo({ top: Math.max(0, top), behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+    scrollToY(top);
   }
 
   scrollToTop() {
     this.quiet(900);
     // The person chose to start over: the top bar says what's left again.
     this.placed = false;
-    window.scrollTo({ top: 0, behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+    scrollToY(0);
   }
 
   /* Scrolling */
@@ -1150,7 +1156,7 @@ export class MobileReader {
       return;
     }
     const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 24;
-    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    scrollToY(top);
     target.animate(
       [{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' }, { backgroundColor: 'transparent' }],
       { duration: 1600, easing: 'ease-out' },
@@ -1183,7 +1189,7 @@ export class MobileReader {
     const section = block.closest('.back-matter');
     if (section && this.lens === 'outline') section.classList.add('open');
     const top = block.getBoundingClientRect().top + scrollY - this.insets.top - 24;
-    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    scrollToY(top);
     block.animate(
       [{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' }, { backgroundColor: 'transparent' }],
       { duration: 1600, easing: 'ease-out' },
