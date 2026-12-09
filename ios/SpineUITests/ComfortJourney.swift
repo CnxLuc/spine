@@ -592,7 +592,62 @@ final class ComfortJourney: Journey {
             verdict += "; back to Read from Outline \(back.lost ? "lost it" : "moved it"), as known for going to Outline and straight back"
         }
         print("EVE CHECK \(check): \(verdict). \(changes.map(\.line).joined(separator: " | ")). The top bar: \(topBar.joined(separator: "; "))")
+        checkNoLeftoverCard()
         backToLight()
+    }
+
+    /// In run 2 of this check, after Outline and back to Read, a faint frame
+    /// with rounded corners stayed at the page's sides around the section's
+    /// heading (03598A42): where Outline's note card had been, 8 points in
+    /// from each edge, outside the column of words. Each side's band against
+    /// the page's own margin, now and 5 seconds later.
+    @MainActor
+    private func checkNoLeftoverCard() {
+        let check = "after Outline and back to Read, no frame of Outline's note card stays at the page's sides"
+        func look(_ name: String) -> (line: String, frame: Bool)? {
+            let screenshot = XCUIScreen.main.screenshot()
+            shot(name)
+            let top = Self.pageTop + 10
+            let tall: CGFloat = 200
+            let sides = [
+                (band: CGRect(x: 10, y: top, width: 9, height: tall), page: CGRect(x: 1, y: top, width: 4, height: tall)),
+                (band: CGRect(x: display.width - 19, y: top, width: 9, height: tall), page: CGRect(x: display.width - 5, y: top, width: 4, height: tall)),
+            ]
+            var parts: [String] = []
+            var lighter = 0
+            for side in sides {
+                guard let band = brightness(side.band, of: screenshot), let page = brightness(side.page, of: screenshot) else { return nil }
+                if band - page >= 4 { lighter += 1 }
+                parts.append("\(Int(band.rounded())) against the margin's \(Int(page.rounded()))")
+            }
+            return ("the left band's brightness \(parts[0]), the right's \(parts[1])", lighter == sides.count)
+        }
+        guard let now = look("a bullet at the top, back in Read, its sides") else {
+            print("EVE CHECK \(check): CANNOT TELL, the screenshot couldn't be measured")
+            return
+        }
+        sleep(5)
+        guard let later = look("a bullet at the top, back in Read, 5 seconds later") else {
+            print("EVE CHECK \(check): CANNOT TELL, the second screenshot couldn't be measured")
+            return
+        }
+        let verdict = !now.frame && !later.frame ? "HOLDS"
+            : now.frame && !later.frame ? "PARTLY, a frame showed and was gone 5 seconds later"
+            : "FAILS, a frame lighter than the page shows at both sides\(now.frame && later.frame ? " and was still there 5 seconds later" : " 5 seconds on")"
+        print("EVE CHECK \(check): \(verdict). Just after: \(now.line). 5 seconds later: \(later.line)")
+    }
+
+    /// The average brightness, 0 to 255, of a part of a screenshot.
+    @MainActor
+    private func brightness(_ frame: CGRect, of screenshot: XCUIScreenshot) -> Double? {
+        guard let image = crop(frame, of: screenshot), let pixels = rgba(image) else { return nil }
+        var sum = 0
+        var count = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            sum += Int(pixels[i]) + Int(pixels[i + 1]) + Int(pixels[i + 2])
+            count += 3
+        }
+        return count > 0 ? Double(sum) / Double(count) : nil
     }
 
     // MARK: Steps
@@ -1929,8 +1984,23 @@ final class ComfortJourney: Journey {
         segment.tap()
         sleep(3)
         shot(name)
-        let seen = pageElements()
-        let after = topOfPage(seen)
+        var seen = pageElements()
+        var after = topOfPage(seen)
+        // Run 2 of this check read nothing at all on the page just after
+        // Supercut, though its screenshot shows the passage at the top
+        // (3F35FA8C) and the next change started from it. An empty look is
+        // the tree, not the page: look again once it settles.
+        var looks = 1
+        while after == nil, looks < 3 {
+            Thread.sleep(forTimeInterval: 2)
+            seen = pageElements()
+            after = topOfPage(seen)
+            looks += 1
+        }
+        if looks > 1 {
+            shot("\(name), looked at again")
+            print("EVE STEP lens change to \(lens): the first look found nothing on the page; \(after == nil ? "nor did \(looks - 1) more, 2 seconds apart" : "look \(looks), \(2 * (looks - 1)) seconds later, found \(Self.describe(after))")")
+        }
         let finished = noteTopBar("after changing to \(lens)").hasPrefix("Finished")
         // The same words, by their start: a lens that folds part of a
         // passage changes the rest of its label.
@@ -2001,38 +2071,51 @@ final class ComfortJourney: Journey {
             sleep(1)
         }
         // Then along the list to the chapter's name, with every stroke
-        // inside the sheet.
+        // inside the sheet: slow, held at the end, each cut by how far the
+        // last ran on, aimed to put the name near the sheet's top. In run 2
+        // of this check ten quick 400-point drags overshot both ways and
+        // never settled, with the name on screen at the start.
+        let name = row.staticTexts.matching(NSPredicate(format: "label == %@", Self.chapterSeven)).firstMatch
+        func nameFrame() -> CGRect { name.exists ? name.frame : row.frame }
+        func inReach(_ frame: CGRect) -> Bool { frame.minY >= sheetTop() + 4 && frame.minY < display.height - 180 }
         var drags = 0
-        while drags < 10, row.exists {
-            let frame = row.frame
+        var runOn: CGFloat = 0
+        var strokes: [String] = []
+        while drags < 8, row.exists, !inReach(nameFrame()) {
             let top = sheetTop()
-            if frame.minY < top + 10 {
-                dragAt(from: top + 110, to: min(top + 510, display.height - 60))
-            } else if frame.minY > display.height * 0.55 {
-                dragAt(from: display.height - 120, to: max(top + 110, display.height - 520))
+            let was = nameFrame().minY
+            let need = top + 120 - was // Down the screen when more than 0.
+            let size = min(max(abs(need) - runOn, 60), 400)
+            if need > 0 {
+                dragAt(from: top + 110, to: top + 110 + size, velocity: 300, hold: 1)
             } else {
-                break
+                dragAt(from: display.height - 120, to: display.height - 120 - size, velocity: 300, hold: 1)
             }
+            Thread.sleep(forTimeInterval: 0.8)
             drags += 1
-            Thread.sleep(forTimeInterval: 0.6)
+            let moved = abs(nameFrame().minY - was)
+            runOn = max(0, moved - size)
+            strokes.append("\(Int(size)) \(need > 0 ? "down" : "up"), moved \(Int(moved))")
         }
+        let how = strokes.isEmpty ? "" : " (\(strokes.joined(separator: "; ")))"
         guard row.exists else {
             shot("contents gone before the change to \(lens)")
-            print("EVE STEP back to chapter 7 before the change to \(lens): the contents opened with \(opened), and after \(drags) drags their rows had gone")
+            print("EVE STEP back to chapter 7 before the change to \(lens): the contents opened with \(opened), and after \(drags) drags their rows had gone\(how)")
             return
         }
-        let place = row.frame
-        guard place.minY > sheetTop(), place.minY < display.height - 120 else {
+        let place = nameFrame()
+        guard inReach(place) else {
             shot("contents, chapter 7 out of reach before the change to \(lens)")
-            print("EVE STEP back to chapter 7 before the change to \(lens): the contents opened with \(opened), and after \(drags) drags “\(Self.chapterSeven)” was still out of reach, at \(Self.place(place))")
+            print("EVE STEP back to chapter 7 before the change to \(lens): the contents opened with \(opened), and after \(drags) drags “\(Self.chapterSeven)” was still out of reach, at \(Self.place(place))\(how)")
             closeSheet(showing: button("Sheet Grabber"), called: "The contents")
             return
         }
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.minX + 90, dy: place.minY + 34)).tap()
+        // Her finger on the chapter's name, on its first line.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: min(place.minX + 90, place.midX), dy: place.minY + min(34, place.height / 2))).tap()
         sleep(3)
         shot("chapter 7 again, before the change to \(lens)")
         noteTopBar("back at chapter 7, before \(lens)")
-        print("EVE STEP back to chapter 7 before the change to \(lens): the contents opened with \(opened); after \(drags) drags along the list and a tap on its name, at the top: \(Self.describe(topOfPage(pageElements())))")
+        print("EVE STEP back to chapter 7 before the change to \(lens): the contents opened with \(opened); after \(drags) drags along the list\(how) and a tap on its name at \(Self.place(place)), at the top: \(Self.describe(topOfPage(pageElements())))")
     }
 
     /// The contents, opened in chapter 7. At the accessibility text sizes a
@@ -2116,10 +2199,17 @@ final class ComfortJourney: Journey {
         }
         sleep(3)
         shot("the essay, opened again")
+        // The app's own toast, which goes after a few seconds.
+        let pickedUp = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Picked up where you left off")).firstMatch.exists
         let seen = pageElements()
         let ours = seen.filter { Self.inChapterSeven($0.label) && onScreen($0.frame).height > 0 }
         noteTopBar("opened again")
         print("EVE STEP opened again from Continue reading: at the top, \(Self.describe(topOfPage(seen))); chapter 7's words on screen: \(ours.isEmpty ? "none" : ours.map { Self.describe($0) }.joined(separator: ", ")); the passage she left at \(seen.contains { $0.label == passage } ? "is on the page" : "isn't on the page")")
+        // She left in Outline, chapter 7's passage folded above its note. In
+        // runs 1 and 2 of this check the essay opened a screen higher, in the
+        // chapter before, under “Picked up where you left off”.
+        let shown = ours.filter { $0.frame.minY < display.height - 150 }
+        print("EVE CHECK opened again from Continue reading, the essay is where she left it, chapter 7 on screen: \(shown.isEmpty ? "FAILS" : "HOLDS"). At the top, \(Self.describe(topOfPage(seen))); chapter 7 \(shown.isEmpty ? "is off the screen" : "shows: \(shown.map { Self.describe($0) }.joined(separator: ", "))"); the page \(pickedUp ? "says “Picked up where you left off”" : "says nothing about where it opened")")
         return true
     }
 
