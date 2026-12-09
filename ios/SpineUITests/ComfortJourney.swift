@@ -148,6 +148,11 @@ final class ComfortJourney: Journey {
     private var moreTaps: [String] = []
     /// What Apple's audit flagged on each screen: its kind, then the element.
     private var auditIssues: [String: [String]] = [:]
+    /// Where each of Settings' two lines on what goes to ChatGPT first came
+    /// on screen.
+    private var whatGoes: [String: String] = [:]
+    /// Each time a sheet's grabber sat over words, by the tree.
+    private var grabberOverlaps: [String] = []
     private var displayFrame: CGRect?
 
     /// The screen, asked of the app once. Each ask is a query that takes a
@@ -237,12 +242,16 @@ final class ComfortJourney: Journey {
         // Two steppers in the middle, looked at as they scroll past.
         var skip = false
         var size = false
+        var screens = 0
         pageDown("Settings", most: 18) {
             if !skip { skip = self.checkSkipStepper() }
             if !size { size = self.checkSizeStepper() }
+            self.noteWhatGoes(on: screens == 0 ? "Settings" : "Settings, \(screens) down")
+            screens += 1
         }
         if !skip { print("EVE CHECK Settings keeps “Skip pieces under” whole: CANNOT TELL, the stepper was never wholly on screen") }
         if !size { print("EVE CHECK reading text grows past 30 points, in Settings: CANNOT TELL, the Text size stepper was never wholly on screen") }
+        checkSaysOnceWhatGoes()
         look("Settings, at the bottom")
         checkDoneGrows()
 
@@ -382,6 +391,7 @@ final class ComfortJourney: Journey {
         } else {
             print("EVE STEP no Reading notes button:\n\(app.debugDescription)")
         }
+        reportGrabber("the appearance sheet and the reading notes")
         backToLight()
     }
 
@@ -389,7 +399,6 @@ final class ComfortJourney: Journey {
     @MainActor
     func test5Contents() throws {
         inDarkMode()
-        themeBackToAuto()
         launchAsNewInstall(Self.largestText + Self.herSize + Self.onboarded + Self.inSkim + Self.dusk)
         guard openSample() else { return }
 
@@ -428,6 +437,7 @@ final class ComfortJourney: Journey {
         reportChapters()
         inspect("contents sheet, at the end")
         names("contents sheet, at the end")
+        reportGrabber("the contents")
         // Its title has scrolled away by now; the grabber is still there to watch.
         closeSheet(showing: button("Sheet Grabber"), called: "The contents")
         backToLight()
@@ -443,7 +453,6 @@ final class ComfortJourney: Journey {
     @MainActor
     func test6ReadingFurtherIn() throws {
         inDarkMode()
-        themeBackToAuto()
         launchAsNewInstall(Self.largestText + Self.herSize + Self.onboarded + Self.inSkim + Self.dusk + ["-SpineAdd", Self.nextPiece])
         let next = waitForNextPiece()
         guard openSample() else { return }
@@ -458,6 +467,9 @@ final class ComfortJourney: Journey {
         guard leaveAndComeBack(passage) else { return }
         readToTheEnd(next: next)
         if let next { goOnTo(next) }
+        // Test 3's screens may have nothing 1 minute long; Outline's top bar
+        // here said “1 minute left” in run 1 of this re-check.
+        checkMinutes()
         backToLight()
     }
 
@@ -469,7 +481,6 @@ final class ComfortJourney: Journey {
     @MainActor
     func test7ContentsAtTheOtherAccessibilitySizes() throws {
         inDarkMode()
-        themeBackToAuto()
         var results: [String] = []
         for (index, size) in Self.smallerAccessibilitySizes.enumerated() {
             let reading = Self.readingSize(size.1)
@@ -484,7 +495,7 @@ final class ComfortJourney: Journey {
                 results.append("\(size.0) CANNOT TELL")
                 continue
             }
-            sleep(3) // The page goes halfway down 600 ms after it opens.
+            sleep(2) // The page goes halfway down 600 ms after it opens.
             let page = topOfPage(pageElements())
             guard openContents("at \(size.0)") else {
                 print("EVE CHECK \(check): CANNOT TELL, the contents didn't open")
@@ -593,6 +604,9 @@ final class ComfortJourney: Journey {
     /// the lens she left, and its words weren't found. After she signed in,
     /// a reset signs her out too, so no later launch takes the stand-in's
     /// sign-in to OpenAI; it empties the library for that launch only.
+    /// Only test 8 sets it: tests run in name order, every test of hers sets
+    /// its theme, lens and size at launch, and each relaunch here cost about
+    /// 6 seconds of a run that reached CI's 45-minute limit.
     @MainActor
     private func themeBackToAuto(signedOut: Bool = false) {
         addTeardownBlock { @MainActor in
@@ -611,7 +625,7 @@ final class ComfortJourney: Journey {
     private func inDarkMode() {
         XCUIDevice.shared.appearance = .dark
         addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
-        sleep(2)
+        sleep(1)
     }
 
     @MainActor
@@ -677,11 +691,11 @@ final class ComfortJourney: Journey {
 
     /// A steady drag between two heights in points, held at the end.
     @MainActor
-    private func dragAt(from start: CGFloat, to end: CGFloat) {
+    private func dragAt(from start: CGFloat, to end: CGFloat, velocity: CGFloat = 900, hold: TimeInterval = 0.3) {
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let from = origin.withOffset(CGVector(dx: display.width / 2, dy: start))
         let to = origin.withOffset(CGVector(dx: display.width / 2, dy: end))
-        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: XCUIGestureVelocity(rawValue: 900), thenHoldForDuration: 0.3)
+        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: XCUIGestureVelocity(rawValue: velocity), thenHoldForDuration: hold)
     }
 
     /// Down a screen at a time, with a screenshot of each, until the screen
@@ -941,24 +955,84 @@ final class ComfortJourney: Journey {
         return true
     }
 
-    /// A short, slow drag that brings up a row whose top shows but whose foot
-    /// is under the screen's edge, when the whole row fits. The page-down
-    /// strides of Settings left “Skip pieces under” cut by the edge, then
-    /// above the top, in run 1 of the final check.
+    /// Signed out, Settings said twice what goes to ChatGPT on 8 December:
+    /// “Once you sign in, Spine sends OpenAI's ChatGPT the text of the
+    /// articles you open, and nothing else.” and “Nothing goes to ChatGPT
+    /// until you sign in.” Minor wording.
+    private static let saysWhatGoes = ["Once you sign in, Spine sends", "Nothing goes to ChatGPT until you sign in"]
+
+    /// Which of the two lines are on this screen of Settings.
+    @MainActor
+    private func noteWhatGoes(on screen: String) {
+        for words in Self.saysWhatGoes where whatGoes[words] == nil {
+            let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+            if line.exists, onScreen(line.frame).height > 20 { whatGoes[words] = screen }
+        }
+    }
+
+    @MainActor
+    private func checkSaysOnceWhatGoes() {
+        let seen = Self.saysWhatGoes.filter { whatGoes[$0] != nil }
+        let verdict = seen.count == 2 ? "STILL THERE (minor wording), she reads both"
+            : seen.isEmpty ? "CANNOT TELL, neither line came on screen"
+            : "GONE, only one came on screen as she paged down"
+        let lines = Self.saysWhatGoes.map { words in "“\(words)…” \(whatGoes[words].map { "on the screenshot “\($0)”" } ?? "not on any screen")" }
+        print("EVE CHECK signed out, Settings says once what goes to ChatGPT: \(verdict). \(lines.joined(separator: "; "))")
+    }
+
+    /// A sheet's grabber drew over the words scrolled under it in the
+    /// contents, the notes and the appearance sheet on 8 December: iOS's own
+    /// sheet, cosmetic. The tree sees it only where words sit beside the
+    /// grabber, not where they pass under its glass, so the screenshots of
+    /// each sheet carry the rest.
+    @MainActor
+    private func reportGrabber(_ sheets: String) {
+        let verdict = grabberOverlaps.isEmpty
+            ? "NOT IN THE TREE, which sees only words beside the grabber; see the screenshots of \(sheets)"
+            : "STILL THERE (iOS's own sheet, cosmetic), by the tree on \(grabberOverlaps.count) screens: \(grabberOverlaps.joined(separator: "; "))"
+        print("EVE CHECK a sheet's grabber stays clear of the words under it, in \(sheets): \(verdict)")
+        grabberOverlaps = []
+    }
+
+    /// Short, slow drags that bring a row wholly into view when part of it
+    /// shows, its foot under the screen's edge or its top under the bar, and
+    /// the whole row fits. The page-down strides of Settings left “Skip
+    /// pieces under” cut by the edge, then above the top, in run 1 of the
+    /// final check, and the Text size stepper cut at every stop in run 1 of
+    /// this re-check. A list runs on past a slow drag too (asked 30 points,
+    /// it once moved 173), so up to three drags, each cut by the last one's
+    /// run.
     @MainActor
     private func bringUp(_ element: XCUIElement, below top: CGFloat) {
         guard element.exists else { return }
-        let frame = element.frame
+        let start = element.frame
         let bottom = display.height - 16
-        guard frame.minY >= top, frame.minY < bottom - 60, frame.maxY > bottom, frame.height < bottom - top - 24 else { return }
-        let distance = min(frame.maxY - bottom + 28, frame.minY - top - 4)
-        guard distance > 8 else { return }
-        let start = display.height * 0.7
-        let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: display.width / 2, dy: start))
-        let to = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: display.width / 2, dy: start - distance))
-        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: XCUIGestureVelocity(rawValue: 300), thenHoldForDuration: 0.5)
-        sleep(1)
-        print("EVE STEP brought “\(element.label.prefix(30))” up \(Int(distance)) points, from \(Self.place(frame)) to \(Self.place(element.frame))")
+        guard start.height < bottom - top - 24 else { return }
+        var runOn: CGFloat = 0
+        var drags = 0
+        while drags < 3, element.exists {
+            let frame = element.frame
+            guard !wholly(frame, below: top) else { break }
+            // How far the row must go up, or down when negative.
+            let need: CGFloat
+            if frame.minY >= top, frame.minY < bottom - 8, frame.maxY > bottom {
+                need = min(frame.maxY - bottom + 28, frame.minY - top - 4)
+            } else if frame.minY < top, frame.maxY > top + 8, frame.maxY <= bottom {
+                need = -min(top - frame.minY + 28, bottom - frame.maxY - 4)
+            } else {
+                break
+            }
+            guard abs(need) > 8 else { break }
+            let ask = max(abs(need) - runOn, 12)
+            let from = display.height * (need > 0 ? 0.7 : 0.4)
+            dragAt(from: from, to: need > 0 ? from - ask : from + ask, velocity: 300, hold: 0.5)
+            sleep(1)
+            drags += 1
+            runOn = max((frame.minY - element.frame.minY) * (need > 0 ? 1 : -1) - ask, 0)
+        }
+        if drags > 0 {
+            print("EVE STEP brought “\(element.label.prefix(30))” into view in \(drags) drags, from \(Self.place(start)) to \(Self.place(element.frame))")
+        }
     }
 
     /// How far apart two frames are, by their centres.
@@ -1739,7 +1813,9 @@ final class ComfortJourney: Journey {
         }
         // Her finger on the chapter's name, at the top of its row.
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.minX + 90, dy: place.minY + 34)).tap()
-        sleep(3)
+        Thread.sleep(forTimeInterval: 0.3)
+        checkPageShowsWords()
+        Thread.sleep(forTimeInterval: 2.4)
         shot("chapter 7, chosen in the contents")
         let seen = pageElements()
         let passage = seen.first { Self.bare($0.label).hasPrefix(Self.numbered) }
@@ -1747,6 +1823,37 @@ final class ComfortJourney: Journey {
         noteTopBar("at chapter 7")
         print("EVE CHECK choosing a chapter in the contents goes to it, at this text size: \(near ? "HOLDS" : "FAILS"). After “\(Self.chapterSeven)”, its numbered passage, “\(Self.numbered)…”, is \(passage.map { "at \(Self.place($0.frame))" } ?? "not on the page"); at the top: \(Self.describe(topOfPage(seen)))")
         return passage?.label ?? topOfPage(seen)?.label
+    }
+
+    /// On 8 December the page showed no words for about 2 seconds after she
+    /// chose chapter 7 in the contents (screen recording EAE60004, test 6).
+    /// Just after the tap: how much of the page, from under the top bar to
+    /// above the lenses, is drawn in a colour unlike its own.
+    @MainActor
+    private func checkPageShowsWords() {
+        let check = "the page shows chapter 7's words just after she chooses it in the contents"
+        let screenshot = XCUIScreen.main.screenshot()
+        shot("chapter 7, just after choosing it")
+        let band = CGRect(x: 0, y: Self.pageTop, width: display.width, height: display.height - Self.pageTop - 150)
+        guard let image = crop(band, of: screenshot), let pixels = rgba(image) else {
+            print("EVE CHECK \(check): CANNOT TELL, the screenshot couldn't be measured")
+            return
+        }
+        // The commonest brightness is the page's; ink is anything 40 levels off it.
+        var counts = [Int](repeating: 0, count: 256)
+        var levels: [Int] = []
+        for y in stride(from: 0, to: image.height, by: 3) {
+            for x in stride(from: 0, to: image.width, by: 3) {
+                let i = (y * image.width + x) * 4
+                let level = (Int(pixels[i]) + Int(pixels[i + 1]) + Int(pixels[i + 2])) / 3
+                counts[level] += 1
+                levels.append(level)
+            }
+        }
+        let page = counts.indices.max { counts[$0] < counts[$1] } ?? 0
+        let share = Double(levels.filter { abs($0 - page) > 40 }.count) / Double(max(levels.count, 1))
+        let verdict = share >= 0.01 ? "HOLDS" : "FAILS, the page is blank"
+        print("EVE CHECK \(check): \(verdict), \(String(format: "%.1f", share * 100))% of the page between the top bar and the lenses is drawn in words")
     }
 
     /// At the numbered passage, each lens in turn, then back to Skim. Each
@@ -2260,28 +2367,74 @@ final class ComfortJourney: Journey {
         return false
     }
 
-    /// In Read, the page dragged until the bullet's first line sits just
-    /// under the top bar: short strokes, held at the end so nothing flings on.
+    /// The first list's four bullets, by their first words.
+    private static let firstBullets = ["Water at dawn", bullet, "Water less often", "Check the soil"]
+
+    private static func isFirstBullet(_ label: String) -> Bool {
+        let words = bare(label)
+        return firstBullets.contains { words.hasPrefix($0) }
+    }
+
+    /// In Read, the page dragged until one of the first list's bullets is
+    /// what she reads at the top, its first line just under the top bar, with
+    /// the lenses showing. The page runs on past the finger, even after a
+    /// stroke held still at its end: in run 1 strokes of 250 to 400 points
+    /// moved it 250 to 420 points further, and the bullet swung past the top
+    /// 7 times. So plain strokes while it is far off, then slow ones, each cut
+    /// by how far the last slow one ran on. The lenses come back only after
+    /// the page is pulled down 44 points (ReaderController.scrolled), and a
+    /// pull to show them later would move the bullet, so on the way up it
+    /// aims past the top, and the last stroke is a pull down of 60 or more.
     @MainActor
     private func bringBulletToTheTop() -> Bool {
-        let target = Self.pageTop + 24
-        for _ in 1...12 {
-            guard let item = pageElements().first(where: { Self.bare($0.label).hasPrefix(Self.bullet) }) else {
+        let target = Self.pageTop - 10
+        let lenses = button("Read")
+        var strokes: [String] = []
+        var runOn: CGFloat = 0
+        var last: (label: String, y: CGFloat, asked: CGFloat, slow: Bool)?
+        for _ in 1...14 {
+            let seen = pageElements()
+            let bullets = seen.filter { Self.isFirstBullet($0.label) }
+            guard !bullets.isEmpty else {
                 shot("the piece with bullets, no bullet")
                 XCTFail("The page has no “\(Self.bullet)”")
                 return false
             }
-            let distance = item.frame.minY - target
-            if abs(distance) <= 30 {
+            if let stroke = last, let now = bullets.first(where: { $0.label == stroke.label }) {
+                let moved = (stroke.y - now.frame.minY) * (stroke.asked > 0 ? 1 : -1)
+                strokes.append("\(stroke.slow ? "slow " : "")\(Int(abs(stroke.asked))) \(stroke.asked > 0 ? "up" : "down"), moved \(Int(moved))")
+                if stroke.slow { runOn = min(max(moved - abs(stroke.asked), 0), 400) }
+            }
+            let showing = lenses.exists && lenses.isHittable
+            if let top = topOfPage(seen), Self.isFirstBullet(top.label), top.frame.minY >= target - 40, showing {
                 shot("the piece with bullets in Read, a bullet at the top")
-                print("EVE STEP in Read, the bullet “\(Self.bullet)…” is at \(Self.place(item.frame)), at the top of the page")
+                print("EVE STEP in Read, the bullet “\(Self.bare(top.label).prefix(40))…” is at \(Self.place(top.frame)), at the top of the page, after \(strokes.count) strokes: \(strokes.joined(separator: "; "))")
                 return true
             }
-            let from = distance > 0 ? display.height - 170 : Self.pageTop + 60
-            dragAt(from: from, to: from - min(max(distance, -400), 520))
-            Thread.sleep(forTimeInterval: 0.8)
+            guard let aim = bullets.min(by: { abs($0.frame.minY - target) < abs($1.frame.minY - target) }) else { return false }
+            let distance = aim.frame.minY - target
+            let slow = abs(distance) < 700
+            let asked: CGFloat
+            if slow {
+                // Up past the top while the lenses are hidden or the bullet is
+                // low, so a pull down of 60 or more comes last.
+                let goal = distance > 0 || (!showing && distance > -60) ? distance + 100 : distance
+                let size = min(max(abs(goal) - runOn, 60), 460)
+                asked = goal > 0 ? size : -size
+            } else {
+                asked = distance > 0 ? 480 : -480
+            }
+            let from = asked > 0 ? display.height - 170 : Self.pageTop + 60
+            if slow {
+                dragAt(from: from, to: from - asked, velocity: 300, hold: 1)
+            } else {
+                dragAt(from: from, to: from - asked)
+            }
+            last = (aim.label, aim.frame.minY, asked, slow)
+            Thread.sleep(forTimeInterval: slow ? 1 : 1.5)
         }
         shot("the piece with bullets, the bullet not at the top")
+        print("EVE STEP in Read, no bullet came to the top in \(strokes.count) strokes: \(strokes.joined(separator: "; "))")
         return false
     }
 
@@ -2626,6 +2779,7 @@ final class ComfortJourney: Journey {
         print("EVE LOOK \(screen): \(lines.count) elements, \(flagged) flagged, \(overlaps.count) overlaps, screen \(Int(bounds.width))x\(Int(bounds.height)), \(seconds(since: started))")
         print(lines.map { "EVE LOOK | \($0)" }.joined(separator: "\n"))
         for overlap in overlaps { print("EVE LOOK \(screen): OVERLAP \(overlap)") }
+        grabberOverlaps += overlaps.filter { $0.contains("Sheet Grabber") }.map { "\(screen): \($0)" }
 
         guard spineTexts + pageTexts > 0 else { return }
         let least = Int(Self.grown)
