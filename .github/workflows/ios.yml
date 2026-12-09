@@ -138,6 +138,13 @@ jobs:
           done
           [ -f build/evidence/UITests/manifest.json ] && sed -i '' 's/\.png"/.jpg"/g' build/evidence/*/manifest.json || true
           cp build/*.log build/evidence/ 2>/dev/null || true
+          # GitHub refuses a file over 100 MB, and one long test's screen
+          # recording reached 198 MB, so nothing was published. Leave such a
+          # file out and name it in LEFT-OUT: the run's artifact keeps it.
+          find build/evidence -type f -size +95M | while read -r big; do
+            echo "${big#build/evidence/} $(du -m "$big" | cut -f1) MB" >> build/evidence/LEFT-OUT
+            rm "$big"
+          done
           printf 'commit %s\nrun %s\nbranch %s\noutcome %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_REF_NAME" "$OUTCOME" > build/evidence/STATUS
           cd build/evidence
           git init -q -b evidence
