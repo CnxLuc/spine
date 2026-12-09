@@ -1,0 +1,1 @@
+XCTAssertTrue failed - Read, “Insist on yourself; never imitate” from the contents, then Outline: neither “Insist on yourself; never imitate” nor “for want of self-culture” is near the top. Top bar before: 9 minutes left. Contents; after: 0 minutes left. Contents.
