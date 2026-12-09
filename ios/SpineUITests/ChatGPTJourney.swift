@@ -44,7 +44,11 @@ final class ChatGPTJourney: Journey {
 
     @MainActor
     func testA_SignsInWithChatGPTAndReadsAnEssay() throws {
-        launchAsNewInstall(standIn: .normal)
+        // A new install reads in Spine's own theme, size and lens. The reset
+        // empties the library and the sign-in but keeps the reading settings,
+        // and ChapterThenLensJourney, which runs just before, leaves Night,
+        // the text two sizes larger and its last lens behind.
+        launchAsNewInstall(["-SpineTheme", "auto", "-SpineSize", "19", "-SpineLens", "skim"], standIn: .normal)
 
         // What Spine does.
         let next = app.buttons["Continue"]
@@ -235,6 +239,7 @@ final class ChatGPTJourney: Journey {
         if manage.waitForExistence(timeout: 10) {
             note("Manage usage in Settings: \(manage.debugDescription)")
             manage.tap()
+            let tapped = Date()
             let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
             let inFront = safari.wait(for: .runningForeground, timeout: 15)
             note("Manage usage opened Safari: \(inFront)")
@@ -243,10 +248,14 @@ final class ChatGPTJourney: Journey {
             // Safari can take a while to show the page on a fresh phone.
             sleep(10)
             shot("Manage usage, 14 s later")
-            // On CI the page never appeared in the last round (known).
-            let page = safariPage(safari)
-            let appeared = page.loaded == true || !page.words.isEmpty
-            note("CHECK Manage usage shows ChatGPT's page in Safari: Safari in front: \(inFront), at “\(page.address)”, Safari says the page has loaded: \(page.loaded.map { "\($0)" } ?? "can't tell"), words on the page: \(page.words.isEmpty ? "none" : page.words.prefix(6).map { "“\($0)”" }.joined(separator: " | ")): \(appeared ? "HOLDS, a page appeared" : "STILL THERE (known), the page was still blank 14 s later")")
+            // On CI the page never appeared in the last round (known). In
+            // this round's first run ChatGPT's log-in page came about 25 s
+            // after the tap: Safari on CI isn't signed in to ChatGPT.
+            checkSafariPage(safari, tapped: tapped, inFront: inFront)
+            // He gives it a little longer.
+            pause(until: tapped.addingTimeInterval(35))
+            shot("Manage usage, 35 s after the tap")
+            checkSafariPage(safari, tapped: tapped, inFront: inFront)
             print(safari.debugDescription)
             app.activate()
             XCTAssertTrue(app.staticTexts["Who reads"].waitForExistence(timeout: 15), "Settings wasn't there on coming back")
@@ -722,24 +731,23 @@ final class ChatGPTJourney: Journey {
         note("CHECK the reading notes offer Manage usage once, \(moment): \(seen.count) on screen, at \(seen.map { "\($0.frame)" }.joined(separator: " and ")): \(seen.count <= 1 ? "HOLDS" : "STILL THERE, offered \(seen.count) times")")
     }
 
-    /// What Safari shows: its address, whether it says the page has loaded,
-    /// and the words in the page, from one snapshot.
+    /// What Safari shows after Manage usage: its address, whether Safari says
+    /// the page has loaded, and the first words on the page. Queries, not one
+    /// snapshot: in the first run a snapshot of Safari came back without its
+    /// address bar or page.
     @MainActor
-    func safariPage(_ safari: XCUIApplication) -> (address: String, loaded: Bool?, words: [String]) {
-        guard let root = try? safari.snapshot() else { return ("no snapshot", nil, []) }
-        var address = "nowhere"
-        var loaded: Bool?
-        var words: [String] = []
-        func walk(_ node: any XCUIElementSnapshot, inPage: Bool) {
-            if node.identifier == "TabBarItemTitle" {
-                address = ((node.value as? String) ?? node.label).trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\u{200E}")))
-            }
-            if node.identifier.hasPrefix("TabDocument?") { loaded = node.identifier.contains("IsPageLoaded=true") }
-            if inPage, node.elementType == .staticText || node.elementType == .link, !node.label.isEmpty { words.append(node.label) }
-            for child in node.children { walk(child, inPage: inPage || node.elementType == .webView) }
-        }
-        walk(root, inPage: false)
-        return (address, loaded, words)
+    func checkSafariPage(_ safari: XCUIApplication, tapped: Date, inFront: Bool) {
+        let field = safari.textFields["TabBarItemTitle"]
+        let address = field.exists ? ((field.value as? String) ?? field.label).trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\u{200E}"))) : "nowhere"
+        let document = safari.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH %@", "TabDocument?")).firstMatch
+        let loaded = document.exists ? (document.identifier.contains("IsPageLoaded=true") ? "yes" : "no") : "can't tell"
+        let texts = safari.webViews.firstMatch.staticTexts
+        let count = texts.count
+        let words = (0..<min(count, 5)).map { texts.element(boundBy: $0).label }.filter { !$0.isEmpty }
+        let after = seconds(since: tapped)
+        let appeared = !words.isEmpty
+        let login = words.contains { $0.localizedCaseInsensitiveContains("log in") }
+        note("CHECK Manage usage shows ChatGPT's page in Safari, \(after) s after the tap: Safari in front: \(inFront), at “\(address)”, Safari says the page has loaded: \(loaded), \(count) text(s) on the page\(words.isEmpty ? "" : ": " + words.map { "“\($0)”" }.joined(separator: " | ")): \(appeared ? "HOLDS, \(login ? "ChatGPT's log-in page" : "a page") appeared" : "STILL THERE (known), the page is blank")")
     }
 
     /// What Spine says about the usage limit, beyond the heading, each once.
