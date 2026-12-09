@@ -107,8 +107,19 @@ final class ChapterThenLensJourney: Journey {
         shot("\(change.to), from \(change.from) in \(change.chapter)")
         let after = topBar()
         let place = change.to == "Outline" ? [change.chapter, change.words, change.note] : [change.chapter, change.words]
-        let shown = place.contains { onScreen($0) }
-        XCTAssertTrue(shown, "\(name): none of “\(place.joined(separator: "”, “"))” is near the top. Top bar before: \(before); after: \(after).")
+        if !place.contains(where: { onScreen($0) }) {
+            // Whether the page came late or lost the place: once, 4 seconds
+            // after the tap, the page still showed Read under Outline's tab,
+            // and Outline came about 10 seconds after it (631e129).
+            var waited = 0
+            while waited < 12, !place.contains(where: { onScreen($0) }) {
+                sleep(1)
+                waited += 1
+            }
+            let late = place.contains { onScreen($0) }
+            if late { shot("\(change.to), from \(change.from) in \(change.chapter), late") }
+            XCTFail("\(name): none of “\(place.joined(separator: "”, “"))” is near the top 4 seconds after the tap, \(late ? "and one is about \(waited) seconds later" : "nor 12 seconds later"). Top bar before: \(before); after: \(after); \(late ? "then" : "at the end"): \(topBar()).")
+        }
         XCTAssertFalse(after.hasPrefix("Finished"), "\(name): the top bar says “\(after)”.")
     }
 
