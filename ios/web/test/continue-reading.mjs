@@ -22,7 +22,8 @@
 // Supercut pill holds starts where the pill does. A picture still to come
 // under a heading leaves her sentence on the screen. Opening or folding
 // every section keeps her place, and doesn't finish the piece (reader review
-// of 5e31af1).
+// of 5e31af1). A place saved with no sentence comes back by its share of the
+// page on the last screens too, which the library offers to continue.
 //
 //   node ios/web/build.mjs --dev && node ios/web/test/continue-reading.mjs
 import { webkit } from 'playwright';
@@ -851,6 +852,36 @@ async function lensOnly() {
   return results;
 }
 
+// A place saved with no sentence, as under a picture at the top: the same
+// share of the page comes back, on the last screens too, where the library
+// offers to continue it. Past 97% Spine started her at the top. Near the
+// top, or past the end of a piece read to it, she starts at the top.
+async function share() {
+  const page = await reader();
+  const results = [];
+  for (const ratio of [0.02, 0.5, 0.975, 0.984, 0.99]) {
+    const r = await page.evaluate(
+      async ({ content, notes, insets, ratio, save }) => {
+        const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+        window.spine.command('open', { content, notes, settings: { lens: 'read', size: 19 }, access: { ready: false, consent: false }, insets, position: { n: null, ratio } });
+        await pause(1500);
+        const toast = window.__posts.some(post => post.type === 'toast');
+        const max = document.scrollingElement.scrollHeight - innerHeight;
+        return { y: Math.round(scrollY), want: Math.round(ratio * max), toast, kept: new Function(`return (${save})`)()() };
+      },
+      { content, notes, insets, ratio, save: save.toString() },
+    );
+    const start = ratio < 0.03 || ratio > 0.985;
+    const ok = start ? r.y === 0 && !r.toast : Math.abs(r.y - r.want) <= 2 && r.toast && r.kept === null;
+    results.push({
+      ok,
+      text: `${ok ? '✓' : '✗'} no sentence, ${(ratio * 100).toFixed(1)}% down: comes back at y ${r.y} (${start ? 'the top' : `y ${r.want}`} expected)${r.toast ? '' : ', with no toast'}, leaving again saves ${r.kept ? `s${r.kept.n ?? 'none'}` : 'nothing'}`,
+    });
+  }
+  await page.close();
+  return results;
+}
+
 const all = (
   await Promise.all([
     ...[19, 21, 40].map(size),
@@ -863,6 +894,7 @@ const all = (
     latePicture(),
     toggles(),
     lensOnly(),
+    share(),
   ])
 ).flat();
 await browser.close();

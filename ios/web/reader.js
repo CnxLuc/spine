@@ -1087,9 +1087,10 @@ export class MobileReader {
   // still shows there. Where this lens doesn't show the sentence, the pill
   // that holds it, or in Outline its chapter's heading. Without a sentence,
   // the same share of the page. Near the top, or past the end of a piece
-  // read to it, she starts at the top; so too on the last screens without a
-  // sentence. Outline's last chapter starts that far down its short page,
-  // and came back at the top (reader review of b8ce9fe).
+  // read to it, she starts at the top. Past 97% she started at the top, so
+  // Outline's last chapter, far down its short page, came back there (reader
+  // review of b8ce9fe), and so did the last screens without a sentence,
+  // which the library offers to continue.
   restorePosition(saved) {
     if (!saved || saved.ratio < 0.03 || saved.ratio > END) return;
     // The reader is about to put the page back: the top isn't her place
@@ -1098,7 +1099,6 @@ export class MobileReader {
     requestAnimationFrame(() => {
       const sentence = saved.n ? this.article.byId.get(`s${saved.n}`) : null;
       const first = sentence?.frags[0];
-      if (!first && saved.ratio > 0.97) return;
       const letter = first && saved.letter > 0 ? this.letterAt(sentence, saved.letter) : null;
       const section = first && this.article.sections.find(s => s.el === first.closest('.sec'));
       const heading = !letter && section?.headingEl && section.el.querySelector('.s') === first && this.shows(section.headingEl) && this.roomUnder(section);
