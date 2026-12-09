@@ -270,10 +270,12 @@ final class LibraryTests: XCTestCase {
     }
 
     /// Once only previews read as far as they go are left, the library says
-    /// what it says when everything has been read. It said “Nothing to read
-    /// yet.”, as if something were on its way (skeptic review of 3bcb500).
+    /// everything has been read. It said “Nothing to read yet.”, as if
+    /// something were on its way (skeptic review of 3bcb500). It says as far
+    /// as the previews go, as they still stand under To read: “All read”
+    /// alone sat over a list of two (LibraryJourney).
     func testAListOfPreviewsReadToTheirEndIsAllRead() throws {
-        let allRead = "All read. Share an article to Spine to add it."
+        let allRead = "All read, as far as the previews go. Share an article to Spine to add it."
         var preview = ArticleRecord.placeholder(for: URL(string: "https://www.lemonde.fr/economie/article/data-centers")!, title: nil)
         preview.fill(from: try content(#"{"html":"<p>Le début.</p>","words":238,"meta":{"title":"Data centers","preview":true}}"#))
         preview.read(to: 1)
@@ -284,7 +286,7 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(LibraryView.summary([preview, failed]), allRead)
         // With nothing read, those alone are nothing to read yet.
         XCTAssertEqual(LibraryView.summary([failed]), "Nothing to read yet.")
-        XCTAssertEqual(LibraryView.summary([]), allRead)
+        XCTAssertEqual(LibraryView.summary([]), "All read. Share an article to Spine to add it.")
     }
 
     /// A finished row has no bar. A preview read to its end and then marked
