@@ -14,6 +14,16 @@
 // saves on leaving, and back. And what she does in the first second, which
 // the reader's hold on the page must not undo.
 //
+// Leaving where the reader put the page, without moving it, saves nothing,
+// and the app keeps the place she had: a piece left in Read and opened in
+// Outline saved its chapter's first sentence, and the next Read came back
+// screens above. Inside a long sentence, the line she left at comes back,
+// not the sentence's first line, screens above at large sizes. A sentence a
+// Supercut pill holds starts where the pill does. A picture still to come
+// under a heading leaves her sentence on the screen. Opening or folding
+// every section keeps her place, and doesn't finish the piece (reader review
+// of 5e31af1).
+//
 //   node ios/web/build.mjs --dev && node ios/web/test/continue-reading.mjs
 import { webkit } from 'playwright';
 import { readFile } from 'node:fs/promises';
@@ -34,16 +44,19 @@ const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="160
 
 const browser = await webkit.launch();
 
-async function reader() {
+async function reader({ pictureDelay = 0 } = {}) {
   const page = await browser.newPage({ viewport: { width: 402, height: 874 } });
   await page.addInitScript(() => {
     window.__posts = [];
     window.webkit = { messageHandlers: { spine: { postMessage: m => window.__posts.push(m) }, spineReply: { postMessage: async () => null } } };
   });
-  await page.route('**/*', route => {
+  await page.route('**/*', async route => {
     const url = route.request().url();
     if (url.startsWith('file:')) return route.continue();
-    if (url.startsWith('https://harbour.example/photo')) return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: picture });
+    if (url.startsWith('https://harbour.example/photo')) {
+      if (pictureDelay) await new Promise(resolve => setTimeout(resolve, pictureDelay));
+      return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: picture });
+    }
     return route.abort();
   });
   await page.goto(pathToFileURL(join(web, 'reader.html')).href);
@@ -96,12 +109,24 @@ function chapterTop(title) {
   return { what: 'its first words', top: words ? Math.round(words.getClientRects()[0].top) : null };
 }
 
-// What the reader saves now, as the app's Back button has it save.
+// What the reader saves now, as the app's Back button has it save. Where the
+// reader put the page and she hasn't moved it since, nothing: the app keeps
+// the place it has.
 function save() {
   window.__posts.length = 0;
   window.spine.reader.savePositionNow();
   const position = window.__posts.find(post => post.type === 'position');
-  return position ? { n: position.n, ratio: position.ratio } : null;
+  return position ? { n: position.n, ratio: position.ratio, ...(position.letter ? { letter: position.letter } : {}) } : null;
+}
+
+// What leaving saves once she has moved the page a point.
+async function moved() {
+  window.scrollBy(0, scrollY >= 1 ? -1 : 1);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  window.__posts.length = 0;
+  window.spine.reader.savePositionNow();
+  const position = window.__posts.find(post => post.type === 'position');
+  return position ? { n: position.n, ratio: position.ratio, ...(position.letter ? { letter: position.letter } : {}) } : null;
 }
 
 // Continue reading at a saved sentence: the first and the middle of every
@@ -152,21 +177,22 @@ async function size(size) {
 // lens that shows sentences, at places all down the piece, its last screens
 // too: past 97% of the page Spine started her at the top again, though only
 // 98.5% finishes a piece (reader review of b8ce9fe). The page comes back
-// within a line of where she left it, and leaving again, without scrolling,
-// saves the same sentence, or the same line under the sentence it starts
-// with, which then holds. A place past the end of a piece read to it starts
-// at the top.
+// within a line of where she left it. Leaving again without moving it saves
+// nothing; after a point's move, the same sentence, or the same line under
+// the sentence it starts with, which then holds. A place past the end of a
+// piece read to it starts at the top.
 async function leaveAndReturn(size) {
   const page = await reader();
   const results = [];
   for (const lens of ['read', 'skim', 'supercut']) {
     for (const share of [0.12, 0.37, 0.61, 0.86, 0.95, 0.972, 0.978]) {
       const r = await page.evaluate(
-        async ({ content, notes, insets, lens, size, share, save }) => {
+        async ({ content, notes, insets, lens, size, share, save, moved }) => {
           const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
           const open = position =>
             window.spine.command('open', { content, notes, settings: { lens, size }, access: { ready: false, consent: false }, insets, position });
           const saving = new Function(`return (${save})`)();
+          const nudging = new Function(`return (${moved})`)();
           const { reader } = window.spine;
           const max = () => document.scrollingElement.scrollHeight - innerHeight;
           open(null);
@@ -189,7 +215,8 @@ async function leaveAndReturn(size) {
           await pause(1500);
           const toast = window.__posts.some(post => post.type === 'toast');
           const back = scrollY;
-          const again = saving();
+          const kept = saving();
+          const again = await nudging();
           // A line whose letters end just above the line the reader saves
           // from counts the next one as the top: what comes back is the same
           // line, under another of its sentences. From there, it holds.
@@ -197,11 +224,11 @@ async function leaveAndReturn(size) {
           if (again?.n && again.n !== saved?.n) {
             open(again);
             await pause(1500);
-            third = { back: Math.round(scrollY), again: saving() };
+            third = { back: Math.round(scrollY), again: await nudging() };
           }
-          return { n: Number(start.dataset.s), left: Math.round(left), back: Math.round(back), saved, again, toast, third };
+          return { n: Number(start.dataset.s), left: Math.round(left), back: Math.round(back), saved, kept, again, toast, third };
         },
-        { content, notes, insets, lens, size, share, save: save.toString() },
+        { content, notes, insets, lens, size, share, save: save.toString(), moved: moved.toString() },
       );
       if (r.n === null) {
         results.push({ ok: false, text: `✗ size ${size} ${lens.padEnd(8)} ${share * 100}% down: no sentence starts on the screen to leave at` });
@@ -212,11 +239,12 @@ async function leaveAndReturn(size) {
         ? r.back === 0 && !r.toast
         : Boolean(r.saved?.n) &&
           r.toast &&
+          r.kept === null &&
           Math.abs(r.back - r.left) <= 40 &&
           (r.again?.n === r.saved.n || (r.third && Math.abs(r.third.back - r.back) <= 2 && r.third.again?.n === r.again.n));
       results.push({
         ok,
-        text: `${ok ? '✓' : '✗'} size ${size} ${lens.padEnd(8)} left at s${r.n}, ${((r.saved?.ratio ?? 0) * 100).toFixed(1)}% down: saved s${r.saved?.n ?? 'none'}, ${past ? 'past the end, ' : ''}came back at y ${r.back} (left at ${r.left})${r.toast ? '' : ', with no toast'}, leaving again saves s${r.again?.n ?? 'none'}${r.third ? `, which comes back at y ${r.third.back} and saves s${r.third.again?.n ?? 'none'}` : ''}`,
+        text: `${ok ? '✓' : '✗'} size ${size} ${lens.padEnd(8)} left at s${r.n}, ${((r.saved?.ratio ?? 0) * 100).toFixed(1)}% down: saved s${r.saved?.n ?? 'none'}, ${past ? 'past the end, ' : ''}came back at y ${r.back} (left at ${r.left})${r.toast ? '' : ', with no toast'}, leaving again saves ${r.kept ? `s${r.kept.n}` : 'nothing'}, or after a point's move s${r.again?.n ?? 'none'}${r.third ? `, which comes back at y ${r.third.back} and saves s${r.third.again?.n ?? 'none'}` : ''}`,
       });
     }
   }
@@ -229,7 +257,8 @@ async function leaveAndReturn(size) {
 // jump put it: after it, the reader saved no sentence, as a heading was at
 // the top, and came back by the share of the page, and Outline's last chapter
 // starts past 97% of its short page, where Spine started her at the top
-// (reader review of b8ce9fe). Leaving again saves the same sentence.
+// (reader review of b8ce9fe). Leaving again saves nothing, and after a
+// point's move, the same sentence.
 async function roundTrip(size) {
   const page = await reader();
   const results = [];
@@ -256,10 +285,11 @@ async function roundTrip(size) {
       );
       await page.waitForTimeout(1500);
       const after = await page.evaluate(chapterTop, title);
-      const again = await page.evaluate(save);
+      const scrolled = await page.evaluate(() => Math.round(scrollY));
+      const kept = await page.evaluate(save);
+      const again = await page.evaluate(moved);
       // Near the top of the page, she starts at the top.
       const start = saved && saved.ratio < 0.03;
-      const scrolled = await page.evaluate(() => Math.round(scrollY));
       const ok = start
         ? scrolled === 0
         : Boolean(saved?.n) &&
@@ -268,10 +298,11 @@ async function roundTrip(size) {
           after.top >= insets.top - 2 &&
           after.top <= insets.top + 60 &&
           Math.abs(after.top - before.top) <= 30 &&
+          kept === null &&
           again?.n === saved.n;
       results.push({
         ok,
-        text: `${ok ? '✓' : '✗'} size ${size} ${lens.padEnd(8)} “${title}” from the contents, then Continue reading: ${start ? `near the top, the page at y ${scrolled}` : `${after.what} at y ${after.top}, after the jump ${before.top}`} (saved sentence ${saved?.n ?? 'none'}, leaving again ${again?.n ?? 'none'})`,
+        text: `${ok ? '✓' : '✗'} size ${size} ${lens.padEnd(8)} “${title}” from the contents, then Continue reading: ${start ? `near the top, the page at y ${scrolled}` : `${after.what} at y ${after.top}, after the jump ${before.top}`} (saved sentence ${saved?.n ?? 'none'}, leaving again ${kept ? kept.n : 'nothing'}, after a point's move ${again?.n ?? 'none'})`,
       });
     }
   }
@@ -286,12 +317,12 @@ async function roundTrip(size) {
 // saved the chapter's first sentence, screens above (reader review of b8ce9fe).
 const paragraph = (i, k) =>
   `<p>${Array.from({ length: k }, (_, j) => `Sentence ${j + 1} of paragraph ${i} goes on for a while so that it wraps across the column like real prose does in a long essay.`).join(' ')}</p>`;
-function piece({ headings, pictures = false, subheading = false }) {
+function piece({ headings, pictures = false, sized = true, subheading = false }) {
   let body = '';
   headings.forEach((heading, s) => {
     if (s > 0) body += `<h2>${heading}</h2>\n`;
     if (s > 0 && pictures) {
-      body += `<figure><img src="https://harbour.example/photo-${s}.png" width="900" height="1600" alt="The lamp room in 192${s}"><figcaption>The lamp room in 192${s}.</figcaption></figure>\n`;
+      body += `<figure><img src="https://harbour.example/photo-${s}.png"${sized ? ' width="900" height="1600"' : ''} alt="The lamp room in 192${s}"><figcaption>The lamp room in 192${s}.</figcaption></figure>\n`;
     }
     for (let p = 0; p < 6; p++) body += `${paragraph(`${s}.${p}`, 4)}\n`;
     if (subheading && s === 2) {
@@ -314,11 +345,12 @@ async function pieces() {
   for (const c of cases) {
     const found = await page.evaluate(args => window.spine.command('extract', args), { html: c.html, url: 'https://harbour.example/keepers-questions' });
     const r = await page.evaluate(
-      async ({ content, insets, c, save }) => {
+      async ({ content, insets, c, save, moved }) => {
         const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
         const open = position =>
           window.spine.command('open', { content, settings: { lens: c.lens, size: c.size, autoRead: false }, access: {}, insets, position });
         const saving = new Function(`return (${save})`)();
+        const nudging = new Function(`return (${moved})`)();
         const { reader } = window.spine;
         open(null);
         await pause(600);
@@ -340,21 +372,23 @@ async function pieces() {
         open(saved);
         await pause(1500);
         const box = mark();
-        const again = saving();
-        return { left: Math.round(left), back: Math.round(scrollY), saved, again, top: Math.round(box.top), bottom: Math.round(box.bottom), floor: innerHeight - insets.bottom };
+        const back = scrollY;
+        const kept = saving();
+        const again = await nudging();
+        return { left: Math.round(left), back: Math.round(back), saved, kept, again, top: Math.round(box.top), bottom: Math.round(box.bottom), floor: innerHeight - insets.bottom };
       },
-      { content: found, insets, c, save: save.toString() },
+      { content: found, insets, c, save: save.toString(), moved: moved.toString() },
     );
     const shows = r.top >= insets.top - 2 && r.bottom <= r.floor;
     const ok =
       c.at === 'first'
-        ? shows && r.saved?.n != null && r.again?.n === r.saved.n
-        : r.saved?.n == null && Math.abs(r.back - r.left) <= 4;
+        ? shows && r.saved?.n != null && r.kept === null && r.again?.n === r.saved.n
+        : r.saved?.n == null && r.kept === null && Math.abs(r.back - r.left) <= 4;
     results.push({
       ok,
       text:
         c.at === 'first'
-          ? `${ok ? '✓' : '✗'} size ${c.size} ${c.lens.padEnd(8)} ${c.what}: the sentence she left at the top comes back at y ${r.top}-${r.bottom}${shows ? '' : `, past the lens bar at ${r.floor}`} (saved s${r.saved?.n ?? 'none'}, leaving again s${r.again?.n ?? 'none'})`
+          ? `${ok ? '✓' : '✗'} size ${c.size} ${c.lens.padEnd(8)} ${c.what}: the sentence she left at the top comes back at y ${r.top}-${r.bottom}${shows ? '' : `, past the lens bar at ${r.floor}`} (saved s${r.saved?.n ?? 'none'}, leaving again ${r.kept ? `s${r.kept.n}` : 'nothing'}, after a point's move s${r.again?.n ?? 'none'})`
           : `${ok ? '✓' : '✗'} size ${c.size} ${c.lens.padEnd(8)} ${c.what} at the top: saved ${r.saved?.n ? `s${r.saved.n}` : 'no sentence'}, came back at y ${r.back} (left at ${r.left})`,
     });
   }
@@ -449,6 +483,29 @@ async function early() {
     const ok = r.open && Math.abs(r.now - r.at) <= 12;
     results.push({ ok, text: `${ok ? '✓' : '✗'} A note opened with a click in the first second, after Continue reading at s${n} in Outline: its chapter’s heading was at y ${r.at}, now ${r.now}${r.open ? '' : ', not open'}` });
   }
+  // A new text size or lens before the reader has put the page back, in the
+  // same frame as Continue reading: leaving after it keeps the place she had,
+  // not the top of the page the reader opened at.
+  for (const change of ['appearance', 'lens']) {
+    const r = await page.evaluate(
+      async ({ content, notes, insets, change }) => {
+        const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+        window.__posts.length = 0;
+        window.spine.command('open', { content, notes, settings: { lens: 'read', size: 19 }, access: { ready: false, consent: false }, insets, position: { n: 300, ratio: 0.6 } });
+        if (change === 'appearance') window.spine.command('appearance', { size: 21 });
+        else window.spine.command('lens', { lens: 'skim' });
+        await pause(1500);
+        window.spine.reader.savePositionNow();
+        return window.__posts.filter(post => post.type === 'position').map(post => ({ n: post.n, ratio: post.ratio }));
+      },
+      { content, notes, insets, change },
+    );
+    const ok = r.length === 0;
+    results.push({
+      ok,
+      text: `${ok ? '✓' : '✗'} A new ${change === 'appearance' ? 'text size' : 'lens'} in the same frame as Continue reading at s300, then leaving: ${r.length ? `saved ${r.map(p => `s${p.n} at ${(p.ratio * 100).toFixed(1)}%`).join(', ')}` : 'nothing saved, so the place she had stays'}`,
+    });
+  }
   // A new text size in the first second lands where it lands after the hold.
   for (const lens of ['read', 'supercut']) {
     for (const [from, to] of [
@@ -484,8 +541,329 @@ async function early() {
   return results;
 }
 
+// Inside a long sentence: the line she left at the top comes back there, not
+// the sentence's first line, screens above at large sizes (reader review of
+// 5e31af1). Her line goes back 16 points under the buttons, as a sentence's
+// first does, from 4 under.
+async function inside(size) {
+  const page = await reader();
+  const results = [];
+  for (const lens of ['read', 'skim']) {
+    for (const [n, share] of [
+      [311, 0.5],
+      [311, 0.8],
+      [340, 0.6],
+      [194, 0.6],
+    ]) {
+      const r = await page.evaluate(
+        async ({ content, notes, insets, lens, size, n, share, save, moved }) => {
+          const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+          const open = position =>
+            window.spine.command('open', { content, notes, settings: { lens, size }, access: { ready: false, consent: false }, insets, position });
+          const saving = new Function(`return (${save})`)();
+          const nudging = new Function(`return (${moved})`)();
+          const { reader } = window.spine;
+          open(null);
+          await pause(300);
+          // The sentence's lines down the page, and the one she leaves at the top.
+          const rects = reader.article.byId
+            .get(`s${n}`)
+            .frags.flatMap(fragment => [...fragment.getClientRects()])
+            .sort((a, b) => a.top - b.top);
+          const lines = [];
+          for (const rect of rects) if (!lines.length || rect.top >= lines.at(-1).bottom - 2) lines.push({ top: rect.top + scrollY, bottom: rect.bottom + scrollY });
+          const k = Math.min(lines.length - 2, Math.max(1, Math.floor(lines.length * share)));
+          window.scrollTo(0, lines[k].top - (insets.top + 4));
+          await pause(500);
+          const left = scrollY;
+          const saved = saving();
+          open(saved);
+          await pause(1500);
+          const back = scrollY;
+          const kept = saving();
+          const again = await nudging();
+          return { k, count: lines.length, left: Math.round(left), back: Math.round(back), saved, kept, again };
+        },
+        { content, notes, insets, lens, size, n, share, save: save.toString(), moved: moved.toString() },
+      );
+      const ok =
+        r.saved?.n === n &&
+        r.saved.letter > 0 &&
+        Math.abs(r.back - (r.left - 12)) <= 3 &&
+        r.kept === null &&
+        r.again?.n === n &&
+        r.again.letter === r.saved.letter;
+      results.push({
+        ok,
+        text: `${ok ? '✓' : '✗'} size ${size} ${lens.padEnd(8)} line ${r.k + 1} of ${r.count} of s${n} at the top: saved s${r.saved?.n ?? 'none'}${r.saved?.letter ? `, ${r.saved.letter} letters in` : ''}, came back at y ${r.back} (left at ${r.left}, ${r.left - 12 - r.back} points above), leaving again saves ${r.kept ? `s${r.kept.n}` : 'nothing'}, after a point's move s${r.again?.n ?? 'none'}${r.again?.letter ? `, ${r.again.letter} letters in` : ''}`,
+      });
+    }
+  }
+  await page.close();
+  return results;
+}
+
+// Supercut: a pill on the line where the key sentence before it ends, which
+// starts on a line above. Leaving with that line at the top saved the key
+// sentence, and Continue reading came back to its first line, lines above,
+// up to a screen at large sizes (reader review of 5e31af1). The sentence the
+// pill holds starts where the pill does: the line comes back.
+async function pills(size) {
+  const page = await reader();
+  const results = await page.evaluate(
+    async ({ content, notes, insets, size, save, moved }) => {
+      const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const open = position =>
+        window.spine.command('open', { content, notes, settings: { lens: 'supercut', size }, access: { ready: false, consent: false }, insets, position });
+      const saving = new Function(`return (${save})`)();
+      const nudging = new Function(`return (${moved})`)();
+      const { reader } = window.spine;
+      open(null);
+      await pause(600);
+      const max = document.scrollingElement.scrollHeight - innerHeight;
+      // Each such pill, with the line it shares, in the page's coordinates.
+      const found = [];
+      for (const pill of reader.article.root.querySelectorAll('.pill')) {
+        const run = reader.runs.find(entry => entry.id === pill.dataset.run);
+        const words = pill.getClientRects()[0];
+        const key = run && reader.article.byId.get(`s${run.hidden[0].n - 1}`);
+        const tail = key?.frags.at(-1)?.getClientRects();
+        const start = key?.frags[0]?.getClientRects()[0];
+        if (!words || !tail?.length || !start || !reader.shows(key.frags.at(-1))) continue;
+        const pad = parseFloat(getComputedStyle(pill).paddingTop);
+        const line = tail[tail.length - 1];
+        const shared = line.bottom > words.top + pad && line.top < words.bottom - pad;
+        if (!shared || start.top >= line.top - 2) continue;
+        found.push({ n: run.hidden[0].n, key: key.n, top: line.top + scrollY });
+      }
+      // Four of them, down the page.
+      const chosen = [0.15, 0.4, 0.65, 0.85].map(share => found.find(entry => entry.top > share * max)).filter(Boolean);
+      const out = [];
+      for (const { n, key, top } of chosen) {
+        open(null);
+        await pause(300);
+        window.scrollTo(0, top - (insets.top + 4));
+        await pause(500);
+        const left = scrollY;
+        const saved = saving();
+        open(saved);
+        await pause(1500);
+        const back = scrollY;
+        const kept = saving();
+        const again = await nudging();
+        out.push({ n, key, left: Math.round(left), back: Math.round(back), saved, kept, again });
+      }
+      return { found: found.length, out };
+    },
+    { content, notes, insets, size, save: save.toString(), moved: moved.toString() },
+  );
+  await page.close();
+  if (results.out.length < 4) return [{ ok: false, text: `✗ size ${size} supercut found ${results.found} pills on the line where a key sentence ends, not four down the page` }];
+  return results.out.map(r => {
+    const ok = r.saved?.n === r.n && Math.abs(r.back - (r.left - 12)) <= 4 && r.kept === null && r.again?.n === r.n;
+    return {
+      ok,
+      text: `${ok ? '✓' : '✗'} size ${size} supercut the pill for s${r.n} on the line where key s${r.key} ends: saved s${r.saved?.n ?? 'none'}, came back at y ${r.back} (left at ${r.left}, ${r.left - 12 - r.back} points above), leaving again saves ${r.kept ? `s${r.kept.n}` : 'nothing'}, after a point's move s${r.again?.n ?? 'none'}`,
+    };
+  });
+}
+
+// A picture whose page gives no size, under a chapter's heading, comes after
+// Continue reading put the heading at the top, in a new web view as the app
+// opens one each time: it pushed the sentence she left at the top under the
+// lens bar (reader review of 5e31af1).
+async function latePicture() {
+  const results = [];
+  for (const [sized, delay] of [
+    [true, 300],
+    [false, 0],
+    [false, 300],
+  ]) {
+    for (const size of [19, 30]) {
+      const html = piece({ headings: short, pictures: true, sized });
+      const first = await reader();
+      const found = await first.evaluate(args => window.spine.command('extract', args), { html, url: 'https://harbour.example/keepers-questions' });
+      const left = await first.evaluate(
+        async ({ content, insets, size, save }) => {
+          const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+          const { reader } = window.spine;
+          window.spine.command('open', { content, settings: { lens: 'read', size, autoRead: false }, access: {}, insets, position: null });
+          await pause(300);
+          const { n } = reader.article.sections[2].sentences[0];
+          const line = () => reader.article.byId.get(`s${n}`).frags[0].getClientRects()[0];
+          // Down the page as she reads, so the pictures above come.
+          for (let y = 0; y < scrollY + line().top; y += 300) {
+            window.scrollTo(0, y);
+            await pause(50);
+          }
+          await pause(500);
+          window.scrollTo(0, scrollY + line().top - (insets.top + 4));
+          await pause(800);
+          return { n, saved: new Function(`return (${save})`)()() };
+        },
+        { content: found, insets, size, save: save.toString() },
+      );
+      await first.close();
+      const second = await reader({ pictureDelay: delay });
+      const back = await second.evaluate(
+        async ({ content, insets, size, saved, n }) => {
+          const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+          const { reader } = window.spine;
+          window.spine.command('open', { content, settings: { lens: 'read', size, autoRead: false }, access: {}, insets, position: saved });
+          await pause(1500);
+          const box = reader.article.byId.get(`s${n}`).frags[0].getClientRects()[0];
+          const picture = reader.article.sections[2].el.querySelector('img').getBoundingClientRect().height;
+          return { top: Math.round(box.top), bottom: Math.round(box.bottom), floor: innerHeight - insets.bottom, picture: Math.round(picture) };
+        },
+        { content: found, insets, size, saved: left.saved, n: left.n },
+      );
+      await second.close();
+      const ok = left.saved?.n === left.n && back.picture > 0 && back.top >= insets.top - 2 && back.bottom <= back.floor;
+      results.push({
+        ok,
+        text: `${ok ? '✓' : '✗'} size ${size} read     a picture under the heading ${sized ? 'with' : 'without'} its size in the page, coming ${delay} ms late in a new web view: the sentence she left at the top comes back at y ${back.top}-${back.bottom}${back.bottom <= back.floor ? '' : `, past the lens bar at ${back.floor}`} (saved s${left.saved?.n ?? 'none'}, picture ${back.picture} points tall)`,
+      });
+    }
+  }
+  return results;
+}
+
+// Every section opened, then folded again, from the notes sheet, in the
+// first second after Continue reading and after it. The line at the top
+// stays there. In Outline the page shrank as the folds opened and took her
+// to another chapter, and folding them all took her to the end and finished
+// the piece (reader review of 5e31af1).
+async function toggles() {
+  const page = await reader();
+  const results = [];
+  for (const lens of ['outline', 'supercut']) {
+    for (const n of [150, 200, 330]) {
+      for (const when of [300, 1600]) {
+        const r = await page.evaluate(
+          async ({ content, notes, insets, lens, n, when }) => {
+            const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+            const { reader } = window.spine;
+            window.spine.command('open', { content, notes, settings: { lens, size: 19 }, access: { ready: false, consent: false }, insets, position: { n, ratio: 0.5 } });
+            await pause(when);
+            // The first letter on the line at the top, and where it is now. A
+            // pill at the top has no letter: opened, the words it holds start
+            // on its line; folded again, the pill does.
+            const anchor = reader.captureAnchor();
+            const where = () => {
+              if (anchor?.letter) {
+                const box = reader.letterBox(anchor.letter);
+                return box ? Math.round(box.top) : null;
+              }
+              const n = Number(anchor?.sentence);
+              const shown = [...reader.article.root.querySelectorAll(`.s[data-s="${n}"]`)].find(element => reader.shows(element));
+              if (shown) return Math.round(shown.getClientRects()[0].top);
+              const pill = reader.runs.find(run => run.hidden.some(sentence => sentence.n === n))?.pill;
+              const box = pill?.getClientRects()[0];
+              return box ? Math.round(box.top + parseFloat(getComputedStyle(pill).paddingTop)) : null;
+            };
+            const before = anchor?.letter ? where() : anchor ? Math.round(anchor.line) : null;
+            window.__posts.length = 0;
+            const opening = window.spine.command('toggleAll');
+            await pause(1200);
+            const opened = where();
+            const folding = window.spine.command('toggleAll');
+            await pause(1200);
+            const folded = where();
+            const posts = window.__posts;
+            window.__posts = [];
+            const kept = (() => {
+              reader.savePositionNow();
+              return window.__posts.find(post => post.type === 'position') ?? null;
+            })();
+            return {
+              what: anchor ? (anchor.sentence ? `s${anchor.sentence}` : anchor.element.localName) : 'nothing',
+              before,
+              opened,
+              folded,
+              opening,
+              folding,
+              end: posts.some(post => post.type === 'position' && post.ratio > 0.985),
+              finished: posts.some(post => post.type === 'meter' && post.finished),
+              saved: posts.some(post => post.type === 'position'),
+              kept: Boolean(kept),
+            };
+          },
+          { content, notes, insets, lens, n, when },
+        );
+        const near = y => y !== null && r.before !== null && Math.abs(y - r.before) <= 4;
+        const ok = r.opening === true && r.folding === false && near(r.opened) && near(r.folded) && !r.end && !r.finished && !r.saved && !r.kept;
+        results.push({
+          ok,
+          text: `${ok ? '✓' : '✗'} ${lens.padEnd(8)} all opened then folded ${when < 1000 ? 'in the first second' : 'after it'}, Continue reading at s${n}: ${r.what} at the top at y ${r.before}, then ${r.opened} opened and ${r.folded} folded${r.end ? ', the end saved' : ''}${r.finished ? ', the piece finished' : ''}${r.saved || r.kept ? ', a place saved she didn’t choose' : ''}`,
+        });
+      }
+    }
+  }
+  await page.close();
+  return results;
+}
+
+// A piece left in Read, opened in Outline: Outline puts its chapter's heading
+// at the top. Leaving from there without moving the page keeps the place she
+// had, and Read comes back to it: Spine saved the chapter's first sentence,
+// screens above (reader review of 5e31af1). And within one visit: she reads
+// to a place in Read, turns to Outline and leaves, and Read comes back there.
+async function lensOnly() {
+  const page = await reader();
+  const results = [];
+  for (const n of [150, 250, 330]) {
+    const r = await page.evaluate(
+      async ({ content, notes, insets, n, save }) => {
+        const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const open = (lens, position) =>
+          window.spine.command('open', { content, notes, settings: { lens, size: 19 }, access: { ready: false, consent: false }, insets, position });
+        const saving = new Function(`return (${save})`)();
+        const { reader } = window.spine;
+        const at = () => Math.round(reader.article.byId.get(`s${n}`).frags[0].getClientRects()[0].top);
+        // Continue reading in Outline, then leaving.
+        open('outline', { n, ratio: 0.5 });
+        await pause(1500);
+        const outline = saving();
+        // Within a visit: her own scroll to the sentence in Read, Outline, leaving.
+        open('read', null);
+        await pause(300);
+        window.scrollTo(0, scrollY + at() - (insets.top + 4));
+        await pause(300);
+        window.__posts.length = 0;
+        window.spine.command('lens', { lens: 'outline' });
+        await pause(1500);
+        const posts = window.__posts.filter(post => post.type === 'position');
+        const turned = posts.at(-1) ?? null;
+        const left = saving();
+        open('read', left ?? turned);
+        await pause(1500);
+        return { outline, turned: turned && { n: turned.n }, left, back: at() };
+      },
+      { content, notes, insets, n, save: save.toString() },
+    );
+    const ok = r.outline === null && r.turned?.n === n && r.left === null && r.back >= insets.top - 2 && r.back <= insets.top + 30;
+    results.push({
+      ok,
+      text: `${ok ? '✓' : '✗'} s${n}: left in Outline after Continue reading, saves ${r.outline ? `s${r.outline.n}` : 'nothing'}; read to in Read, turned to Outline and left, saves s${r.turned?.n ?? 'none'} on turning and ${r.left ? `s${r.left.n}` : 'nothing'} on leaving, and Read comes back with it at y ${r.back}`,
+    });
+  }
+  await page.close();
+  return results;
+}
+
 const all = (
-  await Promise.all([...[19, 21, 40].map(size), ...[19, 40].map(leaveAndReturn), ...[19, 21, 40].map(roundTrip), pieces(), early()])
+  await Promise.all([
+    ...[19, 21, 40].map(size),
+    ...[19, 40].map(leaveAndReturn),
+    ...[19, 21, 40].map(roundTrip),
+    pieces(),
+    early(),
+    ...[19, 40].map(inside),
+    ...[19, 40].map(pills),
+    latePicture(),
+    toggles(),
+    lensOnly(),
+  ])
 ).flat();
 await browser.close();
 for (const { text } of all) console.log(text);

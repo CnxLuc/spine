@@ -331,7 +331,7 @@ final class ReaderController: NSObject {
         case "position":
             guard let id = articleID else { return }
             let ratio = (body["ratio"] as? NSNumber)?.doubleValue ?? 0
-            Library.shared.savePosition(id, n: (body["n"] as? NSNumber)?.intValue, ratio: ratio)
+            Library.shared.savePosition(id, n: (body["n"] as? NSNumber)?.intValue, letter: (body["letter"] as? NSNumber)?.intValue, ratio: ratio)
         case "notes":
             guard let id = articleID, let notes = body["notes"] else { return }
             Library.shared.saveNotes(id, notes, supercut: (body["supercut"] as? NSNumber)?.intValue, outline: (body["outline"] as? NSNumber)?.intValue)

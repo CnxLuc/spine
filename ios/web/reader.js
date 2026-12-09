@@ -303,6 +303,7 @@ export class MobileReader {
   setAppearance(changes) {
     // Her change, from the app's sheet: no hold puts the page back after it.
     this.settling?.disconnect();
+    this.keepPlace();
     const anchor = this.article ? this.captureAnchor() : null;
     Object.assign(this.settings, changes);
     this.applyAppearance();
@@ -326,6 +327,7 @@ export class MobileReader {
   setLens(lens, { anchor = true, remember = true } = {}) {
     if (!LENSES.includes(lens)) lens = 'skim';
     if (remember) this.wantedLens = null;
+    if (anchor) this.keepPlace();
     const keep = anchor && this.article ? this.captureAnchor() : null;
     this.closeRuns();
     this.lens = lens;
@@ -390,13 +392,13 @@ export class MobileReader {
   // The sentence at the top of the screen, so changing how much shows never
   // loses your place. In the outline it can also be a section's heading, its
   // note, or the opening lines above the note, which let taps through.
-  captureAnchor() {
+  captureAnchor(from = this.insets.top + 24) {
     const docBox = this.article?.root.querySelector('.doc-body')?.getBoundingClientRect();
     if (!docBox) return null;
     // Near the start of a line, or else in the middle of the column: at large
     // sizes a list indents its text past the first.
     const xs = [docBox.left + Math.min(40, docBox.width / 3), docBox.left + docBox.width / 2];
-    for (let y = this.insets.top + 24; y < innerHeight * 0.6; y += 18) {
+    for (let y = from; y < innerHeight * 0.6; y += 18) {
       for (const x of xs) {
         // A pill's tap area reaches over the lines around it: through it, the
         // line there, and the pill only on its own line of words.
@@ -480,7 +482,9 @@ export class MobileReader {
   restoreAnchor(anchor) {
     const letter = anchor.letter && this.letterBox(anchor.letter);
     if (letter) return this.scrollBy(letter.top - anchor.letter.top);
-    const shown = element => this.shows(element);
+    // An open pill is a point the screen reader keeps, not words on the page:
+    // opening every pill kept it where it was, a line above its words.
+    const shown = element => this.shows(element) && !element.matches('.pill.open');
     const n = Number(anchor.sentence);
     const sentence = n ? this.article.byId.get(`s${n}`) : null;
     const section = this.article.sections.find(s => s.el === anchor.section);
@@ -969,47 +973,84 @@ export class MobileReader {
     this.updateMeter();
   }
 
-  // The sentence at the top, to come back to. Under a heading, the first
-  // sentence after it in its section: after a chapter chosen from the
-  // contents, its heading is at the top, and Spine came back by the share of
-  // the page instead, which Outline's folds change as they settle. Under a
+  // Her place at the top, to come back to: { n, letter }. Under a heading,
+  // the first sentence after it in its section: after a chapter chosen from
+  // the contents, its heading is at the top, and Spine came back by the share
+  // of the page instead, which Outline's folds change as they settle. Under a
   // note in Outline, which comes after its chapter's words, the chapter's
   // first. A picture or code at the top, or a subheading with no sentence
   // after it in its section, keeps the share.
-  topSentence() {
-    const anchor = this.captureAnchor();
+  topPlace() {
+    // From 14 points under the top buttons, not the 24 a change of lens reads
+    // from: Continue reading puts back the very line, and a whole line just
+    // under the buttons didn't count, so it came back under them. From much
+    // higher, the line above the one it puts 16 points down would count.
+    const anchor = this.captureAnchor(this.insets.top + 14);
     if (anchor?.sentence) return this.startingOn(anchor);
-    if (!anchor?.section || !anchor.element.matches('h2, h3, h4, .callout')) return null;
+    if (!anchor?.section || !anchor.element.matches('h2, h3, h4, .callout')) return { n: null };
     const spans = [...anchor.section.querySelectorAll('.s')];
     const next = spans.find(span => anchor.element.compareDocumentPosition(span) & Node.DOCUMENT_POSITION_FOLLOWING);
-    return Number((next ?? (anchor.element.matches('.callout') ? spans[0] : null))?.dataset.s) || null;
+    return { n: Number((next ?? (anchor.element.matches('.callout') ? spans[0] : null))?.dataset.s) || null };
   }
 
   // Of the line at the top, the sentence that starts on it, after the end of
-  // the one before, or else the one it is part of. Coming back puts a
-  // sentence's first line at the top: the sentence the line began with went
-  // back to its own start, lines above, at each Continue reading (reader
-  // review of b8ce9fe).
+  // the one before, or else the one it is part of, with how far into it the
+  // line starts, in letters. Coming back puts that line at the top: the
+  // sentence the line began with went back to its own start, lines above, at
+  // each Continue reading (reader review of b8ce9fe), and from inside a long
+  // sentence, screens above at large sizes (reader review of 5e31af1). A
+  // sentence a pill holds starts where the pill does: from the pill's line,
+  // the key sentence before it was saved, which starts higher up (reader
+  // review of 5e31af1).
   startingOn(anchor) {
     const n = Number(anchor.sentence);
     const sentence = this.article.byId.get(`s${n}`);
     const rect = [...anchor.element.getClientRects()].find(box => box.bottom > anchor.line + 1);
-    if (!sentence || !rect) return n;
+    if (!sentence || !rect) return { n };
     const inset = this.inset(anchor.element);
     const band = { top: rect.top + inset, bottom: rect.bottom - inset };
-    const where = fragment => {
-      const box = fragment?.getClientRects()[0];
-      if (!box || !this.shows(fragment, box)) return null;
-      return box.bottom <= band.top ? 'above' : box.top >= band.bottom ? 'below' : 'on';
+    const where = next => {
+      const shown = next.frags[0]?.getClientRects().length ? next.frags[0] : this.runs.find(run => run.hidden[0] === next)?.pill;
+      const box = shown?.getClientRects()[0];
+      if (!box || !this.shows(shown, box)) return null;
+      const pad = this.inset(shown);
+      return box.bottom - pad <= band.top ? 'above' : box.top + pad >= band.bottom ? 'below' : 'on';
     };
-    if (where(sentence.frags[0]) === 'on') return n;
+    if (where(sentence) === 'on') return { n };
     for (const next of sentence.block.sentences) {
       if (next.n <= n) continue;
-      const at = where(next.frags[0]);
-      if (at === 'on') return next.n;
+      const at = where(next);
+      if (at === 'on') return { n: next.n };
       if (at === 'below') break;
     }
-    return n;
+    const letter = this.letterIn(sentence, anchor.letter);
+    return letter > 0 ? { n, letter } : { n };
+  }
+
+  // How far into its sentence a letter is, in letters, if it is in it.
+  letterIn(sentence, letter) {
+    let count = 0;
+    for (const fragment of letter ? sentence.frags : []) {
+      const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node === letter.node) return count + letter.at;
+        count += node.length;
+      }
+    }
+    return undefined;
+  }
+
+  // The letter that far into a sentence.
+  letterAt(sentence, offset) {
+    let count = 0;
+    for (const fragment of sentence.frags) {
+      const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (offset < count + node.length) return { node, at: offset - count };
+        count += node.length;
+      }
+    }
+    return null;
   }
 
   savePositionSoon() {
@@ -1017,20 +1058,31 @@ export class MobileReader {
     this.positionTimer = setTimeout(() => this.savePositionNow(), 700);
   }
 
+  // Her place changes only when she moves the page. Where the reader put it,
+  // for Continue reading, a change of lens or size, or every section opened
+  // or folded, the place she had stays: a piece left in Read and opened in
+  // Outline saved its chapter's first sentence a second later, with no
+  // scroll from her, and the next Read came back screens above (reader
+  // review of 5e31af1). Nor is an end she didn't scroll to saved: the app
+  // marks a piece finished once a position passes the end.
   savePositionNow() {
     clearTimeout(this.positionTimer);
-    if (!this.article) return;
+    if (!this.article || this.placed) return;
     const max = document.scrollingElement.scrollHeight - innerHeight;
     const ratio = max > 0 ? Math.min(1, scrollY / max) : 0;
-    // The app marks a piece finished once a position passes the end.
-    if (this.placed && ratio > END) return;
-    native.post('position', { n: this.topSentence(), ratio });
+    native.post('position', { ...this.topPlace(), ratio });
   }
 
-  // The sentence that was at the top goes back just under the top bar, on the
+  // Her place, saved before the reader moves the page away from it.
+  keepPlace() {
+    if (!this.placed) this.savePositionNow();
+  }
+
+  // The line that was at the top goes back just under the top bar, on the
   // line the reader saves from, held as a change of lens holds it: Outline's
   // folds settle after this frame and moved it most of a screen down, under
-  // the chapter before (ComfortJourney). A section's first sentence comes
+  // the chapter before (ComfortJourney). That is the sentence's first line,
+  // or the line inside it where she left. A section's first sentence comes
   // back under its heading, where a jump from the contents puts it, if it
   // still shows there. Where this lens doesn't show the sentence, the pill
   // that holds it, or in Outline its chapter's heading. Without a sentence,
@@ -1040,15 +1092,20 @@ export class MobileReader {
   // and came back at the top (reader review of b8ce9fe).
   restorePosition(saved) {
     if (!saved || saved.ratio < 0.03 || saved.ratio > END) return;
+    // The reader is about to put the page back: the top isn't her place
+    // meanwhile, and a change of lens or size saved it over the one she had.
+    this.placed = true;
     requestAnimationFrame(() => {
-      const first = saved.n && this.article.byId.get(`s${saved.n}`)?.frags[0];
+      const sentence = saved.n ? this.article.byId.get(`s${saved.n}`) : null;
+      const first = sentence?.frags[0];
       if (!first && saved.ratio > 0.97) return;
+      const letter = first && saved.letter > 0 ? this.letterAt(sentence, saved.letter) : null;
       const section = first && this.article.sections.find(s => s.el === first.closest('.sec'));
-      const heading = section?.headingEl && section.el.querySelector('.s') === first && this.shows(section.headingEl) && this.roomUnder(section);
+      const heading = !letter && section?.headingEl && section.el.querySelector('.s') === first && this.shows(section.headingEl) && this.roomUnder(section);
       const element = heading ? section.headingEl : first;
       if (element) {
         const line = this.insets.top + 16;
-        const anchor = { sentence: String(saved.n), element, section: section?.el ?? null, offset: line, line };
+        const anchor = { sentence: String(saved.n), element, section: section?.el ?? null, offset: line, line, letter: letter && { ...letter, top: line } };
         this.restoreAnchor(anchor);
         this.settle(anchor);
       } else window.scrollTo(0, saved.ratio * (document.scrollingElement.scrollHeight - innerHeight));
@@ -1059,11 +1116,21 @@ export class MobileReader {
 
   // Whether a section's first words still show above the lens bar with its
   // heading at the top. A long heading at a large size, or a picture under
-  // it, pushed them under the bar (reader review of b8ce9fe).
+  // it, pushed them under the bar (reader review of b8ce9fe). A picture whose
+  // page gives no size takes no room until it comes, and then did (reader
+  // review of 5e31af1).
   roomUnder(section) {
     const words = [...section.body.querySelectorAll('.s, .pill')].find(element => this.shows(element));
     const line = words?.getClientRects()[0];
-    return Boolean(line) && this.insets.top + 16 + line.bottom - section.headingEl.getBoundingClientRect().top <= innerHeight - this.insets.bottom;
+    const coming = img =>
+      !img.complete &&
+      !(Number(img.getAttribute('width')) > 0 && Number(img.getAttribute('height')) > 0) &&
+      words.compareDocumentPosition(img) & Node.DOCUMENT_POSITION_PRECEDING;
+    return (
+      Boolean(line) &&
+      ![...section.el.querySelectorAll('img')].some(coming) &&
+      this.insets.top + 16 + line.bottom - section.headingEl.getBoundingClientRect().top <= innerHeight - this.insets.bottom
+    );
   }
 
   /* Taps */
@@ -1085,22 +1152,32 @@ export class MobileReader {
     native.post('haptic', { style: opening ? 'light' : 'soft' });
   }
 
+  // Every pill or section opened, or folded, with her place kept at the top
+  // as a change of lens keeps it. In Outline the page shrank as the folds
+  // opened and took her to another chapter, and folding them all from the
+  // middle took her to the end and finished the piece (reader review of
+  // 5e31af1).
   toggleAll() {
-    if (!this.article) return null;
+    if (!this.article || !['supercut', 'outline'].includes(this.lens)) return null;
+    this.keepPlace();
+    const keep = this.captureAnchor();
+    let opening;
     if (this.lens === 'supercut') {
       const parts = [...this.article.root.querySelectorAll('.h, .hb')];
-      const opening = parts.some(part => !part.classList.contains('open'));
+      opening = parts.some(part => !part.classList.contains('open'));
       for (const element of this.article.root.querySelectorAll('.h, .hb, .pill')) element.classList.toggle('open', opening);
-      return opening;
-    }
-    if (this.lens === 'outline') {
+    } else {
       const foldable = this.article.sections.filter(s => this.outline.summaries.has(s.index));
-      const allOpen = foldable.every(s => s.el.classList.contains('open'));
-      if (allOpen) this.outline.foldAll();
-      else this.outline.openAll();
-      return !allOpen;
+      opening = !foldable.every(s => s.el.classList.contains('open'));
+      if (opening) this.outline.openAll();
+      else this.outline.foldAll();
     }
-    return null;
+    this.quiet();
+    if (keep) {
+      this.restoreAnchor(keep);
+      this.settle(keep);
+    }
+    return opening;
   }
 
   onClick(event) {
@@ -1269,6 +1346,8 @@ export class MobileReader {
     const section = block.closest('.back-matter');
     if (section && this.lens === 'outline') section.classList.add('open');
     const top = block.getBoundingClientRect().top + scrollY - this.insets.top - 24;
+    // The person chose where to go: her place, to keep.
+    this.placed = false;
     this.moveTo(top);
     block.animate(
       [{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' }, { backgroundColor: 'transparent' }],

@@ -300,6 +300,21 @@ final class LibraryTests: XCTestCase {
         XCTAssertFalse(preview.isFinished)
     }
 
+    /// The place inside a long sentence is kept with it: coming back to the
+    /// sentence alone put its first line at the top, screens above where she
+    /// left at large sizes (reader review of 5e31af1). A place at the start
+    /// of a sentence keeps no letter.
+    func testThePlaceInsideASentenceIsKept() {
+        let id = "place-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(at: AppGroup.library.appendingPathComponent(id, isDirectory: true)) }
+        Library.shared.savePosition(id, n: 311, letter: 1460, ratio: 0.42)
+        XCTAssertEqual(Library.shared.position(id)?["n"] as? Int, 311)
+        XCTAssertEqual(Library.shared.position(id)?["letter"] as? Int, 1460)
+        Library.shared.savePosition(id, n: 312, letter: nil, ratio: 0.43)
+        XCTAssertEqual(Library.shared.position(id)?["n"] as? Int, 312)
+        XCTAssertNil(Library.shared.position(id)?["letter"])
+    }
+
     /// Once only previews read as far as they go are left, the library says
     /// everything has been read. It said “Nothing to read yet.”, as if
     /// something were on its way (skeptic review of 3bcb500). It says as far

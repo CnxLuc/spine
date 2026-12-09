@@ -310,9 +310,12 @@ final class Library {
         read(id, "position.json").flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 
-    func savePosition(_ id: String, n: Int?, ratio: Double) {
+    /// The sentence at the top, and how far into it the line there starts,
+    /// in letters: inside a long sentence, its first line was screens above.
+    func savePosition(_ id: String, n: Int?, letter: Int? = nil, ratio: Double) {
         var position: [String: Any] = ["ratio": ratio, "at": Date().timeIntervalSince1970]
         if let n { position["n"] = n }
+        if n != nil, let letter, letter > 0 { position["letter"] = letter }
         if let data = try? JSONSerialization.data(withJSONObject: position) { try? write(data, id, "position.json") }
         update(id) { $0.read(to: ratio) }
     }
