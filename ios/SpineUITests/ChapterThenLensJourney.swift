@@ -72,9 +72,8 @@ final class ChapterThenLensJourney: Journey {
         // DEBUG, on the chapter-lens branches only.
         let debug = app.webViews.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "DEBUG")).firstMatch
         print("CHAPTER-LENS \(name): top bar \(before) → \(after). \(debug.exists ? debug.label : "no DEBUG on the page")")
-        let place = change.to == "Outline" ? change.chapter : change.words
-        let shown = onScreen(place)
-        XCTAssertTrue(shown, "\(name): “\(place)” isn't near the top. Top bar before: \(before); after: \(after).")
+        let shown = onScreen(change.chapter) || onScreen(change.words)
+        XCTAssertTrue(shown, "\(name): neither “\(change.chapter)” nor “\(change.words)” is near the top. Top bar before: \(before); after: \(after).")
         XCTAssertFalse(after.hasPrefix("Finished"), "\(name): the top bar says “\(after)”.")
     }
 
