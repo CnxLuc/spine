@@ -32,6 +32,13 @@
 // her line on the screen. Open all tells VoiceOver the pills are open
 // (reader review of 4c60ed3).
 //
+// Read again in Supercut keeps her line and her place, whether the new notes
+// fold the page, Stop puts the old ones back or the read fails, with WebKit's
+// own anchoring and without, as on iOS 26. Nothing she saved is posted over
+// after a tap on Up next. A late picture puts her line back where Continue
+// reading puts it, not anywhere above the lens bar (reader review of
+// 4c6cf85).
+//
 //   node ios/web/build.mjs --dev && node ios/web/test/continue-reading.mjs
 import { webkit } from 'playwright';
 import { readFile } from 'node:fs/promises';
@@ -134,6 +141,8 @@ function save() {
 // Comparing sentences alone passed a place that came back a line lower in
 // the same sentence (reader review of 4c60ed3).
 const same = (a, b) => Boolean(a?.n) && a.n === b?.n && (a.letter ?? 0) === (b.letter ?? 0);
+// A place, as the lines below name it.
+const spot = place => (place?.n ? `s${place.n}${place.letter ? ` letter ${place.letter}` : ''}` : 'none');
 
 // What leaving saves once she has moved the page a point.
 async function moved() {
@@ -740,10 +749,14 @@ async function latePicture() {
         { content: found, insets, size, saved: left.saved, n: left.n, delay },
       );
       await second.close();
-      const ok = left.saved?.n === left.n && back.picture > 0 && back.top >= insets.top - 2 && back.bottom <= back.floor;
+      // Where Continue reading puts the line: anywhere above the lens bar
+      // passed a line a picture's height down, under 630 points tall (reader
+      // review of 4c6cf85).
+      const want = insets.top + 16;
+      const ok = left.saved?.n === left.n && back.picture > 0 && Math.abs(back.top - want) <= 3;
       results.push({
         ok,
-        text: `${ok ? '✓' : '✗'} size ${size} read     a picture under the heading ${sized ? 'with' : 'without'} its size in the page, coming ${delay} ms late in a new web view: the sentence she left at the top comes back at y ${back.top}-${back.bottom}${back.bottom <= back.floor ? '' : `, past the lens bar at ${back.floor}`} (saved s${left.saved?.n ?? 'none'}, picture ${back.picture} points tall)`,
+        text: `${ok ? '✓' : '✗'} size ${size} read     a picture under the heading ${sized ? 'with' : 'without'} its size in the page, coming ${delay} ms late in a new web view: the sentence she left at the top comes back at y ${back.top}-${back.bottom}${Math.abs(back.top - want) <= 3 ? '' : `, not at ${want}`}${back.bottom <= back.floor ? '' : `, past the lens bar at ${back.floor}`} (saved s${left.saved?.n ?? 'none'}, picture ${back.picture} points tall)`,
       });
     }
   }
@@ -1055,15 +1068,15 @@ async function liveNotes() {
         window.spine.command('save');
         window.spine.command('close');
         const saved = window.__posts.filter(post => post.type === 'position').at(-1);
-        return { stopped, folded, saved: saved ? { n: saved.n, ratio: saved.ratio } : null };
+        return { stopped, folded, saved: saved ? { n: saved.n, ratio: saved.ratio, ...(saved.letter ? { letter: saved.letter } : {}) } : null };
       },
       { content, insets, share, parts, reply },
     );
     await page.close();
-    const ok = !r.error && r.folded > 0 && r.saved?.n === r.stopped.n;
+    const ok = !r.error && r.folded > 0 && same(r.saved, r.stopped);
     results.push({
       ok,
-      text: `${ok ? '✓' : '✗'} size 19 supercut notes that fold the page 300 ms after she stopped ${Math.round(share * 100)}% down: she stopped at s${r.stopped?.n ?? 'none'}, leaving saved ${r.saved ? `s${r.saved.n}` : 'nothing'}${r.folded ? '' : ', and nothing folded'}${r.error ? `: ${r.error}` : ''}`,
+      text: `${ok ? '✓' : '✗'} size 19 supercut notes that fold the page 300 ms after she stopped ${Math.round(share * 100)}% down: she stopped at ${spot(r.stopped)}, leaving saved ${r.saved ? spot(r.saved) : 'nothing'}${r.folded ? '' : ', and nothing folded'}${r.error ? `: ${r.error}` : ''}`,
     });
   }
   return results;
@@ -1131,6 +1144,115 @@ async function emojiStart() {
   return results;
 }
 
+// Read again from the notes sheet, in Supercut: the page opens its folds for
+// the new read, and the new notes fold it again, or Stop or a failed read
+// puts the old ones back. Nothing held her line as the folds opened: in a
+// web view that doesn't keep what shows in place, as on iOS 26, she was a
+// quarter of the piece back, and the fold saved that place as hers (reader
+// review of 4c6cf85). With WebKit's own anchoring on and off.
+async function readAgain(ending) {
+  const reply = JSON.stringify({ keySentences: notes.notes.keySentences, collapseFolds: notes.notes.collapseFolds, sections: [], chapters: notes.notes.chapters });
+  const folds = reply.indexOf(']', reply.indexOf('"collapseFolds"')) + 1;
+  const results = [];
+  for (const anchoring of [false, true]) {
+    for (const share of [0.3, 0.5, 0.7]) {
+      const page = await reader();
+      if (!anchoring) await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' });
+      const r = await page.evaluate(
+        async ({ content, notes, insets, share, ending, reply, folds }) => {
+          const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+          const { reader } = window.spine;
+          const place = post => post && { n: post.n, ratio: post.ratio, ...(post.letter ? { letter: post.letter } : {}) };
+          window.spine.command('open', { content, notes, settings: { lens: 'supercut', size: 19 }, access: { ready: true, consent: true }, insets, position: null });
+          await pause(800);
+          // She scrolls down by her own hand, stops, and her stop is saved.
+          const to = (document.scrollingElement.scrollHeight - innerHeight) * share;
+          for (let k = 1; k <= 8; k++) {
+            window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+            window.scrollTo(0, Math.round((to * k) / 8));
+            await pause(40);
+          }
+          await pause(1200);
+          const stopped = reader.topPlace();
+          window.spine.command('read', { force: true });
+          await pause(300);
+          const opened = reader.topPlace();
+          const ask = window.__posts.find(post => post.type === 'ask' && post.kind === 'notes');
+          if (!ask) return { error: 'the reader asked for no notes' };
+          if (ending === 'notes') {
+            window.spineNative.deliver(ask.id, { type: 'delta', text: reply.slice(0, folds) });
+            await pause(600);
+            window.spineNative.deliver(ask.id, { type: 'delta', text: reply.slice(folds) });
+            window.spineNative.deliver(ask.id, { type: 'done', text: reply, model: 'check' });
+          } else if (ending === 'stop') window.spine.command('stop');
+          else window.spineNative.deliver(ask.id, { type: 'error', code: 'chatgpt-plan', message: 'ChatGPT Free can’t be used in other apps.' });
+          await pause(800);
+          const after = reader.topPlace();
+          const folded = reader.runs.length;
+          // She leaves, as the app's Back button has her. The app keeps the
+          // last place posted.
+          window.spine.command('save');
+          window.spine.command('close');
+          return { stopped, opened, after, folded, kept: place(window.__posts.filter(post => post.type === 'position').at(-1)) };
+        },
+        { content, notes, insets, share, ending, reply, folds },
+      );
+      await page.close();
+      const ok = !r.error && r.folded > 0 && same(r.kept, r.stopped) && same(r.opened, r.stopped) && same(r.after, r.stopped);
+      const done = { notes: 'the new notes folded it', stop: 'Stop put the notes back', error: 'a failed read put the notes back' }[ending];
+      results.push({
+        ok,
+        text: `${ok ? '✓' : '✗'} size 19 supercut Read again ${Math.round(share * 100)}% down, ${anchoring ? 'with' : 'without'} WebKit's anchoring, and ${done}: she stopped at ${spot(r.stopped)}, the page opened at ${spot(r.opened)} and came back to ${spot(r.after)}, the app keeps ${spot(r.kept)}${r.folded ? '' : ', and nothing folded'}${r.error ? `: ${r.error}` : ''}`,
+      });
+    }
+  }
+  return results;
+}
+
+// Up next sits past the end, and a tap on it reads the piece to its end, as
+// the app saves it. Her place, posted after the tap as the reader closed,
+// undid that whenever she had scrolled to the card herself, short of the end
+// on a short piece (app review of 4c6cf85).
+async function upNext() {
+  const results = [];
+  const page = await reader();
+  const found = await page.evaluate(args => window.spine.command('extract', args), { html: piece({ headings: short }), url: 'https://harbour.example/keepers-questions' });
+  for (const size of [19, 40]) {
+    const r = await page.evaluate(
+      async ({ content, insets, size }) => {
+        const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const { reader } = window.spine;
+        window.spine.command('open', { content, settings: { lens: 'read', size, autoRead: false }, access: {}, insets, position: null });
+        window.spine.command('upNext', { title: 'The lamp room', source: 'Harbour Notes · 6 min' });
+        await pause(300);
+        const card = reader.article.root.querySelector('.up-next');
+        // She scrolls down by her own hand until the whole card shows.
+        const to = scrollY + card.getBoundingClientRect().bottom - (innerHeight - insets.bottom) + 8;
+        for (let k = 1; k <= 8; k++) {
+          window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+          window.scrollTo(0, Math.round((to * k) / 8));
+          await pause(40);
+        }
+        await pause(1200);
+        const share = scrollY / (document.scrollingElement.scrollHeight - innerHeight);
+        window.__posts.length = 0;
+        card.click();
+        window.spine.command('save');
+        window.spine.command('close');
+        return { share, posts: window.__posts.map(post => post.type).filter(type => type === 'next' || type === 'position') };
+      },
+      { content: found, insets, size },
+    );
+    const ok = r.posts.join() === 'next';
+    results.push({
+      ok,
+      text: `${ok ? '✓' : '✗'} size ${size} read     Up next, tapped once she scrolled to it herself ${(r.share * 100).toFixed(1)}% down: the reader posts ${r.posts.join(', then ') || 'nothing'}`,
+    });
+  }
+  await page.close();
+  return results;
+}
+
 const all = (
   await Promise.all([
     ...[19, 21, 40].map(size),
@@ -1148,6 +1270,8 @@ const all = (
     ...[19, 40].map(rightToLeft),
     liveNotes(),
     emojiStart(),
+    ...['notes', 'stop', 'error'].map(readAgain),
+    upNext(),
   ])
 ).flat();
 await browser.close();

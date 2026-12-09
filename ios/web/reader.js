@@ -190,6 +190,7 @@ export class MobileReader {
     this.readToEnd = false;
     this.finished = false;
     this.section = null;
+    this.leaving = false;
   }
 
   /* Opening and closing an article */
@@ -761,6 +762,14 @@ export class MobileReader {
     this.analysis?.cancel();
     const shown = this.notes && this.keys.size ? { notes: this.notes, saved: this.savedNotes, bridges: this.bridges, summaries: new Map(this.outline.summaries) } : null;
     if (force && this.access.ready && this.access.consent) {
+      // Her line stays at the top as the folds open, held as a change of lens
+      // holds it. Nothing held it: on an iPhone that doesn't keep what shows
+      // in place, the page grew under her and showed a quarter of the piece
+      // further back, and when the new notes folded it, or Stop put the old
+      // ones back, that place was saved as hers (reader review of 4c6cf85).
+      const folded = this.lens === 'supercut' || this.lens === 'outline';
+      if (folded) this.keepPlace();
+      const anchor = folded ? this.captureAnchor() : null;
       clearRuns(this.runs, this.article.root);
       this.runs = [];
       this.runKeys = null;
@@ -770,6 +779,11 @@ export class MobileReader {
       for (const section of this.article.sections) section.el.classList.remove('foldable', 'open');
       this.outline.hide();
       this.savedNotes = null;
+      if (folded) this.quiet();
+      if (anchor) {
+        this.restoreAnchor(anchor);
+        this.settle(anchor);
+      }
     }
     const analysis = (this.analysis = new Analysis(this));
     analysis.cleared = shown;
@@ -1094,7 +1108,7 @@ export class MobileReader {
   // marks a piece finished once a position passes the end.
   savePositionNow() {
     clearTimeout(this.positionTimer);
-    if (!this.article || this.placed) return;
+    if (!this.article || this.placed || this.leaving) return;
     const max = document.scrollingElement.scrollHeight - innerHeight;
     const ratio = max > 0 ? Math.min(1, scrollY / max) : 0;
     native.post('position', { ...this.topPlace(), ratio });
@@ -1145,9 +1159,10 @@ export class MobileReader {
   // heading at the top. A long heading at a large size, or a picture under
   // it, pushed them under the bar (reader review of b8ce9fe). A picture whose
   // page gives no size takes no room until it comes, and then did (reader
-  // review of 5e31af1). An emoji or icon in the words is set a line high
-  // before it comes, and kept the heading away for nothing (reader review of
-  // 4c60ed3).
+  // review of 5e31af1). An emoji or icon in the words only takes less room
+  // once it comes: until then WebKit sets it wider, and its line can wrap
+  // longer. Waiting for it kept the heading away for nothing (reader review
+  // of 4c60ed3).
   roomUnder(section) {
     const words = [...section.body.querySelectorAll('.s, .pill')].find(element => this.shows(element));
     const line = words?.getClientRects()[0];
@@ -1406,7 +1421,15 @@ export class MobileReader {
     meta.className = 'up-next-meta';
     meta.textContent = [next.source, next.minutes ? `${next.minutes} min` : ''].filter(Boolean).join(' · ');
     card.append(label, title, meta);
-    card.addEventListener('click', () => native.post('next'));
+    // Up next sits past the end: the app reads the piece to its end on the
+    // tap, and nothing saved after that moves her back. Her place, posted as
+    // the reader closed, undid it whenever she had scrolled to the card
+    // herself (app review of 4c6cf85).
+    card.addEventListener('click', () => {
+      clearTimeout(this.positionTimer);
+      this.leaving = true;
+      native.post('next');
+    });
     this.article.root.querySelector('.doc-foot')?.append(card);
   }
 
