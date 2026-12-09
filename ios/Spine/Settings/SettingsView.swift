@@ -110,7 +110,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Reading")
                 } footer: {
-                    Text(sending)
+                    if let sending { Text(sending) }
                 }
 
                 Section("Reading ideas") {
@@ -189,9 +189,10 @@ struct SettingsView: View {
         .chatGPTWelcome(over: .settings, palette: palette)
     }
 
-    /// Whether the articles you open go to ChatGPT, in one sentence.
-    private var sending: String {
-        if !account.signedIn { return "Nothing goes to ChatGPT until you sign in." }
+    /// Whether the articles you open go to ChatGPT, in one sentence. Signed
+    /// out, the sign-in card already says what will go once you sign in.
+    private var sending: String? {
+        if !account.signedIn { return nil }
         if account.planRefused { return "Spine sends nothing to ChatGPT while your plan can’t be used." }
         if !consent { return "Spine sends nothing to ChatGPT. It asks before it reads an article." }
         return settings.autoRead

@@ -273,20 +273,59 @@ final class LibraryTests: XCTestCase {
     /// everything has been read. It said “Nothing to read yet.”, as if
     /// something were on its way (skeptic review of 3bcb500). It says as far
     /// as the previews go, as they still stand under To read: “All read”
-    /// alone sat over a list of two (LibraryJourney).
+    /// alone sat over a list of two (LibraryJourney). One preview is “the
+    /// preview” (code review of 326e204).
     func testAListOfPreviewsReadToTheirEndIsAllRead() throws {
-        let allRead = "All read, as far as the previews go. Share an article to Spine to add it."
+        let one = "All read, as far as the preview goes. Share an article to Spine to add it."
+        let several = "All read, as far as the previews go. Share an article to Spine to add it."
         var preview = ArticleRecord.placeholder(for: URL(string: "https://www.lemonde.fr/economie/article/data-centers")!, title: nil)
         preview.fill(from: try content(#"{"html":"<p>Le début.</p>","words":238,"meta":{"title":"Data centers","preview":true}}"#))
         preview.read(to: 1)
-        XCTAssertEqual(LibraryView.summary([preview]), allRead)
+        XCTAssertEqual(LibraryView.summary([preview]), one)
+        var another = ArticleRecord.placeholder(for: URL(string: "https://www.noahpinion.blog/p/a-paid-post")!, title: nil)
+        another.fill(from: try content(#"{"html":"<p>The start.</p>","words":476,"meta":{"title":"A paid post","preview":true}}"#))
+        another.read(to: 1)
+        XCTAssertEqual(LibraryView.summary([preview, another]), several)
         // The links Spine couldn't open aren't pieces to read.
         var failed = ArticleRecord.placeholder(for: URL(string: "http://127.0.0.1:9/essay")!, title: nil)
         failed.state = .failed
-        XCTAssertEqual(LibraryView.summary([preview, failed]), allRead)
+        XCTAssertEqual(LibraryView.summary([preview, failed]), one)
         // With nothing read, those alone are nothing to read yet.
         XCTAssertEqual(LibraryView.summary([failed]), "Nothing to read yet.")
         XCTAssertEqual(LibraryView.summary([]), "All read. Share an article to Spine to add it.")
+        // A read preview Spine is finding again, or couldn't find again, isn't
+        // one Spine has: it counts as neither.
+        var finding = preview
+        finding.state = .finding
+        XCTAssertEqual(LibraryView.summary([finding]), "Nothing to read yet.")
+        XCTAssertEqual(LibraryView.summary([finding, another]), one)
+        var lost = preview
+        lost.state = .failed
+        XCTAssertEqual(LibraryView.summary([lost]), "Nothing to read yet.")
+    }
+
+    /// To read keeps previews read as far as they go below the pieces still
+    /// to read. Reading one to its end put it at the top, above them
+    /// (LibraryJourney, final round).
+    func testReadPreviewsComeAfterThePiecesStillToRead() throws {
+        let start = Date(timeIntervalSinceReferenceDate: 818_396_517.25)
+        var older = ArticleRecord.placeholder(for: URL(string: "https://example.com/older")!, title: "Older")
+        older.state = .ready
+        older.addedAt = start
+        var newer = ArticleRecord.placeholder(for: URL(string: "https://example.com/newer")!, title: "Newer")
+        newer.state = .ready
+        newer.addedAt = start.addingTimeInterval(60)
+        var preview = ArticleRecord.placeholder(for: URL(string: "https://www.lemonde.fr/economie/article/data-centers")!, title: nil)
+        preview.fill(from: try content(#"{"html":"<p>Le début.</p>","words":238,"meta":{"title":"Data centers","preview":true}}"#))
+        preview.addedAt = start.addingTimeInterval(30)
+        // Opened last: the newest activity of all.
+        preview.openedAt = start.addingTimeInterval(120)
+        preview.read(to: 0.5)
+        let order = { Library.unreadFirst(Library.newestFirst([older, preview, newer])).map(\.url.absoluteString) }
+        // Under way, it stays where its activity puts it.
+        XCTAssertEqual(order(), [preview, newer, older].map(\.url.absoluteString))
+        preview.read(to: 1)
+        XCTAssertEqual(order(), [newer, older, preview].map(\.url.absoluteString))
     }
 
     /// A finished row has no bar. A preview read to its end and then marked
@@ -321,6 +360,19 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(ReaderView.timeLeft(Meter(fraction: 0.4, left: 1, finished: false), preview: true).shown, "1 min left")
         XCTAssertEqual(ReaderView.timeLeft(Meter(fraction: 0.4, left: 3, finished: false), preview: false).spoken, "3 minutes left")
         XCTAssertEqual(ReaderView.timeLeft(Meter(fraction: 1, left: 0, finished: true), preview: false).shown, "Finished")
+    }
+
+    /// Short of the end, under a minute left is 1 minute, as on the
+    /// library's cards. A 3-minute Outline said “0 min left” with a chapter
+    /// still below (final journeys, 54b1ee7).
+    func testTheTopBarNeverSaysNoMinutesLeftBeforeTheEnd() {
+        let nearly = Meter(fraction: 0.9, left: 0, finished: false)
+        XCTAssertEqual(ReaderView.timeLeft(nearly, preview: false).shown, "1 min left")
+        XCTAssertEqual(ReaderView.timeLeft(nearly, preview: false).spoken, "1 minute left")
+        XCTAssertEqual(ReaderView.timeLeft(nearly, preview: true).shown, "1 min left")
+        // At the end, as before.
+        XCTAssertEqual(ReaderView.timeLeft(Meter(fraction: 1, left: 0, finished: true), preview: false).shown, "Finished")
+        XCTAssertEqual(ReaderView.timeLeft(Meter(fraction: 0.99, left: 0, finished: false), preview: true).shown, "End of preview")
     }
 
     /// Up next gives the time left of a piece already begun, as the library's

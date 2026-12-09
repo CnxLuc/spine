@@ -228,11 +228,14 @@ struct ReaderView: View {
     }
 
     /// How long is left, as the top bar shows it and VoiceOver says it. The
-    /// end of a preview isn't the end of the piece, nor “0 min left”.
+    /// end of a preview isn't the end of the piece, nor “0 min left”. Short of
+    /// the end, under a minute is 1 minute, as on the library's cards: a
+    /// 3-minute Outline said “0 min left” with a chapter still below.
     static func timeLeft(_ meter: Meter, preview: Bool) -> (shown: String, spoken: String) {
         if meter.finished { return ("Finished", "Finished") }
         if preview, meter.fraction > 0.985 { return ("End of preview", "End of preview") }
-        return ("\(meter.left) min left", "\(Minutes.spoken(meter.left)) left")
+        let left = max(1, meter.left)
+        return ("\(left) min left", "\(Minutes.spoken(left)) left")
     }
 
     private var moreMenu: some View {

@@ -136,6 +136,26 @@ final class ReaderSettings {
         store.set(value, forKey: key)
     }
 
+    /// Back to a new install's settings, with nothing saved, so the size
+    /// follows the phone's text size again. For tests that start from nothing.
+    func reset() {
+        theme = .auto
+        font = .newsreader
+        size = Self.defaultSize()
+        width = .medium
+        leading = .normal
+        lens = .skim
+        emphasis = true
+        bridges = true
+        regroup = true
+        cards = false
+        autoRead = true
+        minWords = 500
+        for key in ["theme", "font", "size", "width", "leading", "lens", "emphasis", "bridges", "regroup", "cards", "autoRead", "minWords"] {
+            store.removeObject(forKey: key)
+        }
+    }
+
     func palette(_ scheme: ColorScheme) -> Palette { theme.resolved(scheme).palette }
 
     /// What the reader in the web view needs to lay out the page.

@@ -29,7 +29,10 @@ final class Library {
 
     // MARK: Lists
 
-    var reading: [ArticleRecord] { sorted.filter { !$0.isFinished } }
+    /// Newest activity first, with previews read as far as they go after the
+    /// rest: reading one to its end put it at the top of To read, above the
+    /// pieces still to read (LibraryJourney).
+    var reading: [ArticleRecord] { Self.unreadFirst(sorted.filter { !$0.isFinished }) }
     var finished: [ArticleRecord] { sorted.filter(\.isFinished).sorted { ($0.finishedAt ?? .distantPast) > ($1.finishedAt ?? .distantPast) } }
 
     /// The piece to pick up again: the one opened most recently that's partly read.
@@ -46,6 +49,11 @@ final class Library {
     static func newestFirst(_ records: [ArticleRecord]) -> [ArticleRecord] {
         func activity(_ record: ArticleRecord) -> Date { max(record.addedAt, record.openedAt ?? .distantPast) }
         return records.sorted { activity($0) > activity($1) }
+    }
+
+    /// The same order, with previews read as far as they go moved to the end.
+    static func unreadFirst(_ records: [ArticleRecord]) -> [ArticleRecord] {
+        records.filter { !$0.previewRead } + records.filter(\.previewRead)
     }
 
     func record(_ id: String) -> ArticleRecord? {

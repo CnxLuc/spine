@@ -145,8 +145,11 @@ struct LibraryView: View {
         let readable = reading.filter { $0.state != .failed && !$0.previewRead }
         let started = readable.filter(\.inProgress).count
         if readable.isEmpty {
-            if reading.contains(where: \.previewRead) {
-                return "All read, as far as the previews go. Share an article to Spine to add it."
+            // Previews Spine has, not one it is finding again or couldn't.
+            switch reading.filter({ $0.previewRead && $0.state == .ready }).count {
+            case 0: break
+            case 1: return "All read, as far as the preview goes. Share an article to Spine to add it."
+            default: return "All read, as far as the previews go. Share an article to Spine to add it."
             }
             return reading.isEmpty ? "All read. Share an article to Spine to add it." : "Nothing to read yet."
         }

@@ -118,6 +118,9 @@ enum Debug {
             Library.shared.erase()
             Keychain.delete("record")
             for key in ["onboarded", "consent", "chatgptWelcomed", "onboardLater"] { AppGroup.defaults.removeObject(forKey: key) }
+            // The look too: a journey that left Night, size 21 and Supercut
+            // behind gave every later one its look (final journeys, 54b1ee7).
+            ReaderSettings.shared.reset()
         }
         if let onboarded = defaults.object(forKey: "SpineOnboarded") as? String {
             AppGroup.defaults.set(onboarded == "YES" || onboarded == "1", forKey: "onboarded")
