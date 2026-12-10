@@ -168,9 +168,11 @@ jobs:
           BETA_CONTACT_LAST_NAME: ${{ secrets.BETA_CONTACT_LAST_NAME }}
           BETA_CONTACT_EMAIL: ${{ secrets.BETA_CONTACT_EMAIL }}
           BETA_CONTACT_PHONE: ${{ secrets.BETA_CONTACT_PHONE }}
+          DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
+          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
         run: |
           missing=""
-          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 BETA_CONTACT_FIRST_NAME BETA_CONTACT_LAST_NAME BETA_CONTACT_EMAIL BETA_CONTACT_PHONE; do
+          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 BETA_CONTACT_FIRST_NAME BETA_CONTACT_LAST_NAME BETA_CONTACT_EMAIL BETA_CONTACT_PHONE DIST_CERT_P12 DIST_CERT_PASSWORD; do
             [ -n "${!name}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
@@ -195,6 +197,25 @@ jobs:
           fi
           echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
           echo "BUILD=$(ios/tools/build-number.sh)" >> "$GITHUB_ENV"
+      # Xcode's cloud signing wrote the é of the team's name in a form App
+      # Store Connect then refused (ITMS-90035, 10 December 2026). With its own
+      # Apple Distribution certificate in a keychain, Xcode signs with that.
+      - name: Put the distribution certificate in a keychain
+        env:
+          DIST_CERT_P12: ${{ secrets.DIST_CERT_P12 }}
+          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/spine.keychain-db"
+          password="$(openssl rand -hex 16)"
+          printf '%s' "$DIST_CERT_P12" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/dist.p12" -k "$keychain" -P "$DIST_CERT_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/dist.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$keychain"
       - name: Archive Spine for the App Store
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -223,11 +244,27 @@ jobs:
           set -o pipefail
           cp ios/tools/ExportOptions.plist build/ExportOptions.plist
           plutil -replace teamID -string "$APPLE_TEAM_ID" build/ExportOptions.plist
-          xcodebuild -exportArchive \
-            -archivePath build/Spine.xcarchive -exportPath build/export \
-            -exportOptionsPlist build/ExportOptions.plist \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+          export_to() {
+            plutil -replace destination -string "$1" build/ExportOptions.plist
+            xcodebuild -exportArchive \
+              -archivePath build/Spine.xcarchive -exportPath "build/$1" \
+              -exportOptionsPlist build/ExportOptions.plist \
+              -allowProvisioningUpdates \
+              -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+              2>&1
+          }
+          # First into a folder, to check the signatures as App Store Connect will.
+          export_to export | tee build/export.log | { grep -E "error:|\*\* EXPORT (SUCCEEDED|FAILED)" || true; }
+          rm -rf build/ipa && ditto -x -k build/export/Spine.ipa build/ipa
+          for code in build/ipa/Payload/Spine.app/PlugIns/SpineShare.appex build/ipa/Payload/Spine.app; do
+            codesign -dvv "$code" 2>&1 | grep -E "^(Identifier|Authority)=" || true
+            if ! codesign --verify --strict --verbose=2 "$code"; then
+              codesign -d -r- "$code" 2>&1 | grep designated || true
+              echo "::error title=Spine is not properly signed::${code#build/ipa/Payload/} does not satisfy its own designated requirement, so App Store Connect would refuse it (ITMS-90035)."
+              exit 1
+            fi
+          done
+          export_to upload \
             | tee build/upload.log \
             | { grep -E "error:|[Uu]pload|\*\* EXPORT (SUCCEEDED|FAILED)" || true; }
       - name: Set up TestFlight
@@ -239,9 +276,11 @@ jobs:
           BETA_CONTACT_EMAIL: ${{ secrets.BETA_CONTACT_EMAIL }}
           BETA_CONTACT_PHONE: ${{ secrets.BETA_CONTACT_PHONE }}
         run: node ios/tools/asc.mjs testflight --build "$BUILD" ${{ inputs.friends && '--external --submit' || '' }}
-      - name: Forget the API key
+      - name: Forget the API key and the certificate
         if: always()
-        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+        run: |
+          rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/dist.p12"
+          security delete-keychain "$RUNNER_TEMP/spine.keychain-db" 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
