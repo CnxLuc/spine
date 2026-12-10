@@ -16,7 +16,7 @@ Your friends will install Spine from a TestFlight public link and read on their 
    - your team ID, under Membership details in your Apple Developer account
    - the name, email and phone number of the person Apple's reviewers can contact, whose email also gets testers' feedback
 
-The agent stores these as GitHub secrets, never in the repository. Then it runs the TestFlight job. The job uploads Spine, fills in TestFlight and sends the first build to Beta App Review. Once Apple approves the build, the agent makes sure the public link is on and gives it to you to share. To get every build straight away, without review, add yourself to the Spine team group in TestFlight.
+The agent stores these as GitHub secrets, never in the repository. It also makes an Apple Distribution certificate, keeps its key in `~/.appstoreconnect/distribution` on your Mac, and stores it as the secrets `DIST_CERT_P12` and `DIST_CERT_PASSWORD`. Xcode's own cloud signing can't be used: it writes the é in your team's name, Luc Chéneaux de Leyritz, in a form App Store Connect refuses. Then it runs the TestFlight job. The job uploads Spine, fills in TestFlight and sends the first build to Beta App Review. Once Apple approves the build, the agent makes sure the public link is on and gives it to you to share. To get every build straight away, without review, add yourself to the Spine team group in TestFlight.
 
 Friends need an iPhone with iOS 26 or later and Apple's TestFlight app. Each build works for 90 days.
 
