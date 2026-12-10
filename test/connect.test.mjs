@@ -28,22 +28,29 @@ function home({ claude = true, codex = false } = {}) {
   const old = mac ? join(data, 'Spine') : join(root, '.local/share/spine');
   return { root, data, bin, folder, old, manifest: browser => join(data, browser, 'NativeMessagingHosts/com.spine.local.json') };
 }
+// An env value of undefined leaves that variable out.
 function connect(place, args = [], env = {}) {
   const run = spawnSync('/bin/bash', [script, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: {
-      HOME: place.root,
-      PATH: `${place.bin}:/usr/bin:/bin`,
-      SPINE_CLAUDE_INSTALLER: `file://${resolve('test/fixtures/fake-claude-installer.sh')}`,
-      FAKE_CLAUDE_SOURCE: resolve('test/fixtures/fake-claude'),
-      // No terminal to ask questions in, wherever the tests run.
-      SPINE_TTY: '0',
-      ...env,
-    },
+    env: Object.fromEntries(
+      Object.entries({
+        HOME: place.root,
+        PATH: `${place.bin}:/usr/bin:/bin`,
+        // Where the installer looks besides the PATH: only the stand-in home,
+        // never a real Claude Code or Codex in /opt/homebrew/bin or /usr/local/bin.
+        SPINE_SEARCH: join(place.root, '.local/bin'),
+        SPINE_CLAUDE_INSTALLER: `file://${resolve('test/fixtures/fake-claude-installer.sh')}`,
+        FAKE_CLAUDE_SOURCE: resolve('test/fixtures/fake-claude'),
+        // No terminal to ask questions in, wherever the tests run.
+        SPINE_TTY: '0',
+        ...env,
+      }).filter(([, value]) => value !== undefined),
+    ),
   });
   return { ...run, said: run.stdout + run.stderr };
 }
+const wrapper = place => readFileSync(join(place.folder, 'spine-host'), 'utf8');
 // Asks the installed connector what it finds, the way the browser does.
 function ping(place, env = {}) {
   const manifest = JSON.parse(readFileSync(place.manifest(mac ? 'Google/Chrome' : 'google-chrome'), 'utf8'));
@@ -98,7 +105,23 @@ test('with no one to ask, it installs nothing but the connector, and says whatâ€
   assert.match(run.said, /To install it, run: curl -fsSL https:\/\/claude\.ai\/install\.sh \| bash/);
   assert.match(run.said, /connector is installed in Chrome and (Arc|Chromium), but Claude Code isn't ready yet/);
   assert.ok(!existsSync(join(place.root, '.local/bin/claude')));
+  assert.doesNotMatch(wrapper(place), /_BIN=/, 'it found a tool outside the stand-in home');
   assert.equal((await ping(place)).claude, null);
+});
+
+test('without SPINE_SEARCH, it looks where the installers put the tools', async () => {
+  const place = home({ claude: false });
+  // Off the PATH, in the first of the usual places, so a real Claude Code or
+  // Codex further down the list is never chosen.
+  const local = join(place.root, '.local/bin');
+  mkdirSync(local, { recursive: true });
+  execFileSync('cp', [resolve('test/fixtures/fake-claude'), join(local, 'claude')]);
+  execFileSync('cp', [resolve('test/fixtures/fake-codex'), join(local, 'codex')]);
+  const run = connect(place, [], { SPINE_SEARCH: undefined });
+  assert.equal(run.status, 0, run.said);
+  assert.match(run.said, /Spine is connected to Claude Code 9\.9\.9 and Codex 9\.9\.9/);
+  assert.match(wrapper(place), new RegExp(`CLAUDE_BIN=${join(local, 'claude')}\\n`));
+  assert.match(wrapper(place), new RegExp(`CODEX_BIN=${join(local, 'codex')}\\n`));
 });
 
 test('it replaces the Python connector from Spine 1.2, and leaves another appâ€™s Spine folder alone', async () => {

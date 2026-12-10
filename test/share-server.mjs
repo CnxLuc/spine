@@ -18,8 +18,12 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 
+// seen lists every path asked for. slow holds paths to answer late, in ms, as
+// a weak connection would.
 export async function startShareServer({ key = 'a-test-key-long-enough' } = {}) {
   const shares = new Map();
+  const seen = [];
+  const slow = new Map();
   // Stored as text, as Blob stores it, so nothing the tests hold changes a share.
   const store = {
     get: async id => (shares.has(id) ? JSON.parse(shares.get(id)) : null),
@@ -32,6 +36,8 @@ export async function startShareServer({ key = 'a-test-key-long-enough' } = {}) 
   };
   const server = createServer(async (incoming, outgoing) => {
     const url = new URL(incoming.url, `http://${incoming.headers.host}`);
+    seen.push(url.pathname);
+    if (slow.has(url.pathname)) await new Promise(done => setTimeout(done, slow.get(url.pathname)));
     try {
       if (url.pathname === '/app') {
         outgoing.writeHead(308, { location: '/app/' });
@@ -67,5 +73,5 @@ export async function startShareServer({ key = 'a-test-key-long-enough' } = {}) 
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  return { origin, key, shares, close: () => new Promise(done => server.close(done)) };
+  return { origin, key, shares, seen, slow, close: () => new Promise(done => server.close(done)) };
 }

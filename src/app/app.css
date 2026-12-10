@@ -131,7 +131,8 @@ input:disabled {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--raised);
-  font: 13px/1.4 ui-monospace, 'SF Mono', Menlo, monospace;
+  /* 16 px or more, or iOS zooms in when the box is selected. */
+  font: 16px/1.4 ui-monospace, 'SF Mono', Menlo, monospace;
   resize: none;
 }
 .status {

@@ -239,3 +239,4 @@ const ready = async page => {
 }
 
 console.log(results.join('\n'));
+if (results.some(line => line.startsWith('✗'))) process.exitCode = 1;

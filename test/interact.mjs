@@ -159,3 +159,4 @@ await check('the page underneath doesn’t scroll while Spine is open', async ()
 console.log(results.join('\n'));
 if (errors.length) console.log('page errors:', errors.join('\n'));
 await context.close();
+if (results.some(line => line.startsWith('✗'))) process.exitCode = 1;

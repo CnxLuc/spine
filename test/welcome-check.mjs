@@ -60,3 +60,4 @@ for (const [name, options] of [
   await context.close();
 }
 console.log(results.join('\n'));
+if (results.some(line => line.startsWith('✗'))) process.exitCode = 1;
