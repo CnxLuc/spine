@@ -1,0 +1,348 @@
+import SwiftUI
+
+/// The articles you've saved, on the same paper as the page: the one you're in
+/// the middle of first, then everything waiting, then what you've finished.
+struct LibraryView: View {
+    @Binding var path: [String]
+    let zoom: Namespace.ID
+
+    @Environment(Library.self) private var library
+    @Environment(\.palette) private var palette
+    @State private var adding = false
+    @State private var settingsShown = false
+    @State private var showFinished = false
+
+    var body: some View {
+        Group {
+            if library.articles.isEmpty {
+                EmptyLibrary(onAdd: { adding = true }, onPaste: add, onSample: addSample)
+            } else {
+                list
+            }
+        }
+        .background(palette.bg.ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+            if let removed = library.removed {
+                HStack(spacing: 14) {
+                    Text("Deleted “\(removed.title)”")
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                    Button("Undo") {
+                        withAnimation(.spring(duration: 0.35)) { library.undoRemove() }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .underline()
+                }
+                .foregroundStyle(palette.bg)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .background(palette.ink, in: Capsule())
+                .shadow(color: palette.shadow, radius: 16, y: 8)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 12)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+        .animation(.spring(duration: 0.35), value: library.removed?.id)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { settingsShown = true } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("Settings")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { adding = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel("Add a link")
+            }
+        }
+        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        .sheet(isPresented: $adding) {
+            AddLinkSheet { url in add(url) }
+                .environment(\.palette, palette)
+                .preferredColorScheme(palette.colorScheme)
+        }
+        .sheet(isPresented: $settingsShown) {
+            SettingsView()
+                .environment(\.palette, palette)
+                .preferredColorScheme(palette.colorScheme)
+        }
+    }
+
+    private var list: some View {
+        let current = library.current
+        let waiting = library.reading.filter { $0.id != current?.id }
+        let finished = library.finished
+        return List {
+            header
+                .listRowInsets(EdgeInsets(top: 4, leading: 22, bottom: 10, trailing: 22))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+
+            if let current {
+                Button { open(current.id) } label: { ContinueCard(record: current) }
+                    .buttonStyle(CardPress())
+                    .matchedTransitionSource(id: current.id, in: zoom)
+                    .contextMenu { menu(current) }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 18, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
+
+            if !waiting.isEmpty {
+                sectionTitle(current == nil ? "To read" : "Up next")
+                ForEach(waiting) { record in row(record) }
+            }
+
+            if !finished.isEmpty {
+                Button {
+                    withAnimation(.spring(duration: 0.35)) { showFinished.toggle() }
+                } label: {
+                    HStack {
+                        Text("Finished · \(finished.count)").kicker()
+                        Spacer()
+                        Image(systemName: "chevron.down")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.ink3)
+                            .rotationEffect(.degrees(showFinished ? 0 : -90))
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets(top: 26, leading: 22, bottom: 6, trailing: 22))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                if showFinished {
+                    ForEach(finished) { record in row(record) }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .animation(.spring(duration: 0.4), value: library.articles)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Spine")
+                .font(.serif(38, weight: .semibold, relativeTo: .largeTitle))
+                .foregroundStyle(palette.ink)
+            Text(summary)
+                .font(.subheadline)
+                .foregroundStyle(palette.ink3)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    private var summary: String { Self.summary(library.reading) }
+
+    /// The line under the title. A link Spine couldn't open isn't a piece to
+    /// read: its row says what went wrong. Nor is a preview read as far as
+    /// it goes: once only those are left, everything has been read, as far
+    /// as the previews go. The line says so, as they still stand under To
+    /// read: “All read” alone sat over a list of two (LibraryJourney).
+    static func summary(_ reading: [ArticleRecord]) -> String {
+        let readable = reading.filter { $0.state != .failed && !$0.previewRead }
+        let started = readable.filter(\.inProgress).count
+        if readable.isEmpty {
+            // Previews Spine has, not one it is finding again or couldn't.
+            switch reading.filter({ $0.previewRead && $0.state == .ready }).count {
+            case 0: break
+            case 1: return "All read, as far as the preview goes. Share an article to Spine to add it."
+            default: return "All read, as far as the previews go. Share an article to Spine to add it."
+            }
+            return reading.isEmpty ? "All read. Share an article to Spine to add it." : "Nothing to read yet."
+        }
+        let left = readable.count == 1 ? "1 piece to read" : "\(readable.count) pieces to read"
+        return started > 0 ? "\(left) · \(started) under way" : left
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .kicker()
+            .listRowInsets(EdgeInsets(top: 8, leading: 22, bottom: 2, trailing: 22))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+
+    private func row(_ record: ArticleRecord) -> some View {
+        Button { open(record.id) } label: { ArticleRow(record: record) }
+            .buttonStyle(RowPress())
+            .matchedTransitionSource(id: record.id, in: zoom)
+            .contextMenu { menu(record) }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive) { library.remove(record.id) } label: { Label("Delete", systemImage: "trash") }
+            }
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                Button { library.setFinished(record.id, !record.isFinished) } label: {
+                    Label(record.isFinished ? "Not finished" : "Finished", systemImage: record.isFinished ? "arrow.uturn.backward" : "checkmark")
+                }
+                .tint(palette.accent)
+            }
+            .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 22))
+            .listRowSeparatorTint(palette.line)
+            .listRowBackground(palette.bg)
+    }
+
+    @ViewBuilder
+    private func menu(_ record: ArticleRecord) -> some View {
+        Button { open(record.id) } label: { Label("Read", systemImage: "book") }
+        ShareLink(item: record.url) { Label("Share link", systemImage: "square.and.arrow.up") }
+        Button { UIPasteboard.general.url = record.url } label: { Label("Copy link", systemImage: "link") }
+        Button { library.setFinished(record.id, !record.isFinished) } label: {
+            Label(record.isFinished ? "Mark as not finished" : "Mark as finished", systemImage: record.isFinished ? "arrow.uturn.backward" : "checkmark")
+        }
+        if record.state == .failed {
+            Button { library.find(record.id) } label: { Label("Try again", systemImage: "arrow.clockwise") }
+        }
+        Divider()
+        Button(role: .destructive) { library.remove(record.id) } label: { Label("Delete", systemImage: "trash") }
+    }
+
+    private func open(_ id: String) {
+        Haptics.tap("light")
+        path.append(id)
+    }
+
+    private func add(_ url: URL) {
+        let record = library.add(url: url)
+        adding = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            open(record.id)
+        }
+    }
+
+    /// The sample essay, back in the library and open.
+    private func addSample() {
+        guard let record = library.addSample() else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            open(record.id)
+        }
+    }
+}
+
+/// The piece you're in the middle of, to pick up again.
+private struct ContinueCard: View {
+    let record: ArticleRecord
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let image = record.image {
+                AsyncImage(url: image, transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
+                    if let picture = phase.image {
+                        picture.resizable().aspectRatio(contentMode: .fill)
+                    } else {
+                        palette.chip
+                    }
+                }
+                .frame(height: 150)
+                .frame(maxWidth: .infinity)
+                .clipped()
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Continue reading").kicker()
+                Text(record.title)
+                    .font(.serif(24, weight: .semibold, relativeTo: .title2))
+                    .foregroundStyle(palette.ink)
+                    .lineLimit(usually: 3)
+                    .multilineTextAlignment(.leading)
+                HStack(spacing: 10) {
+                    ProgressBar(value: record.progress)
+                    Text(record.minutesLeft.map { "\($0) min left" } ?? "\(Int(record.progress * 100))%")
+                        .font(.caption.weight(.medium).monospacedDigit())
+                        .foregroundStyle(palette.ink2)
+                        .fixedSize()
+                }
+                HStack(spacing: 6) {
+                    Favicon(url: record.favicon, site: record.site, size: 15)
+                    Text(record.source)
+                        .font(.footnote)
+                        .foregroundStyle(palette.ink3)
+                        .lineLimit(usually: 1)
+                }
+            }
+            .padding(18)
+        }
+        .background(palette.raised, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(palette.line.opacity(0.7), lineWidth: 0.5))
+        .shadow(color: palette.softShadow, radius: 18, y: 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Continues where you left off")
+    }
+}
+
+/// A row that darkens a touch under the finger.
+private struct RowPress: ButtonStyle {
+    @Environment(\.palette) private var palette
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(palette.chip)
+                    .padding(.horizontal, -12)
+                    .opacity(configuration.isPressed ? 1 : 0)
+            }
+            .animation(.easeOut(duration: configuration.isPressed ? 0.05 : 0.25), value: configuration.isPressed)
+    }
+}
+
+/// A card that gives a little under the finger.
+private struct CardPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.spring(duration: 0.3, bounce: 0.3), value: configuration.isPressed)
+    }
+}
+
+struct ProgressBar: View {
+    let value: Double
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        GeometryReader { proxy in
+            Capsule().fill(palette.chip2)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(palette.accent).frame(width: max(4, proxy.size.width * min(1, value)))
+                }
+        }
+        .frame(height: 4)
+    }
+}
+
+/// A site's icon on a small white tile, or its first letter, so every row's
+/// icon is the same size and shape.
+struct Favicon: View {
+    let url: URL?
+    let site: String
+    var size: CGFloat = 16
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+            .fill(Color.white)
+            .overlay {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                            .padding(size * 0.1)
+                    } else {
+                        Text(String(site.prefix(1)).uppercased())
+                            .font(.system(size: size * 0.6, weight: .bold))
+                            .foregroundStyle(Color(hex: 0x5e5d59))
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).strokeBorder(Color.black.opacity(0.1), lineWidth: 0.5))
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}

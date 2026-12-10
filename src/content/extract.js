@@ -23,7 +23,62 @@ const INLINE = new Set(
 const BLOCKISH = 'p,div,section,article,main,ul,ol,li,h1,h2,h3,h4,h5,h6,blockquote,pre,figure,table,hr,dl,picture,video,header,footer,details';
 const TOOLTIP = 'div, p, aside, [class*="tooltip"], [class*="popover"], [class*="footnote-content"], [class*="footnote-text"]';
 const READ_TIME = /^\d+\s*(min|minute)s?\s*(read|reading)?$/i;
-const JUNK = /^(advertisement|sponsored|share( this( article| story| post)?)?|subscribe( now)?|sign up( now)?|read more|related( articles| stories)?|continue reading|follow us|click to share|loading\.*)$/i;
+const JUNK = /^(advertisement|sponsored|share( this( article| story| post)?)?|subscribe( now)?|sign up( now)?|read more|related( articles| stories)?|continue reading|follow us|click to share|loading\.*|subscribers? only|article réservé aux abonnés)$/i;
+// The line where a site stops the part of a piece it shows everyone and offers
+// the rest to subscribers, as Stratechery, Substack and Le Monde do. Only a
+// block that is such a line and nothing else counts, so an article that
+// mentions a subscription, or says it unlocked a paid post, reads on.
+const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|sign up|sign in|log in)( or (subscribe|sign up|sign in|log in))?( now)? to (continue|keep) reading( this (post|article|story))?|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
+// A site asking subscribers to sign in, and no more. Free pieces carry it too,
+// under the byline, in the middle or at the end, so it ends nothing: Spine
+// only drops the line, as a paragraph or a heading, in bold or not. Sites
+// word it many ways ("paid", "Log in here", "Login", "Sign-in", an arrow after
+// it), and run it on with no space where a page joins its tags. The question
+// alone goes too. The cleaner takes the sign-in away when it is a button, a
+// form or a box of its own, and sites build their card in more shapes than
+// a rule can follow. A rule that kept the question alone, as a writer's own,
+// kept the site's in a card, as a stray line or a chapter of its own
+// (extractor review of 4c60ed3). So a writer's own "Already a subscriber?",
+// as a heading or a reader's question, goes as well, and the words under it
+// stay.
+const ASKS = String.raw`already a (paid )?subscriber\?`;
+const SIGN_IN_WORDS = String.raw`\s*(sign|log)[ -]?in( here)?`;
+const NUDGE = new RegExp(`^${ASKS}(${SIGN_IN_WORDS})?[\\s.,:!…→›»]*$`, 'i');
+// The same words inside a longer line, there with or without the sign-in, its
+// button gone. A stop line with them in its own paragraph or heading, before
+// or after it, is still a stop line, as is a sign-in that runs on into its
+// own call to keep reading.
+const NUDGE_PART = new RegExp(
+  `${ASKS}(${SIGN_IN_WORDS}(?!\\s*(or (subscribe|sign up) )?(now )?to (continue|keep) reading))?[\\s.,:!…→›»]*`,
+  'gi',
+);
+// Spaces, dashes, bars and dots around what is left, trimmed in one pass: a
+// pattern anchored at both ends took seconds on a long run of dashes inside a
+// line short in words (extractor review of 5e31af1).
+const SEPARATOR = /[\s—–|·•]/;
+function trimSeparators(text) {
+  let start = 0;
+  let end = text.length;
+  while (start < end && SEPARATOR.test(text[start])) start++;
+  while (end > start && SEPARATOR.test(text[end - 1])) end--;
+  return text.slice(start, end);
+}
+// The same at the end only, for any of these characters: a pattern took over
+// a second on a long run of dots inside a short line, as in "Contents....5"
+// (extractor review of 4c60ed3).
+function trimEnd(text, characters) {
+  let end = text.length;
+  while (end > 0 && characters.includes(text[end - 1])) end--;
+  return text.slice(0, end);
+}
+const stops = text => PAYWALL.test(trimSeparators(text.replace(NUDGE_PART, ' ')));
+// The sign-in on a line of its own, under the question, alone or whole.
+const SIGN_IN_ALONE = new RegExp(`^${SIGN_IN_WORDS}[\\s.,:!…→›»]*$`, 'i');
+// Headings made from a bold line that held a link: the site's sign-in, where
+// a writer's bold heading has none.
+const LINKED = new WeakSet();
+// Where a box laid over the piece sends you: signing in or subscribing.
+const SIGN_IN = /log-?in|sign-?in|sign-?up|register|subscribe|connexion|abonn/i;
 
 const make = (tag, attrs = {}) => {
   const element = document.createElement(tag);
@@ -99,6 +154,41 @@ const number = value => {
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
+// Before Readability reads a copy of the page. A javascript: link loses its
+// address, so Readability keeps the link and the sign-in it holds still reads
+// as a link: it turned it into text (extractor review of the second fixes to
+// 0d01d4d). With against, the page's address, every address is made whole:
+// Readability makes them whole against the copy's own address, and a page the
+// web app parsed has the app's, so its links and pictures went to Spine's
+// server (same review). A base element would do, but the app's CSP blocks it.
+function prepare(root, against) {
+  for (const a of root.querySelectorAll('a[href]')) {
+    if (/^\s*javascript:/i.test(a.getAttribute('href'))) a.removeAttribute('href');
+  }
+  if (!against) return;
+  for (const name of ['href', 'src', 'poster', 'data-src', 'data-lazy-src', 'data-original']) {
+    for (const element of root.querySelectorAll(`[${name}]`)) {
+      const raw = element.getAttribute(name);
+      if (/^\s*(data|javascript|mailto|blob):/i.test(raw)) continue;
+      const whole = absolute(raw, against);
+      if (whole) element.setAttribute(name, whole);
+    }
+  }
+  for (const name of ['srcset', 'data-srcset', 'data-lazy-srcset']) {
+    for (const element of root.querySelectorAll(`[${name}]`)) {
+      const parts = element
+        .getAttribute(name)
+        .split(/,\s+(?=\S)/)
+        .map(part => {
+          const [url, descriptor] = part.trim().split(/\s+/, 2);
+          const whole = /^data:/i.test(url) ? url : absolute(url, against) ?? url;
+          return descriptor ? `${whole} ${descriptor}` : whole;
+        });
+      element.setAttribute(name, parts.join(', '));
+    }
+  }
+}
+
 // Lazy-loaded images keep their real address in data attributes; move it into
 // place before Readability reads the page, so it keeps them.
 function wakeImages(root) {
@@ -148,12 +238,16 @@ function freeHeadings(root) {
 // Some pages build lines of text from divs they show inline, like the links in
 // an X article. Readability takes a div for a block, and drops a block holding
 // only a link as clutter, so a div the page shows inline becomes a span in the
-// copy Spine reads.
+// copy Spine reads. A page parsed from its HTML has no styles to ask, so there
+// Spine for iPhone marks those divs with data-spine-inline while the page is
+// still live.
 function inlineDivs(live, copy) {
   const shown = live.getElementsByTagName('div');
   const copies = copy.getElementsByTagName('div');
   if (shown.length !== copies.length) return;
-  const inline = [...shown].flatMap((div, index) => (getComputedStyle(div).display === 'inline' ? [copies[index]] : []));
+  const styled = Boolean((live.ownerDocument ?? live).defaultView);
+  const isInline = div => (styled ? getComputedStyle(div).display === 'inline' : div.hasAttribute('data-spine-inline'));
+  const inline = [...shown].flatMap((div, index) => (isInline(div) ? [copies[index]] : []));
   for (const div of inline) {
     const span = div.ownerDocument.createElement('span');
     span.append(...div.childNodes);
@@ -169,12 +263,15 @@ function copyOf(element, into) {
 
 // Where some sites keep the article, for when Readability picks the wrong part
 // of the page: forums built on ForumMagnum (LessWrong and its siblings) put
-// long comment threads next to the post. X shows an article inside the post's
+// long comment threads next to the post. Ars Technica splits the text into
+// blocks around its ads, and Readability keeps only the longest, so Spine
+// reads all of them in turn. X shows an article inside the post's
 // conversation, with its cover, title and author outside the text; the text
 // comes clean, and Readability would drop its headings, whose class names say
 // "header", so Spine reads it as it is.
 const SITE_RULES = [
   { hosts: /(^|\.)(lesswrong\.com|alignmentforum\.org|forum\.effectivealtruism\.org|progressforum\.org)$/, selector: '#postContent, .PostsPage-postContent' },
+  { hosts: /(^|\.)arstechnica\.com$/, selector: '.post-content', all: true },
   {
     hosts: /(^|\.)(x|twitter)\.com$/,
     selector: '[data-testid="twitterArticleRichTextView"]',
@@ -224,6 +321,26 @@ function bestContainer(doc) {
   return most >= 150 ? best : null;
 }
 
+// Boxes a page lays over the piece to ask you to sign in or subscribe, like Le
+// Monde's "Cet article vous est offert": a few words and a link to sign in.
+function dropPrompts(root) {
+  for (const box of root.querySelectorAll('[class*="modal" i], [id*="modal" i], [role="dialog"], [aria-modal="true"]')) {
+    if (wordCount(box.textContent) >= 80) continue;
+    if ([...box.querySelectorAll('a[href]')].some(link => SIGN_IN.test(link.getAttribute('href')))) box.remove();
+  }
+}
+
+// How many words the page says the piece has, when it gives one count: in its
+// structured data, or in its scripts, as Substack does. A page that gives
+// several, like a forum with a count for each comment, says nothing reliable.
+function declaredWords(doc) {
+  const counts = new Set();
+  for (const script of doc.querySelectorAll('script')) {
+    for (const match of script.textContent.matchAll(/\\?"wordcount\\?"\s*:\s*\\?"?(\d+)/gi)) counts.add(Number(match[1]));
+  }
+  return counts.size === 1 ? [...counts][0] : null;
+}
+
 // Readability on just one part of the page, with the page's head for its title
 // and metadata.
 function readPart(doc, element) {
@@ -232,14 +349,17 @@ function readPart(doc, element) {
   const article = part.createElement('article');
   article.append(copyOf(element, part));
   part.body.append(article);
+  prepare(part.body);
   wakeImages(part);
   freeHeadings(part);
+  dropPrompts(part);
   try {
     const parsed = new Readability(part, { charThreshold: 200, keepClasses: true, serializer: node => node }).parse();
     if (parsed?.content && paragraphWords(parsed.content) >= paragraphWords(element) * 0.6) return parsed;
   } catch {}
   // Readability cleaned away too much: keep the part as the page has it.
   const raw = copyOf(element, part);
+  dropPrompts(raw);
   return { content: raw, title: doc.title };
 }
 
@@ -280,13 +400,19 @@ function readMeta(doc, parsed, page, base) {
     title: squash(parsed?.title || meta('og:title') || doc.title || host),
     byline,
     siteName: siteName || host,
-    excerpt: squash(parsed?.excerpt || meta('description') || ''),
+    excerpt: unmark(squash(parsed?.excerpt || meta('description') || '')),
     published: formatDate(published, lang),
     lang,
     dir: parsed?.dir || doc.documentElement.dir || doc.body?.dir || 'ltr',
     favicon: icons[0]?.href || `${page.origin}/favicon.ico`,
     image: absolute(meta('og:image'), base),
   };
+}
+
+// Some sites write their description in Markdown, as the Ethereum blog does:
+// its *emphasis* would show as stars. Underscores stay, as in __init__.
+function unmark(text) {
+  return text.replace(/(^|[\s(“"‘'])(\*{1,3})(?=\S)(.+?)(?<=\S)\2(?=$|[\s.,;:!?)”"’'…])/g, '$1$3');
 }
 
 function formatDate(value, lang) {
@@ -556,11 +682,14 @@ class Rebuilder {
     };
     for (const child of p.childNodes) visit(child);
     push();
-    return out.map(block => (block.localName === 'p' ? this.promote(block) : block));
+    const linked = Boolean(p.querySelector('a') || p.closest('a'));
+    return out.map(block => (block.localName === 'p' ? this.promote(block, linked) : block));
   }
 
-  // A short paragraph that's only bold text, with no closing punctuation, is a heading.
-  promote(p) {
+  // A short paragraph that's only bold text, with no closing punctuation, is a
+  // heading. linked says the page's own paragraph held a link, or sat in one:
+  // a link the reader can't follow, as javascript: or none, is gone from it.
+  promote(p, linked = false) {
     const only = [...p.childNodes].filter(node => node.nodeType !== Node.TEXT_NODE || node.data.trim());
     if (only.length !== 1 || only[0].localName !== 'strong') return p;
     const text = squash(p.textContent);
@@ -568,6 +697,7 @@ class Rebuilder {
     const heading = make('h4');
     heading.textContent = text;
     heading.dataset.promoted = '';
+    if (linked || only[0].querySelector('a[href]')) LINKED.add(heading);
     return heading;
   }
 
@@ -635,8 +765,18 @@ class Rebuilder {
     return hasContent(item) ? item : null;
   }
 
+  // A quotation drops the page's headings, but a bold line in it stays a bold
+  // line: as a heading it went, and a pull quote in bold went whole.
   quote(node) {
-    const blocks = this.blocks(node).filter(block => !/^H\d$/.test(block.nodeName));
+    const bold = heading => {
+      const p = make('p');
+      p.append(make('strong'));
+      p.firstChild.textContent = heading.textContent;
+      return p;
+    };
+    const blocks = this.blocks(node)
+      .map(block => (block.dataset?.promoted !== undefined ? bold(block) : block))
+      .filter(block => !/^H\d$/.test(block.nodeName));
     if (!blocks.length) return [];
     const quote = make('blockquote');
     this.anchor(node, quote);
@@ -657,7 +797,9 @@ class Rebuilder {
       }
     };
     walk(node);
-    text = text.replace(/^\n+|\s+$/g, '');
+    // trimEnd, not a pattern anchored at the end: that took over a second on
+    // a long run of spaces inside the code (extractor review of 4c60ed3).
+    text = text.replace(/^\n+/, '').trimEnd();
     if (!text) return [];
     const pre = make('pre');
     const code = make('code');
@@ -836,10 +978,14 @@ class Rebuilder {
     const out = [];
     let loose = null;
     let breaks = 0;
+    // Whether the loose run held a link, or the container sits in one.
+    const inLink = Boolean(container.closest?.('a'));
+    let linked = inLink;
     const flush = () => {
-      if (loose && hasContent(loose)) out.push(this.promote(loose));
+      if (loose && hasContent(loose)) out.push(this.promote(loose, linked));
       loose = null;
       breaks = 0;
+      linked = inLink;
     };
     for (const node of container.childNodes) {
       if (node.nodeType === Node.TEXT_NODE) {
@@ -863,6 +1009,7 @@ class Rebuilder {
       if (INLINE.has(tag) && !(tag === 'img' && this.isLargeImage(node)) && !node.querySelector(BLOCKISH)) {
         const converted = this.inline(node);
         if (converted) (loose ??= make('p')).append(converted);
+        if (tag === 'a' || node.querySelector('a')) linked = true;
         breaks = 0;
         continue;
       }
@@ -883,12 +1030,15 @@ function hasContent(element) {
 // Spine's iPhone app fetched.
 export function extractArticle(doc = document, { force = false, url = null } = {}) {
   const page = new URL(url ?? location.href);
-  const base = url && !doc.querySelector('base[href]') ? page.href : doc.baseURI;
+  // A page from somewhere else: its own base, if any, read against its address.
+  const base = url ? (absolute(doc.querySelector('base[href]')?.getAttribute('href'), page.href) ?? page.href) : doc.baseURI;
   const clone = doc.cloneNode(true);
   inlineDivs(doc, clone);
   clone.getElementById(HOST_ID)?.remove();
+  if (clone.body) prepare(clone.body, url ? base : null);
   wakeImages(clone);
   freeHeadings(clone);
+  dropPrompts(clone);
   let parsed = null;
   try {
     // The content comes back as an element, not HTML: parsing HTML again would
@@ -900,7 +1050,11 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   // A site whose article Spine knows where to find, or a page where
   // Readability found little: read the article's own container instead.
   const rule = SITE_RULES.find(entry => entry.hosts.test(page.hostname));
-  const ruled = rule && doc.querySelector(rule.selector);
+  let ruled = rule && doc.querySelector(rule.selector);
+  if (ruled && rule.all) {
+    ruled = doc.createElement('div');
+    for (const part of doc.querySelectorAll(rule.selector)) ruled.append(part.cloneNode(true));
+  }
   if (ruled && wordCount(ruled.textContent) >= 150) {
     const part = rule.asIs ? { content: copyOf(ruled, document) } : readPart(doc, ruled);
     const cover = rule.cover && doc.querySelector(rule.cover);
@@ -933,26 +1087,58 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   cleanTitle(meta, doc);
   const rebuilder = new Rebuilder(base, page.href);
   let blocks = rebuilder.blocks(root);
+  // The piece's text: its paragraphs, lists and quotations.
+  const prose = list =>
+    list.reduce((sum, block) => sum + (/^(P|UL|OL|BLOCKQUOTE)$/.test(block.nodeName) ? wordCount(block.textContent) : 0), 0);
+  // A piece the site keeps for subscribers: Spine keeps the part it shows
+  // everyone, without the line that stops it or the offer after it. The line
+  // is a paragraph or a heading: a quotation or a caption only quotes it. It
+  // is short, and the rule only reads short blocks: on a long one it can
+  // backtrack for minutes.
+  const paywall = blocks.findIndex(
+    block =>
+      /^(P|H\d)$/.test(block.nodeName) && wordCount(block.textContent) <= 30 && stops(squash(block.textContent)),
+  );
+  if (paywall > -1) blocks = blocks.slice(0, paywall);
   blocks = tidy(blocks, meta);
   blocks = lift(blocks, meta);
-  const words = blocks.reduce(
-    (sum, block) => sum + (/^(P|UL|OL|BLOCKQUOTE)$/.test(block.nodeName) ? wordCount(block.textContent) : 0),
-    0,
-  );
-  if (!force && words < 80) return null;
+  const words = prose(blocks);
+  // Only a preview: the site says where it stops, or Spine has well short of
+  // the words the page says the piece has. A page counts every word, in code,
+  // tables, headings and captions too, so this counts them all. A line after
+  // the last paragraph still makes a preview: a whole piece only comes near
+  // the count a page declares, as a paid one showing most of itself does, and
+  // isAccessibleForFree says whether a piece is free, not whether the page
+  // holds it all.
+  const declared = declaredWords(doc);
+  const all = blocks.reduce((sum, block) => sum + wordCount(block.textContent), 0);
+  meta.preview = paywall > -1 || Boolean(declared && all < declared * 0.6 && declared - all >= 200);
+  if (!force && words < (meta.preview ? 20 : 80)) return null;
   return { meta, blocks, words };
 }
 
 // Drops page debris and a repeated title, and sets heading levels so the
 // article's top level is h2.
 function tidy(blocks, meta) {
-  let out = blocks.filter(block => {
+  const line = block => (/^(P|H\d)$/.test(block?.nodeName) ? squash(block.textContent) : '');
+  let out = blocks.filter((block, i) => {
+    // A bold line comes here as a heading.
+    if (NUDGE.test(line(block))) return false;
+    // Under the question, alone or whole, a sign-in goes too if it is the
+    // site's: a paragraph, or a link in bold that came here as a heading. A
+    // heading is the writer's own, of the page or in bold with no link, as a
+    // help piece's section headed "Sign in" (extractor reviews of 4c6cf85
+    // and 0d01d4d, and second extractor review of 0d01d4d).
+    if (SIGN_IN_ALONE.test(line(block)) && (block.nodeName === 'P' || LINKED.has(block)) && NUDGE.test(line(blocks[i - 1]))) return false;
     if (block.nodeName !== 'P') return true;
     const text = squash(block.textContent);
     // Only small pictures and no words: an avatar or an icon.
     if (!text && block.querySelector('img') && !block.querySelector('img:not(.inline-img), video')) return false;
     if (block.querySelector('img, video')) return true;
-    return Boolean(text) && !(wordCount(text) <= 4 && (JUNK.test(text.replace(/[.:!…]+$/, '')) || READ_TIME.test(text)));
+    return (
+      Boolean(text) &&
+      !(wordCount(text) <= 4 && (JUNK.test(trimEnd(text, '.:!…')) || READ_TIME.test(text)))
+    );
   });
   // Some sites set the title as an image at the top, like Paul Graham's essays.
   const slug = text => squash(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -1031,13 +1217,16 @@ function lift(blocks, meta) {
   while (at < Math.min(blocks.length, 4)) {
     const block = blocks[at];
     if (block.nodeName !== 'P' || block.querySelector('img')) break;
-    // Short links here are navigation, like "See all posts".
+    // Short links here are navigation, like "See all posts", or the authors,
+    // like "Par Léa Prati et Elsa Delmas": the header has those already. A
+    // sentence with links in it is the piece itself.
     const links = [...block.querySelectorAll('a')];
     if (links.some(link => wordCount(link.textContent) > 4)) break;
     const bare = block.cloneNode(true);
     for (const link of bare.querySelectorAll('a')) link.remove();
     const text = squash(bare.textContent);
-    if (!text && links.length) {
+    const linked = links.reduce((sum, link) => sum + wordCount(link.textContent), 0);
+    if (links.length && (!text || (!/[.!?…]$/.test(text) && linked >= wordCount(text)))) {
       at++;
       continue;
     }

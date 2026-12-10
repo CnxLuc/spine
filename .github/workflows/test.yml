@@ -3,6 +3,8 @@
 name: Tests
 on:
   push:
+    # The iPhone journey branches only add UI tests, which ios.yml runs.
+    branches-ignore: ['journey-*']
   pull_request:
 jobs:
   test:

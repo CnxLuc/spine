@@ -1,0 +1,193 @@
+# Spine for iPhone. The Xcode project is generated from this file:
+#
+#   cd ios && xcodegen
+#
+# Then open Spine.xcodeproj. Each build runs ios/web/build.mjs first, which
+# needs Node 22 and the repository's npm packages (npm install at the root).
+name: Spine
+options:
+  bundleIdPrefix: com.cnxluc
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+  groupSortPosition: top
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+    ENABLE_PREVIEWS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    GENERATE_INFOPLIST_FILE: NO
+    # Every identifier Spine uses grows from this, so a build can use another
+    # if this one is taken: SPINE_ID=com.example.spine on the command line.
+    SPINE_ID: com.cnxluc.spine
+targets:
+  Spine:
+    type: application
+    platform: iOS
+    sources:
+      - path: Spine
+        excludes:
+          - Web
+          - Web/**
+      - path: Shared
+    info:
+      path: Spine/Info.plist
+      properties:
+        CFBundleDisplayName: Spine
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIAppFonts:
+          - Web/fonts/Newsreader.ttf
+          - Web/fonts/Newsreader-Italic.ttf
+        SpineAppGroup: group.$(SPINE_ID)
+        CFBundleURLTypes:
+          - CFBundleURLName: $(SPINE_ID)
+            CFBundleURLSchemes:
+              - spine
+        LSApplicationQueriesSchemes:
+          - obsidian
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoadsInWebContent: true
+    entitlements:
+      path: Spine/Spine.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.$(SPINE_ID)
+    preBuildScripts:
+      - name: Build the reader
+        basedOnDependencyAnalysis: false
+        shell: /bin/zsh
+        script: |
+          # The reader the web view shows: the extension's reading engine,
+          # bundled by ios/web/build.mjs.
+          for candidate in "$HOME/.local/bin/node" /opt/homebrew/bin/node /usr/local/bin/node "$(command -v node)"; do
+            if [ -x "$candidate" ]; then NODE="$candidate"; break; fi
+          done
+          if [ -z "$NODE" ]; then
+            echo "error: Spine needs Node 22 or later to build its reader. Install it, then run npm install at the repository's root."
+            exit 1
+          fi
+          cd "$SRCROOT/.." && "$NODE" ios/web/build.mjs
+    postCompileScripts:
+      - name: Copy the reader into the app
+        basedOnDependencyAnalysis: false
+        shell: /bin/zsh
+        script: |
+          # Copied here, not as a resource, so the app always gets the reader
+          # this build just made rather than the one before it.
+          rsync -a --delete "$SRCROOT/Spine/Web/" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Web/"
+    dependencies:
+      - target: SpineShare
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPINE_ID)
+        PRODUCT_NAME: Spine
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_CFBundleDisplayName: Spine
+        # On every target, or XcodeGen sets iPhone and iPad there, and an iPad
+        # app in portrait only fails App Store Connect's checks (ITMS-90474).
+        TARGETED_DEVICE_FAMILY: "1"
+  SpineShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ShareExtension
+      - path: Shared
+      # In ShareExtension's group, or XcodeGen makes a group named after the
+      # checkout's folder, and the project changes with the folder's name.
+      - path: ../static/fonts/Newsreader.ttf
+        group: ShareExtension
+        buildPhase: resources
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Spine
+        SpineAppGroup: group.$(SPINE_ID)
+        UIAppFonts:
+          - Newsreader.ttf
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsWebPageWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+            NSExtensionJavaScriptPreprocessingFile: Preprocess
+    entitlements:
+      path: ShareExtension/SpineShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.$(SPINE_ID)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPINE_ID).share
+        PRODUCT_NAME: SpineShare
+        SKIP_INSTALL: YES
+        TARGETED_DEVICE_FAMILY: "1"
+  SpineTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: SpineTests
+    dependencies:
+      - target: Spine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPINE_ID).tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Spine.app/Spine
+        BUNDLE_LOADER: $(TEST_HOST)
+        TARGETED_DEVICE_FAMILY: "1"
+  SpineUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: SpineUITests
+    dependencies:
+      - target: Spine
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SPINE_ID).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        TEST_TARGET_NAME: Spine
+        TARGETED_DEVICE_FAMILY: "1"
+schemes:
+  Spine:
+    build:
+      targets:
+        Spine: all
+        SpineShare: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - SpineTests
+        - SpineUITests

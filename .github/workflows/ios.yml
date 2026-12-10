@@ -1,0 +1,251 @@
+# Spine for iPhone on GitHub's Macs.
+#
+# test, for every push that touches the app or the reading engine it bundles:
+# builds Spine for an iPhone simulator, checks the app holds what App Store
+# Connect needs, and runs the unit tests and the UI test. The logs and result
+# bundles, with any screenshots the tests attach, are kept as an artifact:
+# download them with `gh run download <run id>`.
+#
+# testflight, only when run by hand (Actions, iPhone, Run workflow) and only
+# once the tests pass: builds Spine for the App Store, uploads it and sets it
+# up in TestFlight with ios/tools/asc.mjs. ios/TESTFLIGHT.md and ios/README.md
+# say which secrets it needs and where they come from.
+name: iPhone
+on:
+  push:
+    paths: ['ios/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/ios.yml']
+  workflow_dispatch:
+    inputs:
+      friends:
+        description: Give the build to Friends and send it to Beta App Review
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 45
+    # Write, only to publish the screenshots and logs to a ci-evidence/ branch.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Test the App Store Connect tool
+        run: node --test ios/tools/asc.test.mjs
+      # Booted by its identifier first: a destination by name sometimes finds
+      # no simulator at all on a fresh runner.
+      - name: Boot an iPhone 17 Pro simulator on iOS 26.5
+        run: |
+          udid=$(xcrun simctl list devices available -j | node -e '
+            let text = "";
+            process.stdin.on("data", chunk => (text += chunk)).on("end", () => {
+              const devices = JSON.parse(text).devices;
+              const runtime = Object.keys(devices).find(name => name.endsWith("iOS-26-5"));
+              const phone = (devices[runtime] ?? []).find(device => device.name === "iPhone 17 Pro");
+              process.stdout.write(phone?.udid ?? "");
+            });')
+          if [ -z "$udid" ]; then
+            xcrun simctl list devices available
+            echo "::error title=No simulator::This runner has no iPhone 17 Pro on iOS 26.5."
+            exit 1
+          fi
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIM_DESTINATION=id=$udid" >> "$GITHUB_ENV"
+      - name: Build Spine and its tests for the simulator
+        id: build
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild build-for-testing \
+            -project ios/Spine.xcodeproj -scheme Spine \
+            -destination "$SIM_DESTINATION" -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build/build.log \
+            | { grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED)" || true; }
+      - name: Check the app holds what App Store Connect needs
+        run: ios/tools/check-app.sh build/DerivedData/Build/Products/Debug-iphonesimulator/Spine.app
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project ios/Spine.xcodeproj -scheme Spine \
+            -destination "$SIM_DESTINATION" -derivedDataPath build/DerivedData \
+            -only-testing:SpineTests -resultBundlePath build/UnitTests.xcresult \
+            | tee build/unit-tests.log \
+            | { grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST EXECUTE (SUCCEEDED|FAILED)" || true; }
+      # The UI tests read with these instead of OpenAI (ios/SpineUITests/Journey.swift).
+      - name: Start stand-ins for OpenAI
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          for spec in "8765" "8766 --limit" "8767 --expires=20" "8768 --ineligible"; do
+            set -- $spec
+            port=$1
+            shift
+            nohup node ios/web/test/stand-in.mjs --port=$port --fast "$@" > build/stand-in-$port.log 2>&1 &
+          done
+          for port in 8765 8766 8767 8768; do
+            for i in $(seq 1 30); do nc -z 127.0.0.1 $port && break; sleep 1; done
+            nc -z 127.0.0.1 $port || { cat build/stand-in-$port.log; echo "::error::The stand-in on port $port did not start."; exit 1; }
+          done
+      - name: UI test
+        # After a failed unit test too, but not once the run is cancelled.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project ios/Spine.xcodeproj -scheme Spine \
+            -destination "$SIM_DESTINATION" -derivedDataPath build/DerivedData \
+            -only-testing:SpineUITests -resultBundlePath build/UITests.xcresult \
+            | tee build/ui-tests.log \
+            | { grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST EXECUTE (SUCCEEDED|FAILED)" || true; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spine-iphone-${{ github.run_id }}
+          path: |
+            build/*.log
+            build/*.xcresult
+          retention-days: 14
+      # The same evidence as plain files on a branch, so anyone can read the
+      # screenshots with git alone: git fetch origin ci-evidence/<branch>.
+      # Each push replaces the branch's one commit.
+      - name: Publish screenshots and logs to ci-evidence/${{ github.ref_name }}
+        if: ${{ always() && github.event_name == 'push' }}
+        env:
+          TOKEN: ${{ github.token }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          mkdir -p build/evidence
+          for bundle in build/*.xcresult; do
+            [ -d "$bundle" ] || continue
+            name=$(basename "$bundle" .xcresult)
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "build/evidence/$name" || true
+          done
+          # Smaller pictures, same detail for reading them.
+          find build/evidence -name '*.png' | while read -r png; do
+            sips -Z 1400 -s format jpeg -s formatOptions 70 "$png" --out "${png%.png}.jpg" > /dev/null && rm "$png"
+          done
+          [ -f build/evidence/UITests/manifest.json ] && sed -i '' 's/\.png"/.jpg"/g' build/evidence/*/manifest.json || true
+          cp build/*.log build/evidence/ 2>/dev/null || true
+          # GitHub refuses a file over 100 MB, and one long test's screen
+          # recording reached 198 MB, so nothing was published. Leave such a
+          # file out and name it in LEFT-OUT: the run's artifact keeps it.
+          find build/evidence -type f -size +95M | while read -r big; do
+            echo "${big#build/evidence/} $(du -m "$big" | cut -f1) MB" >> build/evidence/LEFT-OUT
+            rm "$big"
+          done
+          printf 'commit %s\nrun %s\nbranch %s\noutcome %s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_REF_NAME" "$OUTCOME" > build/evidence/STATUS
+          cd build/evidence
+          git init -q -b evidence
+          git add -A
+          git -c user.name="Spine CI" -c user.email="ci@users.noreply.github.com" commit -q -m "CI evidence for $GITHUB_REF_NAME at $GITHUB_SHA"
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" "evidence:refs/heads/ci-evidence/$GITHUB_REF_NAME"
+
+  testflight:
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 100
+    steps:
+      - name: Stop unless every secret is set
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BETA_CONTACT_FIRST_NAME: ${{ secrets.BETA_CONTACT_FIRST_NAME }}
+          BETA_CONTACT_LAST_NAME: ${{ secrets.BETA_CONTACT_LAST_NAME }}
+          BETA_CONTACT_EMAIL: ${{ secrets.BETA_CONTACT_EMAIL }}
+          BETA_CONTACT_PHONE: ${{ secrets.BETA_CONTACT_PHONE }}
+        run: |
+          missing=""
+          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 BETA_CONTACT_FIRST_NAME BETA_CONTACT_LAST_NAME BETA_CONTACT_EMAIL BETA_CONTACT_PHONE; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=TestFlight needs secrets::Add these repository secrets, under Settings, Secrets and variables, Actions:$missing. ios/TESTFLIGHT.md says where each comes from."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Put the API key in a file and choose a build number
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$key"
+          if ! node -e 'require("node:crypto").createPrivateKey(require("node:fs").readFileSync(process.argv[1]))' "$key" 2>/dev/null; then
+            echo "::error title=The API key is not a .p8 file::ASC_KEY_P8 must hold the whole .p8 file, from -----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----."
+            exit 1
+          fi
+          echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
+          echo "BUILD=$(ios/tools/build-number.sh)" >> "$GITHUB_ENV"
+      - name: Archive Spine for the App Store
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          mkdir -p build
+          echo "Build $BUILD of version 1.0"
+          xcodebuild archive \
+            -project ios/Spine.xcodeproj -scheme Spine -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Spine.xcarchive \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CURRENT_PROJECT_VERSION="$BUILD" \
+            | tee build/archive.log \
+            | { grep -E "error:|\*\* ARCHIVE (SUCCEEDED|FAILED)" || true; }
+      - name: Check the archive holds what App Store Connect needs
+        run: ios/tools/check-app.sh build/Spine.xcarchive "$BUILD"
+      - name: Sign for the App Store and upload
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          cp ios/tools/ExportOptions.plist build/ExportOptions.plist
+          plutil -replace teamID -string "$APPLE_TEAM_ID" build/ExportOptions.plist
+          xcodebuild -exportArchive \
+            -archivePath build/Spine.xcarchive -exportPath build/export \
+            -exportOptionsPlist build/ExportOptions.plist \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | tee build/upload.log \
+            | { grep -E "error:|[Uu]pload|\*\* EXPORT (SUCCEEDED|FAILED)" || true; }
+      - name: Set up TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          BETA_CONTACT_FIRST_NAME: ${{ secrets.BETA_CONTACT_FIRST_NAME }}
+          BETA_CONTACT_LAST_NAME: ${{ secrets.BETA_CONTACT_LAST_NAME }}
+          BETA_CONTACT_EMAIL: ${{ secrets.BETA_CONTACT_EMAIL }}
+          BETA_CONTACT_PHONE: ${{ secrets.BETA_CONTACT_PHONE }}
+        run: node ios/tools/asc.mjs testflight --build "$BUILD" ${{ inputs.friends && '--external --submit' || '' }}
+      - name: Forget the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spine-testflight-${{ github.run_id }}
+          path: build/*.log
+          if-no-files-found: ignore
+          retention-days: 30

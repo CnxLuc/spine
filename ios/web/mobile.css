@@ -1,0 +1,434 @@
+/* The reading layer on a phone. The extension's styles (styles.css) set every
+   colour, font and timing; these fit them to a page that scrolls on its own,
+   under the app's chrome, and to fingers instead of a pointer. */
+
+@font-face {
+  font-family: 'Spine Newsreader';
+  src: url('fonts/Newsreader.ttf') format('truetype');
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Spine Newsreader';
+  src: url('fonts/Newsreader-Italic.ttf') format('truetype');
+  font-weight: 200 800;
+  font-style: italic;
+  font-display: block;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Nothing in an article may make the page scroll sideways. */
+  overflow-x: hidden;
+}
+
+/* The page is the sheet of paper: it scrolls itself, so the phone's own
+   scrolling, bounce and scroll-to-top all work. */
+body.spine {
+  --gutter: 22px;
+  position: static;
+  inset: auto;
+  min-height: 100vh;
+  margin: 0;
+  opacity: 1;
+  background: var(--bg);
+  transition: background-color 0.35s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overflow-x: hidden;
+}
+.spine .scroller {
+  position: static;
+  inset: auto;
+  overflow: visible;
+}
+
+.doc {
+  width: min(var(--measure), 100% - 2 * var(--gutter));
+  padding: calc(var(--top-inset, 0px) + 26px) 0 calc(var(--bottom-inset, 0px) + 160px);
+}
+.spine .scroller .doc {
+  transform: translateY(10px);
+  transition: transform 0.5s var(--ease);
+}
+.spine.shown .scroller .doc {
+  transform: none;
+}
+
+.doc-head {
+  margin-bottom: 2.4em;
+}
+/* The small lines above and below the piece grow with the reading size, as
+   its text does, from their sizes at the default size, 19. A name too long
+   for the column, like a site's address, breaks rather than runs off it. */
+.kicker {
+  margin-bottom: 18px;
+  font-size: calc(var(--size) * 11.5 / 19);
+  overflow-wrap: anywhere;
+}
+.kicker .favicon {
+  width: calc(var(--size) * 16 / 19);
+  height: calc(var(--size) * 16 / 19);
+}
+/* At the largest text sizes the title stops growing at about iOS's own
+   largest title, so its words still fit the column, and the line under it
+   stays smaller than it. */
+.doc-title {
+  font-size: min(2.05em, 15vw);
+  line-height: 1.1;
+}
+.doc-dek {
+  font-size: min(1.08em, 13vw);
+}
+.doc-byline {
+  margin-top: 1.3em;
+  font-size: calc(var(--size) * 13.5 / 19);
+  overflow-wrap: anywhere;
+}
+/* At large sizes the byline's parts wrap onto lines of their own. Each "·"
+   ends the part before it, held to its last word by a word joiner, so no line
+   starts with one. */
+.doc-byline .sep {
+  display: none;
+}
+.doc-byline > :has(+ .sep)::after {
+  content: '\2060·';
+  margin-inline-start: 8px;
+  font-weight: 400;
+  color: var(--ink-4);
+}
+
+/* A phone's column is narrow: hyphenation keeps its right edge even. */
+.doc-body p,
+.doc-body li {
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  -webkit-hyphenate-limit-before: 4;
+  -webkit-hyphenate-limit-after: 3;
+  -webkit-hyphenate-limit-lines: 1;
+}
+/* Cards and notes are short and narrow; breaking their words reads badly. */
+.doc-body .carousel-card,
+.doc-body .carousel-card *,
+.callout-text {
+  -webkit-hyphens: manual;
+  hyphens: manual;
+}
+
+/* Pictures that are wider than the column run the full width of the phone. */
+.doc figure.wide {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+}
+.doc figure.wide img {
+  width: 100%;
+  border-radius: 0;
+}
+.doc figure.wide figcaption {
+  padding-inline: var(--gutter);
+}
+.doc figure img {
+  cursor: default;
+}
+
+/* Code and tables scroll sideways, edge to edge. */
+.doc pre,
+.doc .table-wrap {
+  margin-inline: calc(-1 * var(--gutter) + 8px);
+}
+.doc pre {
+  border-radius: 12px;
+}
+
+/* Pills: easy to hit, never selected by a long press. */
+.spine[data-lens='supercut'] .pill {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.spine[data-lens='supercut'] .pill::before {
+  inset: -0.6em -0.7em;
+}
+.spine[data-lens='supercut'] .pill:active {
+  background: var(--chip-2);
+}
+.spine[data-lens='supercut'] :is(.h, .hb).open {
+  -webkit-touch-callout: none;
+}
+
+/* Section notes sit a little in from the edge of the screen. */
+.spine[data-lens='outline'] .sec.foldable:not(.open) .callout {
+  margin-inline: -14px;
+  padding: 20px 18px 18px;
+  border-radius: 16px;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform 0.18s var(--ease);
+}
+.spine[data-lens='outline'] .sec.foldable:not(.open) .callout:active {
+  transform: scale(0.985);
+}
+.spine[data-lens='outline'] .sec.foldable > .sec-title {
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* An open section's heading folds it again; a quiet mark says so. */
+.spine[data-lens='outline'] .sec.foldable.open > .sec-title::after {
+  content: '';
+  display: inline-block;
+  width: 0.42em;
+  height: 0.42em;
+  margin-left: 0.45em;
+  border-right: 0.09em solid var(--ink-3);
+  border-bottom: 0.09em solid var(--ink-3);
+  transform: translateY(-0.18em) rotate(-135deg);
+  opacity: 0.8;
+}
+
+/* Lists as cards slide edge to edge, each as tall as its own text. */
+.doc .carousel-track {
+  align-items: flex-start;
+  margin-inline: calc(-1 * var(--gutter));
+  padding-inline: var(--gutter);
+  scroll-padding-inline: var(--gutter);
+  border-radius: 0;
+}
+.doc .carousel-card {
+  flex-basis: calc(100% - 2 * var(--gutter) - 28px);
+  scroll-snap-align: start;
+}
+.carousel-nav {
+  display: none;
+}
+/* What the cards hold, and where you are in them, since swiping is the
+   only way through. */
+.carousel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.carousel-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.carousel-count {
+  flex: none;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The sentence above a list ends in a choice that flows with its words: the
+   button steps aside so its words wrap like the rest of the line. A tap opens
+   the app's own sheet of groupings, so the dropdown never shows. */
+.regroup-end,
+.regroup-picker {
+  display: inline;
+  white-space: normal;
+}
+.regroup-trigger {
+  display: contents;
+  white-space: normal;
+}
+.regroup-trigger > span {
+  padding: 0.14em 0.42em 0.08em 0.5em;
+  border-radius: 0.45em;
+  background: var(--chip);
+  color: var(--ink);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: pointer;
+}
+.regroup-trigger > span::after {
+  content: '';
+  display: inline-block;
+  width: 0.36em;
+  height: 0.36em;
+  margin: 0 0.1em 0 0.42em;
+  border-right: 0.1em solid var(--ink-2);
+  border-bottom: 0.1em solid var(--ink-2);
+  transform: translateY(-0.2em) rotate(45deg);
+}
+.regroup-trigger > svg {
+  display: none;
+}
+.regroup-trigger:active > span {
+  background: var(--chip-2);
+}
+.regroup-menu {
+  display: none !important;
+}
+
+/* A pointer's hover doesn't exist here; iOS would leave it stuck after a tap. */
+@media (hover: none) {
+  .spine[data-lens='supercut'] .pill:hover {
+    background: var(--chip);
+  }
+  .sec-fold:hover .callout-pill {
+    background: var(--chip);
+  }
+  .regroup-trigger:hover > span {
+    background: var(--chip);
+  }
+  .doc a:hover {
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  }
+}
+
+.doc-foot {
+  margin-top: 3.4em;
+  font-size: calc(var(--size) * 13 / 19);
+}
+.doc-foot .end-mark {
+  font-size: calc(var(--size) * 20 / 19);
+}
+
+/* Wider screens keep the column in the middle with room around it. */
+@media (min-width: 700px) {
+  body.spine {
+    --gutter: 40px;
+  }
+  .doc {
+    padding-top: calc(var(--top-inset, 0px) + 56px);
+  }
+  .doc-title {
+    font-size: 2.45em;
+  }
+}
+
+/* The short page on the first screen. */
+body.demo .doc {
+  padding: 24px 0 28px;
+}
+body.demo .doc-head {
+  margin-bottom: 1.3em;
+}
+body.demo .doc-title {
+  font-size: 1.55em;
+}
+body.demo .doc-byline,
+body.demo .doc-foot,
+body.demo .kicker .favicon {
+  display: none;
+}
+body.demo .kicker {
+  margin-bottom: 10px;
+}
+
+/* Footnote numbers are for tapping: their note opens in a sheet. */
+.doc sup.fn {
+  white-space: nowrap;
+  padding: 0 0.12em;
+  margin-left: 0.05em;
+  color: var(--accent);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 0.62em;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.doc sup.fn::before {
+  content: '';
+  position: absolute;
+  margin: -0.9em -0.8em;
+  width: 2.2em;
+  height: 2.6em;
+}
+.doc sup.fn {
+  position: relative;
+}
+
+/* A section note says what a tap opens. */
+.callout-pill.callout-read {
+  padding: 0.42em 0.8em 0.36em;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+/* Where a preview stops, in the reader's own text size. */
+.doc-foot .preview-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  margin: 0 0 44px;
+  padding: 18px 20px 19px;
+  border-radius: 18px;
+  background: var(--note);
+  box-shadow:
+    0 1px 2px var(--shadow-soft),
+    0 0 0 1px color-mix(in srgb, var(--line) 55%, transparent);
+  font-size: calc(var(--size) * var(--scale));
+  text-align: left;
+}
+.preview-note-label {
+  font-size: 0.58em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.doc-foot .preview-note p {
+  margin: 0;
+  font-size: 0.8em;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* The next piece, after this one's credits. Like the card, the gap above it
+   keeps its size whatever the reading size. */
+.doc-foot .up-next {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  margin: 31.2px 0 0;
+  padding: 18px 20px 19px;
+  border-radius: 18px;
+  background: var(--note);
+  box-shadow:
+    0 1px 2px var(--shadow-soft),
+    0 0 0 1px color-mix(in srgb, var(--line) 55%, transparent);
+  text-align: left;
+  transition: transform 0.18s var(--ease);
+}
+.doc-foot .up-next:active {
+  transform: scale(0.985);
+}
+.up-next-label {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.up-next-title {
+  font-family: var(--font-text);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.up-next-meta {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--ink-3);
+}
