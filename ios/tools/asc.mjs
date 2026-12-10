@@ -222,7 +222,7 @@ async function ids(api) {
       say(`Registered ${identifier}.`);
     }
     prefix ??= bundle.attributes?.seedId;
-    const capabilities = await api.all(`/v1/bundleIds/${bundle.id}/bundleIdCapabilities?limit=200`);
+    const capabilities = await api.all(`/v1/bundleIds/${bundle.id}/bundleIdCapabilities`);
     if (capabilities.some((item) => item.attributes?.capabilityType === 'APP_GROUPS')) {
       say('  App Groups is on.');
     } else {

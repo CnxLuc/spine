@@ -124,7 +124,10 @@ async function fakeAppStoreConnect(t, options = {}) {
       db.bundleIds.push(bundle);
       return created(bundle);
     }],
-    ['GET', /^\/v1\/bundleIds\/([^/]+)\/bundleIdCapabilities$/, (url, body, [bundleId]) => page(url, db.capabilities.filter((c) => c.bundleId === bundleId))],
+    ['GET', /^\/v1\/bundleIds\/([^/]+)\/bundleIdCapabilities$/, (url, body, [bundleId]) => (url.searchParams.has('limit')
+      // Apple refuses a limit on this list, as it did on 10 December 2026.
+      ? refusal(400, "The parameter 'limit' can not be used with this request.")
+      : page(url, db.capabilities.filter((c) => c.bundleId === bundleId)))],
     ['POST', /^\/v1\/bundleIdCapabilities$/, (url, body) => {
       const capability = { type: 'bundleIdCapabilities', id: id('C'), attributes: body.data.attributes, bundleId: body.data.relationships.bundleId.data.id };
       db.capabilities.push(capability);
