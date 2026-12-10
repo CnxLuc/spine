@@ -491,29 +491,138 @@ for (const [name, body, kept] of own) {
     assert.ok(!found.texts.some(text => /subscriber/.test(text)), found.texts.find(text => /subscriber/.test(text)));
   });
 }
-// The site's whole “Already a subscriber? Sign in” goes alone: a “Sign in”
-// under it is the writer's own, as the heading of a help piece's part. It
-// went too, and its part ran on under the one before (extractor review of
-// 4c6cf85).
+// A “Sign in” heading under the site's line is the writer's own, as the
+// heading of a help piece's part. It went too, and its part ran on under the
+// one before: under the whole line (extractor review of 4c6cf85), and under
+// the question whose button the cleaner takes away (extractor review of
+// 0d01d4d). So does one written as a bold line, which has no link, where the
+// site's bold sign-in has one (second extractor review of 0d01d4d).
 const helped = [];
-for (const [name, heading] of [
-  ['a part headed “Sign in”', '<h2>Sign in</h2>'],
-  ['a part headed “Log in”', '<h3>Log in</h3>'],
+for (const [shape, line] of [
+  ['“Already a subscriber? Sign in”', '<p>Already a subscriber? <a href="https://city.example/login">Sign in</a></p>'],
+  ['“Already a subscriber?” and a sign-in button', '<p>Already a subscriber? <button type="button">Sign in</button></p>'],
+  ['“Already a subscriber?” and a “Sign in here” button in their own spans', '<div><span>Already a subscriber?</span> <button type="button">Sign in here</button></div>'],
 ]) {
+  for (const [name, heading] of [
+    ['a part headed “Sign in”', '<h2>Sign in</h2>'],
+    ['a part headed “Log in”', '<h3>Log in</h3>'],
+    ['a part headed “Sign in” in bold', '<p><strong>Sign in</strong></p>'],
+    ['a part headed “Log in” in bold', '<p><b>Log in</b></p>'],
+  ]) {
+    const found = await extract(
+      `${head({ title: 'Getting started', site: 'The City Paper' })}<body><main><article><h1>Getting started</h1>${paragraphs('Story', 3)}${line}${heading}${renumber(paragraphs('Story', 6), 3)}</article></main></body></html>`,
+      'https://city.example/help/getting-started',
+    );
+    helped.push(found);
+    const title = heading.replace(/<[^>]+>/g, '');
+    await check(`A help piece with the site’s ${shape} over ${name} loses the site’s line and keeps the heading`, () => {
+      assert.ok(found, 'no article');
+      assert.equal(found.preview, false);
+      assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, 9);
+      assert.ok(found.texts.includes(title), `lost the heading “${title}”`);
+      assert.ok(!found.texts.some(text => /subscriber/.test(text)), found.texts.find(text => /subscriber/.test(text)));
+    });
+  }
+}
+// A sign-in link on its own line under the site's whole line is the site's
+// too, plain or in bold: both lines go, and no chapter “Log in” is left. It
+// stayed, as a stray line or a chapter (extractor review of 0d01d4d). The
+// story starts above the lines, where a link alone at the top goes anyway
+// (second extractor review of 0d01d4d).
+const signed = [];
+for (const [name, below] of [
+  ['a “Log in” link', '<p><a href="https://city.example/login">Log in</a></p>'],
+  ['a “Log in” link in bold', '<p><strong><a href="https://city.example/login">Log in</a></strong></p>'],
+]) {
+  for (const paid of [false, true]) {
+    const story = paid ? `${renumber(paragraphs('Story', 3), 3)}<p>Subscribe to continue reading.</p>` : renumber(paragraphs('Story', 6), 3);
+    const found = await extract(
+      `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${paragraphs('Story', 3)}<p>Already a subscriber? <a href="https://city.example/login">Sign in</a></p>${below}${story}</article></main></body></html>`,
+      'https://city.example/2026/12/keepers-log',
+    );
+    signed.push(found);
+    await check(`A ${paid ? 'paid' : 'free'} piece with the site’s “Already a subscriber? Sign in” over ${name} loses both lines`, () => {
+      assert.ok(found, 'no article');
+      assert.equal(found.preview, paid);
+      assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, paid ? 6 : 9);
+      assert.ok(!found.texts.some(text => /subscriber|log in/i.test(text)), found.texts.find(text => /subscriber|log in/i.test(text)));
+    });
+  }
+}
+// The site's bold sign-in, written as a link the reader can't follow or a
+// link round its block, still goes: the link was gone before the rule
+// looked, and a “Log in” chapter took the story's paragraphs under it
+// (extractor review of the second fixes to 0d01d4d). The writer's own
+// headings are bold lines here, as on many blogs.
+const dropped = [];
+for (const [name, below] of [
+  ['a javascript: link', '<p><strong><a href="javascript:void(0)">Log in</a></strong></p>'],
+  ['an empty link', '<p><strong><a href="">Log in</a></strong></p>'],
+  ['a link with no address', '<p><strong><a class="login" role="button">Log in</a></strong></p>'],
+  ['a link round its block', '<a href="https://city.example/login"><div><strong>Log in</strong></div></a>'],
+]) {
+  for (const line of ['<p>Already a subscriber?</p>', '<p>Already a subscriber? <a href="https://city.example/login">Sign in</a></p>']) {
+    const found = await extract(
+      `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1><p><strong>The first winter</strong></p>${paragraphs('Story', 3)}${line}${below}<p><strong>The second winter</strong></p>${renumber(paragraphs('Story', 6), 3)}</article></main></body></html>`,
+      'https://city.example/2026/12/keepers-log',
+    );
+    dropped.push(found);
+    await check(`A free piece with the site’s ${line.includes('Sign in') ? 'whole line' : 'question alone'} over a bold “Log in” as ${name} loses both lines and keeps its own headings`, () => {
+      assert.ok(found, 'no article');
+      assert.equal(found.preview, false);
+      assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, 9);
+      assert.ok(!found.texts.some(text => /subscriber|log in/i.test(text)), found.texts.find(text => /subscriber|log in/i.test(text)));
+      assert.ok(found.texts.includes('The second winter'), 'lost the heading “The second winter”');
+    });
+  }
+}
+// A bold line in a quotation stays, as a bold line: taken for a heading, it
+// went, and a pull quote in bold went whole (extractor review of the second
+// fixes to 0d01d4d).
+const pulled = await extract(
+  `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${paragraphs('Story', 3)}<blockquote><p><strong>“We never saw the light again”</strong></p></blockquote>${renumber(paragraphs('Story', 3), 3)}<blockquote><p><strong>The harbour board’s motto, 1868</strong></p><p>Keep the light, whatever the weather.</p></blockquote>${renumber(paragraphs('Story', 3), 6)}</article></main></body></html>`,
+  'https://city.example/2026/12/keepers-log',
+);
+await check('A quotation keeps a bold line in it, alone or over a plain one', () => {
+  assert.ok(pulled, 'no article');
+  assert.equal(pulled.texts.filter(text => /^Story, paragraph/.test(text)).length, 9);
+  assert.ok(pulled.texts.some(text => text.includes('We never saw the light again')), 'lost the pull quote');
+  assert.ok(pulled.texts.some(text => text.includes('The harbour board’s motto, 1868')), 'lost the motto');
+  assert.ok(pulled.texts.some(text => text.includes('Keep the light')), 'lost the line under the motto');
+});
+// The site's sign-in may be no link at all, but a div a script answers. On a
+// line of its own under the question, it goes all the same: asked for a
+// link, it stayed (second extractor review of 0d01d4d).
+const scripted = [];
+for (const paid of [false, true]) {
+  const story = paid ? `${renumber(paragraphs('Story', 3), 3)}<p>Subscribe to continue reading.</p>` : renumber(paragraphs('Story', 6), 3);
   const found = await extract(
-    `${head({ title: 'Getting started', site: 'The City Paper' })}<body><main><article><h1>Getting started</h1>${paragraphs('Story', 3)}<p>Already a subscriber? <a href="https://city.example/login">Sign in</a></p>${heading}${renumber(paragraphs('Story', 6), 3)}</article></main></body></html>`,
-    'https://city.example/help/getting-started',
+    `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${paragraphs('Story', 3)}<div class="card"><div role="heading" aria-level="3">Already a subscriber?</div><div role="button" tabindex="0">Sign in</div></div>${story}</article></main></body></html>`,
+    'https://city.example/2026/12/keepers-log',
   );
-  helped.push(found);
-  const title = heading.replace(/<[^>]+>/g, '');
-  await check(`A help piece with the site’s “Already a subscriber? Sign in” over ${name} loses the site’s line and keeps the heading`, () => {
+  scripted.push(found);
+  await check(`A ${paid ? 'paid' : 'free'} piece with the site’s “Already a subscriber?” over a “Sign in” a script answers loses both lines`, () => {
     assert.ok(found, 'no article');
-    assert.equal(found.preview, false);
-    assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, 9);
-    assert.ok(found.texts.includes(title), `lost the heading “${title}”`);
-    assert.ok(!found.texts.some(text => /subscriber/.test(text)), found.texts.find(text => /subscriber/.test(text)));
+    assert.equal(found.preview, paid);
+    assert.equal(found.texts.filter(text => /^Story, paragraph/.test(text)).length, paid ? 6 : 9);
+    assert.ok(!found.texts.some(text => /subscriber|sign in/i.test(text)), found.texts.find(text => /subscriber|sign in/i.test(text)));
   });
 }
+// With no question above it, a sign-in on a line of its own is the
+// writer's: a help piece's step, a link plain or in bold. Nothing checked
+// that only the line under the question goes (second extractor review of
+// 0d01d4d).
+const linkedSteps = await extract(
+  `${head({ title: 'Getting started', site: 'The City Paper' })}<body><main><article><h1>Getting started</h1>${paragraphs('Story', 3)}<p><a href="https://city.example/login">Sign in</a></p>${renumber(paragraphs('Story', 3), 3)}<p><strong><a href="https://city.example/login">Log in</a></strong></p>${renumber(paragraphs('Story', 3), 6)}</article></main></body></html>`,
+  'https://city.example/help/getting-started',
+);
+await check('A help piece with a “Sign in” link and a bold “Log in” link on lines of their own, and no question above them, keeps both', () => {
+  assert.ok(linkedSteps, 'no article');
+  assert.equal(linkedSteps.preview, false);
+  assert.equal(linkedSteps.texts.filter(text => /^Story, paragraph/.test(text)).length, 9);
+  assert.ok(linkedSteps.texts.includes('Sign in'), 'lost “Sign in”');
+  assert.ok(linkedSteps.texts.includes('Log in'), 'lost “Log in”');
+});
 const button = await extract(
   `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${paragraphs('Story', 3)}<p>Comments are open to every reader. <button type="button">Sign in</button></p>${renumber(paragraphs('Story', 6), 3)}</article></main></body></html>`,
   'https://city.example/2026/12/keepers-log',
@@ -582,8 +691,41 @@ await check('A summary keeps the underscores in __init__.py', () => {
   assert.equal(dunder.dek, '');
 });
 
+// The web app parses the fetched page itself, with no base element, so the
+// page's own address is the app's. Its relative links and pictures went to
+// Spine's server, and the pictures vanished (extractor review of the second
+// fixes to 0d01d4d). So this page is the app's, at its address and with its
+// policy, which blocks a base element.
+const app = await browser.newPage();
+await app.route('**/*', route =>
+  route.request().url() === 'https://share.example/app/'
+    ? route.fulfill({ contentType: 'text/html', headers: { 'Content-Security-Policy': "base-uri 'none'" }, body: '<!doctype html><title>Spine</title>' })
+    : route.abort(),
+);
+await app.goto('https://share.example/app/');
+await app.addScriptTag({ content: outputFiles[0].text });
+const addresses = await app.evaluate(
+  ({ html, url }) => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const found = window.spineExtract.extractArticle(doc, { url });
+    if (!found) return null;
+    const all = (selector, name) => found.blocks.flatMap(block => [...block.querySelectorAll(selector)].map(element => element.getAttribute(name)));
+    return { links: all('a[href]', 'href'), images: [...all('img[src]', 'src'), ...all('img[srcset]', 'srcset')] };
+  },
+  {
+    html: `${head({ title: 'The keeper’s log', site: 'The City Paper' })}<body><main><article><h1>The keeper’s log</h1>${paragraphs('Story', 3)}<p>See <a href="/2026/11/the-first-keeper">the first keeper</a>, <a href="notes/lamp-oil">the lamp oil</a>, <a href="../archive">the archive</a> and <a href="#ledger">the ledger</a>.</p><figure><img src="/images/harbour-wall.jpg" srcset="/images/harbour-wall-2x.jpg 2x" width="1200" height="800" alt="The harbour wall"><figcaption>The harbour wall.</figcaption></figure>${renumber(paragraphs('Story', 3), 3)}<h2 id="ledger">The ledger</h2>${renumber(paragraphs('Story', 3), 6)}</article></main></body></html>`,
+    url: 'https://city.example/2026/12/keepers-log',
+  },
+);
+await check('A page parsed with no base element keeps its links and pictures on its own site', () => {
+  assert.ok(addresses, 'no article');
+  assert.deepEqual(addresses.links, ['https://city.example/2026/11/the-first-keeper', 'https://city.example/2026/12/notes/lamp-oil', 'https://city.example/2026/archive', '#ledger']);
+  assert.ok(addresses.images.length >= 2, `pictures: ${addresses.images.join(' | ')}`);
+  assert.ok(addresses.images.every(src => src.startsWith('https://city.example/images/')), addresses.images.join(' | '));
+});
+
 await check('Every result says whether it is a preview, as true or false', () => {
-  for (const found of [ars, strat, ...paid.map(([, found]) => found), noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, dashes.found, ...long, ...stopped, ...nudged, ...carded, ...owned, ...helped, button, ending, asksThenStops, hugo, dunder]) {
+  for (const found of [ars, strat, ...paid.map(([, found]) => found), noah, noahWhole, subscriber, forum, quoting, lemonde, linked, markdown, ...mentioning, unlocked, dashes.found, ...long, ...stopped, ...nudged, ...carded, ...owned, ...helped, ...signed, ...dropped, pulled, ...scripted, linkedSteps, button, ending, asksThenStops, hugo, dunder]) {
     assert.equal(typeof found?.preview, 'boolean');
   }
 });

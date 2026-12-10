@@ -191,6 +191,9 @@ export class MobileReader {
     this.finished = false;
     this.section = null;
     this.leaving = false;
+    // How often she has moved the page herself: by hand, or to where she
+    // asked to go. Read again puts back the line it held only if she hasn't.
+    this.moves = 0;
   }
 
   /* Opening and closing an article */
@@ -388,6 +391,13 @@ export class MobileReader {
     const fold = this.lens === 'outline' && element.closest('.sec.foldable:not(.open) > .sec-fold');
     if (!fold || element.closest('.callout')) return true;
     return (line.top + line.bottom) / 2 < fold.querySelector(':scope > .callout').getBoundingClientRect().top;
+  }
+
+  // Whether an element starts above the line a change of lens holds: then
+  // what folds or goes in there moves her line.
+  above(element) {
+    const box = element?.getClientRects()[0];
+    return Boolean(box) && box.top < this.insets.top + 24;
   }
 
   // The sentence at the top of the screen, so changing how much shows never
@@ -627,7 +637,18 @@ export class MobileReader {
     if (!partial) {
       this.notes = notes;
       if (notes.chapters?.length && !this.chaptered) {
+        // Outline shows the chapters ChatGPT suggests, and their headings
+        // went in above her line with nothing holding it: the notes' holds
+        // that came next kept the line they had pushed up to her, a chapter
+        // back at a chapter's start (second reader review of f9700cb).
+        const hold = this.lens === 'outline' && this.above(this.article.byId.get(notes.chapters[0].start)?.frags[0]);
+        if (hold) this.keepPlace();
+        const anchor = hold ? this.captureAnchor() : null;
         this.chaptered = applyChapters(this.article, notes.chapters);
+        if (anchor) {
+          this.quiet();
+          this.restoreAnchor(anchor);
+        }
         if (this.chaptered) notes.chapters.forEach((chapter, index) => this.applySection(index, chapter.summary));
       }
       for (const [index, summary] of Object.entries(notes.sections ?? {})) this.applySection(Number(index), summary);
@@ -637,9 +658,33 @@ export class MobileReader {
     this.updateDock();
   }
 
+  // A note folds its section at once in Outline, and her line holds as a
+  // change of lens holds it. Read again had opened every chapter with her
+  // line held, and Stop or the new notes folded them back with nothing
+  // holding it: she landed at the end of the page, and her next scroll
+  // finished the piece (reader review of f9700cb). Only a new note on a
+  // section that starts above her line moves it. Held for one below, or for
+  // the notes above that each new one applies again, a flick lost what it
+  // moved as each note came (second reader review of f9700cb). A note below
+  // her line is no move of hers either: her place is saved before it folds,
+  // and the page stays placed until she scrolls, with no quiet window that
+  // would swallow a flick. The fold drew the page's end onto her screen,
+  // and the piece was marked Finished while she read (reader review of the
+  // second fixes to f9700cb).
   applySection(index, summary) {
+    const fresh = Boolean(summary) && this.outline.summaries.get(index) !== summary;
+    const hold = this.lens === 'outline' && fresh && this.above(this.article?.sections[index]?.el);
+    const below = this.lens === 'outline' && fresh && !hold;
+    if (hold || below) this.keepPlace();
+    const anchor = hold ? this.captureAnchor() : null;
     this.outline.set(index, summary);
     if (this.lens === 'outline') this.outline.place();
+    if (hold) this.quiet();
+    else if (below) this.placed = true;
+    if (anchor) {
+      this.restoreAnchor(anchor);
+      this.settle(anchor);
+    }
     this.updateDock();
     this.postSectionsSoon();
   }
@@ -729,8 +774,12 @@ export class MobileReader {
     this.root.dataset.ai = state;
     if (state === 'ready' || state === 'error') this.root.classList.remove('live');
     // Without notes, the lenses that need them show the text as written; the
-    // chosen lens comes back as soon as notes arrive.
-    if (STOPPED.includes(state) && !this.keys.size && this.lens !== 'read') {
+    // chosen lens comes back as soon as notes arrive. A failed read that
+    // puts back the notes it cleared stays in its lens, as Stop does: in
+    // Outline, the lens went with nothing holding her line, and the notes it
+    // put back held the line it had moved to (both reader reviews of
+    // f9700cb).
+    if (STOPPED.includes(state) && !this.keys.size && this.lens !== 'read' && !(state === 'error' && this.restores(this.analysis))) {
       this.wantedLens = this.lens;
       this.setLens('read', { remember: false, anchor: false });
     }
@@ -761,6 +810,7 @@ export class MobileReader {
     if (this.ai.state === 'error' && this.ai.force) force = true;
     this.analysis?.cancel();
     const shown = this.notes && this.keys.size ? { notes: this.notes, saved: this.savedNotes, bridges: this.bridges, summaries: new Map(this.outline.summaries) } : null;
+    let line = null;
     if (force && this.access.ready && this.access.consent) {
       // Her line stays at the top as the folds open, held as a change of lens
       // holds it. Nothing held it: on an iPhone that doesn't keep what shows
@@ -770,6 +820,7 @@ export class MobileReader {
       const folded = this.lens === 'supercut' || this.lens === 'outline';
       if (folded) this.keepPlace();
       const anchor = folded ? this.captureAnchor() : null;
+      line = anchor;
       clearRuns(this.runs, this.article.root);
       this.runs = [];
       this.runKeys = null;
@@ -786,20 +837,37 @@ export class MobileReader {
       }
     }
     const analysis = (this.analysis = new Analysis(this));
-    analysis.cleared = shown;
+    analysis.cleared = shown && { ...shown, line, moves: this.moves };
     analysis.start({ force, approved: true }).then(() => {
       if (this.analysis === analysis && this.ai.state === 'error') this.putBack(analysis);
     });
   }
 
-  // Puts back the notes a read cleared, if none of its own have arrived.
+  // Whether a read that failed or was stopped puts back the notes it cleared:
+  // none of its own have arrived.
+  restores(analysis) {
+    return Boolean(analysis?.cleared) && !this.keys.size && !this.outline.summaries.size;
+  }
+
+  // Puts back the notes a read cleared, and with them the line she had at the
+  // top, if she hasn't moved the page since. The folds held only the line the
+  // page showed without them: in Outline she came back to the start of her
+  // chapter, not the line of its note she was reading (reader review of
+  // f9700cb). Read on, then a change of lens or size, and she went back to
+  // where she had pressed Read again (second reader review of f9700cb).
   putBack(analysis) {
-    const shown = analysis?.cleared;
-    if (!shown || this.keys.size || this.outline.summaries.size) return false;
+    if (!this.restores(analysis)) return false;
+    const shown = analysis.cleared;
+    const line = shown.moves === this.moves ? shown.line : null;
     this.savedNotes = shown.saved;
     this.bridges = shown.bridges;
     this.applyNotes(shown.notes, { settled: true });
     for (const [index, summary] of shown.summaries) this.applySection(index, summary);
+    if (line) {
+      this.restoreAnchor(line);
+      // A pill the read took away holds nothing: the line that shows now.
+      this.settle(this.article.root.contains(line.element) ? line : (this.captureAnchor() ?? line));
+    }
     return true;
   }
 
@@ -963,6 +1031,7 @@ export class MobileReader {
   // own buttons, as the toast's Start over, never touch the page to end it.
   moveTo(top) {
     this.settling?.disconnect();
+    this.moves++;
     scrollToY(top);
   }
 
@@ -975,6 +1044,7 @@ export class MobileReader {
     if (quiet) this.restY = scrollY;
     else {
       this.placed = false;
+      this.moves++;
       this.settling?.disconnect();
     }
     if (!this.scrolling && !quiet && Math.abs(scrollY - this.restY) > innerHeight * SKIM_AFTER) {
@@ -1149,7 +1219,13 @@ export class MobileReader {
         const anchor = { sentence: String(saved.n), element, section: section?.el ?? null, offset: line, line, letter: letter && { ...letter, top: line } };
         this.restoreAnchor(anchor);
         this.settle(anchor);
-      } else window.scrollTo(0, saved.ratio * (document.scrollingElement.scrollHeight - innerHeight));
+      } else {
+        // Any hold from before this frame ends here, as settling a new one
+        // ends it above: one on the top of the page, before it was placed,
+        // put her back there.
+        this.settling?.disconnect();
+        window.scrollTo(0, saved.ratio * (document.scrollingElement.scrollHeight - innerHeight));
+      }
       this.quiet(400);
       this.toast('Picked up where you left off', { action: 'top', label: 'Start over' });
     });

@@ -72,11 +72,11 @@ function trimEnd(text, characters) {
   return text.slice(0, end);
 }
 const stops = text => PAYWALL.test(trimSeparators(text.replace(NUDGE_PART, ' ')));
-// The sign-in on a line of its own, under the question on its own. Under a
-// whole "Already a subscriber? Sign in", a "Sign in" is the writer's own,
-// as the heading of a help piece's section (extractor review of 4c6cf85).
+// The sign-in on a line of its own, under the question, alone or whole.
 const SIGN_IN_ALONE = new RegExp(`^${SIGN_IN_WORDS}[\\s.,:!…→›»]*$`, 'i');
-const ASKS_ALONE = new RegExp(`^${ASKS}[\\s.,:!…→›»]*$`, 'i');
+// Headings made from a bold line that held a link: the site's sign-in, where
+// a writer's bold heading has none.
+const LINKED = new WeakSet();
 // Where a box laid over the piece sends you: signing in or subscribing.
 const SIGN_IN = /log-?in|sign-?in|sign-?up|register|subscribe|connexion|abonn/i;
 
@@ -153,6 +153,41 @@ const number = value => {
   const n = parseInt(value, 10);
   return Number.isFinite(n) && n > 0 ? n : null;
 };
+
+// Before Readability reads a copy of the page. A javascript: link loses its
+// address, so Readability keeps the link and the sign-in it holds still reads
+// as a link: it turned it into text (extractor review of the second fixes to
+// 0d01d4d). With against, the page's address, every address is made whole:
+// Readability makes them whole against the copy's own address, and a page the
+// web app parsed has the app's, so its links and pictures went to Spine's
+// server (same review). A base element would do, but the app's CSP blocks it.
+function prepare(root, against) {
+  for (const a of root.querySelectorAll('a[href]')) {
+    if (/^\s*javascript:/i.test(a.getAttribute('href'))) a.removeAttribute('href');
+  }
+  if (!against) return;
+  for (const name of ['href', 'src', 'poster', 'data-src', 'data-lazy-src', 'data-original']) {
+    for (const element of root.querySelectorAll(`[${name}]`)) {
+      const raw = element.getAttribute(name);
+      if (/^\s*(data|javascript|mailto|blob):/i.test(raw)) continue;
+      const whole = absolute(raw, against);
+      if (whole) element.setAttribute(name, whole);
+    }
+  }
+  for (const name of ['srcset', 'data-srcset', 'data-lazy-srcset']) {
+    for (const element of root.querySelectorAll(`[${name}]`)) {
+      const parts = element
+        .getAttribute(name)
+        .split(/,\s+(?=\S)/)
+        .map(part => {
+          const [url, descriptor] = part.trim().split(/\s+/, 2);
+          const whole = /^data:/i.test(url) ? url : absolute(url, against) ?? url;
+          return descriptor ? `${whole} ${descriptor}` : whole;
+        });
+      element.setAttribute(name, parts.join(', '));
+    }
+  }
+}
 
 // Lazy-loaded images keep their real address in data attributes; move it into
 // place before Readability reads the page, so it keeps them.
@@ -314,6 +349,7 @@ function readPart(doc, element) {
   const article = part.createElement('article');
   article.append(copyOf(element, part));
   part.body.append(article);
+  prepare(part.body);
   wakeImages(part);
   freeHeadings(part);
   dropPrompts(part);
@@ -646,11 +682,14 @@ class Rebuilder {
     };
     for (const child of p.childNodes) visit(child);
     push();
-    return out.map(block => (block.localName === 'p' ? this.promote(block) : block));
+    const linked = Boolean(p.querySelector('a') || p.closest('a'));
+    return out.map(block => (block.localName === 'p' ? this.promote(block, linked) : block));
   }
 
-  // A short paragraph that's only bold text, with no closing punctuation, is a heading.
-  promote(p) {
+  // A short paragraph that's only bold text, with no closing punctuation, is a
+  // heading. linked says the page's own paragraph held a link, or sat in one:
+  // a link the reader can't follow, as javascript: or none, is gone from it.
+  promote(p, linked = false) {
     const only = [...p.childNodes].filter(node => node.nodeType !== Node.TEXT_NODE || node.data.trim());
     if (only.length !== 1 || only[0].localName !== 'strong') return p;
     const text = squash(p.textContent);
@@ -658,6 +697,7 @@ class Rebuilder {
     const heading = make('h4');
     heading.textContent = text;
     heading.dataset.promoted = '';
+    if (linked || only[0].querySelector('a[href]')) LINKED.add(heading);
     return heading;
   }
 
@@ -725,8 +765,18 @@ class Rebuilder {
     return hasContent(item) ? item : null;
   }
 
+  // A quotation drops the page's headings, but a bold line in it stays a bold
+  // line: as a heading it went, and a pull quote in bold went whole.
   quote(node) {
-    const blocks = this.blocks(node).filter(block => !/^H\d$/.test(block.nodeName));
+    const bold = heading => {
+      const p = make('p');
+      p.append(make('strong'));
+      p.firstChild.textContent = heading.textContent;
+      return p;
+    };
+    const blocks = this.blocks(node)
+      .map(block => (block.dataset?.promoted !== undefined ? bold(block) : block))
+      .filter(block => !/^H\d$/.test(block.nodeName));
     if (!blocks.length) return [];
     const quote = make('blockquote');
     this.anchor(node, quote);
@@ -928,10 +978,14 @@ class Rebuilder {
     const out = [];
     let loose = null;
     let breaks = 0;
+    // Whether the loose run held a link, or the container sits in one.
+    const inLink = Boolean(container.closest?.('a'));
+    let linked = inLink;
     const flush = () => {
-      if (loose && hasContent(loose)) out.push(this.promote(loose));
+      if (loose && hasContent(loose)) out.push(this.promote(loose, linked));
       loose = null;
       breaks = 0;
+      linked = inLink;
     };
     for (const node of container.childNodes) {
       if (node.nodeType === Node.TEXT_NODE) {
@@ -955,6 +1009,7 @@ class Rebuilder {
       if (INLINE.has(tag) && !(tag === 'img' && this.isLargeImage(node)) && !node.querySelector(BLOCKISH)) {
         const converted = this.inline(node);
         if (converted) (loose ??= make('p')).append(converted);
+        if (tag === 'a' || node.querySelector('a')) linked = true;
         breaks = 0;
         continue;
       }
@@ -975,10 +1030,12 @@ function hasContent(element) {
 // Spine's iPhone app fetched.
 export function extractArticle(doc = document, { force = false, url = null } = {}) {
   const page = new URL(url ?? location.href);
-  const base = url && !doc.querySelector('base[href]') ? page.href : doc.baseURI;
+  // A page from somewhere else: its own base, if any, read against its address.
+  const base = url ? (absolute(doc.querySelector('base[href]')?.getAttribute('href'), page.href) ?? page.href) : doc.baseURI;
   const clone = doc.cloneNode(true);
   inlineDivs(doc, clone);
   clone.getElementById(HOST_ID)?.remove();
+  if (clone.body) prepare(clone.body, url ? base : null);
   wakeImages(clone);
   freeHeadings(clone);
   dropPrompts(clone);
@@ -1065,9 +1122,14 @@ export function extractArticle(doc = document, { force = false, url = null } = {
 function tidy(blocks, meta) {
   const line = block => (/^(P|H\d)$/.test(block?.nodeName) ? squash(block.textContent) : '');
   let out = blocks.filter((block, i) => {
-    // A bold line comes here as a heading. A sign-in on the line under the
-    // question on its own goes with it.
-    if (NUDGE.test(line(block)) || SIGN_IN_ALONE.test(line(block)) && ASKS_ALONE.test(line(blocks[i - 1]))) return false;
+    // A bold line comes here as a heading.
+    if (NUDGE.test(line(block))) return false;
+    // Under the question, alone or whole, a sign-in goes too if it is the
+    // site's: a paragraph, or a link in bold that came here as a heading. A
+    // heading is the writer's own, of the page or in bold with no link, as a
+    // help piece's section headed "Sign in" (extractor reviews of 4c6cf85
+    // and 0d01d4d, and second extractor review of 0d01d4d).
+    if (SIGN_IN_ALONE.test(line(block)) && (block.nodeName === 'P' || LINKED.has(block)) && NUDGE.test(line(blocks[i - 1]))) return false;
     if (block.nodeName !== 'P') return true;
     const text = squash(block.textContent);
     // Only small pictures and no words: an avatar or an icon.

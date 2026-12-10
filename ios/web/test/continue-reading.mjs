@@ -37,7 +37,16 @@
 // own anchoring and without, as on iOS 26. Nothing she saved is posted over
 // after a tap on Up next. A late picture puts her line back where Continue
 // reading puts it, not anywhere above the lens bar (reader review of
-// 4c6cf85).
+// 4c6cf85). Read again keeps them in Outline too, with the read ending in the
+// first second or after it, and Stop or a failed read puts back the very
+// screen she had. Her place saves as ever until the tap on Up next (reader
+// review of f9700cb).
+//
+// Once she reads on after Read again, perhaps changing lens or size, Stop or
+// a failed read leaves her on the line she reads, not the one she pressed
+// Read again on, and a failed read keeps her lens. The chapters of a first
+// read go in without moving her line, and a note on a chapter below her
+// takes back none of a flick (second reader review of f9700cb).
 //
 //   node ios/web/build.mjs --dev && node ios/web/test/continue-reading.mjs
 import { webkit } from 'playwright';
@@ -1144,69 +1153,410 @@ async function emojiStart() {
   return results;
 }
 
-// Read again from the notes sheet, in Supercut: the page opens its folds for
-// the new read, and the new notes fold it again, or Stop or a failed read
-// puts the old ones back. Nothing held her line as the folds opened: in a
-// web view that doesn't keep what shows in place, as on iOS 26, she was a
-// quarter of the piece back, and the fold saved that place as hers (reader
-// review of 4c6cf85). With WebKit's own anchoring on and off.
-async function readAgain(ending) {
-  const reply = JSON.stringify({ keySentences: notes.notes.keySentences, collapseFolds: notes.notes.collapseFolds, sections: [], chapters: notes.notes.chapters });
+// Read again from the notes sheet, in Supercut and Outline: the page opens
+// its folds for the new read, and the new notes fold it again, or Stop or a
+// failed read puts the old ones back. Nothing held her line as the folds
+// opened: in a web view that doesn't keep what shows in place, as on iOS
+// 26, she was a quarter of the piece back, and the fold saved that place as
+// hers (reader review of 4c6cf85). In Outline, holding it as the chapters
+// opened left Stop or the notes a second later to fold them back with
+// nothing holding it, and she landed at the end of the page (reader review
+// of f9700cb). So each read ends inside the first second and after it, with
+// WebKit's own anchoring and without. A second read of a piece ChatGPT gave
+// chapters asks for notes on them as sections, and they come back that way.
+async function readAgain(ending, lens) {
+  const sections = notes.notes.chapters.map(chapter => ({ heading: chapter.title, summary: chapter.summary }));
+  const reply = JSON.stringify({ keySentences: notes.notes.keySentences, collapseFolds: notes.notes.collapseFolds, sections, chapters: [] });
   const folds = reply.indexOf(']', reply.indexOf('"collapseFolds"')) + 1;
   const results = [];
-  for (const anchoring of [false, true]) {
-    for (const share of [0.3, 0.5, 0.7]) {
-      const page = await reader();
-      if (!anchoring) await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' });
-      const r = await page.evaluate(
-        async ({ content, notes, insets, share, ending, reply, folds }) => {
-          const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-          const { reader } = window.spine;
-          const place = post => post && { n: post.n, ratio: post.ratio, ...(post.letter ? { letter: post.letter } : {}) };
-          window.spine.command('open', { content, notes, settings: { lens: 'supercut', size: 19 }, access: { ready: true, consent: true }, insets, position: null });
-          await pause(800);
-          // She scrolls down by her own hand, stops, and her stop is saved.
-          const to = (document.scrollingElement.scrollHeight - innerHeight) * share;
-          for (let k = 1; k <= 8; k++) {
-            window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
-            window.scrollTo(0, Math.round((to * k) / 8));
-            await pause(40);
-          }
-          await pause(1200);
-          const stopped = reader.topPlace();
-          window.spine.command('read', { force: true });
-          await pause(300);
-          const opened = reader.topPlace();
-          const ask = window.__posts.find(post => post.type === 'ask' && post.kind === 'notes');
-          if (!ask) return { error: 'the reader asked for no notes' };
-          if (ending === 'notes') {
-            window.spineNative.deliver(ask.id, { type: 'delta', text: reply.slice(0, folds) });
-            await pause(600);
-            window.spineNative.deliver(ask.id, { type: 'delta', text: reply.slice(folds) });
-            window.spineNative.deliver(ask.id, { type: 'done', text: reply, model: 'check' });
-          } else if (ending === 'stop') window.spine.command('stop');
-          else window.spineNative.deliver(ask.id, { type: 'error', code: 'chatgpt-plan', message: 'ChatGPT Free can’t be used in other apps.' });
-          await pause(800);
-          const after = reader.topPlace();
-          const folded = reader.runs.length;
-          // She leaves, as the app's Back button has her. The app keeps the
-          // last place posted.
-          window.spine.command('save');
-          window.spine.command('close');
-          return { stopped, opened, after, folded, kept: place(window.__posts.filter(post => post.type === 'position').at(-1)) };
-        },
-        { content, notes, insets, share, ending, reply, folds },
-      );
-      await page.close();
-      const ok = !r.error && r.folded > 0 && same(r.kept, r.stopped) && same(r.opened, r.stopped) && same(r.after, r.stopped);
-      const done = { notes: 'the new notes folded it', stop: 'Stop put the notes back', error: 'a failed read put the notes back' }[ending];
-      results.push({
-        ok,
-        text: `${ok ? '✓' : '✗'} size 19 supercut Read again ${Math.round(share * 100)}% down, ${anchoring ? 'with' : 'without'} WebKit's anchoring, and ${done}: she stopped at ${spot(r.stopped)}, the page opened at ${spot(r.opened)} and came back to ${spot(r.after)}, the app keeps ${spot(r.kept)}${r.folded ? '' : ', and nothing folded'}${r.error ? `: ${r.error}` : ''}`,
-      });
+  for (const when of [300, 2500]) {
+    for (const anchoring of [false, true]) {
+      for (const share of [0.3, 0.5, 0.7]) {
+        const page = await reader();
+        if (!anchoring) await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' });
+        const r = await page.evaluate(
+          async ({ content, notes, insets, share, ending, reply, folds, lens, when }) => {
+            const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+            const { reader } = window.spine;
+            const place = post => post && { n: post.n, ratio: post.ratio, ...(post.letter ? { letter: post.letter } : {}) };
+            window.spine.command('open', { content, notes, settings: { lens, size: 19 }, access: { ready: true, consent: true }, insets, position: null });
+            await pause(800);
+            // She scrolls down by her own hand, stops, and her stop is saved.
+            const to = (document.scrollingElement.scrollHeight - innerHeight) * share;
+            for (let k = 1; k <= 8; k++) {
+              window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+              window.scrollTo(0, Math.round((to * k) / 8));
+              await pause(40);
+            }
+            await pause(1200);
+            const stopped = reader.topPlace();
+            const stoppedAt = scrollY;
+            window.spine.command('read', { force: true });
+            await pause(when);
+            const opened = reader.topPlace();
+            const ask = window.__posts.find(post => post.type === 'ask' && post.kind === 'notes');
+            if (!ask) return { error: 'the reader asked for no notes' };
+            if (ending === 'notes') {
+              window.spineNative.deliver(ask.id, { type: 'delta', text: reply.slice(0, folds) });
+              await pause(600);
+              window.spineNative.deliver(ask.id, { type: 'delta', text: reply.slice(folds) });
+              window.spineNative.deliver(ask.id, { type: 'done', text: reply, model: 'check' });
+            } else if (ending === 'stop') window.spine.command('stop');
+            else window.spineNative.deliver(ask.id, { type: 'error', code: 'chatgpt-plan', message: 'ChatGPT Free can’t be used in other apps.' });
+            await pause(1500);
+            const after = reader.topPlace();
+            const moved = Math.round(Math.abs(scrollY - stoppedAt));
+            const folded = lens === 'outline' ? reader.article.root.querySelectorAll('.sec.foldable:not(.open)').length : reader.runs.length;
+            const finished = window.__posts.some(post => post.type === 'meter' && post.finished);
+            // She leaves, as the app's Back button has her. The app keeps the
+            // last place posted.
+            window.spine.command('save');
+            window.spine.command('close');
+            return { stopped, opened, after, moved, folded, finished, kept: place(window.__posts.filter(post => post.type === 'position').at(-1)) };
+          },
+          { content, notes, insets, share, ending, reply, folds, lens, when },
+        );
+        await page.close();
+        // The same notes back, the very screen she had: the start of her
+        // chapter over the note she was reading came back as her place.
+        const screen = ending === 'notes' || r.moved <= 2;
+        const ok = !r.error && r.folded > 0 && !r.finished && screen && same(r.kept, r.stopped) && same(r.opened, r.stopped) && same(r.after, r.stopped);
+        const done = { notes: 'the new notes folded it', stop: 'Stop put the notes back', error: 'a failed read put the notes back' }[ending];
+        results.push({
+          ok,
+          text: `${ok ? '✓' : '✗'} size 19 ${lens.padEnd(8)} Read again ${Math.round(share * 100)}% down, ${anchoring ? 'with' : 'without'} WebKit's anchoring, and ${done} ${when < 1000 ? 'in the first second' : 'after it'}: she stopped at ${spot(r.stopped)}, the page showed ${spot(r.opened)} and came back to ${spot(r.after)}, the app keeps ${spot(r.kept)}${screen ? '' : `, ${r.moved} points from the screen she had`}${r.folded ? '' : ', and nothing folded'}${r.finished ? ', and the piece was finished' : ''}${r.error ? `: ${r.error}` : ''}`,
+        });
+      }
     }
   }
   return results;
+}
+
+// Where a place's line is on the screen, or what stands for it in this lens:
+// the pill that holds it in Supercut, its chapter's heading or note in
+// Outline.
+function lineTop(place) {
+  const { reader } = window.spine;
+  const sentence = reader.article.byId.get(`s${place.n}`);
+  const letter = place.letter ? reader.letterAt(sentence, place.letter) : null;
+  if (letter) {
+    const range = document.createRange();
+    range.setStart(letter.node, letter.at);
+    range.setEnd(letter.node, letter.at + 1);
+    const box = [...range.getClientRects()].find(rect => rect.height);
+    if (box && reader.shows(letter.node.parentElement, box)) return { what: 'her line', top: Math.round(box.top) };
+  }
+  const shown = [...reader.article.root.querySelectorAll(`.s[data-s="${place.n}"]`)].find(element => reader.shows(element));
+  if (shown) return { what: 'her sentence', top: Math.round(shown.getClientRects()[0].top) };
+  const first = sentence.frags[0];
+  if (reader.lens === 'outline') {
+    const section = reader.article.sections.find(s => s.el === first.closest('.sec'));
+    const stand = [section?.headingEl, section?.callout].find(element => element && reader.shows(element));
+    return stand ? { what: 'her chapter', top: Math.round(stand.getClientRects()[0].top) } : { what: 'nothing', top: null };
+  }
+  const run = first.dataset.run ?? sentence.block.el.dataset.run;
+  const pill = run && [...reader.article.root.querySelectorAll(`.pill[data-run="${run}"]`)].find(element => reader.shows(element));
+  return pill ? { what: 'her pill', top: Math.round(pill.getClientRects()[0].top + parseFloat(getComputedStyle(pill).paddingTop)) } : { what: 'nothing', top: null };
+}
+
+// Read again, then she reads on six screens by her own hand while ChatGPT
+// reads, perhaps changes lens or size, and Stop or a failed read ends it. Once
+// a change of lens or size had let the reader place the page again, she went
+// back six screens, to the line she had pressed Read again on. And a failed
+// read in Outline after her own scroll moved her line as the lens went to
+// Read and back, and saved the line it moved to (second reader review of
+// f9700cb). A chapter picked in the contents, or the top, is where she asked
+// to go, and only the reader's count of her moves keeps it: no check saw
+// that count go (reader review of the second fixes to f9700cb).
+async function readOn(lens, action, ending, anchoring) {
+  const page = await reader();
+  if (!anchoring) await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' });
+  const r = await page.evaluate(
+    async ({ content, notes, insets, lens, action, ending, lineTop }) => {
+      const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const { reader } = window.spine;
+      const where = eval(`(${lineTop})`);
+      const place = post => post && { n: post.n, ratio: post.ratio, ...(post.letter ? { letter: post.letter } : {}) };
+      const hand = async by => {
+        const from = scrollY;
+        for (let k = 1; k <= 12; k++) {
+          window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+          window.scrollTo(0, Math.round(from + (by * k) / 12));
+          await pause(40);
+        }
+        await pause(1200);
+      };
+      window.spine.command('open', { content, notes, settings: { lens, size: 19 }, access: { ready: true, consent: true }, insets, position: null });
+      await pause(800);
+      await hand((document.scrollingElement.scrollHeight - innerHeight) * 0.3);
+      const pressed = reader.topPlace();
+      window.spine.command('read', { force: true });
+      await pause(500);
+      const ask = window.__posts.find(post => post.type === 'ask' && post.kind === 'notes');
+      if (!ask) return { error: 'the reader asked for no notes' };
+      // A jump or the top comes straight after Read again: scrolled by her
+      // hand first, she has moved already, whatever the jump counts.
+      const asked = action === 'jump' || action === 'top';
+      if (!asked) await hand(innerHeight * 6);
+      let mine = reader.topPlace();
+      if (action === 'read') window.spine.command('lens', { lens: 'read' });
+      else if (action === 'size') window.spine.command('appearance', { size: 21 });
+      else if (action === 'jump') {
+        // A chapter three on from hers in the contents, or three back.
+        const { sections } = reader.article;
+        const own = sections.findIndex(s => s.el === reader.article.byId.get(`s${mine.n}`).frags[0].closest('.sec'));
+        window.spine.command('jump', { index: own + 3 < sections.length ? own + 3 : Math.max(0, own - 3) });
+      } else if (action === 'top') window.spine.command('top');
+      await pause(1200);
+      // Where she asked to go is her place now.
+      if (asked) mine = reader.topPlace();
+      const before = where(mine);
+      // Every lens the page goes to as the read ends: none, as Stop has it.
+      const lenses = [];
+      const setLens = reader.setLens.bind(reader);
+      reader.setLens = (lens, options) => {
+        lenses.push(lens);
+        return setLens(lens, options);
+      };
+      if (ending === 'stop') window.spine.command('stop');
+      else window.spineNative.deliver(ask.id, { type: 'error', code: 'network', message: 'ChatGPT couldn’t be reached.' });
+      await pause(1500);
+      reader.setLens = setLens;
+      const after = where(mine);
+      const finished = window.__posts.some(post => post.type === 'meter' && post.finished);
+      const shows = reader.lens;
+      // She leaves, as the app's Back button has her.
+      window.spine.command('save');
+      window.spine.command('close');
+      return { pressed, mine, before, after, shows, lenses, finished, kept: place(window.__posts.filter(post => post.type === 'position').at(-1)) };
+    },
+    { content, notes, insets, lens, action, ending, lineTop: lineTop.toString() },
+  );
+  await page.close();
+  const moved = r.after?.top === null || r.before?.top === null ? null : Math.abs(r.after.top - r.before.top);
+  const want = action === 'read' ? 'read' : lens;
+  const ok = !r.error && moved !== null && moved <= 40 && same(r.kept, r.mine) && r.shows === want && !r.lenses.length && !r.finished;
+  const did = { none: '', read: ', went to Read', size: ', made the text bigger', jump: ' by picking a chapter in the contents', top: ' by going to the top' }[action];
+  const done = { stop: 'Stop put the notes back', error: 'a failed read put the notes back' }[ending];
+  return {
+    ok,
+    text: `${ok ? '✓' : '✗'} size 19 ${lens.padEnd(8)} Read again at ${spot(r.pressed)}, then she ${action === 'jump' || action === 'top' ? 'went' : 'read on'} to ${spot(r.mine)}${did}, ${anchoring ? 'with' : 'without'} WebKit's anchoring, and ${done}: ${r.after ? `${r.after.what} at ${r.after.top}, from ${r.before?.top}` : 'nothing'} in ${r.shows}${r.lenses?.length ? `, by way of ${r.lenses.join(' then ')}` : ''}, the app keeps ${spot(r.kept)}${r.finished ? ', and the piece was finished' : ''}${r.error ? `: ${r.error}` : ''}`,
+  };
+}
+
+// The first read of a piece without headings of its own, in Outline: she
+// reads the full text as the notes come, and the chapters ChatGPT suggests go
+// in when they end. Their headings pushed her line down with nothing holding
+// it, and the notes' holds kept the line pushed up to her: two sentences into
+// a chapter, she landed on the chapter before (second reader review of
+// f9700cb).
+async function firstChapters(n, anchoring) {
+  const page = await reader();
+  if (!anchoring) await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' });
+  const reply = JSON.stringify({ keySentences: notes.notes.keySentences, collapseFolds: notes.notes.collapseFolds, sections: [], chapters: notes.notes.chapters });
+  const folds = reply.indexOf(']', reply.indexOf('"collapseFolds"')) + 1;
+  const r = await page.evaluate(
+    async ({ content, insets, n, reply, folds }) => {
+      const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const { reader } = window.spine;
+      window.spine.command('open', { content, notes: null, settings: { lens: 'outline', size: 19 }, access: { ready: true, consent: true }, insets, position: null });
+      await pause(800);
+      const ask = window.__posts.find(post => post.type === 'ask' && post.kind === 'notes');
+      if (!ask) return { error: 'the reader asked for no notes' };
+      window.spineNative.deliver(ask.id, { type: 'delta', text: reply.slice(0, folds) });
+      await pause(600);
+      // She scrolls by her own hand until sentence n's first line is just
+      // under the top buttons, and stops.
+      const frag = reader.article.byId.get(`s${n}`).frags[0];
+      const to = Math.round(frag.getClientRects()[0].top + scrollY - (insets.top + 16));
+      const from = scrollY;
+      for (let k = 1; k <= 8; k++) {
+        window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+        window.scrollTo(0, Math.round(from + ((to - from) * k) / 8));
+        await pause(40);
+      }
+      await pause(1200);
+      const stopped = reader.topPlace();
+      window.spineNative.deliver(ask.id, { type: 'delta', text: reply.slice(folds) });
+      window.spineNative.deliver(ask.id, { type: 'done', text: reply, model: 'check' });
+      await pause(1600);
+      const top = reader.captureAnchor(insets.top + 14, 9);
+      const sections = reader.article.sections;
+      const shown = sections.findIndex(s => s.el === top?.section);
+      const own = sections.findIndex(s => s.el === reader.article.byId.get(`s${stopped.n}`).frags[0].closest('.sec'));
+      const finished = window.__posts.some(post => post.type === 'meter' && post.finished);
+      window.spine.command('save');
+      window.spine.command('close');
+      const kept = window.__posts.filter(post => post.type === 'position').at(-1);
+      return { stopped, shown, own, chapters: reader.chaptered, finished, kept: kept && { n: kept.n, ratio: kept.ratio, ...(kept.letter ? { letter: kept.letter } : {}) } };
+    },
+    { content, insets, n, reply, folds },
+  );
+  await page.close();
+  const ok = !r.error && r.chapters && r.shown === r.own && same(r.kept, r.stopped) && !r.finished;
+  return {
+    ok,
+    text: `${ok ? '✓' : '✗'} size 19 outline  first read, ${anchoring ? 'with' : 'without'} WebKit's anchoring, the chapters going in as she reads ${spot(r.stopped)} in chapter ${r.own}: the top shows chapter ${r.shown}, the app keeps ${spot(r.kept)}${r.chapters ? '' : ', and no chapters went in'}${r.finished ? ', and the piece was finished' : ''}${r.error ? `: ${r.error}` : ''}`,
+  };
+}
+
+// Read again in Outline, and she flicks the page as the notes on the chapters
+// below her line come. Each note held her line, and the next frames of her
+// coast counted as the reader's: the hold took back what she had moved, 37
+// points over three notes, where nothing above her had changed (second
+// reader review of f9700cb).
+async function flickBelow(anchoring) {
+  const page = await reader();
+  if (!anchoring) await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' });
+  const sections = notes.notes.chapters.map(chapter => ({ heading: chapter.title, summary: chapter.summary }));
+  const head = `{"keySentences":${JSON.stringify(notes.notes.keySentences)},"collapseFolds":${JSON.stringify(notes.notes.collapseFolds)},"sections":[`;
+  // Her chapter, the fifth, comes last.
+  const order = [0, 1, 2, 3, 5, 6, 7, 4];
+  const prefixes = order.map((_, j) => head + order.slice(0, j + 1).map(i => JSON.stringify(sections[i])).join(','));
+  const r = await page.evaluate(
+    async ({ content, notes, insets, head, prefixes }) => {
+      const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const { reader } = window.spine;
+      window.spine.command('open', { content, notes, settings: { lens: 'outline', size: 19 }, access: { ready: true, consent: true }, insets, position: null });
+      await pause(800);
+      window.spine.command('read', { force: true });
+      await pause(1500);
+      const ask = window.__posts.filter(post => post.type === 'ask' && post.kind === 'notes').at(-1);
+      if (!ask) return { error: 'the reader asked for no notes' };
+      // She goes to the middle of the fifth chapter by her own hand.
+      window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+      window.scrollTo(0, scrollY + reader.article.byId.get('s310').frags[0].getClientRects()[0].top - (insets.top + 30));
+      await pause(1200);
+      let sent = '';
+      const send = text => {
+        window.spineNative.deliver(ask.id, { type: 'delta', text: text.slice(sent.length) });
+        sent = text;
+      };
+      // The notes on the chapters above her come as she reads.
+      send(head);
+      await pause(600);
+      for (let j = 0; j < 4; j++) {
+        send(prefixes[j]);
+        await pause(400);
+      }
+      await pause(1500);
+      // Then she flicks: a touch, and the page coasts on after it, a little
+      // every few milliseconds, as each note on a chapter below her comes.
+      const letter = reader.captureAnchor()?.letter;
+      if (!letter) return { error: 'no line at the top' };
+      const y = () => {
+        const range = document.createRange();
+        range.setStart(letter.node, letter.at);
+        range.setEnd(letter.node, letter.at + 1);
+        return range.getClientRects()[0]?.top ?? null;
+      };
+      // What the reader scrolls by itself meanwhile, to hold a line.
+      const held = [];
+      const scrollBy = reader.scrollBy.bind(reader);
+      reader.scrollBy = top => {
+        if (Math.abs(top) >= 1) held.push(Math.round(top));
+        return scrollBy(top);
+      };
+      const y0 = y();
+      let moved = 0;
+      let back = 0;
+      const look = () => {
+        const now = y();
+        if (now !== null) back = Math.max(back, Math.round(now - (y0 - moved)));
+      };
+      for (let j = 4; j < 7; j++) {
+        document.dispatchEvent(new Event('touchstart'));
+        for (let k = 0; k < 52; k++) {
+          const before = scrollY;
+          window.scrollBy({ top: k < 4 ? 25 : 3, behavior: 'instant' });
+          moved += scrollY - before;
+          if (k === 4) send(prefixes[j]);
+          await pause(k < 4 ? 16 : 4);
+          look();
+        }
+        await pause(500);
+        look();
+      }
+      reader.scrollBy = scrollBy;
+      const finished = window.__posts.some(post => post.type === 'meter' && post.finished);
+      return { moved: Math.round(moved), back, held, finished };
+    },
+    { content, notes, insets, head, prefixes },
+  );
+  await page.close();
+  const ok = !r.error && r.moved > 600 && r.back <= 3 && !r.held.length && !r.finished;
+  return {
+    ok,
+    text: `${ok ? '✓' : '✗'} size 19 outline  Read again, and she flicks ${r.moved ?? 0} points as the notes on three chapters below her come, ${anchoring ? 'with' : 'without'} WebKit's anchoring: the page took back ${r.back ?? '?'} points of it${r.held?.length ? `, the reader scrolling ${r.held.join(', ')} by itself` : ''}${r.finished ? ', and the piece was finished' : ''}${r.error ? `: ${r.error}` : ''}`,
+  };
+}
+
+// Read again in Outline, the notes coming one chapter at a time, as she reads
+// on into the second-to-last chapter after its note folded it. The last
+// chapter's note, below her line, folded the page's end onto her screen, and
+// the piece was marked Finished while she read (reader review of the second
+// fixes to f9700cb).
+async function belowFinish(size, down) {
+  const page = await reader();
+  await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' });
+  const sections = notes.notes.chapters.map(chapter => ({ heading: chapter.title, summary: chapter.summary }));
+  const reply = JSON.stringify({ keySentences: notes.notes.keySentences, collapseFolds: notes.notes.collapseFolds, sections, chapters: [] });
+  const head = `{"keySentences":${JSON.stringify(notes.notes.keySentences)},"collapseFolds":${JSON.stringify(notes.notes.collapseFolds)},"sections":[`;
+  const prefixes = sections.map((_, j) => head + sections.slice(0, j + 1).map(section => JSON.stringify(section)).join(','));
+  const r = await page.evaluate(
+    async ({ content, notes, insets, size, down, reply, head, prefixes }) => {
+      const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+      const { reader } = window.spine;
+      const hand = async by => {
+        const from = scrollY;
+        for (let k = 1; k <= 12; k++) {
+          window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 }));
+          window.scrollTo(0, Math.round(from + (by * k) / 12));
+          await pause(40);
+        }
+        await pause(1200);
+      };
+      window.spine.command('open', { content, notes, settings: { lens: 'outline', size }, access: { ready: true, consent: true }, insets, position: null });
+      await pause(800);
+      window.spine.command('read', { force: true });
+      await pause(1500);
+      const ask = window.__posts.filter(post => post.type === 'ask' && post.kind === 'notes').at(-1);
+      if (!ask) return { error: 'the reader asked for no notes' };
+      // She goes to the heading of the second-to-last chapter by her own hand.
+      const { sections } = reader.article;
+      const heading = sections.at(-2).headingEl;
+      await hand(heading.getBoundingClientRect().top - (insets.top + 16));
+      let sent = '';
+      const send = text => {
+        window.spineNative.deliver(ask.id, { type: 'delta', text: text.slice(sent.length) });
+        sent = text;
+      };
+      send(head);
+      await pause(400);
+      for (const prefix of prefixes.slice(0, -1)) {
+        send(prefix);
+        await pause(400);
+      }
+      await pause(1200);
+      // She reads on a little, then the last chapter's note comes.
+      await hand(down);
+      send(prefixes.at(-1));
+      window.spineNative.deliver(ask.id, { type: 'done', text: reply, model: 'check' });
+      await pause(1500);
+      const finished = window.__posts.some(post => post.type === 'meter' && post.finished);
+      window.spine.command('save');
+      window.spine.command('close');
+      const kept = window.__posts.filter(post => post.type === 'position').at(-1);
+      return { finished, kept: kept && { n: kept.n, ratio: kept.ratio } };
+    },
+    { content, notes, insets, size, down, reply, head, prefixes },
+  );
+  await page.close();
+  const ok = !r.error && !r.finished && Boolean(r.kept) && r.kept.ratio < 0.985;
+  return {
+    ok,
+    text: `${ok ? '✓' : '✗'} size ${size} outline  Read again, the notes coming a chapter at a time as she reads ${down} points into the second-to-last chapter: ${r.finished ? 'the piece was finished, ' : ''}the app keeps ${spot(r.kept)}${r.kept ? ` at ${(r.kept.ratio * 100).toFixed(1)}%` : ''}${r.error ? `: ${r.error}` : ''}`,
+  };
 }
 
 // Up next sits past the end, and a tap on it reads the piece to its end, as
@@ -1235,18 +1585,23 @@ async function upNext() {
         }
         await pause(1200);
         const share = scrollY / (document.scrollingElement.scrollHeight - innerHeight);
+        // Until the tap, her place saves as ever: in the same page, after the
+        // tap on the last piece too.
+        window.__posts.length = 0;
+        reader.savePositionNow();
+        const before = window.__posts.filter(post => post.type === 'position').length;
         window.__posts.length = 0;
         card.click();
         window.spine.command('save');
         window.spine.command('close');
-        return { share, posts: window.__posts.map(post => post.type).filter(type => type === 'next' || type === 'position') };
+        return { share, before, posts: window.__posts.map(post => post.type).filter(type => type === 'next' || type === 'position') };
       },
       { content: found, insets, size },
     );
-    const ok = r.posts.join() === 'next';
+    const ok = r.before === 1 && r.posts.join() === 'next';
     results.push({
       ok,
-      text: `${ok ? '✓' : '✗'} size ${size} read     Up next, tapped once she scrolled to it herself ${(r.share * 100).toFixed(1)}% down: the reader posts ${r.posts.join(', then ') || 'nothing'}`,
+      text: `${ok ? '✓' : '✗'} size ${size} read     Up next, tapped once she scrolled to it herself ${(r.share * 100).toFixed(1)}% down: ${r.before ? 'her place saves before the tap, and ' : 'her place doesn’t save before the tap, and '}the reader posts ${r.posts.join(', then ') || 'nothing'}`,
     });
   }
   await page.close();
@@ -1270,7 +1625,13 @@ const all = (
     ...[19, 40].map(rightToLeft),
     liveNotes(),
     emojiStart(),
-    ...['notes', 'stop', 'error'].map(readAgain),
+    ...['notes', 'stop', 'error'].flatMap(ending => ['supercut', 'outline'].map(lens => readAgain(ending, lens))),
+    ...['supercut', 'outline'].flatMap(lens => ['none', 'read', 'size'].flatMap(action => ['stop', 'error'].map(ending => readOn(lens, action, ending, false)))),
+    ...['supercut', 'outline'].flatMap(lens => ['stop', 'error'].map(ending => readOn(lens, 'read', ending, true))),
+    ...['supercut', 'outline'].flatMap(lens => ['jump', 'top'].flatMap(action => ['stop', 'error'].flatMap(ending => [false, true].map(anchoring => readOn(lens, action, ending, anchoring))))),
+    ...[14, 16].flatMap(size => [250, 350].map(down => belowFinish(size, down))),
+    ...[207, 293, 343].flatMap(n => [false, true].map(anchoring => firstChapters(n, anchoring))),
+    ...[false, true].map(flickBelow),
     upNext(),
   ])
 ).flat();

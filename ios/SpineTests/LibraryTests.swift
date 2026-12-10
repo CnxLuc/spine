@@ -147,6 +147,87 @@ final class LibraryTests: XCTestCase {
         }
     }
 
+    /// A piece she has, shared again from a page with no article, stays as it
+    /// was, with her place, whatever Spine's own fetch then meets. It became
+    /// a failed link, and Continue reading dropped it (second app review of
+    /// f730103).
+    func testAPieceSharedAgainFromAPageWithNoArticleStaysAsItWas() async throws {
+        let home = "<html><head><title>Home</title></head><body><nav><a href='/'>Home</a> <a href='/about'>About</a></nav><p>Welcome to the site.</p></body></html>"
+        let paragraphs = (1...12).map { i in
+            "<p>Story, paragraph \(i): the keeper comes up again here, with names, dates and numbers, so that the piece reads as a piece and each paragraph stays its own, and this one ends with its number, \(i).</p>"
+        }
+        let article = "<html><head><title>The keeper’s log</title></head><body><main><article><h1>The keeper’s log</h1>\(paragraphs.joined())</article></main></body></html>"
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+        // WebKit won't load port 9, so the renderer fails at once, offline.
+        let url = URL(string: "http://127.0.0.1:9/keepers-log-\(UUID().uuidString)")!
+        let id = library.add(url: url, page: article).id
+        defer { library.remove(id) }
+        let first = try await found(id)
+        XCTAssertEqual(first.state, .ready, first.failure ?? "")
+        library.savePosition(id, n: 6, ratio: 0.5)
+        // Refused, so rendered, and gone, so not.
+        for status in [403, 404] {
+            Fetcher.session = Stub.session([.init(status: status, json: [:])])
+            library.add(url: url, page: home)
+            let again = try await found(id)
+            XCTAssertEqual(Stub.tokens().count, 1, "Spine’s fetch should have reached the stand-in (\(status))")
+            XCTAssertEqual(again.state, .ready, "\(status): \(again.failure ?? "")")
+            XCTAssertNil(again.failureKind, "\(status)")
+            XCTAssertEqual(again.title, first.title, "\(status)")
+            XCTAssertEqual(again.words, first.words, "\(status)")
+            XCTAssertEqual(library.content(id)?.words, first.words, "\(status)")
+            XCTAssertEqual(again.progress, 0.5, accuracy: 0.0001, "\(status)")
+            XCTAssertEqual(library.position(id)?["n"] as? Int, 6, "\(status)")
+        }
+
+        // Try again with no page from Safari, and the address gone: the fetch
+        // throws, and the piece still stays as it was. Asked at the start,
+        // only of a ready record, a piece Spine closed on while it looked
+        // failed here (app review of the second fixes to f730103).
+        try FileManager.default.removeItem(at: AppGroup.library.appendingPathComponent(id, isDirectory: true).appendingPathComponent("page.html"))
+        Fetcher.session = Stub.session([.init(status: 404, json: [:])])
+        library.find(id)
+        let tried = try await found(id)
+        XCTAssertEqual(Stub.tokens().count, 1, "Spine’s fetch should have reached the stand-in")
+        XCTAssertEqual(tried.state, .ready, tried.failure ?? "")
+        XCTAssertEqual(tried.words, first.words)
+        XCTAssertEqual(tried.progress, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(library.position(id)?["n"] as? Int, 6)
+    }
+
+    /// A preview shared again from a page with no article says so, as a link
+    /// with no article does, so she can try again: it went back to the
+    /// preview and said nothing, and its last note sent her round again (app
+    /// review of the second fixes to f730103).
+    func testAPreviewSharedAgainFromAPageWithNoArticleSaysSo() async throws {
+        let home = "<html><head><title>Home</title></head><body><nav><a href='/'>Home</a> <a href='/about'>About</a></nav><p>Welcome to the site.</p></body></html>"
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+        let paragraphs = (1...5).map { i in
+            "<p>Story, paragraph \(i): the keeper comes up again here, with names, dates and numbers, so that the piece reads as a piece and each paragraph stays its own, and this one ends with its number, \(i).</p>"
+        }
+        let preview = "<html><head><title>The keeper’s log</title></head><body><main><article><h1>The keeper’s log</h1>\(paragraphs.joined())<h2>Subscribe to continue reading</h2><p>Offer: $1 a week for a year.</p></article></main></body></html>"
+        let url = URL(string: "http://127.0.0.1:9/keepers-log-\(UUID().uuidString)")!
+        let id = library.add(url: url, page: preview).id
+        defer { library.remove(id) }
+        let first = try await found(id)
+        XCTAssertTrue(first.isPreview, first.failure ?? "")
+        Fetcher.session = Stub.session([.init(status: 404, json: [:])])
+        library.add(url: url, page: home)
+        let again = try await found(id)
+        XCTAssertEqual(again.state, .failed)
+        XCTAssertEqual(again.failureKind, .noArticle)
+    }
+
     /// A site's own "not found" page, rich enough to read as an article, at
     /// an address the renderer loads offline. The tag keeps each one apart.
     private static func notFound(_ tag: String) -> URL {
@@ -382,8 +463,15 @@ final class LibraryTests: XCTestCase {
     /// whole piece thousands of words on, and a place a screen into the
     /// preview said not begun while the reader picked it up (app review of
     /// 4c6cf85). A preview read past its end leaves no place. A reader still
-    /// showing the preview saves its place, and Up next, as far down the
-    /// whole piece as the preview goes, and finishes nothing.
+    /// showing the preview saves its place as far down the whole piece as the
+    /// preview goes, and past the preview's end, or Up next under it, leaves
+    /// the whole piece not begun, as when the reader was closed. A preview
+    /// shared again leaves the whole piece and her place as they are: it took
+    /// the whole piece's place, and the whole piece shared once more moved
+    /// her place and the library's share a second time. A place past the end
+    /// that Not finished left behind goes (app review of f730103). So does
+    /// one past the end of a preview no shorter than the whole piece (second
+    /// app review of f730103).
     func testTheWholePieceKeepsTheReadersPlaceInStep() async throws {
         let library = Library.shared
         defer { library.saveNow() }
@@ -402,7 +490,7 @@ final class LibraryTests: XCTestCase {
             let preview = try await found(id)
             XCTAssertEqual(preview.state, .ready, preview.failure ?? "")
             XCTAssertTrue(preview.isPreview)
-            library.savePosition(id, n: n, letter: n.map { _ in 40 }, ratio: place)
+            library.savePosition(id, n: n, letter: n.map { _ in 40 }, ratio: place, preview: preview.words)
             library.add(url: url, page: page(20, stop: false))
             let whole = try await found(id)
             XCTAssertFalse(whole.isPreview)
@@ -414,18 +502,68 @@ final class LibraryTests: XCTestCase {
                 continue
             }
             XCTAssertEqual(whole.progress, place * share, accuracy: 0.0001)
-            let position = try XCTUnwrap(library.position(id))
+            var position = try XCTUnwrap(library.position(id))
             XCTAssertEqual((position["ratio"] as? NSNumber)?.doubleValue ?? -1, place * share, accuracy: 0.0001)
             XCTAssertEqual(position["n"] as? Int, n)
             XCTAssertEqual(position["letter"] as? Int, n.map { _ in 40 })
 
-            // A reader still showing the preview, on its last screen, then Up next.
-            library.savePosition(id, n: 14, ratio: 0.99, preview: preview.words)
-            XCTAssertEqual(library.record(id)?.progress ?? -1, 0.99 * share, accuracy: 0.0001)
-            library.savePosition(id, n: nil, ratio: 1, preview: preview.words)
-            XCTAssertEqual(library.record(id)?.progress ?? -1, share, accuracy: 0.0001)
-            XCTAssertFalse(library.record(id)?.isFinished ?? true)
+            // Shared again as a preview, signed out, then whole: the whole
+            // piece stays, and so do her place and the library's share.
+            for shared in [page(5, stop: true), page(20, stop: false)] {
+                library.add(url: url, page: shared)
+                let again = try await found(id)
+                XCTAssertFalse(again.isPreview)
+                XCTAssertEqual(again.words, whole.words)
+                XCTAssertEqual(again.progress, place * share, accuracy: 0.0001)
+                position = try XCTUnwrap(library.position(id))
+                XCTAssertEqual((position["ratio"] as? NSNumber)?.doubleValue ?? -1, place * share, accuracy: 0.0001)
+                XCTAssertEqual(position["n"] as? Int, n)
+            }
+
+            // A reader still showing the preview: short of its end, then on its
+            // last screen, then Up next.
+            library.savePosition(id, n: 3, ratio: 0.6, preview: preview.words)
+            XCTAssertEqual(library.record(id)?.progress ?? -1, 0.6 * share, accuracy: 0.0001)
             XCTAssertTrue(library.record(id)?.inProgress ?? false)
+            library.savePosition(id, n: 14, ratio: 0.99, preview: preview.words)
+            XCTAssertEqual(library.record(id)?.progress, 0)
+            XCTAssertNil(library.position(id))
+            library.savePosition(id, n: nil, ratio: 1, preview: preview.words)
+            XCTAssertEqual(library.record(id)?.progress, 0)
+            XCTAssertNil(library.position(id))
+            XCTAssertFalse(library.record(id)?.isFinished ?? true)
+            XCTAssertFalse(library.record(id)?.inProgress ?? true)
+        }
+
+        // A preview read to its end, marked Finished and then Not finished:
+        // the whole piece starts at the top, as the library says.
+        let url = URL(string: "https://city.example/2026/12/keepers-log-\(UUID().uuidString)")!
+        let id = library.add(url: url, page: page(5, stop: true)).id
+        defer { library.remove(id) }
+        let preview = try await found(id)
+        XCTAssertTrue(preview.isPreview)
+        library.savePosition(id, n: 5, ratio: 1, preview: preview.words)
+        library.setFinished(id, true)
+        library.setFinished(id, false)
+        XCTAssertEqual(library.record(id)?.progress, 0)
+        library.add(url: url, page: page(20, stop: false))
+        let whole = try await found(id)
+        XCTAssertFalse(whole.isPreview)
+        XCTAssertEqual(whole.progress, 0)
+        XCTAssertNil(library.position(id))
+
+        // A reader still showing a preview no shorter than the whole piece,
+        // as one extracted short can be: short of its end, the place stays
+        // as it is, and past it, or on Up next, the whole piece stays not
+        // begun. It finished unread (second app review of f730103).
+        let longer = try XCTUnwrap(whole.words) + 100
+        library.savePosition(id, n: 3, ratio: 0.6, preview: longer)
+        XCTAssertEqual(library.record(id)?.progress ?? -1, 0.6, accuracy: 0.0001)
+        for ratio in [0.99, 1] {
+            library.savePosition(id, n: ratio < 1 ? 14 : nil, ratio: ratio, preview: longer)
+            XCTAssertEqual(library.record(id)?.progress, 0, "\(ratio)")
+            XCTAssertNil(library.position(id), "\(ratio)")
+            XCTAssertFalse(library.record(id)?.isFinished ?? true, "\(ratio)")
         }
     }
 

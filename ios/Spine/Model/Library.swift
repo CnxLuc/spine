@@ -19,6 +19,9 @@ final class Library {
     private(set) var articles: [ArticleRecord] = []
     /// Articles being fetched and read for their article right now.
     private(set) var working: Set<String> = []
+    /// Articles shared again while Spine was looking for their article: it
+    /// looks once more, on the page that came, when that look ends.
+    private var again: Set<String> = []
 
     private let folder = AppGroup.library
     private var saveTask: Task<Void, Never>?
@@ -120,13 +123,27 @@ final class Library {
     }
 
     /// Fetches the page (unless Safari sent it), finds the article in it, and
-    /// fills in the record.
+    /// fills in the record. A whole piece she has already stays as it was
+    /// when the page has no article or can't be reached: shared again from a
+    /// wall, it became a failed link, and Continue reading dropped it (second
+    /// app review of f730103). Whether she has it is asked when the look
+    /// ends, of the record as it is then: asked at the start, a piece Spine
+    /// closed on while it looked, or one deleted and shared again meanwhile,
+    /// failed or came back with no article (app review of the second fixes
+    /// to f730103). A preview still fails, and says why.
     func find(_ id: String) {
-        guard !working.contains(id), let record = record(id) else { return }
+        guard let record = record(id) else { return }
+        guard !working.contains(id) else {
+            again.insert(id)
+            return
+        }
         working.insert(id)
         update(id) { $0.state = .finding; $0.failure = nil; $0.failureKind = nil }
         Task {
-            defer { working.remove(id) }
+            defer {
+                working.remove(id)
+                if again.remove(id) != nil { find(id) }
+            }
             do {
                 let shared = read(id, "page.html").map { String(decoding: $0, as: UTF8.self) }
                 var content: ArticleContent?
@@ -184,6 +201,10 @@ final class Library {
                     }
                 }
                 guard let content else {
+                    if has(id) {
+                        update(id) { $0.state = .ready }
+                        return
+                    }
                     update(id) {
                         $0.state = .failed
                         $0.failure = refused
@@ -193,12 +214,25 @@ final class Library {
                     }
                     return
                 }
+                // Only a preview of a piece the library has whole: the whole
+                // piece stays, with its notes and her place. Shared again
+                // signed out, the preview took its place and the rest of the
+                // piece was gone, and the whole piece shared once more moved
+                // her place a second time (app review of f730103).
+                if content.isPreview, has(id), let whole = self.record(id)?.words, content.words < whole {
+                    update(id) { $0.state = .ready }
+                    return
+                }
                 try write(JSONSerialization.data(withJSONObject: content.json), id, "article.json")
                 var moved: Double?
                 update(id) { moved = $0.fill(from: content) }
                 if let moved { movePosition(id, by: moved) }
             } catch {
                 log.error("Finding \(record.url.absoluteString, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                if has(id) {
+                    update(id) { $0.state = .ready }
+                    return
+                }
                 let failure = Self.failure(error)
                 update(id) {
                     $0.state = .failed
@@ -207,6 +241,12 @@ final class Library {
                 }
             }
         }
+    }
+
+    /// Whether the library has the whole piece now, words and text.
+    private func has(_ id: String) -> Bool {
+        guard let record = record(id) else { return false }
+        return !record.isPreview && record.words != nil && read(id, "article.json") != nil
     }
 
     /// What the reader is told when finding the article failed with error.
@@ -315,11 +355,20 @@ final class Library {
     /// piece has since replaced saves its place as far down the whole piece
     /// as the preview's words go into it. Kept as it was, a place on the
     /// preview's last screen, or Up next under it, finished the whole piece
-    /// unread (app review of 4c6cf85).
+    /// unread (app review of 4c6cf85). Past the preview's end, the whole
+    /// piece stays not begun, as when the reader was closed, however long it
+    /// is: scaled down, it was under way a quarter of the way in (app review
+    /// of f730103), and one no longer than the preview finished unread
+    /// (second app review of f730103).
     func savePosition(_ id: String, n: Int?, letter: Int? = nil, ratio: Double, preview words: Int? = nil) {
         var ratio = ratio
-        if let words, let record = record(id), !record.isPreview, let whole = record.words, whole > words {
-            ratio *= Double(words) / Double(whole)
+        if let words, let record = record(id), !record.isPreview {
+            guard ratio <= ArticleRecord.end else {
+                removePosition(id)
+                update(id) { $0.read(to: 0) }
+                return
+            }
+            if let whole = record.words, whole > words { ratio *= Double(words) / Double(whole) }
         }
         var position: [String: Any] = ["ratio": ratio, "at": Date().timeIntervalSince1970]
         if let n { position["n"] = n }
@@ -333,15 +382,21 @@ final class Library {
     /// as it was, a place with no sentence opened the whole piece thousands
     /// of words on, and a place a screen into the preview said not begun
     /// while the reader picked it up (app review of 4c6cf85). A preview read
-    /// past its end leaves no place, and the whole piece opens at the top.
+    /// past its end leaves no place, and the whole piece opens at the top:
+    /// so does a place past the end that Not finished left behind (app
+    /// review of f730103).
     private func movePosition(_ id: String, by share: Double) {
         guard var position = position(id) else { return }
-        guard share > 0, let ratio = (position["ratio"] as? NSNumber)?.doubleValue else {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true).appendingPathComponent("position.json"))
+        guard share > 0, let ratio = (position["ratio"] as? NSNumber)?.doubleValue, ratio <= ArticleRecord.end else {
+            removePosition(id)
             return
         }
         position["ratio"] = ratio * share
         if let data = try? JSONSerialization.data(withJSONObject: position) { try? write(data, id, "position.json") }
+    }
+
+    private func removePosition(_ id: String) {
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true).appendingPathComponent("position.json"))
     }
 
     private func read(_ id: String, _ name: String) -> Data? {
