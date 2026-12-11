@@ -145,7 +145,7 @@ private struct ThemeSwatch: View {
 }
 
 /// The lower right half of a square, for the Auto swatch: Paper above, Dusk below.
-private struct DiagonalHalf: Shape {
+private nonisolated struct DiagonalHalf: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
