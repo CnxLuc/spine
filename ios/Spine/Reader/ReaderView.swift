@@ -205,7 +205,8 @@ struct ReaderView: View {
         } message: {
             Text(signInError ?? "")
         }
-        .task(id: openTaskID) { await open() }
+        .onChange(of: openTaskID, initial: true) { open() }
+        .onAppear { open() }
         .task(id: retrying) { await holdWhileTrying() }
         .onChange(of: id) {
             retrying = false
@@ -395,10 +396,11 @@ struct ReaderView: View {
         ["ready": account.signedIn, "consent": account.signedIn && AppGroup.defaults.bool(forKey: "consent")]
     }
 
-    private func open() async {
-        await session.open(id) {
-            guard !Task.isCancelled, session.isCurrent(id) else { return }
-            guard let record, record.state == .ready, !controller.isOpen,
+    private func open() {
+        let articleID = id
+        session.requestOpen(articleID) { stillCurrent in
+            guard stillCurrent() else { return }
+            guard let record = library.record(articleID), record.state == .ready, !controller.isOpen,
                   let content = library.content(record.id) else { return }
 
             library.opened(record.id)
@@ -412,7 +414,7 @@ struct ReaderView: View {
                 insets: insets,
                 layout: latestWebLayout
             )
-            guard !Task.isCancelled, session.isCurrent(id) else { return }
+            guard stillCurrent() else { return }
             // The reader counts the piece itself, without its notes and references.
             if let words, words != record.words { library.update(record.id) { $0.words = words } }
             if let next = upNext {
@@ -429,12 +431,12 @@ struct ReaderView: View {
             #if DEBUG
             if let ratio = UserDefaults.standard.object(forKey: "SpineScroll") as? String, let value = Double(ratio) {
                 try? await Task.sleep(for: .milliseconds(600))
-                guard !Task.isCancelled, session.isCurrent(id) else { return }
+                guard stillCurrent() else { return }
                 await controller.command("scrollRatio", ["ratio": value])
             }
             if let name = UserDefaults.standard.string(forKey: "SpineSheet"), let opened = ReaderSheet(rawValue: name) {
                 try? await Task.sleep(for: .milliseconds(900))
-                guard !Task.isCancelled, session.isCurrent(id) else { return }
+                guard stillCurrent() else { return }
                 switch opened {
                 case .appearance: showingAppearance = true
                 case .notes: panel = .notes

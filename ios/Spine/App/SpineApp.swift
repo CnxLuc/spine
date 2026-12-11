@@ -47,11 +47,12 @@ final class ReaderSession {
     /// True once the active article has finished laying out and can fade in.
     var shown = false
     /// Incremented whenever the user explicitly opens an article that is not
-    /// currently open, ensuring `ReaderView`'s `.task(id:)` always re-runs even
+    /// currently open, ensuring `ReaderView` always re-triggers opening even
     /// when `NavigationSplitView` retains its off-screen detail hosting controller
     /// across a compact Back -> reopen of the same article.
     private(set) var presentationEpoch = 0
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var openingID: String?
     @ObservationIgnored private var inFlightTask: Task<Void, Never>?
     @ObservationIgnored private var inFlightIsClose = false
 
@@ -59,44 +60,56 @@ final class ReaderSession {
         self.controller = controller
     }
 
-    /// Runs a serialized open/switch work block for `id`. When `id` is already
-    /// open (e.g. across a fold/unfold transition), returns immediately without
-    /// touching the live `WKWebView` or cancelling active streams.
-    func open(_ id: String, work: @escaping () async -> Void) async {
-        if activeID == id, controller.isOpen { return }
+    /// Starts a serialized open/switch for `id`, owned by the session rather than
+    /// a view `.task` so `NavigationSplitView` push/pop or fold/unfold transitions
+    /// can never cancel an in-flight `open` and leave the reader stuck on Opening.
+    func requestOpen(_ id: String, work: @escaping (_ stillCurrent: @escaping () -> Bool) async -> Void) {
+        if activeID == id, controller.isOpen {
+            if !shown { shown = true }
+            return
+        }
+        if openingID == id, !inFlightIsClose { return }
         generation += 1
         let token = generation
+        openingID = id
         let previous = inFlightTask
         if !inFlightIsClose { previous?.cancel() }
         inFlightIsClose = false
-        let task = Task {
+        let task = Task { [weak self] in
             await previous?.value
-            guard !Task.isCancelled, token == generation else { return }
-            if activeID != id {
-                if activeID != nil || controller.isOpen {
-                    shown = false
-                    await controller.close()
-                    controller.resetTransientUI()
+            guard let self, token == self.generation else { return }
+            if self.activeID != id || self.controller.isOpen {
+                if self.activeID != nil || self.controller.isOpen {
+                    self.shown = false
+                    await self.controller.close()
+                    self.controller.resetTransientUI()
                 }
-                guard !Task.isCancelled, token == generation else { return }
-                activeID = id
-                shown = false
+                guard token == self.generation else { return }
+                self.activeID = id
+                self.shown = false
             }
-            await work()
-            if Task.isCancelled || token != generation {
-                if controller.articleID == id || (controller.isOpen && activeID != controller.articleID) {
-                    shown = false
-                    await controller.close()
-                    controller.resetTransientUI()
+            let stillCurrent: () -> Bool = { [weak self] in
+                guard let self else { return false }
+                return self.generation == token && self.activeID == id
+            }
+            await work(stillCurrent)
+            if self.openingID == id, self.generation == token {
+                self.openingID = nil
+            }
+            if token != self.generation {
+                if self.controller.articleID == id || (self.controller.isOpen && self.activeID != self.controller.articleID) {
+                    self.shown = false
+                    await self.controller.close()
+                    self.controller.resetTransientUI()
                 }
             }
         }
         inFlightTask = task
-        await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
+    }
+
+    /// Waits for any serialized open/close work currently in flight (useful for tests).
+    func settle() async {
+        await inFlightTask?.value
     }
 
     func isCurrent(_ id: String) -> Bool {
@@ -113,6 +126,7 @@ final class ReaderSession {
     /// (for example, navigating back to the Library on compact width).
     func close() {
         generation += 1
+        openingID = nil
         guard activeID != nil || controller.isOpen || inFlightTask != nil else { return }
         activeID = nil
         shown = false
@@ -170,10 +184,15 @@ struct RootView: View {
         }
         .chatGPTWelcome(over: .app, palette: palette)
         .onOpenURL { url in handle(url) }
-        .onChange(of: horizontalSizeClass, initial: true) { _, next in
-            if next == .regular, selectedID == nil {
-                // Unfolding from the Library immediately reveals your current read on the right page.
-                if let pick = library.current?.id ?? library.articles.first?.id {
+        .onChange(of: horizontalSizeClass, initial: true) { old, next in
+            if next == .regular {
+                if selectedID != nil {
+                    if old == .compact {
+                        // Unfolding from an article open on the outer display expands straight into the book canvas.
+                        columnVisibility = .detailOnly
+                    }
+                } else if let pick = library.current?.id ?? library.articles.first?.id {
+                    // Unfolding from the Library immediately reveals your current read on the right page.
                     session.markPresentationIfNeeded(for: pick)
                     selectedID = pick
                     columnVisibility = .all
@@ -191,9 +210,9 @@ struct RootView: View {
             }
         }
         .onChange(of: columnVisibility) { _, next in
-            // Collapsing the sidebar via the native toolbar toggle means the reader is focused
-            // on the article, so a subsequent fold stays on the reader instead of Library.
-            if next == .detailOnly, selectedID != nil {
+            // Collapsing the sidebar via the native toolbar toggle on unfolded width means the reader
+            // is focused on the article, so a subsequent fold stays on the reader instead of Library.
+            if horizontalSizeClass == .regular, next == .detailOnly, selectedID != nil {
                 compactColumn = .detail
             }
         }
@@ -201,7 +220,6 @@ struct RootView: View {
             // Tapping Back on compact width returns to the Library and saves the reader's place.
             if horizontalSizeClass == .compact, next == .sidebar, selectedID != nil {
                 selectedID = nil
-                columnVisibility = .all
                 session.close()
             }
         }
@@ -251,8 +269,6 @@ struct RootView: View {
         } else {
             selectedID = id
             compactColumn = .detail
-            // If the reader later unfolds from this article, expand straight into the full book canvas.
-            columnVisibility = .detailOnly
         }
     }
 
@@ -260,7 +276,9 @@ struct RootView: View {
         session.markPresentationIfNeeded(for: id)
         selectedID = id
         compactColumn = .detail
-        columnVisibility = .detailOnly
+        if horizontalSizeClass == .regular {
+            columnVisibility = .detailOnly
+        }
     }
 
     /// spine://open?url=… adds an article and opens it, for Shortcuts and links.

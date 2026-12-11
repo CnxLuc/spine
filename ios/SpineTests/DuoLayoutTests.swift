@@ -247,4 +247,62 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertEqual(settings.duoLayout, .book)
         XCTAssertNil(defaults.object(forKey: "duoLayout"))
     }
+
+    @MainActor
+    func testReaderSessionReopensSameArticleAfterClose() async throws {
+        let library = Library.shared
+        guard let record = library.addSample(),
+              let content = library.content(record.id) else {
+            return XCTFail("Sample article missing from test bundle")
+        }
+        let session = ReaderSession(controller: ReaderController())
+        let settings = ReaderSettings.shared.web(.light)
+        let access: [String: Any] = ["ready": false, "consent": false]
+        let insets = EdgeInsets(top: 107, leading: 0, bottom: 108, trailing: 0)
+
+        func openSample(lens: String) {
+            var webSettings = settings
+            webSettings["lens"] = lens
+            session.requestOpen(record.id) { stillCurrent in
+                guard stillCurrent() else { return }
+                _ = await session.controller.open(
+                    record,
+                    content: content,
+                    notes: library.notes(record.id),
+                    position: library.position(record.id),
+                    settings: webSettings,
+                    access: access,
+                    insets: insets
+                )
+                guard stillCurrent() else { return }
+                session.shown = true
+            }
+        }
+
+        // First open in Skim.
+        openSample(lens: "skim")
+        await session.settle()
+        XCTAssertTrue(session.shown)
+        XCTAssertTrue(session.controller.isOpen)
+        XCTAssertEqual(session.activeID, record.id)
+
+        // Close (compact Back) and immediately reopen the same article in Outline,
+        // mirroring ChapterThenLensJourney.testContinueReadingInOutline.
+        session.close()
+        session.markPresentationIfNeeded(for: record.id)
+        openSample(lens: "outline")
+        // Duplicate request while opening is a no-op and must not cancel the open.
+        openSample(lens: "outline")
+        await session.settle()
+
+        XCTAssertTrue(session.shown, "Session stayed stuck on Opening after Back -> Continue reading")
+        XCTAssertTrue(session.controller.isOpen)
+        XCTAssertEqual(session.activeID, record.id)
+        XCTAssertEqual(session.controller.articleID, record.id)
+
+        session.close()
+        await session.settle()
+        XCTAssertFalse(session.shown)
+        XCTAssertFalse(session.controller.isOpen)
+    }
 }
