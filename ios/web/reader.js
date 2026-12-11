@@ -60,6 +60,14 @@ const INTERACTIVE = [
 // again from its heading.
 class TouchOutline extends Outline {
   open(section) {
+    this.layer.outlineMoved = true;
+    if (this.layer.isSpread()) {
+      super.open(section);
+      this.hide();
+      native.post('haptic', { style: 'soft' });
+      this.layer.onSpreadContentChanged(section.headingEl ?? section.el);
+      return;
+    }
     const body = section.body;
     const from = body.getBoundingClientRect().height;
     super.open(section);
@@ -96,16 +104,27 @@ class TouchOutline extends Outline {
   }
 
   fold(section) {
+    this.layer.outlineMoved = true;
     section.el.classList.remove('open');
     section.callout.setAttribute('aria-expanded', 'false');
     this.hide();
     this.place();
     native.post('haptic', { style: 'soft' });
+    if (this.layer.isSpread()) this.layer.onSpreadContentChanged(section.headingEl ?? section.el);
   }
 
   foldAll() {
     super.foldAll();
     this.hide();
+  }
+
+  place() {
+    super.place();
+    if (!this.active() || !this.layer.isSpread()) return;
+    cancelAnimationFrame(this.spreadPlaceFrame);
+    this.spreadPlaceFrame = requestAnimationFrame(() =>
+      requestAnimationFrame(() => this.layer.onOutlinePlaced()),
+    );
   }
 
   // VoiceOver reads only what shows. In the outline a folded section shows its
@@ -127,16 +146,31 @@ export class MobileReader {
     this.scroller = document.querySelector('.scroller');
     this.settings = { ...DEFAULTS };
     this.access = { ready: false, consent: false };
-    this.insets = { top: 0, bottom: 0 };
+    this.insets = { top: 0, bottom: 0, left: 0, right: 0 };
+    this.layout = { mode: 'scroll', hingeX: 0, hingeGap: 0, canvas: 'compact' };
     this.lens = 'read';
     this.restY = 0;
     this.quietUntil = 0;
+    this.lastWidth = innerWidth;
+    this.isReflowing = false;
+    this.pendingReflowPlace = null;
+    this.spreadRail = null;
+    this.spreadSignature = '';
+    this.spreadWidth = 0;
+    this.spreadGap = 60;
+    this.spreadPad = 30;
+    this.spreadCol = 415.5;
     this.reset();
+    this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
     window.addEventListener('scroll', () => this.onScroll(), { passive: true });
+    this.scroller.addEventListener('scroll', () => this.onSpreadScroll(), { passive: true });
     // Her own touch or wheel ends at once the reader's hold on the page after
     // a change of lens or of the page's size: what she scrolls then is hers.
     const hers = () => {
       this.settling?.disconnect();
+      this.settlingAnchor = null;
+      this.turningTo = null;
+      this.turningUntil = 0;
       this.quietUntil = this.relaidAt = 0;
     };
     document.addEventListener('touchstart', hers, { passive: true });
@@ -146,14 +180,12 @@ export class MobileReader {
     // screen, the page put back where the hold had it (reader review of b8ce9fe).
     document.addEventListener('click', hers, true);
     document.addEventListener('keydown', hers, true);
+    document.addEventListener('keydown', event => this.onKeyDown(event));
     document.addEventListener('click', event => this.onClick(event));
     // The choice above a list opens the app's own sheet, before the list's
     // dropdown hears the tap.
     document.addEventListener('click', event => this.onRegroupTap(event), true);
-    window.addEventListener('resize', () => {
-      this.outline?.place();
-      this.onFrame();
-    });
+    window.addEventListener('resize', () => this.onResize());
     // When the page changes size, it scrolls itself: to its new end, or to
     // keep what shows in place. However late that comes after a change of
     // lens, it isn't the person scrolling.
@@ -187,6 +219,9 @@ export class MobileReader {
     this.wantedLens = null;
     this.pastTitle = false;
     this.meter = '';
+    this.dockSignature = '';
+    this.scrolling = false;
+    this.placed = false;
     this.readToEnd = false;
     this.finished = false;
     this.section = null;
@@ -194,16 +229,34 @@ export class MobileReader {
     // How often she has moved the page herself: by hand, or to where she
     // asked to go. Read again puts back the line it held only if she hasn't.
     this.moves = 0;
+    this.spread = 0;
+    this.spreads = 1;
+    this.totalPages = 1;
+    this.spreadSignature = '';
+    this.liveAnchor = null;
+    this.settlingAnchor = null;
+    this.preOutlineAnchor = null;
+    this.outlineMoved = false;
+    this.lastHapticSpread = -1;
+    this.turningTo = null;
+    this.turningUntil = 0;
+    cancelAnimationFrame(this.appearanceFrame);
+    this.appearanceFrame = 0;
+    clearTimeout(this.spreadSettleTimer);
+    clearTimeout(this.nudgeTimer);
+    clearTimeout(this.turnFallbackTimer);
   }
 
   /* Opening and closing an article */
 
-  open({ content, notes = null, position = null, settings = {}, access = {}, insets }) {
+  open({ content, notes = null, position = null, settings = {}, access = {}, insets, layout }) {
     this.close();
     this.reset();
     Object.assign(this.settings, settings);
     Object.assign(this.access, access);
     if (insets) this.setInsets(insets);
+    if (layout) this.applyLayoutConfig(layout);
+    else this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
     this.savedNotes = notes;
     this.applyAppearance();
 
@@ -211,6 +264,7 @@ export class MobileReader {
     template.innerHTML = content.html;
     const article = buildArticle({ meta: { ...content.meta }, blocks: [...template.content.children], words: content.words });
     this.article = article;
+    this.spreadRail = null;
     this.scroller.replaceChildren(article.root);
     this.titleEl = article.root.querySelector('.doc-title');
     if (article.meta.preview) article.root.querySelector('.doc-foot')?.prepend(previewNote(article.meta));
@@ -218,13 +272,22 @@ export class MobileReader {
 
     this.outline = new TouchOutline(article, this);
     this.setLens(this.settings.lens, { anchor: false, remember: false });
+    if (this.isSpread()) {
+      this.scroller.scrollLeft = 0;
+      this.updateSpreadMetrics();
+    } else {
+      this.removeSpreadRail();
+      this.emitSpread();
+    }
     this.updateDock();
     this.postSections();
     this.quiet();
     window.scrollTo(0, 0);
     this.restY = 0;
+    this.lastWidth = innerWidth;
     // Everyone starts at the top: the reader hasn't placed the page there.
     this.placed = false;
+    this.liveAnchor = { atTop: true, n: null, ratio: 0 };
     this.restorePosition(position);
     // At once, not in the next animation frame, which WebKit can hold back
     // from a web view it doesn't yet treat as visible. The page doesn't slide
@@ -244,28 +307,40 @@ export class MobileReader {
     this.outline?.stop();
     this.regroup?.stop();
     this.cards?.stop();
+    this.settling?.disconnect();
+    this.settlingAnchor = null;
     this.regroup = null;
     this.cards = null;
+    cancelAnimationFrame(this.appearanceFrame);
+    this.appearanceFrame = 0;
+    this.turningTo = null;
+    this.turningUntil = 0;
+    clearTimeout(this.restTimer);
+    clearTimeout(this.sectionsTimer);
+    clearTimeout(this.positionTimer);
+    clearTimeout(this.spreadSettleTimer);
+    clearTimeout(this.reflowEndTimer);
+    clearTimeout(this.nudgeTimer);
+    clearTimeout(this.turnFallbackTimer);
+    if (this.isReflowing) {
+      this.isReflowing = false;
+      this.pendingReflowPlace = null;
+      native.post('reflow', { active: false });
+    }
     this.root.classList.remove('has-keys', 'fades', 'skimming', 'emphasis', 'live', 'shown');
+    this.scroller.scrollLeft = 0;
     this.scroller.replaceChildren();
+    this.spreadRail = null;
     this.article = null;
   }
 
   // Images: wide ones run the full width of the phone; broken ones go away.
   watchImages(article) {
-    const measure = () => article.root.querySelector('.doc-body')?.clientWidth ?? 360;
     for (const img of article.root.querySelectorAll('figure img')) {
       const settle = () => {
         img.dataset.loaded = '';
-        const figure = img.closest('figure');
-        if (!figure || figure.classList.contains('gallery') || figure.classList.contains('embed')) return;
-        const declared = Number(img.getAttribute('width')) || Infinity;
-        const wide =
-          img.naturalWidth >= measure() * 1.25 &&
-          declared >= measure() &&
-          img.naturalHeight >= 160 &&
-          img.naturalWidth / img.naturalHeight >= 1.2;
-        figure.classList.toggle('wide', wide);
+        this.updateWideImage(article, img);
+        if (this.isSpread()) this.updateSpreadMetrics();
       };
       if (img.complete && img.naturalWidth) settle();
       else img.addEventListener('load', settle, { once: true });
@@ -275,19 +350,676 @@ export class MobileReader {
           const figure = img.closest('figure');
           if (figure?.querySelectorAll('img').length <= 1) figure.hidden = true;
           else img.hidden = true;
+          if (this.isSpread()) this.updateSpreadMetrics();
         },
         { once: true },
       );
     }
   }
 
-  /* Appearance */
+  updateWideImage(article, img) {
+    const figure = img.closest('figure');
+    if (!figure || figure.classList.contains('gallery') || figure.classList.contains('embed')) return;
+    if (this.isSpread()) {
+      figure.classList.remove('wide');
+      return;
+    }
+    const measure = article.root.querySelector('.doc-body')?.clientWidth ?? 360;
+    const declared = Number(img.getAttribute('width')) || Infinity;
+    const wide =
+      img.naturalWidth >= measure * 1.25 &&
+      declared >= measure &&
+      img.naturalHeight >= 160 &&
+      img.naturalWidth / img.naturalHeight >= 1.2;
+    figure.classList.toggle('wide', wide);
+  }
 
-  setInsets({ top = 0, bottom = 0 }) {
-    this.insets = { top, bottom };
+  updateWideImages(article = this.article) {
+    if (!article) return;
+    for (const img of article.root.querySelectorAll('figure img')) {
+      if (img.complete && img.naturalWidth) this.updateWideImage(article, img);
+    }
+  }
+
+  /* Layout, Duo Book Spread & Reflow Continuity */
+
+  isSpread() {
+    return this.layout.mode === 'spread';
+  }
+
+  usableWidth() {
+    return Math.max(1, Math.round(innerWidth - (this.insets.left || 0) - (this.insets.right || 0)));
+  }
+
+  setInsets({ top = 0, bottom = 0, left = 0, right = 0 }) {
+    this.insets = { top, bottom, left, right };
     this.root.style.setProperty('--top-inset', `${top}px`);
     this.root.style.setProperty('--bottom-inset', `${bottom}px`);
+    this.root.style.setProperty('--left-inset', `${left}px`);
+    this.root.style.setProperty('--right-inset', `${right}px`);
+    this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
+    if (this.isSpread() && this.article) this.updateSpreadMetrics();
   }
+
+  applyLayoutConfig(next = {}) {
+    const top = next.top ?? this.insets.top ?? 0;
+    const bottom = next.bottom ?? this.insets.bottom ?? 0;
+    const left = next.left ?? this.insets.left ?? 0;
+    const right = next.right ?? this.insets.right ?? 0;
+    const mode = next.mode === 'spread' ? 'spread' : 'scroll';
+    const hingeX = Number.isFinite(next.hingeX) ? next.hingeX : 0;
+    const hingeGap = Number.isFinite(next.hingeGap) ? next.hingeGap : 0;
+    const canvas = next.canvas || 'compact';
+
+    this.insets = { top, bottom, left, right };
+    this.layout = { mode, hingeX, hingeGap, canvas };
+
+    this.root.style.setProperty('--top-inset', `${top}px`);
+    this.root.style.setProperty('--bottom-inset', `${bottom}px`);
+    this.root.style.setProperty('--left-inset', `${left}px`);
+    this.root.style.setProperty('--right-inset', `${right}px`);
+    this.root.style.setProperty('--hinge-x', `${hingeX}px`);
+    this.root.style.setProperty('--hinge-gap', `${hingeGap}px`);
+    this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
+    this.root.dataset.layout = mode;
+    this.root.dataset.canvas = canvas;
+  }
+
+  setLayout(next = {}) {
+    const prevMode = this.layout.mode;
+    const prevCanvas = this.layout.canvas;
+    const prevUsableW = this.usableWidth();
+    const prevHingeGap = this.layout.hingeGap;
+    const prevTop = this.insets.top;
+    const prevBottom = this.insets.bottom;
+
+    const nextMode = next.mode === 'spread' ? 'spread' : 'scroll';
+    const nextLeft = next.left ?? this.insets.left ?? 0;
+    const nextRight = next.right ?? this.insets.right ?? 0;
+    const nextUsableW = Math.max(1, Math.round(innerWidth - nextLeft - nextRight));
+    const nextCanvas = next.canvas || 'compact';
+    const nextHingeGap = Number.isFinite(next.hingeGap) ? next.hingeGap : 0;
+    const nextTop = next.top ?? this.insets.top ?? 0;
+    const nextBottom = next.bottom ?? this.insets.bottom ?? 0;
+
+    const modeChanged = nextMode !== prevMode;
+    const widthChanged = Math.abs(nextUsableW - prevUsableW) > 16;
+    const spreadDimsChanged =
+      nextMode === 'spread' && (nextHingeGap !== prevHingeGap || nextTop !== prevTop || nextBottom !== prevBottom);
+    const geometryChanged = modeChanged || widthChanged || nextCanvas !== prevCanvas || spreadDimsChanged;
+
+    // Capture the exact reading anchor BEFORE changing layout DOM/CSS.
+    const place = this.article && geometryChanged ? this.placeForReflow() : null;
+    const needsReflowSignal = Boolean(this.article && (modeChanged || widthChanged));
+    if (needsReflowSignal) {
+      this.pendingReflowPlace = place;
+      this.beginReflow();
+    }
+
+    let scheduledReflowEnd = false;
+    try {
+      this.applyLayoutConfig(next);
+      this.lastWidth = innerWidth;
+
+      if (!this.article) {
+        this.emitSpread();
+        return;
+      }
+
+      if (modeChanged) {
+        this.settling?.disconnect();
+        this.settlingAnchor = null;
+        cancelAnimationFrame(this.appearanceFrame);
+        this.appearanceFrame = 0;
+        this.turningTo = null;
+        this.turningUntil = 0;
+        if (nextMode === 'spread') {
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        } else {
+          this.scroller.scrollLeft = 0;
+          this.removeSpreadRail();
+        }
+      }
+
+      this.updateWideImages(this.article);
+      if (nextMode === 'spread') {
+        this.updateSpreadMetrics();
+      } else {
+        this.emitSpread();
+      }
+      this.outline?.place();
+
+      if (place && geometryChanged) {
+        const end = needsReflowSignal || this.isReflowing;
+        this.restoreAfterReflow(place, { endReflow: end });
+        scheduledReflowEnd = end;
+      } else {
+        this.onFrame();
+        if (this.isReflowing) {
+          this.endReflowSoon();
+          scheduledReflowEnd = true;
+        }
+      }
+    } finally {
+      if ((needsReflowSignal || this.isReflowing) && !scheduledReflowEnd) {
+        this.endReflowSoon();
+      }
+    }
+  }
+
+  onResize() {
+    const newWidth = innerWidth;
+    const widthChanged = Math.abs(newWidth - this.lastWidth) > 16;
+    this.lastWidth = newWidth;
+    this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
+    if (!this.article) return;
+
+    if (widthChanged) {
+      const place = this.placeForReflow();
+      this.pendingReflowPlace = place;
+      this.beginReflow();
+      let scheduledReflowEnd = false;
+      try {
+        this.updateWideImages(this.article);
+        if (this.isSpread()) this.updateSpreadMetrics();
+        this.outline?.place();
+        this.restoreAfterReflow(place, { endReflow: true });
+        scheduledReflowEnd = true;
+      } finally {
+        if (!scheduledReflowEnd) this.endReflowSoon();
+      }
+      return;
+    }
+
+    if (this.isSpread()) {
+      const place = this.placeForReflow();
+      this.updateSpreadMetrics();
+      this.outline?.place();
+      this.restoreAfterReflow(place, { endReflow: false });
+      return;
+    }
+
+    this.outline?.place();
+    this.onFrame();
+  }
+
+  beginReflow() {
+    clearTimeout(this.reflowEndTimer);
+    this.quiet(500);
+    if (!this.isReflowing) {
+      this.isReflowing = true;
+      native.post('reflow', { active: true });
+    }
+  }
+
+  endReflowSoon(ms = 140) {
+    clearTimeout(this.reflowEndTimer);
+    this.reflowEndTimer = setTimeout(() => {
+      if (!this.isReflowing) return;
+      this.isReflowing = false;
+      this.pendingReflowPlace = null;
+      this.onFrame();
+      this.updateSection();
+      native.post('reflow', { active: false });
+    }, ms);
+  }
+
+  placeForReflow() {
+    if (this.pendingReflowPlace) return this.pendingReflowPlace;
+    if (this.placed && this.liveAnchor) return this.liveAnchor;
+    return this.liveAnchor ?? this.capturePlace();
+  }
+
+  capturePlace() {
+    if (!this.article) return { atTop: true, n: null, ratio: 0 };
+    if (this.isSpread()) {
+      if (this.spread === 0) return { atTop: true, n: null, ratio: 0 };
+      const ratio = this.spreads > 1 ? Math.min(1, Math.max(0, this.spread / (this.spreads - 1))) : 0;
+      return { atTop: false, ...this.topPlace(), ratio };
+    }
+    if (scrollY < 10) return { atTop: true, n: null, ratio: 0 };
+    const max = document.scrollingElement.scrollHeight - innerHeight;
+    const ratio = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
+    return { atTop: false, ...this.topPlace(), ratio };
+  }
+
+  recordLiveAnchor() {
+    if (!this.article || this.isReflowing || this.placed) return;
+    this.liveAnchor = this.capturePlace();
+  }
+
+  restoreAfterReflow(place, { endReflow = false } = {}) {
+    if (!this.article || !place) {
+      if (endReflow) this.endReflowSoon();
+      return;
+    }
+    this.placed = true;
+    this.liveAnchor = place;
+    const apply = () => {
+      if (!this.article) return;
+      if (this.isSpread()) {
+        this.updateSpreadMetrics();
+        const target = this.spreadForPlace(place);
+        this.goToSpread(target, { smooth: false, user: false });
+        this.updateSection();
+      } else {
+        this.restoreScrollForPlace(place);
+        this.onFrame();
+        this.updateSection();
+      }
+      if (endReflow) this.endReflowSoon();
+    };
+    apply();
+    requestAnimationFrame(() => {
+      if (!this.article) return;
+      if (this.placed) apply();
+    });
+  }
+
+  updateSpreadMetrics() {
+    if (!this.isSpread()) return;
+    const usableW = Math.max(600, this.usableWidth());
+    const rawGap = Math.max(56, Math.min(80, Math.round(this.layout.hingeGap || 60)));
+    const gap = rawGap % 2 === 0 ? rawGap : rawGap + 1;
+    const pad = gap / 2;
+    const colW = usableW / 2 - gap;
+    const spreadTop = this.insets.top + 12;
+    const spreadBottom = this.insets.bottom + 16;
+    const spreadH = Math.max(240, Math.floor(innerHeight - spreadTop - spreadBottom));
+
+    this.spreadWidth = usableW;
+    this.spreadGap = gap;
+    this.spreadPad = pad;
+    this.spreadCol = colW;
+
+    this.root.style.setProperty('--spread-w', `${usableW}px`);
+    this.root.style.setProperty('--spread-h', `${spreadH}px`);
+    this.root.style.setProperty('--spread-gap', `${gap}px`);
+    this.root.style.setProperty('--spread-pad', `${pad}px`);
+    this.root.style.setProperty('--spread-col', `${colW}px`);
+    this.root.style.setProperty('--spread-top', `${spreadTop}px`);
+    this.root.style.setProperty('--spread-bottom', `${spreadBottom}px`);
+
+    if (!this.article) {
+      this.totalPages = 1;
+      this.spreads = 1;
+      this.spread = 0;
+      this.emitSpread();
+      return;
+    }
+
+    if (this.spreadRail) this.spreadRail.style.display = 'none';
+    const doc = this.article.root;
+    const docLeft = doc.getBoundingClientRect().left;
+    const half = usableW / 2;
+    let maxCol = 0;
+
+    const probes = [
+      ...doc.querySelectorAll('.doc-foot > *'),
+      doc.querySelector('.doc-foot'),
+      ...doc.querySelectorAll('.doc-body > .sec'),
+      doc.querySelector('.doc-head'),
+    ].filter(Boolean);
+
+    for (const el of probes) {
+      for (const rect of el.getClientRects()) {
+        if (rect.width <= 0 && rect.height <= 0) continue;
+        const colL = Math.floor(Math.max(0, rect.left - docLeft + 1) / half);
+        const colR = Math.floor(Math.max(0, rect.right - docLeft - 1) / half);
+        if (colL > maxCol) maxCol = colL;
+        if (colR > maxCol) maxCol = colR;
+      }
+    }
+
+    if (doc.scrollWidth > usableW + 4) {
+      const scrollCols = Math.ceil((doc.scrollWidth - pad - 2) / half);
+      if (scrollCols - 1 > maxCol) maxCol = scrollCols - 1;
+    }
+
+    this.totalPages = Math.max(1, maxCol + 1);
+    this.spreads = Math.max(1, Math.ceil(this.totalPages / 2));
+    this.syncSpreadRail(this.spreads);
+    this.spread = Math.max(0, Math.min(this.spreads - 1, Math.round(this.scroller.scrollLeft / usableW)));
+    this.emitSpread();
+  }
+
+  syncSpreadRail(count) {
+    if (!this.spreadRail) {
+      this.spreadRail = document.createElement('div');
+      this.spreadRail.className = 'spread-snap-rail';
+      this.spreadRail.setAttribute('aria-hidden', 'true');
+    }
+    if (this.spreadRail.parentElement !== this.scroller) this.scroller.append(this.spreadRail);
+    this.spreadRail.style.display = 'flex';
+    while (this.spreadRail.children.length < count) {
+      const stop = document.createElement('i');
+      stop.className = 'spread-snap';
+      this.spreadRail.append(stop);
+    }
+    while (this.spreadRail.children.length > count) this.spreadRail.lastElementChild.remove();
+  }
+
+  removeSpreadRail() {
+    this.spreadRail?.remove();
+    this.spreadRail = null;
+  }
+
+  emitSpread(force = false) {
+    const active = this.isSpread() && Boolean(this.article);
+    const payload = active
+      ? {
+          active: true,
+          spread: this.spread,
+          spreads: this.spreads,
+          leftPage: Math.min(this.totalPages, this.spread * 2 + 1),
+          rightPage: Math.min(this.totalPages, this.spread * 2 + 2),
+          totalPages: this.totalPages,
+        }
+      : {
+          active: false,
+          spread: 0,
+          spreads: 1,
+          leftPage: 1,
+          rightPage: 1,
+          totalPages: 1,
+        };
+    const sig = JSON.stringify(payload);
+    if (!force && sig === this.spreadSignature) return;
+    this.spreadSignature = sig;
+    native.post('spread', payload);
+  }
+
+  firstVisibleRect(element) {
+    if (!element) return null;
+    for (const rect of element.getClientRects()) {
+      if (rect.width > 0 || rect.height > 0) return rect;
+    }
+    const box = element.getBoundingClientRect();
+    return box.width > 0 || box.height > 0 ? box : null;
+  }
+
+  colOfRect(rect) {
+    if (!rect || !this.article || !this.spreadWidth) return 0;
+    const docLeft = this.article.root.getBoundingClientRect().left;
+    const relX = Math.max(0, rect.left - docLeft + 1);
+    return Math.max(0, Math.floor(relX / (this.spreadWidth / 2)));
+  }
+
+  spreadOfRect(rect) {
+    return Math.max(0, Math.min(this.spreads - 1, Math.floor(this.colOfRect(rect) / 2)));
+  }
+
+  goToSpread(index, { smooth = false, user = false, haptic = false } = {}) {
+    if (!this.isSpread() || !this.article) return false;
+    cancelAnimationFrame(this.appearanceFrame);
+    this.appearanceFrame = 0;
+    this.settling?.disconnect();
+    this.settlingAnchor = null;
+    clearTimeout(this.turnFallbackTimer);
+
+    const clamped = Math.max(0, Math.min(this.spreads - 1, Math.round(index)));
+    const changed = clamped !== this.spread;
+    const targetLeft = clamped * this.spreadWidth;
+    const isSmooth = Boolean(smooth && !reduceMotion.matches && Math.abs(this.scroller.scrollLeft - targetLeft) > 2);
+
+    if (isSmooth) {
+      this.turningTo = clamped;
+      this.turningUntil = performance.now() + 650;
+    } else {
+      this.turningTo = null;
+      this.turningUntil = 0;
+    }
+
+    if (user) {
+      this.placed = false;
+      this.moves++;
+      this.outlineMoved = true;
+    } else {
+      this.quiet();
+    }
+    this.spread = clamped;
+    this.scroller.scrollTo({
+      left: targetLeft,
+      top: 0,
+      behavior: isSmooth ? 'smooth' : 'instant',
+    });
+    this.emitSpread();
+    this.onFrame();
+    if (user) {
+      this.updateSection();
+      if (isSmooth) {
+        this.turnFallbackTimer = setTimeout(() => {
+          if (this.turningTo === clamped) {
+            this.turningTo = null;
+            this.turningUntil = 0;
+            this.recordLiveAnchor();
+          }
+        }, 680);
+      } else {
+        this.recordLiveAnchor();
+      }
+      this.savePositionSoon();
+      if (haptic && changed) {
+        this.lastHapticSpread = clamped;
+        native.post('haptic', { style: 'soft' });
+      }
+    }
+    return changed;
+  }
+
+  turnPage(delta) {
+    if (!this.isSpread() || !this.article) return;
+    const step = delta < 0 ? -1 : delta > 0 ? 1 : 0;
+    if (!step) return;
+    const next = this.spread + step;
+    if (next < 0 || next >= this.spreads) {
+      this.nudgeBoundary(step);
+      native.post('haptic', { style: 'light' });
+      return;
+    }
+    this.goToSpread(next, { smooth: true, user: true, haptic: true });
+  }
+
+  nudgeBoundary(step) {
+    if (!this.article || reduceMotion.matches) return;
+    const cls = step < 0 ? 'nudge-left' : 'nudge-right';
+    this.article.root.classList.remove('nudge-left', 'nudge-right');
+    void this.article.root.offsetWidth;
+    this.article.root.classList.add(cls);
+    clearTimeout(this.nudgeTimer);
+    this.nudgeTimer = setTimeout(() => this.article?.root.classList.remove('nudge-left', 'nudge-right'), 160);
+  }
+
+  onSpreadScroll() {
+    if (!this.isSpread() || !this.article || !this.spreadWidth) return;
+    if (this.turningTo !== null) {
+      const targetLeft = this.turningTo * this.spreadWidth;
+      const arrived = Math.abs(this.scroller.scrollLeft - targetLeft) <= 2;
+      if (arrived || performance.now() > this.turningUntil) {
+        this.turningTo = null;
+        this.turningUntil = 0;
+        clearTimeout(this.turnFallbackTimer);
+      } else {
+        clearTimeout(this.spreadSettleTimer);
+        this.spreadSettleTimer = setTimeout(() => {
+          if (!this.isSpread() || !this.article || !this.spreadWidth) return;
+          this.turningTo = null;
+          this.turningUntil = 0;
+          clearTimeout(this.turnFallbackTimer);
+          const dest = this.spread * this.spreadWidth;
+          if (Math.abs(this.scroller.scrollLeft - dest) > 2) {
+            this.scroller.scrollTo({ left: dest, top: 0, behavior: 'instant' });
+          }
+          this.updateSection();
+          this.recordLiveAnchor();
+          this.savePositionSoon();
+        }, REST_MS);
+        return;
+      }
+    }
+    const quiet = performance.now() < Math.max(this.quietUntil, this.relaidAt + RELAID_MS);
+    if (!quiet) {
+      this.placed = false;
+      this.moves++;
+      this.outlineMoved = true;
+      this.settling?.disconnect();
+      this.settlingAnchor = null;
+    }
+    const liveSpread = Math.max(0, Math.min(this.spreads - 1, Math.round(this.scroller.scrollLeft / this.spreadWidth)));
+    if (liveSpread !== this.spread) {
+      this.spread = liveSpread;
+      this.emitSpread();
+      if (!quiet && performance.now() > this.turningUntil && this.lastHapticSpread !== liveSpread) {
+        this.lastHapticSpread = liveSpread;
+        native.post('haptic', { style: 'soft' });
+      }
+    }
+    clearTimeout(this.spreadSettleTimer);
+    this.spreadSettleTimer = setTimeout(() => {
+      if (!this.isSpread() || !this.article || !this.spreadWidth) return;
+      const targetLeft = this.spread * this.spreadWidth;
+      if (Math.abs(this.scroller.scrollLeft - targetLeft) > 2) {
+        this.scroller.scrollTo({
+          left: targetLeft,
+          top: 0,
+          behavior: reduceMotion.matches ? 'instant' : 'smooth',
+        });
+      }
+      this.updateSection();
+      this.recordLiveAnchor();
+      this.savePositionSoon();
+    }, REST_MS);
+    if (!this.frame) {
+      this.frame = requestAnimationFrame(() => {
+        this.frame = 0;
+        this.onFrame();
+      });
+    }
+  }
+
+  onSpreadContentChanged(targetEl) {
+    if (!this.isSpread() || !this.article) return;
+    this.updateSpreadMetrics();
+    const rect = this.firstVisibleRect(targetEl);
+    if (rect) this.goToSpread(this.spreadOfRect(rect), { smooth: false, user: false });
+    this.onFrame();
+    this.updateSection();
+  }
+
+  onOutlinePlaced() {
+    if (!this.isSpread() || !this.article) return;
+    this.updateSpreadMetrics();
+    if (this.settlingAnchor && this.article.root.contains(this.settlingAnchor.element)) {
+      this.restoreAnchor(this.settlingAnchor);
+    }
+    this.onFrame();
+  }
+
+  onKeyDown(event) {
+    if (!this.isSpread() || !this.article) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+      event.preventDefault();
+      this.turnPage(1);
+    } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+      event.preventDefault();
+      this.turnPage(-1);
+    }
+  }
+
+  scrollToRatio(ratio) {
+    const clamped = Math.min(1, Math.max(0, Number(ratio) || 0));
+    if (this.isSpread() && this.article) {
+      const target = Math.round(clamped * Math.max(0, this.spreads - 1));
+      this.goToSpread(target, { smooth: false, user: true });
+      return;
+    }
+    window.scrollTo(0, (document.scrollingElement.scrollHeight - innerHeight) * clamped);
+  }
+
+  spreadForPlace(place) {
+    if (!this.article || !place) return 0;
+    if (place.atTop) return 0;
+    const n = Number(place.n);
+    const sentence = n ? this.article.byId.get(`s${n}`) : null;
+    if (sentence) {
+      if (place.letter > 0) {
+        const letter = this.letterAt(sentence, place.letter);
+        const box = letter && this.letterBox(letter);
+        if (box) return this.spreadOfRect(box);
+      }
+      const shownFrag = sentence.frags.find(frag => this.shows(frag));
+      const fragRect = shownFrag && this.firstVisibleRect(shownFrag);
+      if (fragRect) return this.spreadOfRect(fragRect);
+      const section = this.article.sections.find(s => s.index === sentence.sec);
+      if (this.lens !== 'outline') {
+        const run = sentence.frags[0]?.dataset.run ?? sentence.block.el.dataset.run;
+        if (run) {
+          const pill = [...this.article.root.querySelectorAll(`.pill[data-run="${run}"]`)].find(
+            el => this.shows(el) && !el.matches('.pill.open'),
+          );
+          const pillRect = pill && this.firstVisibleRect(pill);
+          if (pillRect) return this.spreadOfRect(pillRect);
+        }
+        for (let k = n - 1; k >= (section?.sentences[0]?.n ?? n); k--) {
+          const prev = [...this.article.root.querySelectorAll(`.s[data-s="${k}"]`)].find(el => this.shows(el));
+          const prevRect = prev && this.firstVisibleRect(prev);
+          if (prevRect) return this.spreadOfRect(prevRect);
+        }
+      }
+      if (section) {
+        const secTarget =
+          (this.lens === 'outline' && [section.headingEl, section.callout].find(el => this.shows(el))) ||
+          [...section.body.querySelectorAll('.s, .pill')].find(el => this.shows(el)) ||
+          section.el;
+        const secRect = secTarget && this.firstVisibleRect(secTarget);
+        if (secRect) return this.spreadOfRect(secRect);
+      }
+    }
+    const ratio = Number.isFinite(place.ratio) ? place.ratio : 0;
+    return Math.max(0, Math.min(this.spreads - 1, Math.round(ratio * (this.spreads - 1))));
+  }
+
+  restoreScrollForPlace(place) {
+    if (!this.article || !place) return;
+    if (place.atTop) {
+      this.quiet(240);
+      scrollToY(0);
+      return;
+    }
+    const n = Number(place.n);
+    const sentence = n ? this.article.byId.get(`s${n}`) : null;
+    const first = sentence?.frags[0];
+    const letter = first && place.letter > 0 ? this.letterAt(sentence, place.letter) : null;
+    const section = first && this.article.sections.find(s => s.el === first.closest('.sec'));
+    const heading =
+      !letter &&
+      section?.headingEl &&
+      section.el.querySelector('.s') === first &&
+      this.shows(section.headingEl) &&
+      this.roomUnder(section);
+    const element = heading ? section.headingEl : first;
+    if (element) {
+      const line = this.insets.top + 16;
+      const anchor = {
+        sentence: String(n),
+        element,
+        section: section?.el ?? null,
+        offset: line,
+        line,
+        letter: letter && { ...letter, top: line },
+      };
+      this.restoreAnchor(anchor);
+      this.settle(anchor);
+    } else if (Number.isFinite(place.ratio)) {
+      this.settling?.disconnect();
+      this.quiet(240);
+      scrollToY(place.ratio * (document.scrollingElement.scrollHeight - innerHeight));
+    }
+  }
+
+  /* Appearance */
 
   applyAppearance() {
     const { theme, font, size, width, leading } = this.settings;
@@ -307,32 +1039,78 @@ export class MobileReader {
   setAppearance(changes) {
     // Her change, from the app's sheet: no hold puts the page back after it.
     this.settling?.disconnect();
+    this.settlingAnchor = null;
+    cancelAnimationFrame(this.appearanceFrame);
+    this.appearanceFrame = 0;
     this.keepPlace();
     const anchor = this.article ? this.captureAnchor() : null;
+    const movesAtStart = this.moves;
     Object.assign(this.settings, changes);
     this.applyAppearance();
-    if (anchor) requestAnimationFrame(() => this.restoreAnchor(anchor));
+    if (this.isSpread() && this.article) {
+      this.updateSpreadMetrics();
+      this.appearanceFrame = requestAnimationFrame(() => {
+        this.appearanceFrame = 0;
+        if (!this.article || !this.isSpread()) return;
+        this.updateSpreadMetrics();
+        if (anchor && this.moves === movesAtStart) this.restoreAnchor(anchor);
+        this.onFrame();
+      });
+    } else if (anchor) {
+      this.appearanceFrame = requestAnimationFrame(() => {
+        this.appearanceFrame = 0;
+        if (this.article && this.moves === movesAtStart) this.restoreAnchor(anchor);
+      });
+    }
   }
 
   setIdeas(changes) {
     const before = { ...this.settings };
+    const anchor = this.isSpread() && this.article ? this.captureAnchor() : null;
     Object.assign(this.settings, changes);
     if (before.emphasis !== this.settings.emphasis) this.updateSkim();
+    let relaid = false;
     if (before.bridges !== this.settings.bridges) {
       applyBridges(this.runs, this.bridges, { on: this.settings.bridges });
       this.dispatchMarks();
       this.updateDock();
+      relaid = true;
     }
-    if (before.regroup !== this.settings.regroup || before.cards !== this.settings.cards) this.startLists();
+    if (before.regroup !== this.settings.regroup || before.cards !== this.settings.cards) {
+      this.startLists();
+      relaid = true;
+    }
+    if (relaid && this.isSpread() && this.article) {
+      this.updateSpreadMetrics();
+      if (anchor) this.restoreAnchor(anchor);
+      this.onFrame();
+    }
   }
 
   /* Lenses */
 
   setLens(lens, { anchor = true, remember = true } = {}) {
     if (!LENSES.includes(lens)) lens = 'skim';
+    const prevLens = this.lens;
     if (remember) this.wantedLens = null;
     if (anchor) this.keepPlace();
-    const keep = anchor && this.article ? this.captureAnchor() : null;
+    const reusePreOutline =
+      anchor &&
+      this.article &&
+      this.isSpread() &&
+      prevLens === 'outline' &&
+      lens !== 'outline' &&
+      !this.outlineMoved &&
+      this.preOutlineAnchor &&
+      this.article.root.contains(this.preOutlineAnchor.section ?? this.preOutlineAnchor.element);
+    const keep = anchor && this.article ? (reusePreOutline ? this.preOutlineAnchor : this.captureAnchor()) : null;
+    if (this.isSpread() && lens === 'outline' && prevLens !== 'outline') {
+      this.preOutlineAnchor = keep;
+      this.outlineMoved = false;
+    } else if (lens !== 'outline') {
+      this.preOutlineAnchor = null;
+      this.outlineMoved = false;
+    }
     this.closeRuns();
     this.lens = lens;
     this.root.dataset.lens = lens;
@@ -340,6 +1118,7 @@ export class MobileReader {
     if (lens === 'outline') this.outline?.foldAll();
     else this.outline?.hide();
     this.updateSkim();
+    if (this.isSpread() && this.article) this.updateSpreadMetrics();
     // The page moves with the change, not by the person's hand, even where
     // there is nothing to hold in place.
     if (anchor && this.article) this.quiet();
@@ -396,56 +1175,110 @@ export class MobileReader {
   // Whether an element starts above the line a change of lens holds: then
   // what folds or goes in there moves her line.
   above(element) {
-    const box = element?.getClientRects()[0];
-    return Boolean(box) && box.top < this.insets.top + 24;
+    const box = this.firstVisibleRect(element);
+    if (!box) return false;
+    if (this.isSpread()) return box.left < this.insets.left + this.spreadPad - 4;
+    return box.top < this.insets.top + 24;
   }
 
   // The sentence at the top of the screen, so changing how much shows never
   // loses your place. In the outline it can also be a section's heading, its
   // note, or the opening lines above the note, which let taps through.
   captureAnchor(from = this.insets.top + 24, step = 18) {
-    const docBox = this.article?.root.querySelector('.doc-body')?.getBoundingClientRect();
-    if (!docBox) return null;
-    // Near the start of a line, or else in the middle of the column: at large
-    // sizes a list indents its text past the first.
-    const xs = [docBox.left + Math.min(40, docBox.width / 3), docBox.left + docBox.width / 2];
-    for (let y = from; y < innerHeight * 0.6; y += step) {
-      for (const x of xs) {
-        // A pill's tap area reaches over the lines around it: through it, the
-        // line there, and the pill only on its own line of words.
-        const hit = document.elementsFromPoint(x, y).find(element => !element.matches('.pill') || this.onWords(element, y));
-        let target =
-          hit?.closest?.('.s, .pill, .callout, figure, h2, h3, h4, .tb, pre') ??
-          hit?.closest?.('.spine[data-lens="outline"] .sec.foldable:not(.open) > .sec-fold') ??
-          // Notes and references have no sentences: the note itself.
-          hit?.closest?.('.back-matter li, .back-matter p');
-        if (!target || !this.article.root.contains(target)) continue;
-        // An element's line at the top of the screen, of the lines it shows.
-        const lineOf = element => [...element.getClientRects()].find(rect => rect.bottom > y && this.shows(element, rect));
-        // Between two lines of a paragraph, or on a section's opening lines in
-        // the outline: the sentence or pill on that line.
-        if (target.matches('.tb, .sec-fold')) {
-          target = [...target.querySelectorAll('.s, .pill')].find(lineOf);
-          if (!target) continue;
+    if (!this.article) return null;
+    const regions = this.isSpread()
+      ? (() => {
+          const leftPageLeft = this.insets.left + this.spreadPad;
+          const rightPageLeft = this.insets.left + this.spreadWidth / 2 + this.spreadPad;
+          const colW = this.spreadCol;
+          const maxY = Math.max(from + step, innerHeight - this.insets.bottom - 18);
+          return [
+            {
+              pageLeft: leftPageLeft,
+              pageRight: leftPageLeft + colW,
+              xs: [leftPageLeft + Math.min(40, colW / 3), leftPageLeft + colW / 2],
+              fromY: Math.max(from, this.insets.top + 14),
+              maxY,
+            },
+            {
+              pageLeft: rightPageLeft,
+              pageRight: rightPageLeft + colW,
+              xs: [rightPageLeft + Math.min(40, colW / 3), rightPageLeft + colW / 2],
+              fromY: Math.max(from, this.insets.top + 14),
+              maxY,
+            },
+          ];
+        })()
+      : (() => {
+          const docBox = this.article.root.querySelector('.doc-body')?.getBoundingClientRect();
+          if (!docBox) return [];
+          // Near the start of a line, or else in the middle of the column: at large
+          // sizes a list indents its text past the first.
+          return [
+            {
+              pageLeft: -Infinity,
+              pageRight: Infinity,
+              xs: [docBox.left + Math.min(40, docBox.width / 3), docBox.left + docBox.width / 2],
+              fromY: from,
+              maxY: innerHeight * 0.6,
+            },
+          ];
+        })();
+
+    for (const region of regions) {
+      for (let y = region.fromY; y < region.maxY; y += step) {
+        for (const x of region.xs) {
+          // A pill's tap area reaches over the lines around it: through it, the
+          // line there, and the pill only on its own line of words.
+          const hit = document.elementsFromPoint(x, y).find(element => !element.matches('.pill') || this.onWords(element, y));
+          let target =
+            hit?.closest?.('.s, .pill, .callout, figure, h2, h3, h4, .tb, pre') ??
+            hit?.closest?.('.spine[data-lens="outline"] .sec.foldable:not(.open) > .sec-fold') ??
+            // Notes and references have no sentences: the note itself.
+            hit?.closest?.('.back-matter li, .back-matter p');
+          if (!target || !this.article.root.contains(target)) continue;
+          // An element's line at the top of the screen, of the lines it shows.
+          const lineOf = element =>
+            [...element.getClientRects()].find(
+              rect =>
+                rect.bottom > y &&
+                (!this.isSpread() || (rect.right > region.pageLeft - 2 && rect.left < region.pageRight + 2)) &&
+                this.shows(element, rect),
+            );
+          // Between two lines of a paragraph, or on a section's opening lines in
+          // the outline: the sentence or pill on that line.
+          if (target.matches('.tb, .sec-fold')) {
+            target = [...target.querySelectorAll('.s, .pill')].find(lineOf);
+            if (!target) continue;
+          }
+          // A pill stands for the first sentence it holds.
+          const run = target.matches('.pill') ? this.runs.find(entry => entry.id === target.dataset.run) : null;
+          const sentence = target.closest('.s')?.dataset.s ?? run?.hidden[0]?.n;
+          // Its line at the top of the screen, and the first letter on it. A
+          // note's last line starts with its "Read the section" pill, which the
+          // caret doesn't enter from the note's edge: there, the letter the scan
+          // is on.
+          const line = lineOf(target) ?? target.getBoundingClientRect();
+          const at = Math.min(Math.max(y, line.top + 2), line.bottom - 2);
+          // The line starts at its right edge in a right-to-left piece. At its
+          // left, its end, the caret found the space it wraps at, and no letter
+          // was kept (reader review of 4c60ed3).
+          const start = getComputedStyle(target).direction === 'rtl' ? line.right - 1 : line.left + 1;
+          const letter = this.firstLetter(target, start, at) ?? (target.matches('.callout') ? this.firstLetter(target, x, at) : null);
+          // A note counts by its words, not the space around them.
+          if (target.matches('.callout') && !letter) continue;
+          const offset = target.getBoundingClientRect().top;
+          return {
+            sentence,
+            element: target,
+            section: target.closest('.sec'),
+            offset,
+            line: letter?.top ?? line.top + this.inset(target),
+            letter,
+            pageLeft: region.pageLeft,
+            pageRight: region.pageRight,
+          };
         }
-        // A pill stands for the first sentence it holds.
-        const run = target.matches('.pill') ? this.runs.find(entry => entry.id === target.dataset.run) : null;
-        const sentence = target.closest('.s')?.dataset.s ?? run?.hidden[0]?.n;
-        // Its line at the top of the screen, and the first letter on it. A
-        // note's last line starts with its "Read the section" pill, which the
-        // caret doesn't enter from the note's edge: there, the letter the scan
-        // is on.
-        const line = lineOf(target) ?? target.getBoundingClientRect();
-        const at = Math.min(Math.max(y, line.top + 2), line.bottom - 2);
-        // The line starts at its right edge in a right-to-left piece. At its
-        // left, its end, the caret found the space it wraps at, and no letter
-        // was kept (reader review of 4c60ed3).
-        const start = getComputedStyle(target).direction === 'rtl' ? line.right - 1 : line.left + 1;
-        const letter = this.firstLetter(target, start, at) ?? (target.matches('.callout') ? this.firstLetter(target, x, at) : null);
-        // A note counts by its words, not the space around them.
-        if (target.matches('.callout') && !letter) continue;
-        const offset = target.getBoundingClientRect().top;
-        return { sentence, element: target, section: target.closest('.sec'), offset, line: letter?.top ?? line.top + this.inset(target), letter };
       }
     }
     return null;
@@ -496,7 +1329,10 @@ export class MobileReader {
   // thing it shows in the same section, never one from another chapter.
   restoreAnchor(anchor) {
     const letter = anchor.letter && this.letterBox(anchor.letter);
-    if (letter) return this.scrollBy(letter.top - anchor.letter.top);
+    if (letter) {
+      if (this.isSpread()) return this.goToSpread(this.spreadOfRect(letter), { smooth: false, user: false });
+      return this.scrollBy(letter.top - anchor.letter.top);
+    }
     // An open pill is a point the screen reader keeps, not words on the page:
     // opening every pill kept it where it was, a line above its words.
     const shown = element => this.shows(element) && !element.matches('.pill.open');
@@ -523,8 +1359,14 @@ export class MobileReader {
       target = (this.lens === 'outline' && [section.headingEl, section.callout].find(shown)) || words || section.el;
       offset = Math.max(anchor.line, this.insets.top + 16);
     }
+    if (!target) return;
+    if (this.isSpread()) {
+      const rect = this.firstVisibleRect(target);
+      if (rect) this.goToSpread(this.spreadOfRect(rect), { smooth: false, user: false });
+      return;
+    }
     // A pill that stands for the words puts its line of words where theirs was.
-    if (target) this.scrollBy(target.getBoundingClientRect().top + (target === anchor.element ? 0 : this.inset(target)) - offset);
+    this.scrollBy(target.getBoundingClientRect().top + (target === anchor.element ? 0 : this.inset(target)) - offset);
   }
 
   scrollBy(top) {
@@ -541,6 +1383,42 @@ export class MobileReader {
   // words counts too: until it comes, WebKit can wrap its line differently.
   settle(anchor) {
     this.settling?.disconnect();
+    this.settlingAnchor = anchor;
+    if (this.isSpread()) {
+      let active = true;
+      const handle = {
+        disconnect: () => {
+          active = false;
+          if (this.settlingAnchor === anchor) this.settlingAnchor = null;
+        },
+      };
+      this.settling = handle;
+      const reapply = () => {
+        if (!active || !this.article || !this.isSpread()) return;
+        this.updateSpreadMetrics();
+        if (this.article.root.contains(anchor.element)) this.restoreAnchor(anchor);
+      };
+      requestAnimationFrame(() => requestAnimationFrame(reapply));
+      const above = [...this.article.root.querySelectorAll('img')].filter(
+        img =>
+          !img.complete &&
+          anchor.element.compareDocumentPosition(img) & (Node.DOCUMENT_POSITION_PRECEDING | Node.DOCUMENT_POSITION_CONTAINED_BY),
+      );
+      const wait = ms => new Promise(done => setTimeout(done, ms));
+      const come = img =>
+        new Promise(done => {
+          img.addEventListener('load', () => {
+            reapply();
+            done();
+          }, { once: true });
+          img.addEventListener('error', () => {
+            reapply();
+            done();
+          }, { once: true });
+        });
+      Promise.all([wait(1000), Promise.race([Promise.all(above.map(come)), wait(8000)])]).then(() => setTimeout(() => handle.disconnect(), 100));
+      return;
+    }
     const observer = (this.settling = new ResizeObserver(() => this.article?.root.contains(anchor.element) && this.restoreAnchor(anchor)));
     observer.observe(this.article.root);
     const above = [...this.article.root.querySelectorAll('img')].filter(
@@ -631,6 +1509,7 @@ export class MobileReader {
         applyBridges(this.runs, this.bridges, { on: this.settings.bridges });
         this.runKeys = keys;
         this.runFolds = folds;
+        if (this.isSpread()) this.updateSpreadMetrics();
         if (anchor) this.restoreAnchor(anchor);
       }
     }
@@ -645,6 +1524,7 @@ export class MobileReader {
         if (hold) this.keepPlace();
         const anchor = hold ? this.captureAnchor() : null;
         this.chaptered = applyChapters(this.article, notes.chapters);
+        if (this.isSpread()) this.updateSpreadMetrics();
         if (anchor) {
           this.quiet();
           this.restoreAnchor(anchor);
@@ -654,6 +1534,7 @@ export class MobileReader {
       for (const [index, summary] of Object.entries(notes.sections ?? {})) this.applySection(Number(index), summary);
       this.postSections();
     }
+    if (this.isSpread()) this.updateSpreadMetrics();
     this.dispatchMarks();
     this.updateDock();
   }
@@ -679,6 +1560,7 @@ export class MobileReader {
     const anchor = hold ? this.captureAnchor() : null;
     this.outline.set(index, summary);
     if (this.lens === 'outline') this.outline.place();
+    if (this.isSpread()) this.updateSpreadMetrics();
     if (hold) this.quiet();
     else if (below) this.placed = true;
     if (anchor) {
@@ -697,6 +1579,7 @@ export class MobileReader {
         if (run.pill && bridges[run.key]) setBridge(run.pill, this.settings.bridges ? bridges[run.key] : null, true);
       }
     } else applyBridges(this.runs, this.bridges, { on: this.settings.bridges });
+    if (this.isSpread()) this.updateSpreadMetrics();
     this.dispatchMarks();
     this.updateDock();
   }
@@ -747,10 +1630,11 @@ export class MobileReader {
       head.append(label, count);
       const update = () => {
         const left = track.getBoundingClientRect().left;
+        const pad = this.isSpread() ? 0 : parseFloat(getComputedStyle(this.root).getPropertyValue('--gutter')) || 22;
         let at = 0;
         let best = Infinity;
         cards.forEach((card, index) => {
-          const distance = Math.abs(card.getBoundingClientRect().left - left - 22);
+          const distance = Math.abs(card.getBoundingClientRect().left - left - pad);
           if (distance < best) {
             best = distance;
             at = index;
@@ -830,6 +1714,7 @@ export class MobileReader {
       for (const section of this.article.sections) section.el.classList.remove('foldable', 'open');
       this.outline.hide();
       this.savedNotes = null;
+      if (this.isSpread()) this.updateSpreadMetrics();
       if (folded) this.quiet();
       if (anchor) {
         this.restoreAnchor(anchor);
@@ -943,9 +1828,15 @@ export class MobileReader {
 
   updateMeter() {
     if (!this.article) return;
-    const scroller = document.scrollingElement;
-    const max = scroller.scrollHeight - innerHeight;
-    const fraction = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
+    let fraction;
+    if (this.isSpread()) {
+      if (this.spreads > 1) fraction = Math.min(1, Math.max(0, this.spread / (this.spreads - 1)));
+      else fraction = !this.placed && !this.article.meta.preview ? 1 : 0;
+    } else {
+      const scroller = document.scrollingElement;
+      const max = scroller.scrollHeight - innerHeight;
+      fraction = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
+    }
     const total = this.lensMinutes(this.lens) ?? this.lensMinutes('read');
     const left = Math.max(0, Math.round(total * (1 - fraction)));
     // The end of a preview isn't the end of the piece, and an end the person
@@ -953,7 +1844,9 @@ export class MobileReader {
     // read to it, the end stays finished in every lens. A piece that says
     // Finished keeps saying it wherever the reader itself puts the page, as a
     // change of lens at the end does, until she scrolls.
-    const end = fraction > END && !this.article.meta.preview;
+    const end =
+      (this.isSpread() ? (this.spreads > 1 ? this.spread >= this.spreads - 1 : !this.placed) : fraction > END) &&
+      !this.article.meta.preview;
     if (end && !this.placed) this.readToEnd = true;
     const finished = end ? this.readToEnd : this.placed && this.finished;
     this.finished = finished;
@@ -966,9 +1859,36 @@ export class MobileReader {
   // The sections, for the contents sheet.
   contents() {
     if (!this.article) return [];
-    const mark = scrollY + innerHeight * 0.3;
     let current = null;
     const entries = [];
+    if (this.isSpread()) {
+      const docLeft = this.article.root.getBoundingClientRect().left;
+      const half = Math.max(1, this.spreadWidth / 2);
+      const markCol = this.spread >= this.spreads - 1 ? this.totalPages : this.spread * 2 + 0.6;
+      const currentEdge = this.spread * 2 + 0.6;
+      for (const section of this.article.sections) {
+        if (!section.headingEl) continue;
+        const rects = [...section.el.getClientRects()].filter(r => r.width > 0 || r.height > 0);
+        const firstRect = rects[0] ?? this.firstVisibleRect(section.headingEl);
+        const lastRect = rects.at(-1) ?? firstRect;
+        const startCol = firstRect ? Math.max(0, Math.floor(Math.max(0, firstRect.left - docLeft + 1) / half)) : 0;
+        const endCol = lastRect ? Math.max(startCol, Math.floor(Math.max(0, lastRect.right - docLeft - 1) / half)) : startCol;
+        const span = Math.max(1, endCol - startCol + 1);
+        const done = Math.min(1, Math.max(0, (markCol - startCol) / span));
+        if (startCol <= currentEdge) current = section.index;
+        entries.push({
+          index: section.index,
+          heading: squash(section.heading),
+          synthetic: Boolean(section.synthetic),
+          back: Boolean(section.back),
+          summary: this.outline?.summaries.get(section.index) ?? null,
+          minutes: section.words ? minutes(section.words) : null,
+          done,
+        });
+      }
+      return entries.map(entry => ({ ...entry, current: entry.index === current }));
+    }
+    const mark = scrollY + innerHeight * 0.3;
     for (const section of this.article.sections) {
       if (!section.headingEl) continue;
       const top = section.el.getBoundingClientRect().top + scrollY;
@@ -1012,6 +1932,15 @@ export class MobileReader {
     const heading = section?.headingEl;
     const target = heading?.getClientRects().length ? heading : section?.el;
     if (!target) return;
+    if (this.isSpread()) {
+      const firstWords = [...(section.body?.querySelectorAll('.s, .pill') ?? [])].find(el => this.shows(el));
+      const rect = this.firstVisibleRect(heading?.getClientRects().length ? heading : (firstWords ?? section.el));
+      if (!rect) return;
+      this.quiet(900);
+      this.placed = false;
+      this.goToSpread(this.spreadOfRect(rect), { smooth: false, user: true });
+      return;
+    }
     const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 16;
     this.quiet(900);
     // The person chose where to go: a short last chapter is the end, read.
@@ -1020,6 +1949,12 @@ export class MobileReader {
   }
 
   scrollToTop() {
+    if (this.isSpread()) {
+      this.quiet(900);
+      this.placed = false;
+      this.goToSpread(0, { smooth: false, user: true });
+      return;
+    }
     this.quiet(900);
     // The person chose to start over: the top bar says what's left again.
     this.placed = false;
@@ -1031,6 +1966,7 @@ export class MobileReader {
   // own buttons, as the toast's Start over, never touch the page to end it.
   moveTo(top) {
     this.settling?.disconnect();
+    this.settlingAnchor = null;
     this.moves++;
     scrollToY(top);
   }
@@ -1038,6 +1974,7 @@ export class MobileReader {
   /* Scrolling */
 
   onScroll() {
+    if (this.isSpread()) return;
     // A page laid out again before the observer hears of it.
     if (document.scrollingElement.scrollHeight !== this.height) this.relaid();
     const quiet = performance.now() < Math.max(this.quietUntil, this.relaidAt + RELAID_MS);
@@ -1058,6 +1995,7 @@ export class MobileReader {
         this.scrolling = false;
         this.updateSkim();
       }
+      this.recordLiveAnchor();
       this.savePositionSoon();
       this.updateSection();
     }, REST_MS);
@@ -1071,7 +2009,13 @@ export class MobileReader {
 
   onFrame() {
     if (!this.article) return;
-    if (this.titleEl) {
+    if (this.isSpread()) {
+      const past = this.spread > 0;
+      if (past !== this.pastTitle) {
+        this.pastTitle = past;
+        native.post('title', { past });
+      }
+    } else if (this.titleEl) {
       const past = this.titleEl.getBoundingClientRect().bottom < this.insets.top + 4;
       if (past !== this.pastTitle) {
         this.pastTitle = past;
@@ -1079,6 +2023,7 @@ export class MobileReader {
       }
     }
     this.updateMeter();
+    if (this.turningTo === null) this.recordLiveAnchor();
   }
 
   // Her place at the top, to come back to: { n, letter }. Under a heading,
@@ -1116,14 +2061,15 @@ export class MobileReader {
   startingOn(anchor) {
     const n = Number(anchor.sentence);
     const sentence = this.article.byId.get(`s${n}`);
-    const rect = [...anchor.element.getClientRects()].find(box => box.bottom > anchor.line + 1);
+    const inPage = box => !this.isSpread() || (box.right > anchor.pageLeft - 2 && box.left < anchor.pageRight + 2);
+    const rect = [...anchor.element.getClientRects()].find(box => box.bottom > anchor.line + 1 && inPage(box));
     if (!sentence || !rect) return { n };
     const inset = this.inset(anchor.element);
     const band = { top: rect.top + inset, bottom: rect.bottom - inset };
     const where = next => {
       const shown = next.frags[0]?.getClientRects().length ? next.frags[0] : this.runs.find(run => run.hidden[0] === next)?.pill;
-      const box = shown?.getClientRects()[0];
-      if (!box || !this.shows(shown, box)) return null;
+      const box = shown && ([...shown.getClientRects()].find(inPage) ?? shown.getClientRects()[0]);
+      if (!box || !this.shows(shown, box) || !inPage(box)) return null;
       const pad = this.inset(shown);
       return box.bottom - pad <= band.top ? 'above' : box.top + pad >= band.bottom ? 'below' : 'on';
     };
@@ -1179,8 +2125,13 @@ export class MobileReader {
   savePositionNow() {
     clearTimeout(this.positionTimer);
     if (!this.article || this.placed || this.leaving) return;
-    const max = document.scrollingElement.scrollHeight - innerHeight;
-    const ratio = max > 0 ? Math.min(1, scrollY / max) : 0;
+    let ratio;
+    if (this.isSpread()) {
+      ratio = this.spreads > 1 ? Math.min(1, Math.max(0, this.spread / (this.spreads - 1))) : 0;
+    } else {
+      const max = document.scrollingElement.scrollHeight - innerHeight;
+      ratio = max > 0 ? Math.min(1, scrollY / max) : 0;
+    }
     native.post('position', { ...this.topPlace(), ratio });
   }
 
@@ -1207,7 +2158,18 @@ export class MobileReader {
     // The reader is about to put the page back: the top isn't her place
     // meanwhile, and a change of lens or size saved it over the one she had.
     this.placed = true;
+    this.liveAnchor = { atTop: false, ...saved };
     requestAnimationFrame(() => {
+      if (!this.article) return;
+      if (this.isSpread()) {
+        this.updateSpreadMetrics();
+        const target = this.spreadForPlace(saved);
+        this.goToSpread(target, { smooth: false, user: false });
+        this.updateSection();
+        this.quiet(400);
+        this.toast('Picked up where you left off', { action: 'top', label: 'Start over' });
+        return;
+      }
       const sentence = saved.n ? this.article.byId.get(`s${saved.n}`) : null;
       const first = sentence?.frags[0];
       const letter = first && saved.letter > 0 ? this.letterAt(sentence, saved.letter) : null;
@@ -1271,6 +2233,10 @@ export class MobileReader {
     for (const element of all) element.classList.toggle('open', opening);
     for (const pill of pills) pill.setAttribute('aria-expanded', String(opening));
     native.post('haptic', { style: opening ? 'light' : 'soft' });
+    if (this.isSpread()) {
+      const focusEl = opening ? all.find(el => !el.classList.contains('pill')) : pills[0];
+      this.onSpreadContentChanged(focusEl ?? all[0]);
+    }
   }
 
   // Every pill or section opened, or folded, with her place kept at the top
@@ -1291,11 +2257,13 @@ export class MobileReader {
       // folded it (reader review of 4c60ed3).
       for (const pill of this.article.root.querySelectorAll('.pill')) pill.setAttribute('aria-expanded', String(opening));
     } else {
+      this.outlineMoved = true;
       const foldable = this.article.sections.filter(s => this.outline.summaries.has(s.index));
       opening = !foldable.every(s => s.el.classList.contains('open'));
       if (opening) this.outline.openAll();
       else this.outline.foldAll();
     }
+    if (this.isSpread()) this.updateSpreadMetrics();
     this.quiet();
     if (keep) {
       this.restoreAnchor(keep);
@@ -1335,8 +2303,18 @@ export class MobileReader {
       }
     }
 
-    // In the outline, a section's heading folds it or opens it.
+    // In the outline, a section's heading folds it or opens it, and back-matter
+    // headings toggle notes/references (re-paginating in Book Spread).
     if (this.lens === 'outline') {
+      const back = target.closest('.back-matter .sec-title');
+      if (back) {
+        this.outlineMoved = true;
+        if (this.isSpread()) {
+          native.post('haptic', { style: 'soft' });
+          this.onSpreadContentChanged(back);
+        }
+        return;
+      }
       const title = target.closest('.sec.foldable > .sec-title');
       const section = title && this.article.sections.find(s => s.headingEl === title);
       if (section) {
@@ -1378,6 +2356,17 @@ export class MobileReader {
     if (event.defaultPrevented || target.closest(INTERACTIVE)) return;
     if (!getSelection()?.isCollapsed) return;
     if (this.lightParagraph(target)) return;
+    if (this.isSpread() && this.spreadWidth > 0) {
+      const relX = (event.clientX - this.insets.left) / this.spreadWidth;
+      if (relX <= 0.18) {
+        this.turnPage(-1);
+        return;
+      }
+      if (relX >= 0.82) {
+        this.turnPage(1);
+        return;
+      }
+    }
     native.post('tap', { y: event.clientY });
   }
 
@@ -1418,7 +2407,10 @@ export class MobileReader {
     this.keepPlace();
     const anchor = this.captureAnchor();
     option.click();
-    if (anchor) requestAnimationFrame(() => this.restoreAnchor(anchor));
+    requestAnimationFrame(() => {
+      if (this.isSpread()) this.updateSpreadMetrics();
+      if (anchor) this.restoreAnchor(anchor);
+    });
   }
 
   // A link to somewhere in the article: a footnote shows in a sheet, so you
@@ -1437,8 +2429,13 @@ export class MobileReader {
       });
       return;
     }
-    const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 24;
-    this.moveTo(top);
+    if (this.isSpread()) {
+      const rect = this.firstVisibleRect(target);
+      if (rect) this.goToSpread(this.spreadOfRect(rect), { smooth: false, user: true });
+    } else {
+      const top = target.getBoundingClientRect().top + scrollY - this.insets.top - 24;
+      this.moveTo(top);
+    }
     target.animate(
       [{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' }, { backgroundColor: 'transparent' }],
       { duration: 1600, easing: 'ease-out' },
@@ -1470,10 +2467,17 @@ export class MobileReader {
   showBlock(block) {
     const section = block.closest('.back-matter');
     if (section && this.lens === 'outline') section.classList.add('open');
-    const top = block.getBoundingClientRect().top + scrollY - this.insets.top - 24;
-    // The person chose where to go: her place, to keep.
-    this.placed = false;
-    this.moveTo(top);
+    if (this.isSpread()) {
+      this.updateSpreadMetrics();
+      const rect = this.firstVisibleRect(block);
+      this.placed = false;
+      if (rect) this.goToSpread(this.spreadOfRect(rect), { smooth: false, user: true });
+    } else {
+      const top = block.getBoundingClientRect().top + scrollY - this.insets.top - 24;
+      // The person chose where to go: her place, to keep.
+      this.placed = false;
+      this.moveTo(top);
+    }
     block.animate(
       [{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)' }, { backgroundColor: 'transparent' }],
       { duration: 1600, easing: 'ease-out' },
@@ -1507,6 +2511,7 @@ export class MobileReader {
       native.post('next');
     });
     this.article.root.querySelector('.doc-foot')?.append(card);
+    if (this.isSpread()) this.updateSpreadMetrics();
   }
 
   /* Taking the reading with you */

@@ -30,7 +30,35 @@ struct Meter: Equatable {
     var finished = false
 }
 
-struct SectionEntry: Identifiable, Equatable {
+/// Where the reader sits in a two-page book spread, as `reader.js` reports it.
+struct SpreadState: Equatable, Sendable {
+    var active = false
+    var spread = 0
+    var spreads = 0
+    var leftPage = 0
+    var rightPage = 0
+    var totalPages = 0
+
+    /// Compact folio label for the chrome, e.g. “p. 3–4 / 18” or “p. 1 / 1”.
+    var folioLabel: String {
+        guard active, totalPages > 0, leftPage > 0 else { return "" }
+        if rightPage > leftPage, rightPage <= totalPages {
+            return "p. \(leftPage)–\(rightPage) / \(totalPages)"
+        }
+        return "p. \(leftPage) / \(totalPages)"
+    }
+
+    /// Spoken folio label for VoiceOver.
+    var spokenFolio: String {
+        guard active, totalPages > 0, leftPage > 0 else { return "" }
+        if rightPage > leftPage, rightPage <= totalPages {
+            return "Pages \(leftPage) to \(rightPage) of \(totalPages)"
+        }
+        return "Page \(leftPage) of \(totalPages)"
+    }
+}
+
+struct SectionEntry: Identifiable, Equatable, Hashable {
     let index: Int
     let heading: String
     let synthetic: Bool
@@ -59,8 +87,8 @@ struct ImageItem: Identifiable {
 }
 
 /// The groupings a list can show in, as the reader offers them.
-struct RegroupChoice: Identifiable {
-    struct Option: Identifiable {
+struct RegroupChoice: Identifiable, Equatable {
+    struct Option: Identifiable, Equatable {
         let index: Int
         let name: String
         let about: String
@@ -74,7 +102,7 @@ struct RegroupChoice: Identifiable {
     let options: [Option]
 }
 
-struct Footnote: Identifiable {
+struct Footnote: Identifiable, Equatable {
     let id = UUID()
     let anchor: String
     var number: Int?
@@ -98,6 +126,8 @@ final class ReaderController: NSObject {
     var ai = AIStatus()
     var pastTitle = false
     var meter = Meter()
+    var spread = SpreadState()
+    var isReflowing = false
     var sections: [SectionEntry] = []
     var currentSection: Int?
     var chromeHidden = false
@@ -114,6 +144,8 @@ final class ReaderController: NSObject {
     @ObservationIgnored private var lastOffset: CGFloat = 0
     @ObservationIgnored private var travel: CGFloat = 0
     @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private var reflowWatchdog: Task<Void, Never>?
+    @ObservationIgnored private var lastSentLayout: ReaderWebLayout?
     /// What a tap on Up next at the end of the page does.
     @ObservationIgnored var onNext: (() -> Void)?
     /// The words of the preview the reader shows, if it shows one: the whole
@@ -168,23 +200,43 @@ final class ReaderController: NSObject {
     /// Opens an article and returns how many words the reader counts in it.
     @discardableResult
     func open(_ record: ArticleRecord, content: ArticleContent, notes: Any?, position: [String: Any]?,
-              settings: [String: Any], access: [String: Any], insets: EdgeInsets) async -> Int? {
+              settings: [String: Any], access: [String: Any], insets: EdgeInsets,
+              layout: ReaderWebLayout? = nil) async -> Int? {
         guard WebBundle.folder != nil else {
             showToast(Toast(message: ExtractError.noReader.localizedDescription), for: 8)
             return nil
         }
+        reflowWatchdog?.cancel()
+        reflowWatchdog = nil
+        isReflowing = false
+        spread = SpreadState()
         await ready()
+        guard !Task.isCancelled else { return nil }
         articleID = record.id
-        let payload: [String: Any] = [
+        var payload: [String: Any] = [
             "content": content.json,
             "notes": notes ?? NSNull(),
             "position": position ?? NSNull(),
             "settings": settings,
             "access": access,
-            "insets": ["top": insets.top, "bottom": insets.bottom],
+            "insets": [
+                "top": insets.top,
+                "bottom": insets.bottom,
+                "left": insets.leading,
+                "right": insets.trailing,
+            ],
         ]
+        if let layout {
+            payload["layout"] = layout.payload
+            lastSentLayout = layout
+        }
         let opened = await command("open", payload) as? [String: Any]
         isOpen = true
+        if Task.isCancelled {
+            await close()
+            resetTransientUI()
+            return nil
+        }
         let words = (opened?["words"] as? NSNumber)?.intValue
         shownPreview = content.isPreview ? words ?? content.words : nil
         return words
@@ -192,13 +244,45 @@ final class ReaderController: NSObject {
 
     /// Closes the article, saving where the reader got to.
     func close() async {
+        reflowWatchdog?.cancel()
+        reflowWatchdog = nil
+        isReflowing = false
         for task in asks.values { task.cancel() }
         asks.removeAll()
         updateBackgroundTask()
+        lastSentLayout = nil
         guard isOpen else { return }
         _ = await command("save")
         _ = await command("close")
         isOpen = false
+    }
+
+    /// Resets per-article chrome state when switching articles or returning to the library.
+    func resetTransientUI() {
+        reflowWatchdog?.cancel()
+        reflowWatchdog = nil
+        articleID = nil
+        shownPreview = nil
+        onNext = nil
+        lens = ReaderSettings.shared.lens
+        lenses = [:]
+        ai = AIStatus()
+        pastTitle = false
+        meter = Meter()
+        spread = SpreadState()
+        isReflowing = false
+        sections = []
+        currentSection = nil
+        chromeHidden = false
+        footnote = nil
+        regroup = nil
+        image = nil
+        link = nil
+        toastTask?.cancel()
+        toast = nil
+        lastSentLayout = nil
+        lastOffset = 0
+        travel = 0
     }
 
     @discardableResult
@@ -226,7 +310,22 @@ final class ReaderController: NSObject {
     }
 
     func setInsets(_ insets: EdgeInsets) {
-        send("insets", ["top": insets.top, "bottom": insets.bottom])
+        send("insets", [
+            "top": insets.top,
+            "bottom": insets.bottom,
+            "left": insets.leading,
+            "right": insets.trailing,
+        ])
+    }
+
+    func setLayout(_ layout: ReaderWebLayout, force: Bool = false) {
+        guard force || layout != lastSentLayout else { return }
+        lastSentLayout = layout
+        send("layout", layout.payload)
+    }
+
+    func turnPage(_ delta: Int) {
+        send("turnPage", ["delta": delta])
     }
 
     func contents() async -> [SectionEntry] {
@@ -261,6 +360,12 @@ final class ReaderController: NSObject {
     // MARK: Scrolling
 
     private func scrolled(_ scrollView: UIScrollView) {
+        // Fold/unfold reflows and horizontal book-spread paging should never flicker chrome.
+        guard !isReflowing, !spread.active else {
+            lastOffset = scrollView.contentOffset.y
+            travel = 0
+            return
+        }
         let y = scrollView.contentOffset.y
         let end = scrollView.contentSize.height - scrollView.bounds.height
         let delta = y - lastOffset
@@ -327,6 +432,35 @@ final class ReaderController: NSObject {
                 left: (body["left"] as? NSNumber)?.intValue ?? 0,
                 finished: body["finished"] as? Bool ?? false
             )
+        case "spread":
+            let next = SpreadState(
+                active: body["active"] as? Bool ?? false,
+                spread: (body["spread"] as? NSNumber)?.intValue ?? 0,
+                spreads: (body["spreads"] as? NSNumber)?.intValue ?? 0,
+                leftPage: (body["leftPage"] as? NSNumber)?.intValue ?? 0,
+                rightPage: (body["rightPage"] as? NSNumber)?.intValue ?? 0,
+                totalPages: (body["totalPages"] as? NSNumber)?.intValue ?? 0
+            )
+            if next != spread {
+                withAnimation(.easeInOut(duration: 0.2)) { spread = next }
+            }
+        case "reflow":
+            let active = body["active"] as? Bool ?? false
+            reflowWatchdog?.cancel()
+            reflowWatchdog = nil
+            isReflowing = active
+            if active {
+                reflowWatchdog = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled, let self, self.isReflowing else { return }
+                    self.isReflowing = false
+                    self.lastOffset = self.webView.scrollView.contentOffset.y
+                    self.travel = 0
+                }
+            } else {
+                lastOffset = webView.scrollView.contentOffset.y
+                travel = 0
+            }
         case "title":
             withAnimation(.easeInOut(duration: 0.25)) { pastTitle = body["past"] as? Bool ?? false }
         case "sections":
@@ -334,7 +468,8 @@ final class ReaderController: NSObject {
         case "section":
             currentSection = (body["index"] as? NSNumber)?.intValue
         case "position":
-            guard let id = articleID else { return }
+            // Skip saving if the article was just deleted from the library.
+            guard let id = articleID, Library.shared.record(id) != nil else { return }
             let ratio = (body["ratio"] as? NSNumber)?.doubleValue ?? 0
             Library.shared.savePosition(id, n: (body["n"] as? NSNumber)?.intValue, letter: (body["letter"] as? NSNumber)?.intValue, ratio: ratio, preview: shownPreview)
         case "notes":
@@ -479,8 +614,13 @@ extension ReaderController: WKNavigationDelegate, WKUIDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // The phone reclaimed the reader's memory; load it again.
+        reflowWatchdog?.cancel()
+        reflowWatchdog = nil
         isReady = false
         isOpen = false
+        isReflowing = false
+        spread = SpreadState()
+        lastSentLayout = nil
         WebBundle.load(into: webView)
     }
 }

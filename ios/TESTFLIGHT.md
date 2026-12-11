@@ -39,7 +39,7 @@ Skim, Supercut and Outline need notes that ChatGPT writes once for each article,
 
 ### What to Test
 
-Open the sample essay and try each lens in the lens bar. Then share a long article to Spine from Safari and read it. If you have ChatGPT Plus or Pro, sign in with ChatGPT and open a new article to see its notes arrive. Tell us what feels slow, confusing or broken: take a screenshot in Spine, then choose Share Beta Feedback.
+Open the sample essay and try each lens in the lens bar. On iPhone Duo, unfold the phone to read as a two-page book spread, open Contents or Reading notes across the fold, and fold it closed again to check that your place stays put. Then share a long article to Spine from Safari and read it. If you have ChatGPT Plus or Pro, sign in with ChatGPT and open a new article to see its notes arrive. Tell us what feels slow, confusing or broken: take a screenshot in Spine, then choose Share Beta Feedback.
 
 ### Review Notes
 

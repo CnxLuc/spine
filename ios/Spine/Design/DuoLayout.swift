@@ -1,0 +1,260 @@
+import SwiftUI
+
+/// Which physical surface Spine is currently drawn on, derived strictly from
+/// view-local geometry and size classes (never `userInterfaceIdiom`, since
+/// iPhone Duo is always `.phone`).
+enum DuoCanvas: String, CaseIterable, Equatable, Sendable {
+    case compact = "compact"
+    case outer = "outer"
+    case innerPortrait = "inner-portrait"
+    case innerBook = "inner-book"
+    case splitPane = "split-pane"
+}
+
+/// How the reader lays out an article when unfolded into the wide book canvas.
+enum DuoReadingMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case book
+    case scroll
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .book: "Book"
+        case .scroll: "Scroll"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .book: "book.pages"
+        case .scroll: "scroll"
+        }
+    }
+
+    var about: String {
+        switch self {
+        case .book: "Two facing pages across the fold"
+        case .scroll: "One continuous column"
+        }
+    }
+
+    /// The `mode` value expected by `window.spine.command("layout", ...)`.
+    var webMode: String {
+        switch self {
+        case .book: "spread"
+        case .scroll: "scroll"
+        }
+    }
+}
+
+/// The layout description passed from Swift to `ios/web/reader.js` via `layout`.
+struct ReaderWebLayout: Equatable, Sendable {
+    let top: CGFloat
+    let bottom: CGFloat
+    let left: CGFloat
+    let right: CGFloat
+    let mode: String
+    let hingeX: CGFloat
+    let hingeGap: CGFloat
+    let canvas: DuoCanvas
+
+    var payload: [String: Any] {
+        [
+            "top": top,
+            "bottom": bottom,
+            "left": left,
+            "right": right,
+            "mode": mode,
+            "hingeX": hingeX,
+            "hingeGap": hingeGap,
+            "canvas": canvas.rawValue,
+        ]
+    }
+}
+
+/// Pure, view-local geometry for iPhone and iPhone Duo. Computed solely from
+/// container dimensions, view-local safe areas, and trait size classes so every
+/// fold, unfold, rotation and Split View resize behaves deterministically.
+struct DuoGeometry: Equatable {
+    let size: CGSize
+    let safeArea: EdgeInsets
+    let horizontalSizeClass: UserInterfaceSizeClass?
+    let verticalSizeClass: UserInterfaceSizeClass?
+
+    /// True when iOS moves navigation/status chrome into a side-anchored lateral
+    /// rail (~84 pt) along the leading or trailing edge (Duo outer & Split View).
+    var isLateralChrome: Bool {
+        safeArea.trailing > 40 || safeArea.leading > 40
+    }
+
+    /// True on shorter viewports like the 5.4" outer screen (678 pt), outer
+    /// landscape (466 pt), and the 7.6" unfolded book landscape (669 pt).
+    var isCompactHeight: Bool {
+        size.height > 0 && size.height < 720
+    }
+
+    /// True on the unfolded 7.6" inner display in either orientation (669×951 or 951×669).
+    /// Excludes slab iPhones rotated to landscape (`.regular × .compact`).
+    var isWideCanvas: Bool {
+        horizontalSizeClass == .regular && verticalSizeClass == .regular && size.width >= 600
+    }
+
+    /// True on the unfolded landscape book canvas (951×669, or 890×626 Display Zoom)
+    /// where the physical hinge runs vertically down the center.
+    var isBookCanvas: Bool {
+        horizontalSizeClass == .regular && verticalSizeClass == .regular && size.width >= 780 && size.width > size.height
+    }
+
+    /// The x-coordinate of the vertical spine fold on the unfolded book canvas.
+    var hingeX: CGFloat {
+        isBookCanvas ? size.width / 2 : 0
+    }
+
+    /// The center gutter reserved across the ~40 pt physical fold band (30 pt per page edge).
+    var hingeGap: CGFloat {
+        isBookCanvas ? 60 : 0
+    }
+
+    var canvas: DuoCanvas {
+        if isBookCanvas { return .innerBook }
+        if isWideCanvas { return .innerPortrait }
+        if isLateralChrome {
+            if size.height > 0, size.height < 720 {
+                if verticalSizeClass == .compact || size.width > size.height {
+                    return .outer
+                }
+                // Full-frame Duo outer portrait is 466×678 (~436 pt in Display Zoom) with a trailing rail;
+                // inner Split View panes are either narrower content widths (< 420 pt),
+                // left-rail panes (leading > 40), or ~475×669 half-inner frames.
+                if safeArea.trailing > 40, safeArea.leading <= 40, size.width >= 420, size.width <= 470 {
+                    return .outer
+                }
+            }
+            return .splitPane
+        }
+        if isCompactHeight { return .outer }
+        return .compact
+    }
+
+    /// Resolves whether the reader renders a two-page book spread or continuous scroll.
+    /// Book spread requires the full unfolded book canvas with no sidebar or companion pane.
+    func effectiveReadingMode(
+        preferred: DuoReadingMode,
+        hasCompanionPanel: Bool = false,
+        sidebarVisible: Bool = false
+    ) -> DuoReadingMode {
+        guard isBookCanvas, !hasCompanionPanel, !sidebarVisible else { return .scroll }
+        return preferred
+    }
+
+    /// Width of the left page / companion pane up to the vertical hinge.
+    var halfWidth: CGFloat {
+        floor(size.width / 2)
+    }
+
+    /// Max width for the right-thumb `LensBar` so it stays cleanly clear of the hinge gap.
+    var paneMaxChromeWidth: CGFloat {
+        isBookCanvas ? max(240, min(400, halfWidth - 52)) : 420
+    }
+
+    /// Max width for the left-thumb Spine Utility Pill on the unfolded book canvas.
+    var utilityPillMaxWidth: CGFloat {
+        isBookCanvas ? max(200, min(340, halfWidth - 52)) : 0
+    }
+
+    /// Max width for `ReaderStatus` so status cards never straddle the center hinge.
+    var statusCardMaxWidth: CGFloat {
+        isBookCanvas ? max(260, min(410, halfWidth - 52)) : 440
+    }
+
+    /// Compact `LensBar` segment height on short viewports (outer 678 pt, book 669 pt).
+    var lensBarHeight: CGFloat {
+        isCompactHeight ? 40 : 46
+    }
+
+    func webLayout(insets: EdgeInsets, mode: DuoReadingMode) -> ReaderWebLayout {
+        let isSpread = isBookCanvas && mode == .book
+        return ReaderWebLayout(
+            top: insets.top,
+            bottom: insets.bottom,
+            left: insets.leading,
+            right: insets.trailing,
+            mode: isSpread ? DuoReadingMode.book.webMode : DuoReadingMode.scroll.webMode,
+            hingeX: isSpread ? hingeX : 0,
+            hingeGap: isSpread ? hingeGap : 0,
+            canvas: canvas
+        )
+    }
+
+    /// Builds `DuoGeometry` from a SwiftUI `GeometryProxy`, reconstructing the full
+    /// view-local frame (`size + safeAreaInsets`) so hiding the navigation bar never
+    /// perturbs height or canvas classification.
+    static func from(
+        proxy: GeometryProxy,
+        horizontalSizeClass: UserInterfaceSizeClass?,
+        verticalSizeClass: UserInterfaceSizeClass?
+    ) -> DuoGeometry {
+        let safe = proxy.safeAreaInsets
+        let full = CGSize(
+            width: proxy.size.width + safe.leading + safe.trailing,
+            height: proxy.size.height + safe.top + safe.bottom
+        )
+        return DuoGeometry(
+            size: full,
+            safeArea: safe,
+            horizontalSizeClass: horizontalSizeClass,
+            verticalSizeClass: verticalSizeClass
+        )
+    }
+}
+
+/// A whisper-quiet bookbinding crease centered on the vertical fold of iPhone Duo:
+/// a soft feather of paper shadow in light themes, and a delicate hairline with faint
+/// depth in dark themes. Purely atmospheric; never intercepts touches or VoiceOver.
+struct SpineCreaseOverlay: View {
+    /// Draws a crisp center hairline to ground the seam between companion pane and prose.
+    var showDivider = false
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ZStack {
+            if palette.isDark {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: Color.black.opacity(palette.bgHex == 0x000000 ? 0 : 0.22), location: 0.5),
+                        .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: 24)
+                Rectangle()
+                    .fill(palette.line.opacity(showDivider ? 0.85 : 0.5))
+                    .frame(width: 0.5)
+            } else {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: palette.ink.opacity(0.018), location: 0.34),
+                        .init(color: palette.ink.opacity(0.055), location: 0.48),
+                        .init(color: palette.ink.opacity(0.085), location: 0.50),
+                        .init(color: palette.ink.opacity(0.045), location: 0.52),
+                        .init(color: palette.ink.opacity(0.014), location: 0.66),
+                        .init(color: .clear, location: 1),
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: 28)
+                Rectangle()
+                    .fill(palette.line.opacity(showDivider ? 0.55 : 0.22))
+                    .frame(width: 0.5)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}

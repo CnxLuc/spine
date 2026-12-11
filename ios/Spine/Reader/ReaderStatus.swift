@@ -9,6 +9,8 @@ struct ReaderStatus: View {
     var quiet = false
     /// ChatGPT signed Spine out: ask the reader to sign in again.
     var lapsed = false
+    /// Max width for status cards so they stay clear of the hinge on Duo.
+    var maxWidth: CGFloat = 440
     let onSignIn: () -> Void
     let onRead: (_ force: Bool) -> Void
     /// The reader agreed to send articles to ChatGPT.
@@ -221,6 +223,7 @@ struct ReaderStatus: View {
             .hiddenUnderSheet(coveredBySheet)
             .font(.footnote.weight(.medium))
             .foregroundStyle(palette.ink2)
+            .multilineTextAlignment(.leading)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .glassEffect(.regular, in: .capsule)
@@ -230,7 +233,7 @@ struct ReaderStatus: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) { content() }
             .padding(18)
-            .frame(maxWidth: 440, alignment: .leading)
+            .frame(maxWidth: maxWidth, alignment: .leading)
             .background(palette.raised, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(palette.line.opacity(0.8), lineWidth: 0.5))
             .shadow(color: palette.shadow, radius: 30, y: 14)

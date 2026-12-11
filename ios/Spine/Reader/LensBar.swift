@@ -8,6 +8,8 @@ struct LensBar: View {
     let info: [Lens: LensInfo]
     /// Names only, without times, for the demo on the first screen.
     var compact = false
+    /// Tighter vertical height (40 pt instead of 46 pt) on short Duo screens.
+    var compactHeight = false
     let onSelect: (Lens) -> Void
     let onUnavailable: (Lens) -> Void
     let onXray: (Bool) -> Void
@@ -69,7 +71,7 @@ struct LensBar: View {
             .frame(minHeight: 14) }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: compact ? 38 : 46)
+        .frame(height: compact ? 38 : (compactHeight ? 40 : 46))
         .background {
             if selected {
                 Capsule()

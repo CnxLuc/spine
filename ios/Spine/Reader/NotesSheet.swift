@@ -7,6 +7,8 @@ struct NotesSheet: View {
     let lens: Lens
     /// Why Spine has no article to show, when finding it failed.
     var failure: ArticleRecord.Failure?
+    /// True when rendered inside the unfolded Companion Split pane beside the text.
+    var embedded = false
     let onSignIn: () -> Void
     let onRead: (_ force: Bool) -> Void
     /// The reader agreed to send articles to ChatGPT.
@@ -64,8 +66,9 @@ struct NotesSheet: View {
                     .buttonStyle(PressStyle())
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 28)
+            .padding(.leading, 22)
+            .padding(.trailing, embedded ? 26 : 22)
+            .padding(.top, embedded ? 18 : 28)
             .padding(.bottom, 24)
         }
         .scrollBounceBehavior(.basedOnSize)

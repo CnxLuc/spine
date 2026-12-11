@@ -5,6 +5,8 @@ import SwiftUI
 struct ContentsSheet: View {
     let title: String
     let sections: [SectionEntry]
+    /// True when rendered inside the unfolded Companion Split pane beside the text.
+    var embedded = false
     let onJump: (Int) -> Void
     let onTop: () -> Void
 
@@ -35,8 +37,9 @@ struct ContentsSheet: View {
                             .id(section.index)
                     }
                 }
-                .padding(.horizontal, 22)
-                .padding(.top, 28)
+                .padding(.leading, 22)
+                .padding(.trailing, embedded ? 26 : 22)
+                .padding(.top, embedded ? 18 : 28)
                 .padding(.bottom, 30)
             }
             // The sections the sheet opens with may be old: the reader's own,
@@ -108,6 +111,7 @@ struct ContentsSheet: View {
 /// A footnote, without leaving your place.
 struct FootnoteSheet: View {
     let note: Footnote
+    var embedded = false
     let onGo: () -> Void
     @Environment(\.palette) private var palette
 
@@ -127,8 +131,9 @@ struct FootnoteSheet: View {
                 }
                 .buttonStyle(PressStyle())
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 30)
+            .padding(.leading, 24)
+            .padding(.trailing, embedded ? 28 : 24)
+            .padding(.top, embedded ? 20 : 30)
             .padding(.bottom, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -140,6 +145,7 @@ struct FootnoteSheet: View {
 /// ChatGPT found, each with a line on what it shows.
 struct RegroupSheet: View {
     let choice: RegroupChoice
+    var embedded = false
     let onPick: (Int) -> Void
     @Environment(\.palette) private var palette
 
@@ -189,8 +195,9 @@ struct RegroupSheet: View {
                     }
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 28)
+            .padding(.leading, 22)
+            .padding(.trailing, embedded ? 26 : 22)
+            .padding(.top, embedded ? 18 : 28)
             .padding(.bottom, 24)
         }
         .scrollBounceBehavior(.basedOnSize)

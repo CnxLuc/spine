@@ -43,6 +43,9 @@ body.spine {
   position: static;
   inset: auto;
   overflow: visible;
+  padding-left: var(--left-inset, 0px);
+  padding-right: var(--right-inset, 0px);
+  box-sizing: border-box;
 }
 
 .doc {
@@ -76,11 +79,11 @@ body.spine {
    largest title, so its words still fit the column, and the line under it
    stays smaller than it. */
 .doc-title {
-  font-size: min(2.05em, 15vw);
+  font-size: min(2.05em, calc(var(--canvas-w, 100vw) * 0.15));
   line-height: 1.1;
 }
 .doc-dek {
-  font-size: min(1.08em, 13vw);
+  font-size: min(1.08em, calc(var(--canvas-w, 100vw) * 0.13));
 }
 .doc-byline {
   margin-top: 1.3em;
@@ -117,10 +120,11 @@ body.spine {
   hyphens: manual;
 }
 
-/* Pictures that are wider than the column run the full width of the phone. */
+/* Pictures that are wider than the column break out to the column's gutter,
+   without ever overflowing the scroller or crossing a lateral bar or hinge. */
 .doc figure.wide {
-  width: 100vw;
-  margin-left: calc(50% - 50vw);
+  width: calc(100% + 2 * var(--gutter));
+  margin-inline: calc(-1 * var(--gutter));
 }
 .doc figure.wide img {
   width: 100%;
@@ -296,17 +300,228 @@ body.spine {
   font-size: calc(var(--size) * 20 / 19);
 }
 
-/* Wider screens keep the column in the middle with room around it. */
-@media (min-width: 700px) {
+/* Narrower canvases (iPhone Duo outer display and Split View panes) tighten
+   the gutter slightly so the column keeps a comfortable measure. Standard
+   402pt iPhones keep 22px untouched. */
+body.spine[data-canvas='outer'],
+body.spine[data-canvas='split-pane'] {
+  --gutter: 18px;
+}
+body.spine[data-canvas='split-pane'] .doc-title {
+  font-size: min(1.95em, calc(var(--canvas-w, 100vw) * 0.14));
+}
+@media (max-width: 390px) {
   body.spine {
+    --gutter: 18px;
+  }
+}
+
+/* Wider screens keep the column in the middle with room around it, including
+   iPhone Duo upright portrait (669pt). */
+@media (min-width: 640px) {
+  body.spine:not([data-canvas='outer']):not([data-canvas='split-pane']) {
     --gutter: 40px;
   }
-  .doc {
+  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc {
     padding-top: calc(var(--top-inset, 0px) + 56px);
   }
-  .doc-title {
-    font-size: 2.45em;
+  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc-title {
+    font-size: min(2.45em, calc(var(--canvas-w, 100vw) * 0.12));
   }
+}
+
+/* Two-page Book Spread on unfolded iPhone Duo: exact two-column pagination
+   centered dead over the physical vertical hinge, zero drift across spreads. */
+body.spine[data-layout='spread'] {
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  overflow: hidden;
+}
+body.spine[data-layout='spread'] .scroller {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: var(--left-inset, 0px);
+  right: var(--right-inset, 0px);
+  padding: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+body.spine[data-layout='spread'] .scroller::-webkit-scrollbar {
+  display: none;
+}
+body.spine[data-layout='spread'] .doc {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--spread-w, 100vw);
+  height: var(--spread-h, calc(100vh - var(--spread-top, 66px) - var(--spread-bottom, 92px)));
+  margin: var(--spread-top, 66px) 0 var(--spread-bottom, 92px) 0;
+  padding: 0 var(--spread-pad, 30px);
+  -webkit-column-count: 2;
+  column-count: 2;
+  -webkit-column-gap: var(--spread-gap, 60px);
+  column-gap: var(--spread-gap, 60px);
+  -webkit-column-fill: auto;
+  column-fill: auto;
+}
+body.spine[data-layout='spread'] .doc.nudge-left {
+  transform: translateX(8px);
+  transition: transform 0.14s var(--ease);
+}
+body.spine[data-layout='spread'] .doc.nudge-right {
+  transform: translateX(-8px);
+  transition: transform 0.14s var(--ease);
+}
+.spread-snap-rail {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 1px;
+  display: flex;
+  pointer-events: none;
+  z-index: -1;
+}
+.spread-snap {
+  display: block;
+  flex: none;
+  width: var(--spread-w, 100vw);
+  height: 1px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+body.spine[data-layout='spread'] .doc-head {
+  margin-bottom: 1.8em;
+  break-after: avoid;
+  -webkit-column-break-after: avoid;
+}
+body.spine[data-layout='spread'] .doc-title {
+  font-size: min(2.05em, calc(var(--spread-col, 415px) * 0.14));
+  line-height: 1.09;
+}
+body.spine[data-layout='spread'] .doc-dek {
+  font-size: min(1.06em, calc(var(--spread-col, 415px) * 0.11));
+}
+body.spine[data-layout='spread'] .doc h1,
+body.spine[data-layout='spread'] .doc h2,
+body.spine[data-layout='spread'] .doc h3,
+body.spine[data-layout='spread'] .doc h4 {
+  break-after: avoid;
+  -webkit-column-break-after: avoid;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+}
+body.spine[data-layout='spread'] .doc h2 {
+  margin-top: 1.5em;
+}
+body.spine[data-layout='spread'] .doc p {
+  orphans: 2;
+  widows: 2;
+}
+body.spine[data-layout='spread'] .doc figure,
+body.spine[data-layout='spread'] .doc pre,
+body.spine[data-layout='spread'] .doc blockquote,
+body.spine[data-layout='spread'] .doc .table-wrap,
+body.spine[data-layout='spread'] .doc .callout,
+body.spine[data-layout='spread'] .doc .preview-note,
+body.spine[data-layout='spread'] .doc .up-next,
+body.spine[data-layout='spread'] .doc .carousel {
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+}
+body.spine[data-layout='spread'] .doc .callout,
+body.spine[data-layout='spread'] .doc .preview-note,
+body.spine[data-layout='spread'] .doc .up-next {
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  box-shadow: none;
+}
+body.spine[data-layout='spread'][data-lens='outline'] .doc-head {
+  margin-bottom: 1.15em;
+  break-after: auto;
+  -webkit-column-break-after: auto;
+}
+body.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) {
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+}
+body.spine[data-layout='spread'][data-lens='outline'] .sec.foldable.open:not(:first-child) {
+  break-before: column;
+  -webkit-column-break-before: always;
+}
+body.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) .sec-fold {
+  display: block;
+  position: relative;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
+}
+body.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) .sec-body {
+  display: none;
+}
+body.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) .callout {
+  position: relative;
+  z-index: 1;
+  margin: 0 0 14px;
+  padding: 14px 16px 13px;
+  border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  box-shadow: none;
+  animation: none;
+}
+body.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) .callout-text {
+  margin-bottom: 10px;
+  font-size: 0.88em;
+  line-height: 1.5;
+}
+body.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) .sec-title {
+  margin: 0.85em 0 0.4em;
+  font-size: 1.28em;
+}
+body.spine[data-layout='spread'][data-lens='outline'] .sec:first-child > .sec-title {
+  margin-top: 0.15em;
+}
+body.spine[data-layout='spread'] .doc figure.wide {
+  width: 100%;
+  margin-inline: 0;
+}
+body.spine[data-layout='spread'] .doc figure.wide img {
+  border-radius: 6px;
+}
+body.spine[data-layout='spread'] .doc figure.wide figcaption {
+  padding-inline: 0;
+}
+body.spine[data-layout='spread'] .doc figure img,
+body.spine[data-layout='spread'] .doc figure video {
+  max-height: calc(var(--spread-h, 500px) - 100px);
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  margin-inline: auto;
+}
+body.spine[data-layout='spread'] .doc pre,
+body.spine[data-layout='spread'] .doc .table-wrap {
+  margin-inline: 0;
+  max-width: 100%;
+}
+body.spine[data-layout='spread'][data-lens='supercut'] .hb.open {
+  margin-inline: 0;
+}
+body.spine[data-layout='spread'] .doc .carousel-track {
+  margin-inline: 0;
+  padding-inline: 0;
+  scroll-padding-inline: 0;
+  border-radius: 14px;
+}
+body.spine[data-layout='spread'] .doc .carousel-card {
+  flex-basis: calc(100% - 24px);
+}
+body.spine[data-layout='spread'] .doc-foot {
+  margin-top: 2.2em;
+  padding-bottom: 12px;
+  break-inside: avoid;
+  -webkit-column-break-inside: avoid;
 }
 
 /* The short page on the first screen. */

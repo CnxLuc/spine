@@ -10,6 +10,19 @@ struct WebViewHost: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
         container.backgroundColor = .clear
+        attach(to: container)
+        style()
+        return container
+    }
+
+    func updateUIView(_ container: UIView, context: Context) {
+        if webView.superview !== container {
+            attach(to: container)
+        }
+        style()
+    }
+
+    private func attach(to container: UIView) {
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.removeFromSuperview()
         container.addSubview(webView)
@@ -19,12 +32,6 @@ struct WebViewHost: UIViewRepresentable {
             webView.topAnchor.constraint(equalTo: container.topAnchor),
             webView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
-        style()
-        return container
-    }
-
-    func updateUIView(_ container: UIView, context: Context) {
-        style()
     }
 
     private func style() {

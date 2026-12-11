@@ -4,6 +4,8 @@ import SwiftUI
 /// long it takes, and how long its supercut takes once ChatGPT has read it.
 struct ArticleRow: View {
     let record: ArticleRecord
+    /// Subtle editorial selection marker when open in the split-view detail pane.
+    var selected = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -44,8 +46,23 @@ struct ArticleRow: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 16)
+        .background {
+            if selected {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(palette.chip)
+                    .padding(.horizontal, -12)
+                    .padding(.vertical, 4)
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(palette.accent)
+                            .frame(width: 3)
+                            .padding(.vertical, 14)
+                            .offset(x: -12)
+                    }
+            }
+        }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
     /// Whether the row names the site above the title. Until Spine has the

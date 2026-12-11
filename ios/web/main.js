@@ -35,6 +35,8 @@ const commands = {
     reader.setInsets(args);
     reader.outline?.place();
   },
+  layout: args => reader.setLayout(args),
+  turnPage: ({ delta }) => reader.turnPage(delta),
   contents: () => reader.contents(),
   jump: ({ index }) => reader.jump(index),
   top: () => reader.scrollToTop(),
@@ -46,7 +48,7 @@ const commands = {
   regroupPick: ({ list, index }) => reader.pickGrouping(list, index),
   upNext: next => reader.setUpNext(next),
   // For screenshots: somewhere down the page, as a share of its height.
-  scrollRatio: ({ ratio }) => window.scrollTo(0, (document.scrollingElement.scrollHeight - innerHeight) * ratio),
+  scrollRatio: ({ ratio }) => reader.scrollToRatio(ratio),
   demo: ({ settings }) => startDemo(reader, settings),
   demoLens: ({ lens }) => demoLens(reader, lens),
 };

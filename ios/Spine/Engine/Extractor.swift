@@ -217,6 +217,13 @@ private final class RenderJob: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        // iOS 27 WebKit rejects restricted ports (such as 127.0.0.1:9) with
+        // WebKitErrorDomain 103 instead of landing on about:blank; report it
+        // as the same connection failure so Library shows the unreachable copy.
+        let nsError = error as NSError
+        if nsError.domain == "WebKitErrorDomain", nsError.code == 103 {
+            return finish(.failure(URLError(.cannotConnectToHost)))
+        }
         finish(.failure(error))
     }
 }

@@ -4,60 +4,101 @@ import SwiftUI
 /// the accessibility text sizes each row becomes a list, and the sheet
 /// scrolls, so every name shows whole.
 struct AppearanceSheet: View {
+    /// Shows the unfolded Book / Scroll layout selector when on the Duo book canvas.
+    var showDuoLayout = false
+    /// Shows the editorial column width selector on wide screens in scroll mode.
+    var showWidth = false
+    /// Slightly tighter vertical padding when shown inside a live popover.
+    var inPopover = false
+
     @Environment(ReaderSettings.self) private var settings
     @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        @Bindable var settings = settings
         let listed = type.isAccessibilitySize
+        Group {
+            if inPopover, !listed {
+                controls(listed: false)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                ScrollView {
+                    controls(listed: listed)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: inPopover ? 520 : nil)
+            }
+        }
+        .sensoryFeedback(.selection, trigger: settings.size)
+        .sensoryFeedback(.selection, trigger: settings.theme)
+    }
+
+    private func controls(listed: Bool) -> some View {
+        @Bindable var settings = settings
         let themes = listed
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(spacing: 0))
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                themes {
-                    ForEach(ThemeChoice.allCases) { choice in
-                        ThemeSwatch(choice: choice, selected: settings.theme == choice, listed: listed) {
-                            withAnimation(.easeInOut(duration: 0.3)) { settings.theme = choice }
-                        }
-                        .frame(maxWidth: .infinity, alignment: listed ? .leading : .center)
+        return VStack(alignment: .leading, spacing: inPopover ? 18 : 22) {
+            themes {
+                ForEach(ThemeChoice.allCases) { choice in
+                    ThemeSwatch(choice: choice, selected: settings.theme == choice, listed: listed) {
+                        withAnimation(.easeInOut(duration: 0.3)) { settings.theme = choice }
                     }
-                }
-
-                VStack(spacing: 12) {
-                    SegmentRow(
-                        options: ReaderFont.allCases,
-                        selection: $settings.font,
-                        label: { Text($0.label).font($0.preview) }
-                    )
-                    HStack(spacing: 10) {
-                        StepButton(label: "A", size: 14, enabled: settings.size > ReaderSettings.sizes.lowerBound) {
-                            settings.size -= 1
-                        }
-                        .accessibilityLabel("Smaller text")
-                        Text("\(settings.size)")
-                            .font(.footnote.weight(.medium).monospacedDigit())
-                            .foregroundStyle(palette.ink2)
-                            .contentTransition(.numericText())
-                            .frame(minWidth: 34)
-                        StepButton(label: "A", size: 21, enabled: settings.size < ReaderSettings.sizes.upperBound) {
-                            settings.size += 1
-                        }
-                        .accessibilityLabel("Larger text")
-                    }
-                    .frame(maxWidth: .infinity)
-                    SegmentRow(options: Leading.allCases, selection: $settings.leading, label: { Text($0.label).font(.subheadline.weight(.medium)) })
+                    .frame(maxWidth: .infinity, alignment: listed ? .leading : .center)
                 }
             }
-            .padding(.horizontal, 22)
-            .padding(.top, 26)
-            .padding(.bottom, 8)
+
+            VStack(spacing: 12) {
+                SegmentRow(
+                    options: ReaderFont.allCases,
+                    selection: $settings.font,
+                    label: { Text($0.label).font($0.preview) }
+                )
+                HStack(spacing: 10) {
+                    StepButton(label: "A", size: 14, enabled: settings.size > ReaderSettings.sizes.lowerBound) {
+                        settings.size -= 1
+                    }
+                    .accessibilityLabel("Smaller text")
+                    Text("\(settings.size)")
+                        .font(.footnote.weight(.medium).monospacedDigit())
+                        .foregroundStyle(palette.ink2)
+                        .contentTransition(.numericText())
+                        .frame(minWidth: 34)
+                    StepButton(label: "A", size: 21, enabled: settings.size < ReaderSettings.sizes.upperBound) {
+                        settings.size += 1
+                    }
+                    .accessibilityLabel("Larger text")
+                }
+                .frame(maxWidth: .infinity)
+                SegmentRow(options: Leading.allCases, selection: $settings.leading, label: { Text($0.label).font(.subheadline.weight(.medium)) })
+                if showDuoLayout {
+                    SegmentRow(
+                        options: DuoReadingMode.allCases,
+                        selection: $settings.duoLayout,
+                        label: { mode in
+                            HStack(spacing: 6) {
+                                Image(systemName: mode.symbol)
+                                    .font(.subheadline.weight(.medium))
+                                    .accessibilityHidden(true)
+                                Text(mode.label)
+                                    .font(.subheadline.weight(.medium))
+                            }
+                        }
+                    )
+                }
+                if showWidth {
+                    SegmentRow(
+                        options: ReaderWidth.allCases,
+                        selection: $settings.width,
+                        label: { Text($0.label).font(.subheadline.weight(.medium)) }
+                    )
+                }
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .sensoryFeedback(.selection, trigger: settings.size)
-        .sensoryFeedback(.selection, trigger: settings.theme)
+        .padding(.horizontal, inPopover ? 18 : 22)
+        .padding(.top, inPopover ? 18 : 26)
+        .padding(.bottom, inPopover ? 18 : 8)
     }
 }
 
@@ -104,7 +145,7 @@ private struct ThemeSwatch: View {
 }
 
 /// The lower right half of a square, for the Auto swatch: Paper above, Dusk below.
-private struct DiagonalHalf: Shape {
+private nonisolated struct DiagonalHalf: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
