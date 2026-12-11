@@ -104,7 +104,7 @@ struct ReaderView: View {
     }
 
     private var openTaskID: String {
-        "\(id)|\(record?.state.rawValue ?? "none")"
+        "\(id)|\(record?.state.rawValue ?? "none")|\(session.presentationEpoch)"
     }
 
     var body: some View {

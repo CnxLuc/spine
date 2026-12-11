@@ -46,6 +46,11 @@ final class ReaderSession {
     private(set) var activeID: String?
     /// True once the active article has finished laying out and can fade in.
     var shown = false
+    /// Incremented whenever the user explicitly opens an article that is not
+    /// currently open, ensuring `ReaderView`'s `.task(id:)` always re-runs even
+    /// when `NavigationSplitView` retains its off-screen detail hosting controller
+    /// across a compact Back -> reopen of the same article.
+    private(set) var presentationEpoch = 0
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var inFlightTask: Task<Void, Never>?
     @ObservationIgnored private var inFlightIsClose = false
@@ -96,6 +101,12 @@ final class ReaderSession {
 
     func isCurrent(_ id: String) -> Bool {
         activeID == id
+    }
+
+    func markPresentationIfNeeded(for id: String) {
+        if activeID != id || !controller.isOpen || !shown {
+            presentationEpoch += 1
+        }
     }
 
     /// Saves and closes the active article when truly leaving the reader
@@ -163,6 +174,7 @@ struct RootView: View {
             if next == .regular, selectedID == nil {
                 // Unfolding from the Library immediately reveals your current read on the right page.
                 if let pick = library.current?.id ?? library.articles.first?.id {
+                    session.markPresentationIfNeeded(for: pick)
                     selectedID = pick
                     columnVisibility = .all
                 }
@@ -196,6 +208,7 @@ struct RootView: View {
         .onChange(of: library.articles) {
             if let current = selectedID, library.record(current) == nil {
                 if horizontalSizeClass == .regular, let replacement = library.current?.id ?? library.articles.first?.id {
+                    session.markPresentationIfNeeded(for: replacement)
                     selectedID = replacement
                 } else {
                     selectedID = nil
@@ -204,6 +217,7 @@ struct RootView: View {
                 }
             } else if horizontalSizeClass == .regular, selectedID == nil,
                       let first = library.current?.id ?? library.articles.first?.id {
+                session.markPresentationIfNeeded(for: first)
                 selectedID = first
             }
         }
@@ -215,6 +229,7 @@ struct RootView: View {
                 openDirectly(id)
             } else if horizontalSizeClass == .regular, selectedID == nil,
                       let pick = library.current?.id ?? library.articles.first?.id {
+                session.markPresentationIfNeeded(for: pick)
                 selectedID = pick
                 columnVisibility = .all
             }
@@ -222,6 +237,7 @@ struct RootView: View {
     }
 
     private func selectFromLibrary(_ id: String) {
+        session.markPresentationIfNeeded(for: id)
         if horizontalSizeClass == .regular {
             if selectedID == id {
                 // Tapping the active piece again collapses the sidebar into the full unfolded canvas.
@@ -241,6 +257,7 @@ struct RootView: View {
     }
 
     private func openDirectly(_ id: String) {
+        session.markPresentationIfNeeded(for: id)
         selectedID = id
         compactColumn = .detail
         columnVisibility = .detailOnly
