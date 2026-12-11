@@ -3,21 +3,28 @@ import SwiftUI
 /// The articles you've saved, on the same paper as the page: the one you're in
 /// the middle of first, then everything waiting, then what you've finished.
 struct LibraryView: View {
-    @Binding var path: [String]
-    let zoom: Namespace.ID
+    var selectedID: String? = nil
+    let onSelect: (String) -> Void
 
     @Environment(Library.self) private var library
     @Environment(\.palette) private var palette
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var adding = false
     @State private var settingsShown = false
     @State private var showFinished = false
 
     var body: some View {
-        Group {
-            if library.articles.isEmpty {
-                EmptyLibrary(onAdd: { adding = true }, onPaste: add, onSample: addSample)
-            } else {
-                list
+        GeometryReader { proxy in
+            let totalHeight = proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
+            let compactHeight = totalHeight > 0 && totalHeight < 720
+            let wideCard = proxy.size.width >= 560
+
+            Group {
+                if library.articles.isEmpty {
+                    EmptyLibrary(onAdd: { adding = true }, onPaste: add, onSample: addSample)
+                } else {
+                    list(compactHeight: compactHeight, wideCard: wideCard)
+                }
             }
         }
         .background(palette.bg.ignoresSafeArea())
@@ -67,29 +74,36 @@ struct LibraryView: View {
         }
     }
 
-    private var list: some View {
+    private func list(compactHeight: Bool, wideCard: Bool) -> some View {
         let current = library.current
         let waiting = library.reading.filter { $0.id != current?.id }
         let finished = library.finished
+        let highlightSelection = horizontalSizeClass == .regular
         return List {
-            header
+            header(compactHeight: compactHeight)
                 .listRowInsets(EdgeInsets(top: 4, leading: 22, bottom: 10, trailing: 22))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
 
             if let current {
-                Button { open(current.id) } label: { ContinueCard(record: current) }
-                    .buttonStyle(CardPress())
-                    .matchedTransitionSource(id: current.id, in: zoom)
-                    .contextMenu { menu(current) }
-                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 18, trailing: 16))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
+                Button { open(current.id) } label: {
+                    ContinueCard(
+                        record: current,
+                        compactHeight: compactHeight,
+                        wide: wideCard,
+                        selected: highlightSelection && selectedID == current.id
+                    )
+                }
+                .buttonStyle(CardPress())
+                .contextMenu { menu(current) }
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 18, trailing: 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
 
             if !waiting.isEmpty {
                 sectionTitle(current == nil ? "To read" : "Up next")
-                ForEach(waiting) { record in row(record) }
+                ForEach(waiting) { record in row(record, selected: highlightSelection && selectedID == record.id) }
             }
 
             if !finished.isEmpty {
@@ -111,7 +125,7 @@ struct LibraryView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
                 if showFinished {
-                    ForEach(finished) { record in row(record) }
+                    ForEach(finished) { record in row(record, selected: highlightSelection && selectedID == record.id) }
                 }
             }
         }
@@ -120,10 +134,10 @@ struct LibraryView: View {
         .animation(.spring(duration: 0.4), value: library.articles)
     }
 
-    private var header: some View {
+    private func header(compactHeight: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Spine")
-                .font(.serif(38, weight: .semibold, relativeTo: .largeTitle))
+                .font(.serif(compactHeight ? 32 : 38, weight: .semibold, relativeTo: .largeTitle))
                 .foregroundStyle(palette.ink)
             Text(summary)
                 .font(.subheadline)
@@ -165,10 +179,9 @@ struct LibraryView: View {
             .listRowBackground(Color.clear)
     }
 
-    private func row(_ record: ArticleRecord) -> some View {
-        Button { open(record.id) } label: { ArticleRow(record: record) }
+    private func row(_ record: ArticleRecord, selected: Bool) -> some View {
+        Button { open(record.id) } label: { ArticleRow(record: record, selected: selected) }
             .buttonStyle(RowPress())
-            .matchedTransitionSource(id: record.id, in: zoom)
             .contextMenu { menu(record) }
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                 Button(role: .destructive) { library.remove(record.id) } label: { Label("Delete", systemImage: "trash") }
@@ -201,7 +214,7 @@ struct LibraryView: View {
 
     private func open(_ id: String) {
         Haptics.tap("light")
-        path.append(id)
+        onSelect(id)
     }
 
     private func add(_ url: URL) {
@@ -226,53 +239,81 @@ struct LibraryView: View {
 /// The piece you're in the middle of, to pick up again.
 private struct ContinueCard: View {
     let record: ArticleRecord
+    var compactHeight = false
+    var wide = false
+    var selected = false
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let image = record.image {
-                AsyncImage(url: image, transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
-                    if let picture = phase.image {
-                        picture.resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        palette.chip
+        Group {
+            if wide, let image = record.image {
+                HStack(alignment: .center, spacing: 18) {
+                    details
+                    heroImage(image)
+                        .frame(width: 164, height: 118)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .padding(.trailing, 16)
+                        .padding(.vertical, 16)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let image = record.image {
+                        heroImage(image)
+                            .frame(height: compactHeight ? 104 : 150)
+                            .frame(maxWidth: .infinity)
+                            .clipped()
                     }
-                }
-                .frame(height: 150)
-                .frame(maxWidth: .infinity)
-                .clipped()
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Continue reading").kicker()
-                Text(record.title)
-                    .font(.serif(24, weight: .semibold, relativeTo: .title2))
-                    .foregroundStyle(palette.ink)
-                    .lineLimit(usually: 3)
-                    .multilineTextAlignment(.leading)
-                HStack(spacing: 10) {
-                    ProgressBar(value: record.progress)
-                    Text(record.minutesLeft.map { "\($0) min left" } ?? "\(Int(record.progress * 100))%")
-                        .font(.caption.weight(.medium).monospacedDigit())
-                        .foregroundStyle(palette.ink2)
-                        .fixedSize()
-                }
-                HStack(spacing: 6) {
-                    Favicon(url: record.favicon, site: record.site, size: 15)
-                    Text(record.source)
-                        .font(.footnote)
-                        .foregroundStyle(palette.ink3)
-                        .lineLimit(usually: 1)
+                    details
                 }
             }
-            .padding(18)
         }
         .background(palette.raised, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(palette.line.opacity(0.7), lineWidth: 0.5))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(selected ? palette.accent.opacity(0.65) : palette.line.opacity(0.7), lineWidth: selected ? 1.5 : 0.5)
+        )
         .shadow(color: palette.softShadow, radius: 18, y: 8)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint("Continues where you left off")
+    }
+
+    private func heroImage(_ url: URL) -> some View {
+        AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.3))) { phase in
+            if let picture = phase.image {
+                picture.resizable().aspectRatio(contentMode: .fill)
+            } else {
+                palette.chip
+            }
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Continue reading").kicker()
+            Text(record.title)
+                .font(.serif(24, weight: .semibold, relativeTo: .title2))
+                .foregroundStyle(palette.ink)
+                .lineLimit(usually: 3)
+                .multilineTextAlignment(.leading)
+            HStack(spacing: 10) {
+                ProgressBar(value: record.progress)
+                Text(record.minutesLeft.map { "\($0) min left" } ?? "\(Int(record.progress * 100))%")
+                    .font(.caption.weight(.medium).monospacedDigit())
+                    .foregroundStyle(palette.ink2)
+                    .fixedSize()
+            }
+            HStack(spacing: 6) {
+                Favicon(url: record.favicon, site: record.site, size: 15)
+                Text(record.source)
+                    .font(.footnote)
+                    .foregroundStyle(palette.ink3)
+                    .lineLimit(usually: 1)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

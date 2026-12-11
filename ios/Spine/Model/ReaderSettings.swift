@@ -94,6 +94,8 @@ final class ReaderSettings {
     var width: ReaderWidth { didSet { save("width", width.rawValue) } }
     var leading: Leading { didSet { save("leading", leading.rawValue) } }
     var lens: Lens { didSet { save("lens", lens.rawValue) } }
+    /// Preferred unfolded reading surface on iPhone Duo: two-page book spread or continuous scroll.
+    var duoLayout: DuoReadingMode { didSet { save("duoLayout", duoLayout.rawValue) } }
     /// Key sentences turn the accent colour while you skim.
     var emphasis: Bool { didSet { save("emphasis", emphasis) } }
     /// A line in the author's voice inside each pill.
@@ -124,6 +126,7 @@ final class ReaderSettings {
         width = string("width", ReaderWidth.medium)
         leading = string("leading", Leading.normal)
         lens = string("lens", Lens.skim)
+        duoLayout = string("duoLayout", DuoReadingMode.book)
         emphasis = flag("emphasis", true)
         bridges = flag("bridges", true)
         regroup = flag("regroup", true)
@@ -145,13 +148,14 @@ final class ReaderSettings {
         width = .medium
         leading = .normal
         lens = .skim
+        duoLayout = .book
         emphasis = true
         bridges = true
         regroup = true
         cards = false
         autoRead = true
         minWords = 500
-        for key in ["theme", "font", "size", "width", "leading", "lens", "emphasis", "bridges", "regroup", "cards", "autoRead", "minWords"] {
+        for key in ["theme", "font", "size", "width", "leading", "lens", "duoLayout", "emphasis", "bridges", "regroup", "cards", "autoRead", "minWords"] {
             store.removeObject(forKey: key)
         }
     }

@@ -8,6 +8,7 @@ struct AddLinkSheet: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var text = ""
     @State private var clipboard = Clipboard()
     @State private var notALink = false
@@ -108,7 +109,7 @@ struct AddLinkSheet: View {
                 }
             }
         }
-        .presentationDetents(type.isAccessibilitySize ? [.large] : [.height(300), .medium])
+        .presentationDetents((type.isAccessibilitySize || verticalSizeClass == .compact) ? [.large] : [.height(300), .medium])
         .presentationDragIndicator(.visible)
         .onAppear { focused = true }
     }

@@ -152,12 +152,74 @@ jobs:
           git -c user.name="Spine CI" -c user.email="ci@users.noreply.github.com" commit -q -m "CI evidence for $GITHUB_REF_NAME at $GITHUB_SHA"
           git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" "evidence:refs/heads/ci-evidence/$GITHUB_REF_NAME"
 
+  duo:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - name: Check Xcode 27 toolchain
+        run: xcodebuild -version && xcodebuild -showsdks
+      - name: Boot an iPhone Duo simulator on iOS 27
+        run: |
+          udid=$(xcrun simctl list devices available -j | node -e '
+            let text = "";
+            process.stdin.on("data", chunk => (text += chunk)).on("end", () => {
+              const devices = JSON.parse(text).devices;
+              const runtimes = Object.keys(devices).filter(name => name.includes("iOS-27-")).sort().reverse();
+              const preferred = runtimes.find(name => name.endsWith("iOS-27-1")) ?? runtimes[0];
+              const phone = (devices[preferred] ?? []).find(device => device.name === "iPhone Duo");
+              process.stdout.write(phone?.udid ?? "");
+            });')
+          if [ -z "$udid" ]; then
+            xcrun simctl list devices available
+            echo "::error title=No iPhone Duo simulator::This runner has no iPhone Duo simulator on iOS 27."
+            exit 1
+          fi
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIM_DESTINATION=id=$udid" >> "$GITHUB_ENV"
+      - name: Build Spine and its tests with Xcode 27
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild build-for-testing \
+            -project ios/Spine.xcodeproj -scheme Spine \
+            -destination "$SIM_DESTINATION" -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee build/duo-build.log \
+            | { grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED)" || true; }
+      - name: Check the app holds what App Store Connect needs
+        run: ios/tools/check-app.sh build/DerivedData/Build/Products/Debug-iphonesimulator/Spine.app
+      - name: Unit tests on iPhone Duo
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project ios/Spine.xcodeproj -scheme Spine \
+            -destination "$SIM_DESTINATION" -derivedDataPath build/DerivedData \
+            -only-testing:SpineTests -resultBundlePath build/DuoUnitTests.xcresult \
+            | tee build/duo-unit-tests.log \
+            | { grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST EXECUTE (SUCCEEDED|FAILED)" || true; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spine-duo-${{ github.run_id }}
+          path: |
+            build/*.log
+            build/*.xcresult
+          retention-days: 14
+
   testflight:
     if: github.event_name == 'workflow_dispatch'
-    needs: test
-    runs-on: macos-26
+    needs: [test, duo]
+    runs-on: xcode-27
     timeout-minutes: 100
     steps:
+      - name: Check Xcode 27 toolchain
+        run: xcodebuild -version && xcodebuild -showsdks
       - name: Stop unless every secret is set
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}

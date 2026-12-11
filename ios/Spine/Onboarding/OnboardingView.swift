@@ -32,17 +32,17 @@ struct OnboardingView: View {
     // MARK: Pages
 
     private var welcome: some View {
-        OnboardingPage {
+        OnboardingPage { compactHeight in
             VStack(alignment: .leading, spacing: 0) {
                 Text("Spine")
                     .font(.serif(20, weight: .semibold))
                     .foregroundStyle(palette.ink2)
-                    .padding(.bottom, 18)
+                    .padding(.bottom, compactHeight ? 12 : 18)
                 LensDemo()
                     .frame(maxWidth: .infinity)
-                    .frame(minHeight: 300, maxHeight: 470)
+                    .frame(minHeight: compactHeight ? 210 : 300, maxHeight: compactHeight ? 320 : 470)
                     .layoutPriority(1)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, compactHeight ? 18 : 24)
                 Text("Read long writing,\ncalmly.")
                     .font(.serif(32, weight: .semibold, relativeTo: .largeTitle))
                     .foregroundStyle(palette.ink)
@@ -65,7 +65,7 @@ struct OnboardingView: View {
     }
 
     private var chatgpt: some View {
-        OnboardingPage {
+        OnboardingPage { _ in
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 20)
                 Image(decorative: "ChatGPTLogo")
@@ -108,7 +108,7 @@ struct OnboardingView: View {
     }
 
     private var share: some View {
-        OnboardingPage {
+        OnboardingPage { _ in
             VStack(alignment: .leading, spacing: 0) {
                 Spacer(minLength: 20)
                 ShareSheetSketch()
@@ -178,14 +178,19 @@ struct OnboardingView: View {
 /// scroll, spacers and all. At the larger text sizes they scroll, so the
 /// buttons can always be reached.
 private struct OnboardingPage<Content: View, Actions: View>: View {
-    @ViewBuilder var content: Content
+    @ViewBuilder var content: (_ compactHeight: Bool) -> Content
     @ViewBuilder var actions: Actions
     @Environment(\.palette) private var palette
 
     var body: some View {
         GeometryReader { proxy in
+            let totalHeight = proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
+            let compactHeight = totalHeight > 0 && totalHeight < 720
             ScrollView {
-                content.frame(minHeight: proxy.size.height, alignment: .top)
+                content(compactHeight)
+                    .frame(maxWidth: 520, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: proxy.size.height, alignment: .top)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
@@ -195,7 +200,10 @@ private struct OnboardingPage<Content: View, Actions: View>: View {
             Color.clear.frame(height: 0).background(palette.bg)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            actions.background(palette.bg)
+            actions
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+                .background(palette.bg)
         }
     }
 }

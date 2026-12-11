@@ -56,19 +56,21 @@ struct ChatGPTWelcomeView: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
-        // At the accessibility text sizes the notice is taller than its
-        // sheet, so the sheet opens at full height and scrolls.
+        // At accessibility sizes or short landscape heights the notice is taller
+        // than its sheet, so the sheet opens full height and scrolls cleanly.
+        let tall = type.isAccessibilitySize || verticalSizeClass == .compact
         Group {
-            if type.isAccessibilitySize {
+            if tall {
                 ScrollView { notice }
                     .scrollBounceBehavior(.basedOnSize)
             } else {
                 notice
             }
         }
-        .presentationDetents([type.isAccessibilitySize ? .large : .height(400)])
+        .presentationDetents(tall ? [.large] : [.height(400), .large])
         .presentationBackground(palette.raised)
     }
 

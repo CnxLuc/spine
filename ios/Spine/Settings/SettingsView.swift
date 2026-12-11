@@ -137,6 +137,12 @@ struct SettingsView: View {
                     Picker("Spacing", selection: $settings.leading) {
                         ForEach(Leading.allCases) { leading in Text(leading.label).tag(leading) }
                     }
+                    Picker("Column width", selection: $settings.width) {
+                        ForEach(ReaderWidth.allCases) { width in Text(width.label).tag(width) }
+                    }
+                    Picker("Unfolded layout", selection: $settings.duoLayout) {
+                        ForEach(DuoReadingMode.allCases) { mode in Text(mode.label).tag(mode) }
+                    }
                 }
 
                 Section {

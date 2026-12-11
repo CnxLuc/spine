@@ -12,50 +12,53 @@ struct ImageViewer: View {
     @State private var failed = false
 
     var body: some View {
-        ZStack {
-            palette.bg
-                .opacity(1 - min(0.7, pull / 360))
-                .ignoresSafeArea()
-            if let image {
-                ZoomableImage(image: image, pull: $pull) { dismiss() }
+        GeometryReader { proxy in
+            ZStack {
+                palette.bg
+                    .opacity(1 - min(0.7, pull / 360))
                     .ignoresSafeArea()
-                    .accessibilityLabel(item.alt.isEmpty ? (item.caption.isEmpty ? "Picture" : item.caption) : item.alt)
-            } else if failed {
-                Label("This picture didn’t load", systemImage: "photo")
-                    .font(.subheadline)
-                    .foregroundStyle(palette.ink2)
-            } else {
-                ProgressView().tint(palette.ink2)
-            }
-            VStack {
-                HStack {
-                    Spacer()
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark")
-                            .font(.callout.weight(.semibold))
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Close")
-                    // A bar button, like iOS's own: it grows only so far,
-                    // and a long press shows it large.
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .accessibilityShowsLargeContentViewer()
-                }
-                .padding(.horizontal, 16)
-                Spacer()
-                if !item.caption.isEmpty {
-                    Text(item.caption)
+                if let image {
+                    ZoomableImage(image: image, safeArea: proxy.safeAreaInsets, pull: $pull) { dismiss() }
+                        .ignoresSafeArea()
+                        .accessibilityLabel(item.alt.isEmpty ? (item.caption.isEmpty ? "Picture" : item.caption) : item.alt)
+                } else if failed {
+                    Label("This picture didn’t load", systemImage: "photo")
                         .font(.subheadline)
                         .foregroundStyle(palette.ink2)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(usually: 5)
-                        .padding(.horizontal, 28)
-                        .padding(.bottom, 12)
+                } else {
+                    ProgressView().tint(palette.ink2)
                 }
+                VStack {
+                    HStack {
+                        Spacer()
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark")
+                                .font(.callout.weight(.semibold))
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .accessibilityLabel("Close")
+                        // A bar button, like iOS's own: it grows only so far,
+                        // and a long press shows it large.
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .accessibilityShowsLargeContentViewer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    Spacer()
+                    if !item.caption.isEmpty {
+                        Text(item.caption)
+                            .font(.subheadline)
+                            .foregroundStyle(palette.ink2)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(usually: 5)
+                            .padding(.horizontal, 28)
+                            .padding(.bottom, 12)
+                    }
+                }
+                .opacity(1 - min(1, pull / 120))
             }
-            .opacity(1 - min(1, pull / 120))
         }
         .preferredColorScheme(palette.colorScheme)
         .task { await load() }
@@ -86,6 +89,7 @@ private final class LayoutScrollView: UIScrollView {
 
 private struct ZoomableImage: UIViewRepresentable {
     let image: UIImage
+    let safeArea: EdgeInsets
     @Binding var pull: CGFloat
     let onDismiss: () -> Void
 
@@ -124,15 +128,27 @@ private struct ZoomableImage: UIViewRepresentable {
         var parent: ZoomableImage
         weak var imageView: UIImageView?
         private var laidOut = CGSize.zero
+        private var laidOutSafeArea = EdgeInsets()
 
         init(_ parent: ZoomableImage) {
             self.parent = parent
         }
 
         func layout(_ scrollView: UIScrollView) {
-            guard let imageView, scrollView.bounds.size != .zero, scrollView.bounds.size != laidOut else { return }
+            guard let imageView, scrollView.bounds.size != .zero,
+                  scrollView.bounds.size != laidOut || parent.safeArea != laidOutSafeArea else { return }
             laidOut = scrollView.bounds.size
-            let bounds = scrollView.bounds.insetBy(dx: 12, dy: 60)
+            laidOutSafeArea = parent.safeArea
+            if scrollView.zoomScale != 1 { scrollView.zoomScale = 1 }
+            let safe = parent.safeArea
+            let padding = UIEdgeInsets(
+                top: max(60, safe.top + 52),
+                left: max(12, safe.leading + 12),
+                bottom: max(60, safe.bottom + 44),
+                right: max(12, safe.trailing + 12)
+            )
+            let bounds = scrollView.bounds.inset(by: padding)
+            guard bounds.width > 0, bounds.height > 0 else { return }
             let size = imageView.image?.size ?? .zero
             guard size.width > 0, size.height > 0 else { return }
             let scale = min(bounds.width / size.width, bounds.height / size.height, 3)
@@ -144,9 +160,14 @@ private struct ZoomableImage: UIViewRepresentable {
 
         private func center(_ scrollView: UIScrollView) {
             guard let imageView else { return }
-            let x = max(0, (scrollView.bounds.width - imageView.frame.width) / 2)
-            let y = max(0, (scrollView.bounds.height - imageView.frame.height) / 2)
-            scrollView.contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+            let safe = parent.safeArea
+            let usableWidth = scrollView.bounds.width - safe.leading - safe.trailing
+            let usableHeight = scrollView.bounds.height - safe.top - safe.bottom
+            let left = safe.leading + max(0, (usableWidth - imageView.frame.width) / 2)
+            let right = safe.trailing + max(0, (usableWidth - imageView.frame.width) / 2)
+            let top = safe.top + max(0, (usableHeight - imageView.frame.height) / 2)
+            let bottom = safe.bottom + max(0, (usableHeight - imageView.frame.height) / 2)
+            scrollView.contentInset = UIEdgeInsets(top: top, left: left, bottom: bottom, right: right)
         }
 
         func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
