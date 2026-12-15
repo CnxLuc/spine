@@ -28,6 +28,21 @@ function device(row) {
     },
   };
 }
+test('a sync setup key can provision a fresh library but cannot read data or reissue access', async t => {
+  const setupKey = 'a-separate-test-setup-key';
+  const server = await startShareServer({ setupKey });
+  t.after(() => server.close());
+  const remote = await connect(server.origin, await createCode(server.origin, setupKey));
+  await syncLibrary(remote, device(article));
+  const headers = { authorization: 'Bearer ' + setupKey };
+  const id = [...server.files.keys()][0].split('/')[2];
+  const endpoint = server.origin + '/api/sync';
+  assert.equal((await fetch(endpoint, { headers })).status, 401);
+  assert.equal((await fetch(endpoint + '?create=' + id, { method: 'POST', headers })).status, 409);
+  assert.equal((await fetch(server.origin + '/api/fetch', { headers })).status, 401);
+  assert.equal((await remote.read()).value.items[url].position.n, 7);
+});
+
 test('sync authenticates, separates libraries, encrypts content and rejects stale writes', async t => {
   const { origin, code, files, remote, key, shares } = await setup(t);
   await assert.rejects(createCode(origin, 'invalid-key'), { status: 401 });

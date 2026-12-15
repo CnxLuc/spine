@@ -22,4 +22,6 @@ const store = {
   remove: path => del(path),
 };
 
-export default { fetch: request => syncRequest(request, { key: process.env.SHARE_KEY, store }) };
+export default {
+  fetch: request => syncRequest(request, { key: process.env.SHARE_KEY, setupKey: process.env.SYNC_SETUP_KEY, store }),
+};

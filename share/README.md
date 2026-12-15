@@ -31,7 +31,9 @@ Every request to `/api/share` and `/api/fetch` needs the key, as `Authorization:
 
 ## Private library sync
 
-The separate `/api/sync` function uses the same private store and `SHARE_KEY`. Deploy it with the updated clients before pairing. Creating a library requires the share key. The browser generates a random 256-bit secret and sends its digest to the server for a signature. Devices use the digest and signature for requests. Rotating `SHARE_KEY` invalidates pairing credentials. The native app uses Spine’s own server.
+The separate `/api/sync` function uses the same private store and `SHARE_KEY`. Deploy it with the updated clients before pairing. The browser generates a random 256-bit secret and sends its digest to the server for a signature. Devices use the digest and signature for requests. Rotating `SHARE_KEY` invalidates pairing credentials. The native app uses Spine’s own server.
+
+The owner can start a library with the share key. For separate provisioning, set a random `SYNC_SETUP_KEY` as a sensitive production variable. Use it only with `createCode` to issue a new pairing code. Give the device the pairing code, keeping the setup key out of its share settings. The setup key cannot fetch articles, publish shares or read a library. It can be retired without disconnecting paired devices.
 
 The server stores a compressed, AES-GCM encrypted index and encrypted article files under `sync/v1/`, outside the public link namespace. An index write checks the previous version to prevent a stale write from replacing newer changes. A conflict triggers a fresh merge. The API accepts up to 4 MiB per encoded request. Removed entries retain an encrypted deletion record. If an upload is interrupted, an unreferenced encrypted file may remain.
 

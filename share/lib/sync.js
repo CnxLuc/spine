@@ -17,13 +17,24 @@ const validID = /^[A-Za-z0-9_-]{43}$/;
 const fileID = /^[0-9a-f]{32}$/;
 const limit = 4 * 1024 * 1024;
 
-export async function syncRequest(request, { key, store }) {
+export async function syncRequest(request, { key, setupKey, store }) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   const query = new URL(request.url).searchParams;
   if (request.method === 'POST') {
-    if (!authorized(request, key)) return json({}, 401);
+    if (!key || key.length < 16) return json({}, 503);
+    const owner = authorized(request, key);
+    if (!owner && !authorized(request, setupKey)) return json({}, 401);
     const id = query.get('create');
     if (!validID.test(id)) return json({}, 400);
+    // The setup key can provision a new library, never reissue access to
+    // one that already has data. Only the server key signs credentials.
+    if (!owner) {
+      try {
+        if (await store.read('sync/v1/' + id + '/index')) return json({}, 409);
+      } catch {
+        return json({}, 503);
+      }
+    }
     return json({ signature: sign(id, key) });
   }
   const auth = /^Bearer ([\w-]{43})\.([\w-]{43})$/.exec(request.headers.get('authorization') ?? '');
