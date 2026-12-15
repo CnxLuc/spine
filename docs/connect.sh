@@ -20,7 +20,7 @@ set -euo pipefail
 
 NAME="com.spine.local"
 # Spine's extension ids: the downloaded version, then the Chrome Web Store one.
-IDS=(hbaekihlobpbmhciebgibgeljinadcib)
+IDS=(hbaekihlobpbmhciebgibgeljinadcib hifjkbnpgelnjpkcapfakhldbhgaidkj)
 if [ -n "${SPINE_EXTENSION_IDS:-}" ]; then IDS+=(${SPINE_EXTENSION_IDS//,/ }); fi
 CLAUDE_INSTALLER="${SPINE_CLAUDE_INSTALLER:-https://claude.ai/install.sh}"
 

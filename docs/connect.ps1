@@ -24,7 +24,7 @@ function Connect-Spine {
   $ErrorActionPreference = 'Continue'
   $Name = 'com.spine.local'
   # Spine's extension ids: the downloaded version, then the Chrome Web Store one.
-  $Ids = @('hbaekihlobpbmhciebgibgeljinadcib')
+  $Ids = @('hbaekihlobpbmhciebgibgeljinadcib', 'hifjkbnpgelnjpkcapfakhldbhgaidkj')
   if ($env:SPINE_EXTENSION_IDS) { $Ids += $env:SPINE_EXTENSION_IDS -split ',' }
   $Installer = if ($env:SPINE_CLAUDE_INSTALLER) { $env:SPINE_CLAUDE_INSTALLER } else { 'https://claude.ai/install.ps1' }
   # A folder no other app uses.
