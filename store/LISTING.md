@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Everything to paste into the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole), field by field. Upload `releases/spine-store-1.5.0.zip`, the zip without the development key.
+Everything to paste into the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole), field by field. Upload `releases/spine-store-1.5.1.zip`, the zip without the development key.
 
 After the first upload, the dashboard shows Spine’s item ID. Put it in `store/STORE_ID` and run `node build.mjs`, then publish `docs/`: the Claude Code and Codex connector then allows the store’s Spine too. People who connected Claude Code before that run the command again; Spine shows it to them.
 
