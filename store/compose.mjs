@@ -90,7 +90,7 @@ function screenshotPage(shot) {
   </body></html>`;
 }
 
-// A few lines of text, one of them bright, like the icon and the Skim lens.
+// A few lines of text, one of them bright, like the Skim lens.
 const lines = (widths, bright, dark) =>
   widths
     .map(

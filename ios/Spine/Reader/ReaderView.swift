@@ -1002,7 +1002,7 @@ struct ReaderView: View {
             .padding(32)
         } else {
             VStack(spacing: 18) {
-                SpineMark()
+                SpineMark(waiting: true)
                     .frame(width: 52, height: 52)
                 Text(record?.state == .finding || retrying ? "Finding the article…" : "Opening…")
                     .font(.serif(17, relativeTo: .body))

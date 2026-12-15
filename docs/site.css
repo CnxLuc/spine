@@ -439,13 +439,6 @@ kbd {
     transition: none !important;
   }
 }
-/* The ink icon needs a ring to stand out on a dark page. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .home img {
-    box-shadow: 0 0 0 1px rgb(239 237 229 / 0.22);
-  }
-}
-
 /* What it costs. */
 .cost {
   display: grid;

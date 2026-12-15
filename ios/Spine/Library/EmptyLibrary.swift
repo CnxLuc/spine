@@ -151,45 +151,31 @@ private struct Step<Icon: View>: View {
     }
 }
 
-/// Spine's mark, alive: lines of text, and the key sentence coming forward
-/// while the rest fades, as when you skim.
+/// Spine's mark: the book stamped in blue ink on paper, as on the app's icon.
+/// On the dark themes the print turns over, paper on night blue. While the
+/// app is waiting on something the mark breathes, so the page isn't dead.
+/// The pictures come from ios/tools/make-icon.mjs.
 struct SpineMark: View {
+    var waiting = false
+
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var skimming = false
-
-    private let lines: [(width: CGFloat, key: Bool)] = [(0.72, false), (0.92, true), (0.82, false), (0.56, true)]
+    @State private var breathing = false
 
     var body: some View {
         GeometryReader { proxy in
-            let height = proxy.size.height
-            let stroke = height * 0.088
-            ZStack {
-                RoundedRectangle(cornerRadius: height * 0.24, style: .continuous)
-                    .fill(Color(hex: 0x1f1e1d))
-                VStack(alignment: .leading, spacing: height * 0.072) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                        Capsule()
-                            .fill(color(index: index, key: line.key))
-                            .frame(width: height * 0.58 * line.width, height: stroke)
-                    }
-                }
-                .frame(width: height * 0.58, alignment: .leading)
-            }
+            Image(palette.isDark ? "SpineMarkDark" : "SpineMark")
+                .resizable()
+                .interpolation(.high)
+                .clipShape(RoundedRectangle(cornerRadius: proxy.size.height * 0.24, style: .continuous))
         }
         .aspectRatio(1, contentMode: .fit)
         .shadow(color: palette.shadow, radius: 20, y: 10)
+        .opacity(breathing ? 0.72 : 1)
         .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true).delay(0.6)) { skimming = true }
+            guard waiting, !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true).delay(0.6)) { breathing = true }
         }
         .accessibilityHidden(true)
-    }
-
-    private func color(index: Int, key: Bool) -> Color {
-        let paper = Color(hex: 0xf0eee6)
-        if index == 3 { return Color(hex: 0xadd6e8).opacity(skimming ? 1 : 0.85) }
-        if key { return paper }
-        return paper.opacity(skimming ? 0.16 : 0.3)
     }
 }
