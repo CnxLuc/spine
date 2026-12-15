@@ -100,7 +100,8 @@ export async function loadNotes(url) {
 export async function saveNotes(url, notes) {
   try {
     await storage('local').set({ [NOTES_PREFIX + url]: { ...notes, savedAt: Date.now() } });
-    const all = await storage('local').get(null);
+    const local = storage('local');
+    const all = local.getKeys ? await local.get((await local.getKeys()).filter(k => k.startsWith(NOTES_PREFIX))) : await local.get(null);
     const saved = Object.entries(all)
       .filter(([key]) => key.startsWith(NOTES_PREFIX))
       .sort(([, a], [, b]) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
@@ -111,9 +112,33 @@ export async function saveNotes(url, notes) {
   }
 }
 
+// Incognito tabs share extension storage. Keep their highlights and progress
+// in the tab so they can't update an existing article on another device.
+const privateEdits = new Map();
+const incognito = () => globalThis.chrome?.extension?.inIncognitoContext;
+
+// Personal highlights belong to the article, independent of the notes cache.
+export async function loadHighlights(url) {
+  const key = 'highlights:' + url;
+  if (incognito()) return privateEdits.get(key) ?? [];
+  return (await storage('local').get(key))[key] ?? [];
+}
+
+export async function saveHighlights(url, items) {
+  const key = 'highlights:' + url;
+  if (incognito()) return void privateEdits.set(key, items);
+  await storage('local').set({ [key]: items, ['marksAt:' + url]: Date.now() });
+  requestSync(url);
+}
+
+function requestSync(url) {
+  if (!url.startsWith('share:')) globalThis.chrome?.runtime?.sendMessage({ type: 'spine:sync-edit' }).catch(() => {});
+}
+
 export async function loadPosition(url) {
   try {
     const key = POSITION_PREFIX + url;
+    if (incognito()) return privateEdits.get(key) ?? null;
     return (await storage('local').get(key))[key] ?? null;
   } catch {
     return null;
@@ -122,7 +147,9 @@ export async function loadPosition(url) {
 
 export async function savePosition(url, position) {
   try {
+    if (incognito()) return void privateEdits.set(POSITION_PREFIX + url, position);
     await storage('local').set({ [POSITION_PREFIX + url]: { ...position, at: Date.now() } });
+    requestSync(url);
   } catch {
     // Not worth interrupting reading for.
   }

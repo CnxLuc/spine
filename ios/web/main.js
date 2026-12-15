@@ -23,6 +23,11 @@ const reader = new MobileReader();
 const commands = {
   open: args => reader.open(args),
   close: () => reader.close(),
+  synced: ({ articleID, highlights, position }) => {
+    if (!reader.article || reader.articleID !== articleID) return;
+    reader.highlighter.replace(highlights);
+    if (!reader.moves && position) reader.restorePosition(position);
+  },
   extract: args => extract(args),
   appearance: args => reader.setAppearance(args),
   ideas: args => reader.setIdeas(args),

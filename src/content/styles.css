@@ -2282,3 +2282,74 @@ kbd {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The highlight is ink on the page. Keep the reader's marks legible even
+   when Skim fades everything else in their paragraph. */
+[data-color='yellow'] { --marker: #ffcf39; }
+[data-color='mint'] { --marker: #54d7a1; }
+[data-color='blue'] { --marker: #73baff; }
+[data-color='pink'] { --marker: #ff91af; }
+.doc mark[data-highlight] {
+  background: color-mix(in srgb, var(--marker) 48%, var(--bg));
+  color: var(--ink);
+  border-radius: 0.16em;
+  cursor: pointer;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.spine:is([data-theme='night'], [data-theme='dusk']) mark[data-highlight] {
+  background: color-mix(in srgb, var(--marker) 30%, var(--bg));
+}
+.highlight-bar:not([hidden]) {
+  position: fixed;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  border-radius: 24px;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--chip-2), 0 2px 4px var(--shadow-soft), 0 8px 28px var(--shadow);
+  font: 550 14px/1 var(--font-ui);
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.highlight-bar button:not([hidden]) {
+  display: flex;
+  height: 36px;
+  min-width: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20px;
+}
+.highlight-bar button:not(:empty, .highlight-link) {
+  padding: 0 12px;
+  gap: 8px;
+}
+.highlight-bar button[data-color]::before {
+  content: '';
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--marker);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+}
+.highlight-bar button[aria-pressed='true']::before {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 2px;
+}
+.highlight-bar button:is(:hover, :focus-visible) { background: var(--chip); }
+.highlight-bar button:active { background: var(--chip-2); }
+body.spine .highlight-bar button:not([hidden]) { min-width: min(44px, 13vw); height: 44px; }
+@media (pointer: coarse) {
+  .highlight-bar button:not([hidden]) { min-width: min(44px, 13vw); height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .highlight-bar:not([hidden]) { animation: highlight-appear 130ms var(--ease); }
+  .highlight-bar button { transition: transform 120ms var(--ease), background-color 120ms; }
+  .highlight-bar button:active { transform: scale(0.93); }
+}
+@keyframes highlight-appear {
+  from { opacity: 0; transform: translateY(3px) scale(0.96); }
+}

@@ -1,0 +1,138 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { startShareServer } from './share-server.mjs';
+import { connect, createCode } from '../src/shared/sync-transport.js';
+import { syncLibrary } from '../src/shared/library-sync.js';
+
+const url = 'https://example.org/private';
+const snapshot = { meta: { title: 'Private library', url }, blocks: ['<p>Private text</p>'], words: 2 };
+const article = { url, added: 100, preview: false, highlights: [], position: { at: 111, ratio: 0.4, n: 7 } };
+
+async function setup(t) {
+  const server = await startShareServer();
+  t.after(() => server.close());
+  const code = await createCode(server.origin, server.key);
+  const remote = await connect(server.origin, code);
+  return { ...server, code, remote };
+}
+function device(row) {
+  return {
+    row: structuredClone(row),
+    async scan() { return this.row ? [structuredClone(this.row)] : []; },
+    async read() { return snapshot; },
+    async apply(change) {
+      this.change = change;
+      const { item, highlights } = change;
+      this.row = item.removed ? null : { ...article, position: item.position, base: item, highlights, added: item.added };
+      return true;
+    },
+  };
+}
+test('sync authenticates, separates libraries, encrypts content and rejects stale writes', async t => {
+  const { origin, code, files, remote, key, shares } = await setup(t);
+  await assert.rejects(createCode(origin, 'invalid-key'), { status: 401 });
+  await assert.rejects((await connect(origin, code.slice(0, -2) + (code.endsWith('xx') ? 'yy' : 'xx'))).read(), { status: 401 });
+  await syncLibrary(remote, device(article));
+  assert.equal(shares.size, 0);
+  assert.equal(files.size, 2);
+  assert.doesNotMatch(JSON.stringify([...files]), /Private|example\.org/);
+  assert.equal((await (await connect(origin, await createCode(origin, key))).read()).version, null);
+  await assert.rejects(remote.write('index', {}, null), { status: 409 });
+  const [file, index] = [...files.values()];
+  file.data = index.data;
+  await assert.rejects(syncLibrary(remote, device()), { name: 'OperationError' });
+});
+
+test('offline edits merge by highlight and the latest position wins, including backwards', async t => {
+  const { remote, files } = await setup(t);
+  const a = device(article);
+  const b = device();
+  await syncLibrary(remote, a);
+  await syncLibrary(remote, b);
+  assert.deepEqual(b.change.snapshot, snapshot);
+  a.row.highlights.push({ id: 'a', color: 'mint', parts: [], at: 200 });
+  b.row.highlights.push({ id: 'b', color: 'pink', parts: [], at: 205 });
+  b.row.position = { ratio: 0.15, at: 230, n: 3, letter: 7 };
+  await Promise.all([syncLibrary(remote, a), syncLibrary(remote, b)]);
+  await syncLibrary(remote, a);
+  await syncLibrary(remote, b);
+  assert.equal(files.size, 2);
+  assert.equal(a.row.highlights.length, 2);
+  assert.equal(a.row.position.letter, 7);
+  a.row.highlights = a.row.highlights.filter(m => m.id !== 'b');
+  a.row.marksAt = 330;
+  b.row.highlights = b.row.highlights.map(m => m.id === 'a' ? { ...m, color: 'blue', at: 320 } : m);
+  await syncLibrary(remote, a);
+  await syncLibrary(remote, b);
+  assert.deepEqual(b.row.highlights.map(m => m.color), ['blue']);
+  const before = (await remote.read()).version;
+  await syncLibrary(remote, b);
+  assert.equal((await remote.read()).version, before);
+  a.row = { url, removed: 350 };
+  await syncLibrary(remote, a);
+  await syncLibrary(remote, b);
+  assert.equal(b.row, null);
+  assert.equal(files.size, 1);
+  b.row = { ...article, added: 410 };
+  await syncLibrary(remote, b);
+  await syncLibrary(remote, a);
+  assert.equal(a.row.added, 410);
+});
+
+test('a full copy replaces a preview, a stale preview cannot overwrite it', async t => {
+  const { remote } = await setup(t);
+  const a = device({ ...article, preview: true });
+  await syncLibrary(remote, a);
+  const previous = a.row.base.body;
+  await syncLibrary(remote, device(article));
+  await syncLibrary(remote, a);
+  assert.notEqual(a.row.base.body, previous);
+  assert.equal(a.row.base.preview, false);
+  assert.deepEqual(a.change.snapshot, snapshot);
+});
+
+test('a device can go offline, restart and send edits without losing another device’s changes', async t => {
+  const { browserSync } = await import('../src/browser-sync.js');
+  const { origin, code, remote } = await setup(t);
+  const storage = { shareServer: origin };
+  const local = {
+    async get(keys) {
+      return structuredClone(Object.fromEntries(Object.entries(storage).filter(([k]) => !keys || [keys].flat().includes(k))));
+    },
+    async set(values) { Object.assign(storage, structuredClone(values)); },
+    async remove(keys) { for (const k of keys) delete storage[k]; },
+  };
+  const browser = browserSync(local);
+  await browser.capture(snapshot);
+  assert.ok(!storage['shelf:' + url]);
+  await browser.pair(code);
+  storage.librarySync.server = 'http://127.0.0.1:1';
+  await browser.capture(snapshot);
+  assert.ok(storage.syncStatus.error);
+  storage['highlights:' + url] = [{ id: 'offline', at: 122, color: 'pink', parts: [] }];
+  await syncLibrary(remote, device({ ...article, highlights: [{ id: 'phone', at: 133, color: 'mint', parts: [] }] }));
+  storage.librarySync.server = origin;
+  const restarted = browserSync(local);
+  await restarted.sync();
+  assert.deepEqual(storage['highlights:' + url].map(m => m.color), ['mint', 'pink']);
+  assert.equal(storage['pos:' + url].ratio, 0.4);
+  assert.equal(Object.keys((await remote.read()).value.items[url].marks).length, 2);
+  await restarted.disconnect();
+  assert.equal(storage.librarySync, undefined);
+  assert.ok(storage['piece:' + url]);
+  await restarted.sync();
+  assert.equal(storage.syncStatus, undefined);
+});
+
+test('an oversized article does not stop another piece syncing', async t => {
+  const { remote } = await setup(t);
+  const big = url + '/big';
+  const local = device(article);
+  local.scan = async () => [{ ...article, url: big }, article];
+  const rejecting = { ...remote, write: async (key, value, version) => {
+    if (value.meta?.url === big) throw Object.assign(new Error('too big'), { status: 413 });
+    return remote.write(key, value, version);
+  } };
+  await assert.rejects(syncLibrary(rejecting, local), { status: 413 });
+  assert.deepEqual(Object.keys((await remote.read()).value.items), [url]);
+});

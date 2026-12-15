@@ -46,6 +46,10 @@ export function area(name) {
   const prefix = `${name}:`;
   const range = () => IDBKeyRange.bound(prefix, `${prefix}￿`);
   return {
+    async getKeys() {
+      const keys = await inStore('kv', 'readonly', store => result(store.getAllKeys(range())));
+      return keys.map(key => key.slice(prefix.length));
+    },
     async get(keys = null) {
       const defaults = keys && typeof keys === 'object' && !Array.isArray(keys) ? keys : {};
       const names = keys == null ? null : typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys);

@@ -121,7 +121,7 @@
         <p class="codex-model" id="codex-model" hidden>Codex reads with the default model for your ChatGPT plan.</p>
         <label class="toggle consent">
           <input type="checkbox" id="consent" />
-          <span><b>Send the articles I open to be read</b><small>Spine sends each article’s text to ChatGPT, Claude Code, Codex or Anthropic’s API, whichever you chose above, so it can write the notes. Nothing else leaves your browser. Turn this off and Spine asks before reading again.</small></span>
+          <span><b>Send the articles I open to be read</b><small>Spine sends each article’s text to ChatGPT, Claude Code, Codex or Anthropic’s API, whichever you chose above, so it can write the notes. Turn this off and Spine asks before reading again.</small></span>
         </label>
       </section>
 
@@ -159,6 +159,12 @@
             <input id="obsidianFolder" type="text" placeholder="Clippings" spellcheck="false" />
           </label>
         </div>
+      </section>
+
+      <section class="card" id="library">
+        <h2>Library sync</h2>
+        <div id="sync-controls"></div>
+        <div id="synced-articles"></div>
       </section>
 
       <section class="card" id="iphone" hidden>

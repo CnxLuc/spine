@@ -11,6 +11,7 @@ let log = Logger(subsystem: "com.cnxluc.spine", category: "app")
 ///   Articles/<id>/article.json     the article as the reader rebuilt it
 ///   Articles/<id>/page.html        the page it came from, when shared from Safari
 ///   Articles/<id>/notes.json       ChatGPT's notes, in the extension's shape
+///   Articles/<id>/highlights.json  the reader’s own highlights
 ///   Articles/<id>/position.json    where the reader left off
 @Observable
 final class Library {
@@ -78,6 +79,7 @@ final class Library {
     func add(url: URL, title: String? = nil, page: String? = nil) -> ArticleRecord {
         let id = ArticleRecord.id(for: url)
         reclaim(id)
+        clearSyncRemoval(url)
         if let page { try? write(Data(page.utf8), id, "page.html") }
         if let index = articles.firstIndex(where: { $0.id == id }) {
             articles[index].addedAt = Date()
@@ -227,6 +229,7 @@ final class Library {
                 var moved: Double?
                 update(id) { moved = $0.fill(from: content) }
                 if let moved { movePosition(id, by: moved) }
+                LibrarySync.shared.schedule()
             } catch {
                 log.error("Finding \(record.url.absoluteString, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
                 if has(id) {
@@ -282,6 +285,12 @@ final class Library {
         finishRemoving()
         articles.removeAll { $0.id == id }
         removed = record
+        if LibrarySync.shared.connected {
+            var deleted = syncRemovals
+            deleted[record.url.absoluteString] = Date().timeIntervalSince1970 * 1000
+            AppGroup.defaults.set(deleted, forKey: "syncRemoved")
+            LibrarySync.shared.schedule(after: .seconds(6))
+        }
         saveSoon()
         purge = Task {
             try? await Task.sleep(for: .seconds(5))
@@ -294,6 +303,7 @@ final class Library {
         purge?.cancel()
         guard let record = removed else { return }
         removed = nil
+        clearSyncRemoval(record.url)
         articles.append(record)
         saveSoon()
     }
@@ -315,6 +325,10 @@ final class Library {
 
     func setFinished(_ id: String, _ finished: Bool) {
         update(id) { $0.finish(finished) }
+        if LibrarySync.shared.connected, let record = record(id) {
+            let ratio = finished ? 1 : record.progress
+            savePosition(id, n: finished || ratio == 0 ? nil : position(id)?["n"] as? Int, ratio: ratio)
+        }
     }
 
     func opened(_ id: String) {
@@ -343,6 +357,15 @@ final class Library {
             $0.supercutMinutes = supercut
             $0.outlineMinutes = outline
         }
+    }
+
+    func highlights(_ id: String) -> [[String: Any]] {
+        read(id, "highlights.json").flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+    }
+
+    func saveHighlights(_ id: String, _ items: [[String: Any]]) throws {
+        try write(JSONSerialization.data(withJSONObject: items), id, "highlights.json")
+        LibrarySync.shared.schedule()
     }
 
     func position(_ id: String) -> [String: Any]? {
@@ -375,6 +398,7 @@ final class Library {
         if n != nil, let letter, letter > 0 { position["letter"] = letter }
         if let data = try? JSONSerialization.data(withJSONObject: position) { try? write(data, id, "position.json") }
         update(id) { $0.read(to: ratio) }
+        LibrarySync.shared.schedule()
     }
 
     /// The reader's place, moved with its record's when the whole piece
@@ -488,5 +512,111 @@ final class Library {
         articles = []
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+}
+
+// The sync index stores dates in milliseconds, like the browser. Keep the
+// original local URL for file lookups even when the two URL encoders differ.
+extension Library {
+    private var syncRemovals: [String: Double] {
+        AppGroup.defaults.dictionary(forKey: "syncRemoved") as? [String: Double] ?? [:]
+    }
+
+    private func clearSyncRemoval(_ url: URL) {
+        var deleted = syncRemovals
+        if deleted.removeValue(forKey: url.absoluteString) != nil {
+            AppGroup.defaults.set(deleted, forKey: "syncRemoved")
+        }
+    }
+
+    private var syncSession: String {
+        if let session = AppGroup.defaults.string(forKey: "syncSession") { return session }
+        let session = UUID().uuidString
+        AppGroup.defaults.set(session, forKey: "syncSession")
+        return session
+    }
+
+    private func syncRow(_ record: ArticleRecord) -> [String: Any] {
+        let id = record.id
+        let added = record.addedAt.timeIntervalSince1970 * 1000
+        let file = folder.appendingPathComponent(id).appendingPathComponent("highlights.json")
+        let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        let marksAt = (modified?.timeIntervalSince1970 ?? 0) * 1000
+        var place = position(id)
+        let at = ((place?["at"] as? Double) ?? record.openedAt?.timeIntervalSince1970 ?? 0) * 1000
+        if place != nil { place?["at"] = at }
+        if place == nil, record.isFinished { place = ["ratio": 1, "at": (record.finishedAt ?? record.addedAt).timeIntervalSince1970 * 1000] }
+        var row: [String: Any] = [
+            "url": record.url.absoluteString, "added": added, "preview": record.isPreview,
+            "highlights": highlights(id), "marksAt": marksAt, "revision": "\(added)/\(marksAt)/\(at)/\(record.isPreview)"
+        ]
+        if let place { row["position"] = place }
+        if let data = read(id, "sync.json"),
+           let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           saved["session"] as? String == syncSession { row["base"] = saved["item"] }
+        return row
+    }
+
+    func syncRows() -> [[String: Any]] {
+        var rows = articles.filter { $0.state == .ready && $0.id != Sample.record?.id }.map(syncRow)
+        for (url, at) in syncRemovals where removed?.url.absoluteString != url {
+            rows.append(["url": url, "removed": at, "revision": String(at)])
+        }
+        return rows
+    }
+
+    func applySync(_ change: [String: Any]) throws -> Bool {
+        guard let url = (change["localURL"] as? String).flatMap(URL.init(string:)),
+              let item = change["item"] as? [String: Any] else { throw CocoaError(.fileReadCorruptFile) }
+        let id = ArticleRecord.id(for: url)
+        guard removed?.id != id, !working.contains(id), id != Sample.record?.id else { return false }
+        let existing = record(id)
+        if existing?.state == .failed, item["removed"] != nil { return false }
+        let revision = existing.flatMap { $0.state == .ready ? syncRow($0)["revision"] as? String : nil } ?? syncRemovals[url.absoluteString].map { String($0) }
+        guard revision == change["expected"] as? String else {
+            LibrarySync.shared.schedule()
+            return false
+        }
+        if item["removed"] != nil {
+            if existing != nil {
+                articles.removeAll { $0.id == id }
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true))
+                saveNow()
+            }
+            clearSyncRemoval(url)
+            return true
+        }
+
+        var record = existing ?? ArticleRecord.placeholder(for: url, title: nil)
+        if let snapshot = change["snapshot"] as? [String: Any], let blocks = snapshot["blocks"] as? [String],
+           let meta = snapshot["meta"] as? [String: Any], let words = snapshot["words"] as? Int {
+            let content = ArticleContent(json: ["html": blocks.joined(), "meta": meta, "words": words, "synced": true])
+            try write(JSONSerialization.data(withJSONObject: content.json), id, "article.json")
+            record.fill(from: content)
+            if let added = item["added"] as? Double { record.addedAt = Date(timeIntervalSince1970: added / 1000) }
+        }
+        guard record.state == .ready, let highlights = change["highlights"] as? [[String: Any]] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        var command: [String: Any] = ["articleID": id, "highlights": highlights]
+        if var place = item["position"] as? [String: Any], let at = place["at"] as? Double,
+           let ratio = place["ratio"] as? Double, (0...1).contains(ratio) {
+            place["at"] = at / 1000
+            if at / 1000 > (position(id)?["at"] as? Double ?? 0) {
+                try write(JSONSerialization.data(withJSONObject: place), id, "position.json")
+                record.openedAt = Date(timeIntervalSince1970: at / 1000)
+                record.read(to: ratio)
+                record.finishedAt = ratio > ArticleRecord.end && !record.isPreview ? record.openedAt : nil
+                command["position"] = place
+            }
+        }
+        try write(JSONSerialization.data(withJSONObject: highlights), id, "highlights.json")
+        try write(JSONSerialization.data(withJSONObject: ["session": syncSession, "item": item]), id, "sync.json")
+        if let index = articles.firstIndex(where: { $0.id == id }) { articles[index] = record }
+        else { articles.append(record) }
+        clearSyncRemoval(url)
+        saveNow()
+        if let reader = LibrarySync.shared.reader, reader.articleID == id { reader.send("synced", command) }
+        return true
     }
 }

@@ -423,13 +423,13 @@ async function testflight(api, options, dryRun) {
   const friends = await groups(api, app);
   if (options.external) await giveTo(api, friends, build, version);
   const submission = await review(api, build, version, options.submit);
-  const link = await publicLink(api, friends);
+  const link = options.external ? await publicLink(api, friends) : null;
 
   const detail = (await api.request('GET', `/v1/builds/${build.id}/buildBetaDetail`))?.data?.attributes ?? {};
   say();
   say(`Build ${version}: ${state(detail.internalBuildState)} for ${TEAM_GROUP}, ${state(detail.externalBuildState)} for external testers.`);
   say(`Beta App Review: ${submission ? state(submission.attributes?.betaReviewState) : 'not submitted'}.`);
-  say(link ? `Public link for ${FRIENDS_GROUP}, up to ${FRIENDS_LIMIT} testers: ${link}` : `${FRIENDS_GROUP} has no public link yet.`);
+  if (options.external) say(link ? `Public link for ${FRIENDS_GROUP}, up to ${FRIENDS_LIMIT} testers: ${link}` : `${FRIENDS_GROUP} has no public link yet.`);
 }
 
 async function main() {

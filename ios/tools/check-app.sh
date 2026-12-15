@@ -22,7 +22,7 @@ family() { plutil -extract UIDeviceFamily json -o - "$1/Info.plist" 2>/dev/null 
 [[ -d $app ]] || { problem "No Spine.app at $app"; exit 1; }
 [[ -d $share ]] || problem "No share extension at $share"
 
-for file in Web/reader.html Web/reader.js Web/reader.css Web/prompts.json Web/fonts/Newsreader.ttf; do
+for file in Web/sync.html Web/sync.js Web/reader.html Web/reader.js Web/reader.css Web/prompts.json Web/fonts/Newsreader.ttf; do
   [[ -s $app/$file ]] || problem "Spine.app has no $file: the reader didn't reach the app"
 done
 for bundle in $app $share; do

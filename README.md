@@ -23,6 +23,12 @@ Press ⌥⇧S on any article, or use Spine’s toolbar button, or right-click th
 
 Spine opens straight away with the article as plain, readable text. ChatGPT or Claude then reads it once, which takes 15 to 60 seconds, and the key sentences light up as they are chosen. The notes are saved in your browser, so opening the article again is instant and free.
 
+## Highlight a passage
+
+Select some text and choose yellow, mint, blue or pink. Press **H** for yellow. Tap or click a highlight to change its colour or remove it. You can highlight a passage before the reading notes arrive, or without asking for notes at all.
+
+Highlights come back when you reopen the article. They sync with paired devices and stay out of share links.
+
 ## Choose how much of the text to see
 
 The dock at the bottom has 4 lenses, each with its reading time:
@@ -58,9 +64,21 @@ Shared pages credit the author, link to the original and ask search engines not 
 
 Share links are personal for now. They need a key for Spine’s share server, which you add in Spine’s settings, under Advanced. To run your own, read [how the share server works](share/README.md).
 
+## Sync your library
+
+Pair once to have every article you open with the extension appear on your phone. Articles you add on your phone also appear under **Library sync** in the extension settings. Choose a title there to open the saved copy.
+
+1. In the extension settings, add the server’s share key under **Advanced**. Under **Library sync**, select **Start a new library**, then **Copy pairing code**.
+2. In the [iPhone app](ios/README.md) or the home-screen web app, go to **Settings → Library sync** and paste the code. Select **Pair this iPhone** or **Pair this device**. On the web app’s welcome screen, you can also choose **Pair a library without ChatGPT**. To connect a second browser, paste the same code in its settings.
+3. Keep the code private. Anyone with it can read and change your library. Disconnecting stops future sync on that device and keeps the local copies.
+
+Sync covers saved articles, including subscriber text, highlights and reading progress. It includes existing phone articles and browser articles opened in Spine after pairing. Reopen an older browser article to include it. It leaves out AI notes, sign-ins, original page HTML, public share pages and the bundled sample. Devices encrypt the library before sending it to the server. You can read and highlight offline. Spine checks for changes when active and retries after reconnecting. Changes to different highlights merge. The latest saved position wins, even when you scroll back. Removing an article removes it from paired libraries too.
+
 ## Read on your iPhone
 
-Spine for iPhone is a web app you add to your home screen. It keeps a library of articles, opens each one in Spine’s reader with the 4 lenses, and reads them on your ChatGPT plan. On a phone, Skim keeps the key sentences in view without scrolling.
+To add an article directly, paste its link in the iPhone app or choose Share → Spine in Safari.
+
+Spine is also available as a web app you add to your home screen. It keeps a library of articles, opens each one in Spine’s reader with the 4 lenses, and reads them on your ChatGPT plan. On a phone, Skim keeps the key sentences in view without scrolling.
 
 1. On your iPhone, open [read-with-spine.vercel.app/app](https://read-with-spine.vercel.app/app/) in Safari. Select Share, then Add to Home Screen.
 2. Open Spine from your home screen. Safari and the home-screen app keep separate data, so connect it there.
@@ -137,7 +155,7 @@ Claude’s reading is billed by Anthropic to your own API credits, which you buy
 
 ## What leaves your browser
 
-Nothing, until you agree to have articles read. Spine asks once, before it sends anything. Then it sends the text of each article you open to whichever reader you chose: OpenAI’s API under your ChatGPT plan, Claude Code or Codex on your computer, which send it on to Anthropic or OpenAI under your plan, or Anthropic’s API with your key. Choosing a reader in the first-run card is that agreement: the card says what Spine sends. Spine keeps the notes in your browser. Your key and your ChatGPT sign-in stay in Spine’s extension storage and are only sent to Anthropic and OpenAI. You can turn this off in Spine’s settings. Read the [privacy policy](https://cnxluc.github.io/spine/privacy.html).
+Library sync is optional and separate from reading with AI. When you agree to have articles read, Spine sends the text of each article you open to whichever reader you chose: OpenAI’s API under your ChatGPT plan, Claude Code or Codex on your computer, which send it on to Anthropic or OpenAI under your plan, or Anthropic’s API with your key. Choosing a reader in the first-run card is that agreement: the card says what Spine sends. Spine keeps the notes in your browser. Your key and your ChatGPT sign-in stay in Spine’s extension storage and are only sent to Anthropic and OpenAI. You can turn this off in Spine’s settings. Read the [privacy policy](https://cnxluc.github.io/spine/privacy.html).
 
 ## How Spine works
 
@@ -175,6 +193,8 @@ node --test test/windows.test.mjs      # the Windows connector and its command (
 node test/welcome-check.mjs            # the page Spine opens when it's installed
 node test/local-check.mjs              # Spine finding Claude Code and Codex
 node test/onboard.mjs                  # the first-run card and ChatGPT sign-in, against a stand-in for OpenAI
+node ios/web/build.mjs && node test/highlights.mjs  # highlights in the extension and iPhone reader
+node share/build.mjs --test && node test/sync-check.mjs  # paired readers with a local sync server
 node test/app-check.mjs                # Spine for iPhone, from signing in for it to reading, against a stand-in for OpenAI
 node test/tour.mjs <url> [name]        # each lens, panel and theme, as screenshots
 node test/interact.mjs                 # keyboard, hover, rail and resume checks

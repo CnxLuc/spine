@@ -1,0 +1,56 @@
+// A share key can issue access to a private library. Paired devices get a
+// signed, library-specific credential, never the share key. The credential
+// contains a digest of a random secret. The secret stays on the devices.
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { authorized } from './key.js';
+
+const headers = {
+  'cache-control': 'private, no-store',
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'access-control-allow-headers': 'authorization, content-type',
+  'access-control-max-age': '86400',
+};
+const json = (body, status = 200) => Response.json(body, { status, headers });
+const sign = (id, key) => createHmac('sha256', key).update('spine-sync-v1/' + id).digest('base64url');
+const validID = /^[A-Za-z0-9_-]{43}$/;
+const fileID = /^[0-9a-f]{32}$/;
+const limit = 4 * 1024 * 1024;
+
+export async function syncRequest(request, { key, store }) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+  const query = new URL(request.url).searchParams;
+  if (request.method === 'POST') {
+    if (!authorized(request, key)) return json({}, 401);
+    const id = query.get('create');
+    if (!validID.test(id)) return json({}, 400);
+    return json({ signature: sign(id, key) });
+  }
+  const auth = /^Bearer ([\w-]{43})\.([\w-]{43})$/.exec(request.headers.get('authorization') ?? '');
+  if (!auth || !key || key.length < 16 || !timingSafeEqual(Buffer.from(sign(auth[1], key)), Buffer.from(auth[2]))) return json({}, 401);
+  const name = query.get('file') ?? 'index';
+  if (name !== 'index' && !fileID.test(name)) return json({}, 400);
+  const path = 'sync/v1/' + auth[1] + '/' + name;
+  try {
+    if (request.method === 'GET') {
+      const found = await store.read(path);
+      if (!found) return json({ missing: true }, 404);
+      return json(found);
+    }
+    if (request.method === 'DELETE' && name !== 'index') {
+      await store.remove(path);
+      return json({ ok: true });
+    }
+    if (request.method !== 'PUT') return json({}, 405);
+    if (Number(request.headers.get('content-length')) > limit) return json({}, 413);
+    const text = await request.text();
+    if (text.length > limit) return json({}, 413);
+    const { data, version } = JSON.parse(text);
+    if (typeof data !== 'string' || !/^[A-Za-z0-9_-]{38,}$/.test(data)) return json({}, 400);
+    if (version !== null && (name !== 'index' || typeof version !== 'string' || !/^[\w".-]{1,160}$/.test(version))) return json({}, 400);
+    const written = await store.write(path, data, version);
+    return written ? json({ ok: true }) : json({}, 409);
+  } catch (error) {
+    return json({}, error instanceof SyntaxError ? 400 : 503);
+  }
+}

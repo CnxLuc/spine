@@ -1,18 +1,19 @@
 // Spine for iPhone: a web app you add to your home screen. It keeps a library
 // of the articles you add by link, opens each one in Spine's reader, and reads
 // them on your ChatGPT plan, with a sign-in that Spine on your computer makes
-// for it. Everything stays on the phone; only the article's page is fetched
-// through Spine's server, which the phone can't do itself.
+// for it. Pairing syncs the library separately from the ChatGPT sign-in.
 import { hooks, tell } from './install.js';
 import { Reader, snapshotOf } from '../content/reader.js';
 import { cleanBlock } from '../content/clean.js';
 import { extractArticle } from '../content/extract.js';
 import { loadFonts } from '../content/fonts.js';
-import { giveConsent, loadNotes, loadPosition } from '../content/settings.js';
+import { giveConsent, loadNotes, loadPosition, loadHighlights, loadSettings } from '../content/settings.js';
 import { canonicalUrl, minutes } from '../content/text.js';
 import * as chatgpt from '../chatgpt.js';
 import { decodeHandoff } from '../shared/handoff.js';
 import { SHARE_SERVER } from '../shares.js';
+import { browserSync } from '../browser-sync.js';
+import { syncControls } from '../shared/sync-controls.js';
 import { area, library } from './storage.js';
 import STYLES from './app.css';
 
@@ -46,16 +47,16 @@ async function connected() {
   return signedIn && Boolean(shareKey);
 }
 
-// What shows: the way to connect until the phone is connected, then the library.
+// A pairing code is enough to read and highlight a downloaded copy.
 async function render() {
-  if (wantConnect || !(await connected())) showConnect({ again: wantConnect });
+  if (wantConnect || (!(await connected()) && !(await local.get('syncEnabled')).syncEnabled)) showConnect({ again: wantConnect });
   else showLibrary();
   wantConnect = false;
 }
 
 /* Connecting */
 
-function showConnect({ again = false } = {}) {
+function showConnect({ again = false, fromLibrary = false } = {}) {
   const view = el('section', 'connect');
   const status = el('p', 'status');
   status.setAttribute('role', 'status');
@@ -125,7 +126,18 @@ function showConnect({ again = false } = {}) {
     pasteBox,
     status,
   );
-  if (again) view.append(button('ghost wide', 'Not now', () => showLibrary()));
+  if (again || fromLibrary) view.append(button('ghost wide', 'Not now', () => showLibrary()));
+  else steps.before(button('ghost wide', 'Pair a library without ChatGPT', () => {
+    sheet('settings', (body, close) => {
+      const controls = el('div', 'sync-controls');
+      body.append(el('h2', null, 'Library sync'), controls, button('action', 'Cancel', close));
+      void syncControls(controls, async (action, code) => {
+        await sync[action](code);
+        close();
+        await showLibrary();
+      });
+    });
+  }));
   app.replaceChildren(view);
 }
 
@@ -137,7 +149,7 @@ async function showLibrary() {
   head.append(
     el('h1', 'brand', 'Spine'),
     button('icon', '', () => showSettings()),
-    button('primary add', 'Add', () => showAdd()),
+    button('primary add', 'Add', async () => (await local.get('shareKey')).shareKey ? showAdd() : showConnect({ fromLibrary: true })),
   );
   head.querySelector('.icon').setAttribute('aria-label', 'Settings');
   head.querySelector('.icon').innerHTML =
@@ -151,7 +163,9 @@ async function showLibrary() {
     const empty = el('div', 'empty');
     empty.append(
       el('p', 'empty-title', 'Nothing to read yet'),
-      el('p', null, 'Copy an article’s link, then select Add. Spine fetches it, and ChatGPT reads it the first time you open it.'),
+      el('p', null, (await local.get('syncEnabled')).syncEnabled
+        ? 'Open an article in Spine on your computer and it will appear here.'
+        : 'Copy an article’s link, then select Add. Spine fetches it, and ChatGPT reads it the first time you open it.'),
     );
     view.append(empty);
   } else {
@@ -178,7 +192,7 @@ async function row(article) {
   const [notes, place] = await Promise.all([loadNotes(article.id), loadPosition(article.id)]);
   const facts = [`${minutes(article.words)} min`];
   if (notes?.notes) facts.push('Key sentences ready');
-  if (place?.ratio > 0.03) facts.push(place.ratio > 0.97 ? 'Finished' : `${Math.round(place.ratio * 100)}% read`);
+  if (place?.ratio > 0.03) facts.push(place.ratio > 0.985 ? 'Finished' : `${Math.round(place.ratio * 100)}% read`);
   open.append(site, el('span', 'row-title', article.title), el('span', 'row-facts', facts.join(' · ')));
   const more = button('row-more', '', () => showActions(article));
   more.setAttribute('aria-label', `More for ${article.title}`);
@@ -285,7 +299,8 @@ function showActions(article) {
     original.target = '_blank';
     original.rel = 'noopener';
     const remove = button('action danger', 'Remove from Spine', async () => {
-      await library.remove(article.id);
+      if ((await local.get('syncEnabled')).syncEnabled && !confirm('Remove this article and its highlights from all paired devices?')) return;
+      await sync.remove(article.id);
       close();
       showLibrary();
     });
@@ -307,7 +322,7 @@ async function showSettings() {
       usage,
       button('action', account.signedIn ? 'Connect again' : 'Connect ChatGPT', () => {
         close();
-        showConnect({ again: account.signedIn });
+        showConnect({ again: account.signedIn, fromLibrary: true });
       }),
     );
     if (account.signedIn) {
@@ -319,6 +334,9 @@ async function showSettings() {
         }),
       );
     }
+    const controls = el('div', 'sync-controls');
+    body.append(el('h2', null, 'Library sync'), controls);
+    void syncControls(controls, (action, code) => sync[action](code));
     body.append(button('action', 'Done', close));
   });
 }
@@ -363,22 +381,24 @@ async function addArticle(url, step) {
     snapshot: { meta, blocks: extracted.blocks.map(snapshotOf), words: extracted.words },
   };
   await library.put(article);
+  sync.schedule();
   return article;
 }
 
 async function openArticle(article) {
   if (!article) return showLibrary();
-  // Without a sign-in, ChatGPT can't read: connect first.
-  if (!(await connected())) {
+  const canReadWithAI = await connected();
+  if (!canReadWithAI && !(await local.get('syncEnabled')).syncEnabled) {
     showConnect({ again: true });
     return;
   }
   await Promise.race([fonts, wait(1200)]);
   reader ??= new Reader({ onClose: () => render() });
+  reader.settings = await loadSettings();
+  if (!canReadWithAI) reader.settings.autoRead = false;
   if (SPINE_TEST) globalThis.__spineTest = reader;
   const { meta, blocks, words } = article.snapshot;
   await reader.openFound({ meta: structuredClone(meta), blocks: blocks.flatMap(cleanBlock), words });
-  library.put({ ...article, openedAt: Date.now() }).catch(() => {});
 }
 
 // The reader asks to connect ChatGPT again when a sign-in stops working.
@@ -388,6 +408,20 @@ hooks.signIn = () => {
   else render();
 };
 hooks.options = () => showSettings();
+const sync = browserSync(local, library, async () => {
+  const article = reader?.article;
+  if (reader?.layer.isOpen && article) {
+    const marks = await loadHighlights(article.key);
+    if (article === reader.article) reader.highlighter?.replace(marks);
+    if (!reader.moved) void reader.restorePosition();
+  } else if (app.querySelector('.library')) void showLibrary();
+});
+hooks.sync = () => sync.schedule();
+const refresh = () => { if (!document.hidden) void sync.sync(); };
+window.addEventListener('online', refresh);
+document.addEventListener('visibilitychange', refresh);
+setInterval(refresh, 60000);
+refresh();
 void tell;
 
 if ('serviceWorker' in navigator && !SPINE_TEST) {

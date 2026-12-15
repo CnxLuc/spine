@@ -6,6 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { DEFAULT_MODEL, INPUTS, SCHEMAS, SYSTEMS } from './shared/prompts.js';
 import { ICONS } from './shared/lucide-icons.js';
 import * as chatgpt from './chatgpt.js';
+import { browserSync } from './browser-sync.js';
 import * as shares from './shares.js';
 import { HOST, NAMES, PING, TOOLS, claudeReading, codexReading, describe, runRequest, unreachable } from './local.js';
 
@@ -54,7 +55,44 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === 'spine-read') toggle(tab);
 });
 
+const librarySync = browserSync(chrome.storage.local);
+const refreshSync = async () => {
+  if ((await chrome.storage.local.get('syncEnabled')).syncEnabled) {
+    await chrome.alarms.create('library', { periodInMinutes: 1 });
+    await librarySync.sync();
+  }
+};
+chrome.runtime.onStartup.addListener(refreshSync);
+chrome.runtime.onInstalled.addListener(refreshSync);
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === 'library') void librarySync.sync();
+});
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type === 'spine:sync-edit') {
+    librarySync.schedule();
+    reply({});
+    return false;
+  }
+  if (message?.type === 'spine:sync-open') {
+    if (sender.tab?.incognito) return false;
+    librarySync.capture(message.snapshot).then(() => reply({}), () => reply({}));
+    return true;
+  }
+  if (message?.type === 'spine:library' && sender.url?.startsWith(chrome.runtime.getURL(''))) {
+    const run = async () => {
+      if (message.action === 'pair') {
+        await librarySync.pair(message.code);
+        await chrome.alarms.create('library', { periodInMinutes: 1 });
+      } else if (message.action === 'disconnect') {
+        await librarySync.disconnect();
+        await chrome.alarms.clear('library');
+      } else if (message.action === 'remove') await librarySync.remove(message.url);
+      else await librarySync.sync();
+    };
+    run().then(() => reply({ ok: true }), error => reply({ error: error.message }));
+    return true;
+  }
   if (message?.type === 'spine:options') {
     chrome.runtime.openOptionsPage();
     reply({ ok: true });

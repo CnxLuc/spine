@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Everything to paste into the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole), field by field. Upload `releases/spine-store-1.3.0.zip`, the zip without the development key.
+Everything to paste into the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole), field by field. Upload `releases/spine-store-1.4.0.zip`, the zip without the development key.
 
 After the first upload, the dashboard shows Spine’s item ID. Put it in `store/STORE_ID` and run `node build.mjs`, then publish `docs/`: the Claude Code and Codex connector then allows the store’s Spine too. People who connected Claude Code before that run the command again; Spine shows it to them.
 
@@ -41,7 +41,7 @@ Spine is free. The first time you open it on an article, it asks who reads:
 Without any of them, Spine is still a calm reader view.
 
 PRIVACY
-Spine collects nothing for its developer and has no analytics or tracking. When you agree, it sends the text of the articles you open to the reader you chose: ChatGPT, your Claude Code or Codex, or Anthropic with your key. Your sign-in, key, notes and settings stay in your browser. Share links, which need a share key, are the only thing Spine sends to a server of its own.
+Spine collects nothing for its developer and has no analytics or tracking. When you agree, it sends the text of the articles you open to the reader you chose: ChatGPT, your Claude Code or Codex, or Anthropic with your key. Your sign-in, key, notes and settings stay in your browser. Spine’s server hosts share links. If you pair your devices, Spine also sends it encrypted copies of articles, highlights and reading progress.
 
 CREDITS
 Spine's reading ideas come from Tareq Ismail's Reading Long Form, episode 2 of Interfaces that think. Spine is open source under the MIT licence.
@@ -84,6 +84,8 @@ Permission justifications:
 | Permission | Justification |
 | --- | --- |
 | activeTab | Spine reads the article on the tab where the user opens it, only when they select Spine’s button, use its shortcut or choose Read with Spine from the right-click menu. |
+| alarms | Checks for library changes each minute while paired. |
+| Host permission for https://read-with-spine.vercel.app/* | Syncs the encrypted library when paired and manages share links on request. |
 | scripting | Adds Spine’s reader to the current tab when the user opens it there. Spine does not run on any page until the user asks. |
 | storage | Keeps the user’s settings, their Anthropic API key, the notes written for articles they read, and their place in each, in the browser. |
 | unlimitedStorage | Saved notes for up to 400 articles can exceed the default storage limit. Keeping them means reopening an article is instant and costs nothing. |
@@ -101,7 +103,8 @@ Data usage, what the extension collects:
 - Website content: yes. The text of the article the user chooses to read, sent to the reader they chose to make the notes, after they agree in the extension: OpenAI’s API under their ChatGPT plan, their own Claude Code or Codex on their computer (which send it to Anthropic or OpenAI under the user’s own plan), or Anthropic’s API with their key. When a user with a share key makes a share link, the article and its notes go to Spine’s share server, which publishes them at that link until the user stops sharing.
 - Authentication information: yes. The user’s own Anthropic API key, sent only to Anthropic, and the tokens OpenAI issues when they sign in with ChatGPT, sent only to OpenAI. Both are stored in the browser, to authorise the user’s own requests.
 - Personally identifiable information: yes. The name and email address of the ChatGPT account the user signs in with, kept in the browser to show which account is signed in. Spine sends them nowhere.
-- Everything else (health, financial, personal communications, location, web history, user activity): no.
+- Web history and user activity include the URLs of articles the user opens in Spine, highlights and reading progress. When paired, Spine sends these and the rebuilt articles to its server in encrypted form.
+- Health, financial, personal communications and location data are not requested.
 
 Tick all three certifications:
 

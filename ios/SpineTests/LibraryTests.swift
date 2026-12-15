@@ -442,6 +442,46 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(record.readingTime, "10 min")
     }
 
+    func testSyncImportsTheSavedCopyAndProtectsEditsDuringDownload() throws {
+        let library = Library.shared
+        let url = try XCTUnwrap(URL(string: "https://example.com/\(UUID().uuidString)"))
+        let id = ArticleRecord.id(for: url)
+        defer { library.remove(id) }
+        let at = 1_780_000_000_000.0
+        let item: [String: Any] = ["position": ["ratio": 0.42, "n": 7, "at": at], "added": at - 100,
+                                   "body": "abc", "preview": false, "marks": [:]]
+        var change: [String: Any] = [
+            "item": item, "localURL": url.absoluteString, "expected": NSNull(),
+            "snapshot": ["meta": ["url": url.absoluteString, "title": "The lamp"], "blocks": ["<p>One.</p>"], "words": 1],
+            "highlights": [["color": "mint", "id": "a"]]
+        ]
+        XCTAssertTrue(try library.applySync(change))
+        XCTAssertEqual(library.record(id)?.title, "The lamp")
+        XCTAssertEqual(library.content(id)?.words, 1)
+        XCTAssertEqual(library.highlights(id).first?["color"] as? String, "mint")
+        XCTAssertEqual(library.position(id)?["n"] as? Int, 7)
+        let row = try XCTUnwrap(library.syncRows().first { $0["url"] as? String == url.absoluteString })
+        XCTAssertEqual((row["position"] as? [String: Any])?["at"] as? Double, at)
+        change["expected"] = row["revision"]
+        library.savePosition(id, n: 10, ratio: 0.6)
+        XCTAssertFalse(try library.applySync(change))
+        XCTAssertEqual(library.position(id)?["n"] as? Int, 10)
+    }
+
+    func testHighlightsStayWithTheirArticleAndCanBeCleared() throws {
+        let id = "highlights-\(UUID().uuidString)"
+        let library = Library.shared
+        defer { try? FileManager.default.removeItem(at: AppGroup.library.appendingPathComponent(id, isDirectory: true)) }
+        let items: [[String: Any]] = [["color": "mint", "parts": [["n": 1, "frag": 0, "start": 2, "end": 9, "hash": "abc"]]]]
+        try library.saveHighlights(id, items)
+        library.savePosition(id, n: 3, letter: nil, ratio: 0.2)
+        XCTAssertEqual(library.highlights(id) as NSArray, items as NSArray)
+        XCTAssertTrue(library.highlights(id + "-other").isEmpty)
+        try library.saveHighlights(id, [])
+        XCTAssertTrue(library.highlights(id).isEmpty)
+        XCTAssertEqual(library.position(id)?["n"] as? Int, 3)
+    }
+
     /// The place inside a long sentence is kept with it: coming back to the
     /// sentence alone put its first line at the top, screens above where she
     /// left at large sizes (reader review of 5e31af1). A place at the start

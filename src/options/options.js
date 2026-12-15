@@ -6,6 +6,10 @@ import { money } from '../shared/pricing.js';
 import { CHATGPT_LOGO } from '../shared/brands.js';
 import { WINDOWS_COMMAND } from '../shared/commands.js';
 import { encodeHandoff } from '../shared/handoff.js';
+import { syncControls } from '../shared/sync-controls.js';
+import { Reader } from '../content/reader.js';
+import { cleanBlock } from '../content/clean.js';
+import { loadFonts } from '../content/fonts.js';
 import { SHARE_SERVER } from '../shares.js';
 
 const $ = id => document.getElementById(id);
@@ -300,9 +304,13 @@ for (const name of ['obsidianVault', 'obsidianFolder']) {
 }
 
 // Saved notes.
+async function noteKeys() {
+  const store = chrome.storage.local;
+  const keys = store.getKeys ? await store.getKeys() : Object.keys(await store.get(null));
+  return keys.filter(name => name.startsWith('notes:'));
+}
 async function count() {
-  const all = await chrome.storage.local.get(null);
-  const notes = Object.entries(all).filter(([name]) => name.startsWith('notes:'));
+  const notes = Object.entries(await chrome.storage.local.get(await noteKeys()));
   const bytes = new Blob([JSON.stringify(Object.fromEntries(notes))]).size;
   // What reading them cost, on API credits; reads on a Claude plan cost nothing extra.
   const spent = notes.reduce((sum, [, saved]) => sum + (saved.billing === 'api' ? saved.cost ?? 0 : 0), 0);
@@ -312,8 +320,7 @@ async function count() {
 }
 count();
 $('clear').addEventListener('click', async () => {
-  const all = await chrome.storage.local.get(null);
-  await chrome.storage.local.remove(Object.keys(all).filter(name => name.startsWith('notes:') || name.startsWith('pos:')));
+  await chrome.storage.local.remove(await noteKeys());
   count();
 });
 
@@ -323,3 +330,46 @@ $('shortcuts').addEventListener('click', event => {
 });
 
 if (location.hash === '#claude') key.focus();
+
+// Synced articles can be opened here from their saved copy, even offline.
+let savedReader;
+async function libraryAction(action, code, url) {
+  const result = await chrome.runtime.sendMessage({ type: 'spine:library', action, code, url });
+  if (result.error) throw new Error(result.error);
+}
+async function drawLibrary() {
+  const local = chrome.storage.local;
+  const keys = local.getKeys ? await local.getKeys() : Object.keys(await local.get(null));
+  const shelf = Object.values(await local.get(keys.filter(k => k.startsWith('shelf:'))));
+  const list = $('synced-articles');
+  list.replaceChildren();
+  for (const article of shelf.sort((a, b) => b.addedAt - a.addedAt)) {
+    const row = document.createElement('div');
+    const open = document.createElement('button');
+    const remove = document.createElement('button');
+    open.textContent = article.title || article.url;
+    open.onclick = async () => {
+      const key = 'piece:' + article.url;
+      const saved = (await local.get(key))[key];
+      if (!saved) return;
+      await loadFonts(file => chrome.runtime.getURL(file));
+      savedReader ??= new Reader({ onClose: () => void drawLibrary() });
+      await savedReader.openFound({ meta: saved.meta, blocks: saved.blocks.flatMap(cleanBlock), words: saved.words });
+    };
+    remove.textContent = 'Remove';
+    remove.onclick = () => {
+      if (confirm('Remove this article and its highlights from your library on all paired devices?')) {
+        void libraryAction('remove', null, article.url);
+      }
+    };
+    row.append(open, remove);
+    list.append(row);
+  }
+}
+const drawSync = () => syncControls($('sync-controls'), libraryAction, { create: true });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (changes.syncStatus || changes.librarySync) void drawSync();
+  if (Object.keys(changes).some(key => key.startsWith('shelf:'))) void drawLibrary();
+});
+await Promise.all([drawSync(), drawLibrary()]);

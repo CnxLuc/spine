@@ -39,6 +39,8 @@ Skim, Supercut and Outline need notes that ChatGPT writes once for each article,
 
 ### What to Test
 
+Select a passage and choose a colour. Tap the highlight to change it or remove it. If you use the browser extension, pair it under Settings → Library sync, then check that your article, highlights and reading position follow you between devices.
+
 Open the sample essay and try each lens in the lens bar. On iPhone Duo, unfold the phone to read as a two-page book spread, open Contents or Reading notes across the fold, and fold it closed again to check that your place stays put. Then share a long article to Spine from Safari and read it. If you have ChatGPT Plus or Pro, sign in with ChatGPT and open a new article to see its notes arrive. Tell us what feels slow, confusing or broken: take a screenshot in Spine, then choose Share Beta Feedback.
 
 ### Review Notes
@@ -51,6 +53,6 @@ For other articles, Skim, Supercut and Outline use notes that ChatGPT writes. Sp
 
 What Spine sends to OpenAI, and when: nothing until the person signs in with ChatGPT. After that, when they first open an article, Spine sends its text, title and byline to OpenAI, under their own account, to write its notes. It sends nothing else. The notes stay on the iPhone, so reading the article again sends nothing. Settings has a switch to stop sending articles, and a button to sign out of ChatGPT.
 
-Spine has no account of its own and no server for the app. Apart from the websites of the articles it opens, it talks only to OpenAI. The ChatGPT sign-in stays in the iPhone's Keychain. During sign-in only, Spine listens on 127.0.0.1 for OpenAI's redirect, which is why it allows local networking. It allows plain HTTP in web content so it can open articles from sites without HTTPS.
+Spine has no account of its own. You can highlight without signing in. Optional library sync uses a private pairing code from the browser extension. Paired devices encrypt articles, highlights and reading progress before uploading them to Spine’s server. AI notes and sign-ins stay out of sync. The ChatGPT sign-in stays in the iPhone's Keychain. During sign-in only, Spine listens on 127.0.0.1 for OpenAI's redirect, which is why it allows local networking. It allows plain HTTP in web content so it can open articles from sites without HTTPS.
 
 The source is public at https://github.com/CnxLuc/spine.

@@ -141,6 +141,21 @@ for (const [engine, browser] of Object.entries(browsers)) {
     assert.ok(await reader(r => r.root.classList.contains('skimming')));
   });
 
+  await check(`on an iPhone (${engine}), a selection can be highlighted without sharing it`, async () => {
+    await reader(r => {
+      const text = r.article.sentences[0].frags[0].firstChild;
+      getSelection().setBaseAndExtent(text, 0, text, text.length);
+    });
+    await page.locator('.highlight-bar [data-color="yellow"]').tap({ timeout: 3500 });
+    await page.locator('mark[data-highlight]').waitFor({ timeout: 2000 });
+    assert.equal(await page.locator('mark[data-highlight]').count(), 1);
+    await page.locator('mark[data-highlight]').tap();
+    await page.locator('.highlight-bar [data-color="pink"]').tap({ timeout: 3500 });
+    await page.locator('mark[data-color="pink"]').waitFor({ timeout: 2000 });
+    assert.doesNotMatch(await reader(r => JSON.stringify(r.sharePayload())), /data-highlight|highlights/);
+    await picture(page, `app-${engine}-highlight`);
+  });
+
   await check(`on an iPhone (${engine}), closing goes back to the library, and opening again reads nothing`, async () => {
     await page.locator('.close').tap();
     await page.waitForSelector('.library .row');
@@ -153,6 +168,8 @@ for (const [engine, browser] of Object.entries(browsers)) {
     // Ready from the saved notes, not from the read before.
     await until(() => reader(r => r.ai.state === 'ready' && r.ai.cached === true));
     assert.equal(fake.seen.responses.length, asked);
+    await page.locator('mark[data-highlight]').waitFor({ timeout: 3000 });
+    assert.equal(await page.locator('mark[data-highlight]').count(), 1);
   });
 
   await check(`on an iPhone (${engine}), a run-out sign-in renews itself`, async () => {

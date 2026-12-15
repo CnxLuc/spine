@@ -24,12 +24,14 @@ const events = () => {
 
 // signIn and options are the app's: where the reader goes to connect ChatGPT
 // again, and to see the app's settings.
-export function installChrome({ signIn, options }) {
+export function installChrome({ signIn, options, sync }) {
   const local = area('local');
   const onMessage = events();
 
   async function answer(message) {
     switch (message?.type) {
+      case 'spine:sync-edit':
+        return sync();
       case 'spine:settings': {
         const { signedIn } = await chatgpt.status();
         return { ready: signedIn, model: 'chatgpt', billing: 'plan', engine: 'chatgpt' };

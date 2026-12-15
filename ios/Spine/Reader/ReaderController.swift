@@ -213,8 +213,11 @@ final class ReaderController: NSObject {
         await ready()
         guard !Task.isCancelled else { return nil }
         articleID = record.id
+        LibrarySync.shared.reader = self
         var payload: [String: Any] = [
             "content": content.json,
+            "articleID": record.id,
+            "highlights": Library.shared.highlights(record.id),
             "notes": notes ?? NSNull(),
             "position": position ?? NSNull(),
             "settings": settings,
@@ -468,10 +471,20 @@ final class ReaderController: NSObject {
         case "section":
             currentSection = (body["index"] as? NSNumber)?.intValue
         case "position":
+            if body["moved"] as? Bool == false && LibrarySync.shared.connected { return }
             // Skip saving if the article was just deleted from the library.
             guard let id = articleID, Library.shared.record(id) != nil else { return }
             let ratio = (body["ratio"] as? NSNumber)?.doubleValue ?? 0
             Library.shared.savePosition(id, n: (body["n"] as? NSNumber)?.intValue, letter: (body["letter"] as? NSNumber)?.intValue, ratio: ratio, preview: shownPreview)
+        case "highlights":
+            guard let id = articleID, body["articleID"] as? String == id,
+                  Library.shared.record(id) != nil, let items = body["items"] as? [[String: Any]] else { return }
+            do {
+                try Library.shared.saveHighlights(id, items)
+                Haptics.tap("soft")
+            } catch {
+                showToast(Toast(message: "Couldn’t save highlights on this device."), for: 4)
+            }
         case "notes":
             guard let id = articleID, let notes = body["notes"] else { return }
             Library.shared.saveNotes(id, notes, supercut: (body["supercut"] as? NSNumber)?.intValue, outline: (body["outline"] as? NSNumber)?.intValue)

@@ -568,3 +568,12 @@ select {
 #iphone[hidden] {
   display: none;
 }
+
+#sync-controls { display: grid; gap: 12px; }
+#sync-controls p { margin: 0; }
+#sync-controls .result { color: var(--ink-2); }
+#synced-articles { max-height: 22rem; overflow: auto; }
+#synced-articles > div { display: flex; align-items: center; border-top: 1px solid var(--line); }
+#synced-articles button { background: none; color: var(--ink-2); }
+#synced-articles button:first-child { flex: 1; text-align: left; color: var(--accent); overflow-wrap: anywhere; }
+#synced-articles button:hover { background: var(--chip); }

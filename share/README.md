@@ -1,6 +1,6 @@
 # Spine’s share server
 
-The share server keeps shared articles and shows each one at a short address, in Spine’s reader. It is two Vercel functions, with shares in a private Vercel Blob store. Spine’s own runs at read-with-spine.vercel.app.
+The share server keeps shared articles and shows each one at a short address, in Spine’s reader. It uses Vercel functions and a private Vercel Blob store. Spine’s own runs at read-with-spine.vercel.app.
 
 It also serves Spine for iPhone, the web app at `/app`, from [src/app](../src/app) and [share/app](app). The app fetches articles through `/api/fetch`, because a web page can’t fetch other sites itself.
 
@@ -28,6 +28,14 @@ Every request to `/api/share` and `/api/fetch` needs the key, as `Authorization:
 | `GET /<id>` | Shows the shared article |
 | `GET /api/fetch?url=…` | Fetches a web page for Spine for iPhone, after redirects, and says where it ended up. It refuses addresses inside a private network and pages over 6 MB |
 | `GET /app/` | Spine for iPhone |
+
+## Private library sync
+
+The separate `/api/sync` function uses the same private store and `SHARE_KEY`. Deploy it with the updated clients before pairing. Creating a library requires the share key. The browser generates a random 256-bit secret and sends its digest to the server for a signature. Devices use the digest and signature for requests. Rotating `SHARE_KEY` invalidates pairing credentials. The native app uses Spine’s own server.
+
+The server stores a compressed, AES-GCM encrypted index and encrypted article files under `sync/v1/`, outside the public link namespace. An index write checks the previous version to prevent a stale write from replacing newer changes. A conflict triggers a fresh merge. The API accepts up to 4 MiB per encoded request. Removed entries retain an encrypted deletion record. If an upload is interrupted, an unreferenced encrypted file may remain.
+
+Run `node --test test/sync.test.mjs` from the repository root. For the three clients, run `node build.mjs --test && node share/build.mjs --test && node ios/web/build.mjs && node test/sync-check.mjs`. The tests use an in-memory store and a stand-in for the native file bridge.
 
 ## Run your own
 

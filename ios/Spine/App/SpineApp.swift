@@ -12,6 +12,7 @@ struct SpineApp: App {
         let defaults = AppGroup.defaults
         if !defaults.bool(forKey: "installed") {
             if !defaults.bool(forKey: "onboarded") { ChatGPTAccount.forgetEarlierInstall() }
+            Keychain.delete("librarySync")
             defaults.set(true, forKey: "installed")
         }
         Debug.prepare()
@@ -26,7 +27,9 @@ struct SpineApp: App {
         }
         .onChange(of: phase) {
             switch phase {
-            case .active: Library.shared.importInbox()
+            case .active:
+                Library.shared.importInbox()
+                LibrarySync.shared.refresh()
             case .background: Library.shared.saveNow()
             default: break
             }
@@ -243,6 +246,7 @@ struct RootView: View {
             // Keep a spare reader warm once there's a window.
             ReaderPool.prewarm()
             library.importInbox()
+            LibrarySync.shared.refresh()
             if let id = Debug.openOnLaunch(library) {
                 openDirectly(id)
             } else if horizontalSizeClass == .regular, selectedID == nil,

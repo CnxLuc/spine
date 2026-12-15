@@ -4,6 +4,8 @@
 // the top buttons, the sheets) and this tells it what it needs to know.
 //
 // The page itself scrolls, so scrolling feels like any other iPhone app.
+import { cleanBlock } from '../../src/content/clean.js';
+import { Highlighter } from '../../src/content/highlights.js';
 import { buildArticle } from '../../src/content/article.js';
 import { extractArticle } from '../../src/content/extract.js';
 import { applyBridges, applyRuns, clearRuns, computeRuns, setBridge, supercutWords } from '../../src/content/supercut.js';
@@ -249,7 +251,7 @@ export class MobileReader {
 
   /* Opening and closing an article */
 
-  open({ content, notes = null, position = null, settings = {}, access = {}, insets, layout }) {
+  open({ content, articleID, highlights = [], notes = null, position = null, settings = {}, access = {}, insets, layout }) {
     this.close();
     this.reset();
     Object.assign(this.settings, settings);
@@ -261,7 +263,9 @@ export class MobileReader {
     this.applyAppearance();
 
     const template = document.createElement('template');
-    template.innerHTML = content.html;
+    this.articleID = articleID;
+    if (content.synced) template.content.append(...cleanBlock(content.html));
+    else template.innerHTML = content.html;
     const article = buildArticle({ meta: { ...content.meta }, blocks: [...template.content.children], words: content.words });
     this.article = article;
     this.spreadRail = null;
@@ -270,6 +274,9 @@ export class MobileReader {
     if (article.meta.preview) article.root.querySelector('.doc-foot')?.prepend(previewNote(article.meta));
     this.watchImages(article);
 
+    this.highlighter = new Highlighter(this, highlights, items => {
+      native.post('highlights', { articleID, items });
+    });
     this.outline = new TouchOutline(article, this);
     this.setLens(this.settings.lens, { anchor: false, remember: false });
     if (this.isSpread()) {
@@ -303,6 +310,8 @@ export class MobileReader {
   close() {
     if (!this.article) return;
     this.savePositionNow();
+    this.highlighter.stop();
+    this.highlighter = null;
     this.analysis?.cancel();
     this.outline?.stop();
     this.regroup?.stop();
@@ -916,9 +925,12 @@ export class MobileReader {
   }
 
   onKeyDown(event) {
-    if (!this.isSpread() || !this.article) return;
+    if (!this.article) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (event.key === 'h' && this.highlighter.apply()) event.preventDefault();
+    if (event.key === 'Escape' && this.highlighter.dismiss()) event.preventDefault();
+    if (!this.isSpread()) return;
     if (event.key === 'ArrowRight' || event.key === 'PageDown') {
       event.preventDefault();
       this.turnPage(1);
@@ -1090,6 +1102,7 @@ export class MobileReader {
   /* Lenses */
 
   setLens(lens, { anchor = true, remember = true } = {}) {
+    this.highlighter?.dismiss();
     if (!LENSES.includes(lens)) lens = 'skim';
     const prevLens = this.lens;
     if (remember) this.wantedLens = null;
@@ -2132,7 +2145,7 @@ export class MobileReader {
       const max = document.scrollingElement.scrollHeight - innerHeight;
       ratio = max > 0 ? Math.min(1, scrollY / max) : 0;
     }
-    native.post('position', { ...this.topPlace(), ratio });
+    native.post('position', { ...this.topPlace(), ratio, moved: this.moves > 0 });
   }
 
   // Her place, saved before the reader moves the page away from it.

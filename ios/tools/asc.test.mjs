@@ -386,6 +386,7 @@ test('testflight without --external or --submit leaves the build to Spine team',
   assert.equal(result.code, 0, result.stderr);
   const friends = fake.db.betaGroups.find((g) => g.attributes.name === 'Friends');
   assert.deepEqual(fake.db.groupBuilds[friends.id], []);
+  assert.equal(friends.attributes.publicLinkEnabled, false);
   assert.equal(fake.db.submissions.length, 0);
   assert.match(result.stdout, /Beta App Review: not submitted\./);
 });

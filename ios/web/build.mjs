@@ -22,8 +22,8 @@ await rm(out, { recursive: true, force: true });
 await mkdir(join(out, 'fonts'), { recursive: true });
 
 await esbuild.build({
-  entryPoints: [join(here, 'main.js')],
-  outfile: join(out, 'reader.js'),
+  entryPoints: { reader: join(here, 'main.js'), sync: join(here, 'sync.js') },
+  outdir: out,
   bundle: true,
   format: 'iife',
   target: 'safari18',
@@ -38,6 +38,7 @@ const css = [
   await readFile(join(here, 'mobile.css'), 'utf8'),
 ].join('\n');
 await writeFile(join(out, 'reader.css'), css);
+await cp(join(here, 'sync.html'), join(out, 'sync.html'));
 await cp(join(here, 'reader.html'), join(out, 'reader.html'));
 for (const file of ['Newsreader.ttf', 'Newsreader-Italic.ttf', 'OFL.txt']) {
   await cp(join(root, 'static/fonts', file), join(out, 'fonts', file));

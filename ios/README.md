@@ -30,6 +30,14 @@ If the script cannot find your account, use Xcode instead:
 
 In Safari or any other app, tap Share, then Spine. From Safari, Spine gets the page as you see it, so articles you can only read signed in come through whole. You can also paste a link in the app.
 
+## Highlight a passage
+
+Touch and hold a word, adjust the selection, then tap a colour. Tap a highlight to change its colour or remove it. Highlights stay with the article on your iPhone. Pair your phone to see the same highlights in your browser.
+
+## Sync with your browser
+
+Under Library sync in the extension settings, start a library and copy the pairing code. In the iPhone app, open Settings → Library sync, paste the code and select Pair this iPhone. Keep the code private. The app includes existing articles and excludes its sample. Reading and highlighting work offline. Once you reconnect, changes and deletions reach your other devices. Disconnect stops further transfers and keeps your local articles.
+
 ## Read on your ChatGPT plan
 
 The first time you open Spine, or open an article, choose Continue with ChatGPT. Sign in to ChatGPT in the sheet that opens and allow Spine to use your plan. Spine then reads each article you open. It needs ChatGPT Plus or Pro.
@@ -38,7 +46,7 @@ Reading counts toward your plan's usage limits, like any other use. To see or li
 
 ## What leaves your iPhone
 
-Spine sends the text of each article you open to OpenAI, and nothing else. Your ChatGPT sign-in stays in the iPhone's Keychain and only goes to OpenAI. The reader's web view never sees it. Notes stay on the iPhone, so opening an article again is instant and uses none of your plan.
+With sync enabled, Spine sends encrypted copies of rebuilt articles, highlights and reading progress to its sync server. When you use ChatGPT, Spine sends the article text to OpenAI. Your ChatGPT sign-in stays in the iPhone's Keychain and only goes to OpenAI. The reader's web view never sees it. Notes stay on the iPhone, so opening an article again is instant and uses none of your plan.
 
 ## How it works
 

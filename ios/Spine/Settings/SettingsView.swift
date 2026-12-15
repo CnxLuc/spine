@@ -7,6 +7,8 @@ struct SettingsView: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @State private var pairingCode = ""
+    private let sync = LibrarySync.shared
     @State private var signInError: String?
     @State private var confirmSignOut = false
     @State private var signOutUnconfirmed = false
@@ -111,6 +113,27 @@ struct SettingsView: View {
                     Text("Reading")
                 } footer: {
                     if let sending { Text(sending) }
+                }
+
+                Section {
+                    if sync.connected {
+                        Button("Sync now") { sync.refresh() }.disabled(sync.busy)
+                        Button("Disconnect this iPhone", role: .destructive) { sync.disconnect() }
+                    } else {
+                        SecureField("Private pairing code", text: $pairingCode)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button("Pair this iPhone") {
+                            sync.pair(pairingCode.trimmingCharacters(in: .whitespacesAndNewlines))
+                            pairingCode = ""
+                        }
+                        .disabled(pairingCode.isEmpty || sync.busy)
+                    }
+                    if !sync.status.isEmpty { Text(sync.status).font(.footnote).foregroundStyle(palette.ink2) }
+                } header: {
+                    Text("Library sync")
+                } footer: {
+                    Text("Paste the code from Spine’s browser settings. Sync includes your saved articles, highlights and progress. Each device encrypts them before upload. Deletions apply to all paired devices.")
                 }
 
                 Section("Reading ideas") {

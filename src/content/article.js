@@ -252,6 +252,12 @@ export function buildArticle({ meta, blocks, words }) {
         span.dataset.s = sentence.n;
         sentence.frags.unshift(span);
       }
+      // List copies keep these indices when regrouped or shown as cards.
+      for (const sentence of block.sentences) {
+        sentence.frags.forEach((span, index) => {
+          if (index) span.dataset.frag = index;
+        });
+      }
       // A footnote marker belongs to the sentence it follows.
       for (const ref of element.querySelectorAll('sup.fn')) {
         if (ref.parentElement.closest('li') !== element.closest('li') && element.nodeName === 'LI') continue;

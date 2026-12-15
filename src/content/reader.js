@@ -5,6 +5,7 @@
 import { extractArticle } from './extract.js';
 import { cleanBlock } from './clean.js';
 import { buildArticle } from './article.js';
+import { Highlighter } from './highlights.js';
 import { Layer } from './layer.js';
 import {
   applyBridges,
@@ -19,7 +20,7 @@ import { Outline, Rail, applyChapters } from './outline.js';
 import { Cards, Regroup } from './lists.js';
 import { Analysis } from './ai.js';
 import { MANAGE_USAGE, Onboard } from './onboard.js';
-import { giveConsent, loadPosition, loadSettings, saveSettings, savePosition } from './settings.js';
+import { giveConsent, loadHighlights, loadPosition, loadSettings, saveHighlights, saveSettings, savePosition } from './settings.js';
 import { canonicalUrl, minutes, squash } from './text.js';
 import { icon } from './icons.js';
 import * as exporter from './exporter.js';
@@ -111,6 +112,16 @@ export class Reader {
     layer.on('rest', () => this.savePositionSoon());
     layer.on('frame', (top, height, read) => this.onFrame(top, height, read));
     layer.on('panel', (name, panel) => this.fillPanel(name, panel));
+    this.syncUpdated = (changes, area) => {
+      if (area !== 'local' || !this.article || this.shared) return;
+      const key = this.article.key;
+      const marks = changes['highlights:' + key];
+      if (marks && this.highlighter) this.highlighter.replace(marks.newValue ?? []);
+      if (changes['pos:' + key] && this.layer.isOpen && !this.moved && !this.layer.scrolling) void this.restorePosition();
+    };
+    if (!shared && !globalThis.chrome?.extension?.inIncognitoContext) globalThis.chrome?.storage?.onChanged?.addListener(this.syncUpdated);
+    this.onLeave = () => this.savePositionNow();
+    window.addEventListener('pagehide', this.onLeave);
     this.buildDock();
     this.onboard = new Onboard(this);
   }
@@ -138,7 +149,21 @@ export class Reader {
       return;
     }
     this.layer.show();
+    this.moved = false;
+    this.lastTop = this.layer.scroller.scrollTop;
+    this.captureForSync();
     this.refreshShare();
+    await this.restorePosition();
+  }
+
+  async captureForSync() {
+    if (this.shared || this.onClose || !this.snapshot || globalThis.chrome?.extension?.inIncognitoContext) return;
+    const snapshot = this.snapshot;
+    try {
+      if ((await chrome.storage.local.get('syncEnabled')).syncEnabled) {
+        await chrome.runtime.sendMessage({ type: 'spine:sync-open', snapshot });
+      }
+    } catch { /* The worker retries queued changes on its next wake. */ }
   }
 
   // An article found somewhere other than this page, such as a page Spine's
@@ -194,6 +219,7 @@ export class Reader {
   close() {
     // A shared page is the reader; there's no page under it to go back to.
     if (this.shared) return;
+    this.highlighter?.dismiss();
     this.savePositionNow();
     this.setXray(false);
     this.layer.hide();
@@ -202,6 +228,9 @@ export class Reader {
 
   // Leaves the page entirely, for a newer version of Spine to take over.
   destroy() {
+    window.removeEventListener('pagehide', this.onLeave);
+    globalThis.chrome?.storage?.onChanged?.removeListener(this.syncUpdated);
+    this.highlighter?.stop();
     try {
       this.analysis?.cancel();
     } catch {}
@@ -209,6 +238,8 @@ export class Reader {
   }
 
   teardown() {
+    this.highlighter?.stop();
+    this.highlighter = null;
     this.analysis?.cancel();
     this.hover?.stop();
     this.outline?.stop();
@@ -269,6 +300,9 @@ export class Reader {
     const article = buildArticle(extracted);
     article.key = key ?? canonicalUrl(article.meta.url || location.href);
     this.article = article;
+    this.moved = false;
+    this.lastTop = 0;
+    this.captureForSync();
     const layer = this.layer;
     layer.scroller.replaceChildren(article.root);
     layer.scroller.scrollTop = 0;
@@ -306,6 +340,14 @@ export class Reader {
       }, { once: true });
     }
 
+    loadHighlights(article.key).then(items => {
+      if (this.article !== article) return;
+      this.highlighter = new Highlighter(this, items, updated => {
+        saveHighlights(article.key, updated).catch(() => this.toast('Couldn’t save highlights on this device.'));
+      });
+    }).catch(() => {
+      if (this.article === article) this.toast('Couldn’t load highlights on this device.');
+    });
     this.outline = new Outline(article, this);
     this.rail = new Rail(article, this, this.outline);
     // Watched across the whole layer, so a run closes when the pointer leaves the text.
@@ -408,6 +450,7 @@ export class Reader {
   }
 
   setLens(lens, { anchor = true, remember = true } = {}) {
+    this.highlighter?.dismiss();
     if (!LENSES.some(entry => entry.id === lens)) lens = 'skim';
     if (remember) this.wantedLens = null;
     const keep = anchor && this.article ? this.captureAnchor() : null;
@@ -908,17 +951,23 @@ export class Reader {
     const scroller = this.layer.scroller;
     const max = scroller.scrollHeight - scroller.clientHeight;
     const ratio = max > 0 ? scroller.scrollTop / max : 0;
+    if (Math.abs(scroller.scrollTop - this.lastTop) < 1) return;
+    this.lastTop = scroller.scrollTop;
+    this.moved = true;
     savePosition(this.article.key, { n: this.topSentence(), ratio });
   }
 
   async restorePosition() {
-    const saved = await loadPosition(this.article.key);
-    if (!saved || saved.ratio < 0.03 || saved.ratio > 0.97) return;
+    const article = this.article;
+    const saved = await loadPosition(article.key);
+    if (!saved || saved.ratio < 0.03 || saved.ratio > 0.985) return;
     requestAnimationFrame(() => {
+      if (this.article !== article || this.moved || !this.layer.isOpen) return;
       const target = saved.n && [...this.article.root.querySelectorAll(`.s[data-s="${saved.n}"]`)].find(span => span.getClientRects().length);
       const scroller = this.layer.scroller;
       if (target) scroller.scrollTop = Math.max(0, this.layer.offsetOf(target) - 110);
       else scroller.scrollTop = saved.ratio * (scroller.scrollHeight - scroller.clientHeight);
+      this.lastTop = scroller.scrollTop;
       this.layer.toast('Picked up where you left off', {
         label: 'Start over',
         action: () => this.layer.scrollTo(0),
@@ -939,6 +988,7 @@ export class Reader {
     const target = event.composedPath()[0];
     if (target?.matches?.('input, textarea, select, [contenteditable]')) return false;
     if (key === 'Escape') {
+      if (this.highlighter?.dismiss()) return true;
       if (this.layer.closeLightbox()) return true;
       if (!this.layer.help.hidden) return this.layer.toggleHelp(false) || true;
       if (this.layer.closePanels()) return true;
@@ -958,6 +1008,8 @@ export class Reader {
       return true;
     }
     switch (key) {
+      case 'h':
+        return this.highlighter?.apply() ?? false;
       case ']':
         this.stepLens(1);
         return true;
@@ -1436,6 +1488,7 @@ export class Reader {
       [['1'], ['2'], ['3'], ['4']],
       [['['], [']']],
       [['⌥']],
+      [['H']],
       [['E']],
       [['J'], ['K']],
       [['O']],
@@ -1447,6 +1500,7 @@ export class Reader {
       'Read, Skim, Supercut, Outline',
       'Show more or less of the text',
       'Hold to see the key sentences without scrolling',
+      'Highlight selected text in yellow',
       'Open or fold everything in Supercut and Outline',
       'Next or previous section',
       'Show or hide the outline beside the text',

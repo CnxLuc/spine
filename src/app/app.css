@@ -332,3 +332,7 @@ input:disabled {
   font-size: 15px;
   color: var(--ink-2);
 }
+
+.sync-controls { display: grid; gap: 12px; }
+.sync-controls .phone-steps { display: flex; gap: 8px; flex-wrap: wrap; }
+.sync-controls small { color: var(--ink-2); }
