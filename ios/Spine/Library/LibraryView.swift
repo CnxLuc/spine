@@ -53,7 +53,8 @@ struct LibraryView: View {
         .animation(.spring(duration: 0.35), value: library.removed?.id)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { settingsShown = true } label: { Image(systemName: "gearshape") }
+                Button { settingsShown = true } label: { Label("Settings", systemImage: "gearshape") }
+                    .labelStyle(.titleAndIcon)
                     .accessibilityLabel("Settings")
             }
             ToolbarItem(placement: .topBarTrailing) {

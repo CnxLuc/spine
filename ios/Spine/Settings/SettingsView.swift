@@ -7,8 +7,6 @@ struct SettingsView: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var pairingCode = ""
-    private let sync = LibrarySync.shared
     @State private var signInError: String?
     @State private var confirmSignOut = false
     @State private var signOutUnconfirmed = false
@@ -18,6 +16,8 @@ struct SettingsView: View {
         @Bindable var settings = settings
         NavigationStack {
             Form {
+                LibrarySyncSection()
+
                 Section {
                     if account.signedIn {
                         HStack(spacing: 12) {
@@ -113,27 +113,6 @@ struct SettingsView: View {
                     Text("Reading")
                 } footer: {
                     if let sending { Text(sending) }
-                }
-
-                Section {
-                    if sync.connected {
-                        Button("Sync now") { sync.refresh() }.disabled(sync.busy)
-                        Button("Disconnect this iPhone", role: .destructive) { sync.disconnect() }
-                    } else {
-                        SecureField("Private pairing code", text: $pairingCode)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Button("Pair this iPhone") {
-                            sync.pair(pairingCode.trimmingCharacters(in: .whitespacesAndNewlines))
-                            pairingCode = ""
-                        }
-                        .disabled(pairingCode.isEmpty || sync.busy)
-                    }
-                    if !sync.status.isEmpty { Text(sync.status).font(.footnote).foregroundStyle(palette.ink2) }
-                } header: {
-                    Text("Library sync")
-                } footer: {
-                    Text("Paste the code from Spine’s browser settings. Sync includes your saved articles, highlights and progress. Each device encrypts them before upload. Deletions apply to all paired devices.")
                 }
 
                 Section("Reading ideas") {
@@ -240,5 +219,63 @@ struct SettingsView: View {
                 signInError = error.localizedDescription
             }
         }
+    }
+}
+
+private struct LibrarySyncSection: View {
+    @Environment(\.palette) private var palette
+    private let sync = LibrarySync.shared
+    @State private var code = ""
+    @State private var confirmDisconnect = false
+
+    private var trimmedCode: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        Section {
+            if sync.connected {
+                Label("Sync is on", systemImage: "checkmark.icloud")
+                    .foregroundStyle(palette.ink)
+                Button("Sync now") { sync.refresh() }.disabled(sync.busy)
+                Button("Disconnect this iPhone", role: .destructive) { confirmDisconnect = true }
+            } else {
+                Text("On your computer, open Spine → Settings → Copy pairing code. Paste it here.")
+                    .font(.subheadline)
+                    .foregroundStyle(palette.ink2)
+                HStack {
+                    SecureField("Private pairing code", text: $code)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .onSubmit(pair)
+                    PasteButton(payloadType: String.self) { values in
+                        if let first = values.first { code = first }
+                    }
+                    .labelStyle(.titleOnly)
+                    .controlSize(.small)
+                }
+                .disabled(sync.busy)
+                Button("Pair this iPhone", action: pair)
+                    .disabled(trimmedCode.isEmpty || sync.busy)
+            }
+            if !sync.status.isEmpty {
+                Text(sync.status).font(.footnote).foregroundStyle(palette.ink2)
+            }
+        } header: {
+            Text("Library sync")
+        } footer: {
+            Text("Articles, highlights and your reading position sync automatically and are encrypted before upload. Deleting an article removes it on paired devices.")
+        }
+        .alert("Disconnect this iPhone?", isPresented: $confirmDisconnect) {
+            Button("Disconnect", role: .destructive) { sync.disconnect() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your articles and highlights will stay on this iPhone. You’ll need the pairing code to sync again.")
+        }
+        .onChange(of: sync.connected) { if sync.connected { code = "" } }
+    }
+
+    private func pair() {
+        guard !trimmedCode.isEmpty, !sync.busy else { return }
+        sync.pair(trimmedCode)
     }
 }

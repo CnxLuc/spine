@@ -6,6 +6,30 @@ import XCTest
 /// foot (ChatGPTJourney run 1, polish review).
 final class SignedInNotesJourney: Journey {
     @MainActor
+    func testPairingIsVisibleFromTheLibraryAndTheReader() throws {
+        launchAsNewInstall(["-SpineOnboarded", "YES"])
+        let sample = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Self-Reliance")).firstMatch
+        XCTAssertTrue(sample.waitForExistence(timeout: 20))
+        for screen in ["library", "reader"] {
+            if screen == "reader" {
+                sample.tap()
+                XCTAssertTrue(app.buttons["Appearance"].waitForExistence(timeout: 15))
+            }
+            shot("Settings button in the \(screen)")
+            tapButton("Settings")
+            let pair = app.buttons["Pair this iPhone"]
+            XCTAssertTrue(pair.waitForExistence(timeout: 10))
+            XCTAssertFalse(pair.isEnabled)
+            XCTAssertLessThan(pair.frame.maxY, app.windows.firstMatch.frame.maxY)
+            XCTAssertTrue(app.secureTextFields.firstMatch.isHittable)
+            shot("Pairing from the \(screen)")
+            tapButton("Done")
+            XCTAssertTrue(pair.waitForNonExistence(timeout: 5))
+        }
+        XCTAssertTrue(app.buttons["Appearance"].isHittable)
+    }
+
+    @MainActor
     func testTheNotesOpenWithTheirLastButtonWhole() throws {
         launchAsNewInstall(["-SpineOnboarded", "YES"])
         tapButton("Settings", timeout: 20)

@@ -38,11 +38,13 @@ private enum CompanionTab: String, CaseIterable, Identifiable {
 /// Single modal sheet slot on compact screens (or for modal panels on portrait),
 /// ensuring Appearance and reader panels never compete across sibling `.sheet` modifiers.
 private enum CompactSheet: Equatable, Identifiable {
+    case settings
     case appearance
     case panel(ReaderPanel)
 
     var id: String {
         switch self {
+        case .settings: "settings"
         case .appearance: "appearance"
         case .panel(let panel): panel.id
         }
@@ -68,6 +70,7 @@ struct ReaderView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var panel: ReaderPanel?
+    @State private var showingSettings = false
     @State private var showingAppearance = false
     @State private var signInError: String?
     @State private var insets = EdgeInsets(top: 107, leading: 0, bottom: 108, trailing: 0)
@@ -273,6 +276,7 @@ struct ReaderView: View {
     private var compactSheetBinding: Binding<CompactSheet?> {
         Binding(
             get: {
+                if showingSettings { return .settings }
                 if showingAppearance, !latestGeometry.isWideCanvas {
                     return .appearance
                 }
@@ -282,7 +286,10 @@ struct ReaderView: View {
                 return nil
             },
             set: { next in
+                showingSettings = next == .settings
                 switch next {
+                case .settings:
+                    showingAppearance = false
                 case .appearance:
                     panel = nil
                     showingAppearance = true
@@ -304,6 +311,8 @@ struct ReaderView: View {
     @ViewBuilder
     private func compactSheetContent(_ activeSheet: CompactSheet) -> some View {
         switch activeSheet {
+        case .settings:
+            SettingsView()
         case .appearance:
             AppearanceSheet(
                 showDuoLayout: false,
@@ -451,6 +460,18 @@ struct ReaderView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        if !isSidebarVisible {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showingAppearance = false
+                    showingSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                }
+                .accessibilityLabel("Settings")
+                .help("Settings")
+            }
+        }
         ToolbarItem(placement: .principal) {
             // How long is left once past the title. Hidden on the full unfolded book canvas
             // (where the center nav bar sits over the vertical hinge and SpineUtilityPill
