@@ -53,8 +53,16 @@ final class SignedInNotesJourney: Journey {
         shot("Settings, signed in")
         // Settings says once what goes to ChatGPT: it said it under Who
         // reads and again under Reading (ChatGPTJourney run 1, FA7F30CB).
-        let sends = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Spine sends")).allElementsBoundByIndex.map(\.label)
-        XCTAssertEqual(sends.count, 1, "Settings says what goes to ChatGPT more than once: \(sends)")
+        // Library sync now comes first. The form creates the Reading footer
+        // as it scrolls into view, so look for it beside the switches.
+        let disclosures = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Spine sends"))
+        for _ in 0..<3 {
+            if disclosures.firstMatch.exists && disclosures.firstMatch.isHittable { break }
+            app.swipeUp(velocity: .slow)
+        }
+        XCTAssertTrue(disclosures.firstMatch.waitForExistence(timeout: 5), "Missing ChatGPT disclosure under Reading")
+        XCTAssertEqual(disclosures.count, 1, "Settings should say what goes to ChatGPT once")
+        shot("Reading and ChatGPT disclosure")
         tapButton("Done")
 
         let sample = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Self-Reliance")).firstMatch
