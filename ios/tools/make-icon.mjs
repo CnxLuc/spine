@@ -1,45 +1,50 @@
-// Draws Spine's iPhone icon, the extension's mark at full bleed: lines of text
-// on ink, one bright like a key sentence coming forward, one in the accent.
-// iOS rounds the corners itself. Writes the light, dark and tinted versions
-// into the app's asset catalog.
+// Draws Spine's iPhone icon, the extension's mark at full bleed: a book
+// stamped in blue ink on paper. In the dark the print turns over, paper on
+// night blue, and the scene on the cover becomes a night sky. iOS rounds the
+// corners itself. Writes the light, dark and tinted versions into the app's
+// asset catalog, and the same mark at the sizes the app shows it inside
+// itself (SpineMark in EmptyLibrary.swift).
 //
 //   node ios/tools/make-icon.mjs
 import { chromium } from 'playwright';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { big, ink, paper } from '../../tools/icon-art.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const out = resolve(here, '../Spine/Assets.xcassets/AppIcon.appiconset');
-
-const mark = ({ top, bottom, dim, bright, accent }) => `
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="${top}"/>
-      <stop offset="1" stop-color="${bottom}"/>
-    </linearGradient>
-  </defs>
-  <rect width="128" height="128" fill="url(#bg)"/>
-  <g stroke-linecap="round" stroke-width="10.5" transform="translate(0 -1)">
-    <line x1="32" y1="39" x2="84" y2="39" stroke="${dim}"/>
-    <line x1="32" y1="59" x2="97" y2="59" stroke="${bright}"/>
-    <line x1="32" y1="79" x2="89" y2="79" stroke="${dim}"/>
-    <line x1="32" y1="99" x2="72" y2="99" stroke="${accent}"/>
-  </g>
-</svg>`;
+const assets = resolve(here, '../Spine/Assets.xcassets');
+const out = join(assets, 'AppIcon.appiconset');
 
 const versions = {
-  'icon.png': { top: '#2a2927', bottom: '#1a1918', dim: 'rgb(240 238 230 / 0.28)', bright: '#f0eee6', accent: '#add6e8' },
-  'icon-dark.png': { top: '#1d1c1b', bottom: '#0d0d0c', dim: 'rgb(240 238 230 / 0.24)', bright: '#efede5', accent: '#9fcbe0' },
-  'icon-tinted.png': { top: '#000000', bottom: '#000000', dim: 'rgb(255 255 255 / 0.32)', bright: '#ffffff', accent: 'rgb(255 255 255 / 0.72)' },
+  'icon.png': { bg: paper, fg: ink },
+  'icon-dark.png': { bg: '#0b0d2b', fg: paper },
+  'icon-tinted.png': { bg: '#000000', fg: '#ffffff' },
 };
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1024, height: 1024 } });
 for (const [file, colors] of Object.entries(versions)) {
-  await page.setContent(`<style>html,body{margin:0}svg{display:block;width:1024px;height:1024px}</style>${mark(colors)}`);
+  await page.setContent(`<style>html,body{margin:0}svg{display:block;width:1024px;height:1024px}</style>${big({ rx: 0, tall: 90, ...colors })}`);
   await page.screenshot({ path: join(out, file) });
+}
+
+// Inside the app the mark is never wider than 96 points. Light and dark are
+// separate pictures because the app picks by its own reading theme, which
+// need not be the phone's.
+const marks = { SpineMark: versions['icon.png'], SpineMarkDark: versions['icon-dark.png'] };
+for (const [name, colors] of Object.entries(marks)) {
+  const dir = join(assets, `${name}.imageset`);
+  await mkdir(dir, { recursive: true });
+  const images = [];
+  for (const scale of [1, 2, 3]) {
+    const px = 96 * scale, filename = `mark${scale > 1 ? `@${scale}x` : ''}.png`;
+    await page.setViewportSize({ width: px, height: px });
+    await page.setContent(`<style>html,body{margin:0}svg{display:block;width:${px}px;height:${px}px}</style>${big({ rx: 0, tall: 90, ...colors })}`);
+    await page.screenshot({ path: join(dir, filename) });
+    images.push({ filename, idiom: 'universal', scale: `${scale}x` });
+  }
+  await writeFile(join(dir, 'Contents.json'), JSON.stringify({ images, info: { author: 'xcode', version: 1 } }, null, 2));
 }
 await browser.close();
 
