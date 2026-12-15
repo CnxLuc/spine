@@ -149,13 +149,14 @@ final class SpineTests: XCTestCase {
     /// articles to ChatGPT read off and can't be changed, whatever they were:
     /// Spine sends nothing on that plan (TroubleJourney c, 8B68E137).
     func testSettingsSendNothingOnAPlanOpenAITurnedDown() async throws {
-        let consent = AppGroup.defaults.object(forKey: "consent")
-        defer { AppGroup.defaults.set(consent, forKey: "consent") }
+        // Keep both switches and the disclosure in the picture regardless of
+        // screen height, paste availability or the library's pairing state.
         func settings(consent: Bool, refused: Bool) async throws -> CGImage {
-            AppGroup.defaults.set(consent, forKey: "consent")
             let account = ChatGPTAccount(record: .init(clientId: "c", accessToken: "at", refreshToken: "rt", expiresAt: .distantFuture,
                                                        planRefused: refused))
-            return try await picture(SettingsView().environment(account))
+            return try await picture(Form {
+                ReadingSettingsSection(consent: .constant(consent))
+            }.environment(account))
         }
         let on = try await settings(consent: true, refused: true)
         let off = try await settings(consent: false, refused: true)

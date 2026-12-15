@@ -89,31 +89,7 @@ struct SettingsView: View {
                     Text("Your sign-in stays in this phone’s Keychain.")
                 }
 
-                Section {
-                    // Sending comes first: reading when you open an article
-                    // needs it. On a plan OpenAI turned down, both are off.
-                    let refused = account.planRefused
-                    Toggle("Send articles to ChatGPT", isOn: refused ? .constant(false) : $consent)
-                        .disabled(refused)
-                    Toggle("Read with ChatGPT when I open an article", isOn: refused ? .constant(false) : $settings.autoRead)
-                        .disabled(!consent || refused)
-                    Picker("Start in", selection: $settings.lens) {
-                        ForEach(Lens.allCases) { lens in Text(lens.label).tag(lens) }
-                    }
-                    Stepper(value: $settings.minWords, in: 0...3000, step: 100) {
-                        AdaptiveStack {
-                            Text("Skip pieces under")
-                            Spacer()
-                            Text(settings.minWords == 0 ? "Never skip" : "\(settings.minWords) words")
-                                .foregroundStyle(palette.ink2)
-                                .monospacedDigit()
-                        }
-                    }
-                } header: {
-                    Text("Reading")
-                } footer: {
-                    if let sending { Text(sending) }
-                }
+                ReadingSettingsSection(consent: $consent)
 
                 Section("Reading ideas") {
                     Toggle("Accent the key sentences", isOn: $settings.emphasis)
@@ -197,17 +173,6 @@ struct SettingsView: View {
         .chatGPTWelcome(over: .settings, palette: palette)
     }
 
-    /// Whether the articles you open go to ChatGPT, in one sentence. Signed
-    /// out, the sign-in card already says what will go once you sign in.
-    private var sending: String? {
-        if !account.signedIn { return nil }
-        if account.planRefused { return "Spine sends nothing to ChatGPT while your plan can’t be used." }
-        if !consent { return "Spine sends nothing to ChatGPT. It asks before it reads an article." }
-        return settings.autoRead
-            ? "Spine sends ChatGPT the text of each article you open."
-            : "Spine sends ChatGPT an article only when you ask it to read."
-    }
-
     private func signIn() {
         Task {
             do {
@@ -219,6 +184,53 @@ struct SettingsView: View {
                 signInError = error.localizedDescription
             }
         }
+    }
+}
+
+struct ReadingSettingsSection: View {
+    @Environment(ReaderSettings.self) private var settings
+    @Environment(ChatGPTAccount.self) private var account
+    @Environment(\.palette) private var palette
+    @Binding var consent: Bool
+
+    var body: some View {
+        @Bindable var settings = settings
+        Section {
+            // Sending comes first: reading when you open an article
+            // needs it. On a plan OpenAI turned down, both are off.
+            let refused = account.planRefused
+            Toggle("Send articles to ChatGPT", isOn: refused ? .constant(false) : $consent)
+                .disabled(refused)
+            Toggle("Read with ChatGPT when I open an article", isOn: refused ? .constant(false) : $settings.autoRead)
+                .disabled(!consent || refused)
+            Picker("Start in", selection: $settings.lens) {
+                ForEach(Lens.allCases) { lens in Text(lens.label).tag(lens) }
+            }
+            Stepper(value: $settings.minWords, in: 0...3000, step: 100) {
+                AdaptiveStack {
+                    Text("Skip pieces under")
+                    Spacer()
+                    Text(settings.minWords == 0 ? "Never skip" : "\(settings.minWords) words")
+                        .foregroundStyle(palette.ink2)
+                        .monospacedDigit()
+                }
+            }
+        } header: {
+            Text("Reading")
+        } footer: {
+            if let sending { Text(sending) }
+        }
+    }
+
+    /// Whether the articles you open go to ChatGPT, in one sentence. Signed
+    /// out, the sign-in card already says what will go once you sign in.
+    private var sending: String? {
+        if !account.signedIn { return nil }
+        if account.planRefused { return "Spine sends nothing to ChatGPT while your plan can’t be used." }
+        if !consent { return "Spine sends nothing to ChatGPT. It asks before it reads an article." }
+        return settings.autoRead
+            ? "Spine sends ChatGPT the text of each article you open."
+            : "Spine sends ChatGPT an article only when you ask it to read."
     }
 }
 
