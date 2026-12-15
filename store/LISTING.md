@@ -1,6 +1,6 @@
 # Chrome Web Store listing
 
-Everything to paste into the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole), field by field. Upload `releases/spine-store-1.4.0.zip`, the zip without the development key.
+Everything to paste into the [Chrome Web Store developer dashboard](https://chrome.google.com/webstore/devconsole), field by field. Upload `releases/spine-store-1.5.0.zip`, the zip without the development key.
 
 After the first upload, the dashboard shows Spine’s item ID. Put it in `store/STORE_ID` and run `node build.mjs`, then publish `docs/`: the Claude Code and Codex connector then allows the store’s Spine too. People who connected Claude Code before that run the command again; Spine shows it to them.
 
@@ -84,6 +84,7 @@ Permission justifications:
 | Permission | Justification |
 | --- | --- |
 | activeTab | Spine reads the article on the tab where the user opens it, only when they select Spine’s button, use its shortcut or choose Read with Spine from the right-click menu. |
+| sidePanel | Opens library sync and reading settings beside the article when the reader selects Settings. |
 | alarms | Checks for library changes each minute while paired. |
 | Host permission for https://read-with-spine.vercel.app/* | Syncs the encrypted library when paired and manages share links on request. |
 | scripting | Adds Spine’s reader to the current tab when the user opens it there. Spine does not run on any page until the user asks. |

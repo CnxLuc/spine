@@ -577,3 +577,34 @@ select {
 #synced-articles button { background: none; color: var(--ink-2); }
 #synced-articles button:first-child { flex: 1; text-align: left; color: var(--accent); overflow-wrap: anywhere; }
 #synced-articles button:hover { background: var(--chip); }
+
+/* The reader's side pane uses the same controls as the full settings page. */
+.pane main { width: auto; padding: 20px 14px; }
+.pane main > :not(.masthead, #library, #reading, #all-settings),
+.pane .masthead p, .pane #synced-articles { display: none; }
+.pane .masthead { gap: 12px; margin: 4px 4px 22px; }
+.pane .masthead img { width: 36px; height: 36px; border-radius: 10px; }
+.pane h1 { font-size: 29px; }
+.pane .card { padding: 17px; border-radius: 15px; }
+.pane .card h2 { margin-bottom: 12px; }
+.pane .field.inline { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; font-size: 13px; }
+.pane #minWords { max-width: 74px; padding: 7px 8px; }
+.pane .segmented { display: grid; grid-template-columns: repeat(4, 1fr); }
+.pane .segmented button { padding: 8px 2px; font-size: 12px; }
+.pane .toggle input { flex: none; }
+.pane .toggle small { display: block; color: var(--ink-2); }
+.pane #all-settings { width: 100%; margin-bottom: 16px; }
+#sync-controls .phone-steps { margin: 2px 0 0; gap: 8px; }
+#sync-controls .result:empty { display: none; }
+#sync-controls .sync-time { color: var(--good); font-size: 13px; }
+#sync-controls .sync-time.failed { color: var(--bad); }
+#sync-controls .disconnect { background: none; color: var(--ink-2); }
+#sync-controls .disconnect:hover { color: var(--bad); }
+#synced-articles:not(:empty) { margin-top: 16px; }
+@media (max-width: 480px) {
+  #sync-controls .phone-steps button { flex: 1 0 auto; padding: 10px; }
+  #sync-controls .phone-steps .primary { flex-basis: 100%; }
+}
+@media (max-width: 305px) {
+  .pane .segmented { grid-template-columns: repeat(2, 1fr); }
+}

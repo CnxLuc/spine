@@ -11,10 +11,16 @@
       <header class="masthead">
         <img src="icons/icon-128.png" alt="" width="56" height="56" />
         <div>
-          <h1>Spine</h1>
+          <h1>Spine settings</h1>
           <p>A calm reading layer for long writing. Open it on any article with <kbd>⌥</kbd><kbd>⇧</kbd><kbd>S</kbd> or the toolbar button.</p>
         </div>
       </header>
+
+      <section class="card" id="library">
+        <h2>Library sync</h2>
+        <div id="sync-controls"></div>
+        <div id="synced-articles"></div>
+      </section>
 
       <section class="card" id="claude">
         <h2>Who reads</h2>
@@ -125,7 +131,7 @@
         </label>
       </section>
 
-      <section class="card">
+      <section class="card" id="reading">
         <h2>Reading</h2>
         <label class="field">
           <span>Open articles in</span>
@@ -141,7 +147,7 @@
           <span><b>Read as soon as Spine opens</b><small id="auto-hint">Turn this off to choose which articles are read.</small></span>
         </label>
         <label class="field inline">
-          <span>Skip pieces shorter than</span>
+          <span>Skip pieces under</span>
           <input id="minWords" type="number" min="0" step="100" /> <em>words</em>
         </label>
       </section>
@@ -159,12 +165,6 @@
             <input id="obsidianFolder" type="text" placeholder="Clippings" spellcheck="false" />
           </label>
         </div>
-      </section>
-
-      <section class="card" id="library">
-        <h2>Library sync</h2>
-        <div id="sync-controls"></div>
-        <div id="synced-articles"></div>
       </section>
 
       <section class="card" id="iphone" hidden>
@@ -209,6 +209,8 @@
           <small>Leave empty for Spine’s own. Only for a share server you run yourself.</small>
         </label>
       </details>
+
+      <button type="button" class="ghost" id="all-settings" hidden>Library and all settings ↗</button>
 
       <footer>
         <p>Reading ideas from <a href="https://tareqistyping.com/interfaces-that-think/" target="_blank" rel="noopener">Interfaces that think</a> by Tareq Ismail (MIT). Article finding by Mozilla’s Readability (Apache 2.0). Newsreader by Production Type (SIL Open Font License). Icons by Lucide (ISC).</p>

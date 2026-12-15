@@ -4,16 +4,17 @@
 // for it. Pairing syncs the library separately from the ChatGPT sign-in.
 import { hooks, tell } from './install.js';
 import { Reader, snapshotOf } from '../content/reader.js';
+import { icon } from '../content/icons.js';
 import { cleanBlock } from '../content/clean.js';
 import { extractArticle } from '../content/extract.js';
 import { loadFonts } from '../content/fonts.js';
-import { giveConsent, loadNotes, loadPosition, loadHighlights, loadSettings } from '../content/settings.js';
+import { giveConsent, loadNotes, loadPosition, loadHighlights, loadSettings, saveSettings } from '../content/settings.js';
 import { canonicalUrl, minutes } from '../content/text.js';
 import * as chatgpt from '../chatgpt.js';
 import { decodeHandoff } from '../shared/handoff.js';
 import { SHARE_SERVER } from '../shares.js';
 import { browserSync } from '../browser-sync.js';
-import { syncControls } from '../shared/sync-controls.js';
+import { syncControls, showSyncTime } from '../shared/sync-controls.js';
 import { area, library } from './storage.js';
 import STYLES from './app.css';
 
@@ -40,7 +41,7 @@ const installed = () => navigator.standalone === true || matchMedia('(display-mo
 
 const fonts = loadFonts(file => new URL(`/reader/${file}`, location.origin).href);
 let reader = null;
-let wantConnect = false;
+let connectAfterClose = null;
 
 async function connected() {
   const [{ signedIn }, { shareKey = '' }] = await Promise.all([chatgpt.status(), local.get('shareKey')]);
@@ -49,9 +50,11 @@ async function connected() {
 
 // A pairing code is enough to read and highlight a downloaded copy.
 async function render() {
-  if (wantConnect || (!(await connected()) && !(await local.get('syncEnabled')).syncEnabled)) showConnect({ again: wantConnect });
-  else showLibrary();
-  wantConnect = false;
+  if (connectAfterClose) {
+    showConnect(connectAfterClose);
+    connectAfterClose = null;
+  } else if (await connected() || (await local.get('syncEnabled')).syncEnabled) showLibrary();
+  else showConnect();
 }
 
 /* Connecting */
@@ -152,8 +155,7 @@ async function showLibrary() {
     button('primary add', 'Add', async () => (await local.get('shareKey')).shareKey ? showAdd() : showConnect({ fromLibrary: true })),
   );
   head.querySelector('.icon').setAttribute('aria-label', 'Settings');
-  head.querySelector('.icon').innerHTML =
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+  head.querySelector('.icon').innerHTML = icon('settings', 'gear') + 'Settings';
   view.append(head);
   if (!installed()) {
     view.append(el('p', 'hint', 'Add Spine to your home screen: select Share, then Add to Home Screen.'));
@@ -309,9 +311,34 @@ function showActions(article) {
 }
 
 async function showSettings() {
-  const account = await chatgpt.status();
-  sheet('settings', (body, close) => {
-    body.append(el('h2', null, 'Settings'));
+  const [account, preferences] = await Promise.all([chatgpt.status(), loadSettings()]);
+  const inReader = reader?.layer.isOpen;
+  const dialog = sheet('settings', (body, close) => {
+    const title = el('div', 'settings-title');
+    title.append(el('h2', null, 'Settings'), button('done', 'Done', close));
+    const controls = el('div', 'sync-controls');
+    body.append(title, el('h3', null, 'Library sync'), controls);
+    void syncControls(controls, (action, code) => sync[action](code));
+
+    const lens = el('select');
+    for (const name of ['Read', 'Skim', 'Supercut', 'Outline']) {
+      lens.append(new Option(name, name.toLowerCase()));
+    }
+    lens.value = preferences.lens;
+    lens.onchange = () => saveSettings({ lens: lens.value });
+    const start = el('label', 'preference', 'Open articles in');
+    start.append(lens);
+    body.append(el('h3', null, 'Reading'), start);
+    if (account.signedIn) {
+      const auto = el('input');
+      auto.type = 'checkbox';
+      auto.checked = preferences.autoRead;
+      auto.onchange = () => saveSettings({ autoRead: auto.checked });
+      const label = el('label', 'preference', 'Read with ChatGPT automatically');
+      label.append(auto);
+      body.append(label);
+    }
+    body.append(el('h3', null, 'ChatGPT'));
     const who = el('p', 'fact', account.signedIn ? `Reading on your ChatGPT plan${account.email ? ` as ${account.email}` : ''}.` : 'ChatGPT isn’t connected.');
     const usage = el('a', 'action', 'Manage usage in ChatGPT');
     usage.href = 'https://chatgpt.com/settings/usage';
@@ -322,7 +349,9 @@ async function showSettings() {
       usage,
       button('action', account.signedIn ? 'Connect again' : 'Connect ChatGPT', () => {
         close();
-        showConnect({ again: account.signedIn, fromLibrary: true });
+        connectAfterClose = { again: account.signedIn, fromLibrary: true };
+        if (inReader) reader.close();
+        else render();
       }),
     );
     if (account.signedIn) {
@@ -330,15 +359,19 @@ async function showSettings() {
         button('action danger', 'Disconnect ChatGPT', async () => {
           await chatgpt.signOut();
           close();
-          render();
+          if (inReader) reader.close();
+          else render();
         }),
       );
     }
-    const controls = el('div', 'sync-controls');
-    body.append(el('h2', null, 'Library sync'), controls);
-    void syncControls(controls, (action, code) => sync[action](code));
-    body.append(button('action', 'Done', close));
   });
+  if (inReader) {
+    reader.layer.modalOpen = true;
+    dialog.addEventListener('close', () => {
+      reader.layer.modalOpen = false;
+      if (reader.layer.isOpen) reader.layer.focus();
+    }, { once: true });
+  }
 }
 
 /* Articles */
@@ -393,7 +426,7 @@ async function openArticle(article) {
     return;
   }
   await Promise.race([fonts, wait(1200)]);
-  reader ??= new Reader({ onClose: () => render() });
+  reader ??= new Reader({ onClose: render, onSettings: showSettings });
   reader.settings = await loadSettings();
   if (!canReadWithAI) reader.settings.autoRead = false;
   if (SPINE_TEST) globalThis.__spineTest = reader;
@@ -403,7 +436,7 @@ async function openArticle(article) {
 
 // The reader asks to connect ChatGPT again when a sign-in stops working.
 hooks.signIn = () => {
-  wantConnect = true;
+  connectAfterClose = { again: true };
   if (reader?.layer.isOpen) reader.close();
   else render();
 };
@@ -417,8 +450,14 @@ const sync = browserSync(local, library, async () => {
   } else if (app.querySelector('.library')) void showLibrary();
 });
 hooks.sync = () => sync.schedule();
-const refresh = () => { if (!document.hidden) void sync.sync(); };
+const refresh = async () => {
+  if (document.hidden) return;
+  await sync.sync();
+  const time = document.querySelector('dialog.settings .sync-time');
+  if (time) showSyncTime(time, (await local.get('syncStatus')).syncStatus);
+};
 window.addEventListener('online', refresh);
+window.addEventListener('pageshow', event => { if (event.persisted) void refresh(); });
 document.addEventListener('visibilitychange', refresh);
 setInterval(refresh, 60000);
 refresh();

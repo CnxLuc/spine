@@ -77,7 +77,7 @@ export function snapshotOf(block) {
 export class Reader {
   // shared: what a share link carries, for a reader on a shared page.
   // onClose: what happens after closing, for a reader that is the whole app.
-  constructor({ shared = null, onClose = null } = {}) {
+  constructor({ shared = null, onClose = null, onSettings = null } = {}) {
     this.shared = shared;
     this.onClose = onClose;
     this.layer = new Layer();
@@ -103,6 +103,19 @@ export class Reader {
     const layer = this.layer;
     layer.scroller.addEventListener('click', event => this.lightParagraph(event));
     layer.on('close', () => this.close());
+    const settingsButton = this.root.querySelector('.open-settings');
+    if (shared) settingsButton.remove();
+    else settingsButton.addEventListener('click', async event => {
+      if (!event.isTrusted) return;
+      layer.closePanels();
+      this.highlighter?.dismiss();
+      if (onSettings) return onSettings();
+      try {
+        const reply = await chrome.runtime.sendMessage({ type: 'spine:open-settings' });
+        if (reply?.ok) return;
+      } catch { /* The extension may have reloaded since the tab opened. */ }
+      this.toast('Right-click the Spine toolbar icon and choose Spine settings.');
+    });
     layer.on('key', event => this.onKey(event));
     layer.on('keyup', event => {
       if (event.key === 'Alt') this.setXray(false);
@@ -113,6 +126,11 @@ export class Reader {
     layer.on('frame', (top, height, read) => this.onFrame(top, height, read));
     layer.on('panel', (name, panel) => this.fillPanel(name, panel));
     this.syncUpdated = (changes, area) => {
+      if (area === 'sync' && this.settings) {
+        for (const name of ['lens', 'autoRead', 'minWords']) {
+          if (changes[name]?.newValue != null) this.settings[name] = changes[name].newValue;
+        }
+      }
       if (area !== 'local' || !this.article || this.shared) return;
       const key = this.article.key;
       const marks = changes['highlights:' + key];

@@ -336,3 +336,46 @@ input:disabled {
 .sync-controls { display: grid; gap: 12px; }
 .sync-controls .phone-steps { display: flex; gap: 8px; flex-wrap: wrap; }
 .sync-controls small { color: var(--ink-2); }
+.top .icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 10px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.top .icon svg { width: 19px; height: 19px; }
+.settings-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  padding: 6px 0;
+  margin-top: -10px;
+  background: var(--raised);
+}
+.settings-title h2 { margin: 0; font-size: 28px; }
+.settings .done, .sync-controls .disconnect {
+  padding: 0 10px;
+  min-height: 44px;
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.settings h3 { font: 600 21px/1.2 var(--font-text); margin: 4px 0 0; }
+.settings .sync-controls + h3, .settings .preference + h3 { padding-top: 20px; border-top: 1px solid var(--line); }
+.sync-controls .result:empty { display: none; }
+.sync-controls .sync-time { color: var(--accent); }
+.sync-controls .sync-time.failed { color: var(--danger); }
+.sync-controls .phone-steps button { flex: 1 0 auto; }
+.sync-controls .phone-steps .primary { flex-basis: 100%; }
+.sync-controls .disconnect { color: var(--ink-2); font-weight: 500; }
+.settings .preference { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 40px; }
+.settings .preference select { font: inherit; color: var(--ink); background: var(--chip); padding: 8px 10px; border: none; border-radius: 9px; }
+.settings .preference input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.settings-title .done { border-radius: 10px; margin-right: -8px; }
+.settings-title .done:focus-visible { outline: none; background: var(--chip); }

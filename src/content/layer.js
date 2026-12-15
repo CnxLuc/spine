@@ -66,6 +66,9 @@ export class Layer {
           <button class="tool" data-panel="share" aria-label="Copy and save" aria-expanded="false" title="Copy and save">
             ${icon('share')}
           </button>
+          <button class="tool open-settings" aria-label="Settings" title="Settings">
+            ${icon('settings')}<span class="tool-label">Settings</span>
+          </button>
           <button class="tool close" aria-label="Close Spine" title="Close (Esc)">${icon('x')}</button>
         </div>
       </header>
@@ -172,7 +175,7 @@ export class Layer {
 
     // Keys: shortcuts work wherever focus is, and the page never sees them.
     this.onWindowKey = event => {
-      if (!this.isOpen) return;
+      if (!this.isOpen || this.modalOpen) return;
       if (event.composedPath().includes(this.host)) return;
       // Focus is outside the layer; bring it in and handle the key here.
       this.focus();
@@ -188,7 +191,7 @@ export class Layer {
     }
     host.addEventListener('keydown', this.onHostKey);
     this.onWindowKeyUp = event => {
-      if (this.isOpen && !event.composedPath().includes(this.host)) {
+      if (this.isOpen && !this.modalOpen && !event.composedPath().includes(this.host)) {
         this.handlers.keyup?.(event);
         event.stopImmediatePropagation();
       }

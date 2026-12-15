@@ -370,6 +370,21 @@ svg.icon {
   font-size: 13px;
   font-weight: 500;
 }
+.open-settings {
+  background: var(--chip);
+  padding: 0 11px;
+  margin-left: 4px;
+}
+.open-settings:hover { background: var(--chip-2); }
+@media (max-width: 480px) {
+  .bar { padding-inline: 10px; gap: 4px; }
+  .bar-right { gap: 1px; }
+  .bar-right .tool { min-width: 35px; height: 42px; }
+  .bar-right .open-settings { padding-inline: 8px; }
+}
+@media (max-width: 350px) {
+  .bar-left .bar-name, .bar-left .bar-title { display: none; }
+}
 .close {
   margin-left: 4px;
 }

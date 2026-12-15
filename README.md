@@ -68,9 +68,11 @@ Share links are personal for now. They need a key for Spine’s share server, wh
 
 Pair once to have every article you open with the extension appear on your phone. Articles you add on your phone also appear under **Library sync** in the extension settings. Choose a title there to open the saved copy.
 
-1. In the extension settings, add the server’s share key under **Advanced**. Under **Library sync**, select **Start a new library**, then **Copy pairing code**.
+1. Open **Settings** next to the close button in the reader, or right-click the extension icon and choose **Spine settings**. Under **Library sync**, select **Copy pairing code**. If you haven’t created a library yet, open **Library and all settings**, add the server’s setup or share key under **Advanced** and choose **Start a new library** first.
 2. In the [iPhone app](ios/README.md) or the home-screen web app, go to **Settings → Library sync** and paste the code. Select **Pair this iPhone** or **Pair this device**. On the web app’s welcome screen, you can also choose **Pair a library without ChatGPT**. To connect a second browser, paste the same code in its settings.
 3. Keep the code private. Anyone with it can read and change your library. Disconnecting stops future sync on that device and keeps the local copies.
+
+On iPhone, open **Settings** from the library or tap the gear beside the back button while reading. After pairing, edits sync automatically. Spine checks for changes on launch, when the phone app becomes active and about once a minute while open. **Sync now** is optional.
 
 Sync covers saved articles, including subscriber text, highlights and reading progress. It includes existing phone articles and browser articles opened in Spine after pairing. Reopen an older browser article to include it. It leaves out AI notes, sign-ins, original page HTML, public share pages and the bundled sample. Devices encrypt the library before sending it to the server. You can read and highlight offline. Spine checks for changes when active and retries after reconnecting. Changes to different highlights merge. The latest saved position wins, even when you scroll back. Removing an article removes it from paired libraries too.
 

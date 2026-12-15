@@ -48,22 +48,41 @@ chrome.runtime.onInstalled.addListener(details => {
   chrome.contextMenus.create({ id: 'spine-read', title: 'Read with Spine', contexts: ['page'] }, () =>
     void chrome.runtime.lastError,
   );
+  chrome.contextMenus.create({ id: 'spine-settings', title: 'Spine settings', contexts: ['action'] }, () =>
+    void chrome.runtime.lastError,
+  );
   // Once, on install: how to start.
   if (details.reason === 'install' && !SPINE_TEST) chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === 'spine-read') toggle(tab);
+  if (info.menuItemId === 'spine-settings') void openSettings(tab);
 });
 
-const librarySync = browserSync(chrome.storage.local);
-const refreshSync = async () => {
-  if ((await chrome.storage.local.get('syncEnabled')).syncEnabled) {
-    await chrome.alarms.create('library', { periodInMinutes: 1 });
-    await librarySync.sync();
+// Keep pairing codes in the extension's own UI, outside the article page.
+// Open immediately while the button click still counts as a user gesture.
+async function openSettings(tab) {
+  if (chrome.sidePanel?.open && tab?.windowId != null) {
+    try {
+      await chrome.sidePanel.open({ windowId: tab.windowId });
+      return;
+    } catch { /* Some Chromium browsers only support the full options page. */ }
   }
-};
-chrome.runtime.onStartup.addListener(refreshSync);
-chrome.runtime.onInstalled.addListener(refreshSync);
+  await chrome.runtime.openOptionsPage();
+}
+
+const librarySync = browserSync(chrome.storage.local);
+// Browser alarms can disappear after an update or a restart. Repair a missing
+// one whenever the service worker wakes without postponing a pending check.
+async function ensureLibraryAlarm() {
+  if (await chrome.alarms.get('library')) return;
+  if (!(await chrome.storage.local.get('syncEnabled')).syncEnabled) return;
+  await chrome.alarms.create('library', { periodInMinutes: 1 });
+  await librarySync.sync();
+}
+void ensureLibraryAlarm();
+chrome.runtime.onStartup.addListener(() => void librarySync.sync());
+chrome.runtime.onInstalled.addListener(() => void librarySync.sync());
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === 'library') void librarySync.sync();
 });
@@ -91,6 +110,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       else await librarySync.sync();
     };
     run().then(() => reply({ ok: true }), error => reply({ error: error.message }));
+    return true;
+  }
+  if (message?.type === 'spine:open-settings') {
+    openSettings(sender.tab).then(() => reply({ ok: true }), () => reply({ ok: false }));
     return true;
   }
   if (message?.type === 'spine:options') {

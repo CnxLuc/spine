@@ -6,13 +6,19 @@ import { money } from '../shared/pricing.js';
 import { CHATGPT_LOGO } from '../shared/brands.js';
 import { WINDOWS_COMMAND } from '../shared/commands.js';
 import { encodeHandoff } from '../shared/handoff.js';
-import { syncControls } from '../shared/sync-controls.js';
+import { syncControls, showSyncTime } from '../shared/sync-controls.js';
 import { Reader } from '../content/reader.js';
 import { cleanBlock } from '../content/clean.js';
 import { loadFonts } from '../content/fonts.js';
 import { SHARE_SERVER } from '../shares.js';
 
 const $ = id => document.getElementById(id);
+const inPane = new URLSearchParams(location.search).has('pane');
+if (inPane) {
+  document.body.classList.add('pane');
+  $('all-settings').hidden = false;
+  $('all-settings').onclick = () => chrome.runtime.openOptionsPage();
+}
 
 // Spine for iPhone: a ChatGPT sign-in made here for the phone, copied as one
 // line to paste there. The phone's tokens stay in this page until copied.
@@ -35,7 +41,7 @@ $('phone-sign-in').addEventListener('click', async () => {
   if (!reply?.started) phoneStatus(reply?.message ?? 'Spine couldn’t open the ChatGPT sign-in.', 'fail');
 });
 chrome.runtime.onMessage.addListener(message => {
-  if (message?.type !== 'spine:phone-connected') return;
+  if (inPane || message?.type !== 'spine:phone-connected') return;
   if (!message.ok) {
     phoneStatus(message.message, 'fail');
     return;
@@ -56,7 +62,7 @@ $('phone-copy').addEventListener('click', async () => {
   }
 });
 
-const local = await chrome.storage.local.get(['apiKey', 'model', 'baseURL', 'engine', 'shareKey', 'shareServer']);
+const local = inPane ? {} : await chrome.storage.local.get(['apiKey', 'model', 'baseURL', 'engine', 'shareKey', 'shareServer']);
 const synced = { ...DEFAULTS, ...(await chrome.storage.sync.get(Object.keys(DEFAULTS))) };
 
 // The key, with a short pause before saving while you type.
@@ -243,7 +249,7 @@ $('copy-command').addEventListener('click', async () => {
   setTimeout(() => ($('copy-command').textContent = 'Copy'), 1500);
 });
 showEngine(['api', 'codex', 'chatgpt', 'claude-code'].includes(local.engine) ? local.engine : null);
-checkLocal();
+if (!inPane) checkLocal();
 
 $('test').addEventListener('click', async () => {
   const result = $('test-result');
@@ -318,7 +324,7 @@ async function count() {
     ? `${notes.length} ${notes.length === 1 ? 'article' : 'articles'} read, ${(bytes / 1024).toFixed(0)} KB.${spent ? ` About ${money(spent)} of API credits so far.` : ''}`
     : 'No articles read yet.';
 }
-count();
+if (!inPane) count();
 $('clear').addEventListener('click', async () => {
   await chrome.storage.local.remove(await noteKeys());
   count();
@@ -338,6 +344,7 @@ async function libraryAction(action, code, url) {
   if (result.error) throw new Error(result.error);
 }
 async function drawLibrary() {
+  if (inPane) return;
   const local = chrome.storage.local;
   const keys = local.getKeys ? await local.getKeys() : Object.keys(await local.get(null));
   const shelf = Object.values(await local.get(keys.filter(k => k.startsWith('shelf:'))));
@@ -353,7 +360,13 @@ async function drawLibrary() {
       const saved = (await local.get(key))[key];
       if (!saved) return;
       await loadFonts(file => chrome.runtime.getURL(file));
-      savedReader ??= new Reader({ onClose: () => void drawLibrary() });
+      savedReader ??= new Reader({
+        onClose: () => void drawLibrary(),
+        onSettings() {
+          savedReader.close();
+          window.scrollTo(0, 0);
+        },
+      });
       await savedReader.openFound({ meta: saved.meta, blocks: saved.blocks.flatMap(cleanBlock), words: saved.words });
     };
     remove.textContent = 'Remove';
@@ -368,8 +381,17 @@ async function drawLibrary() {
 }
 const drawSync = () => syncControls($('sync-controls'), libraryAction, { create: true });
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'sync') {
+    if (changes.lens) markLens(changes.lens.newValue ?? DEFAULTS.lens);
+    if (changes.autoRead) autoRead.checked = changes.autoRead.newValue ?? DEFAULTS.autoRead;
+    if (changes.minWords) minWords.value = changes.minWords.newValue ?? DEFAULTS.minWords;
+  }
   if (area !== 'local') return;
-  if (changes.syncStatus || changes.librarySync) void drawSync();
+  if (changes.librarySync) void drawSync();
+  else if (changes.syncStatus) {
+    const status = $('sync-controls').querySelector('.sync-time');
+    if (status) showSyncTime(status, changes.syncStatus.newValue);
+  }
   if (Object.keys(changes).some(key => key.startsWith('shelf:'))) void drawLibrary();
 });
 await Promise.all([drawSync(), drawLibrary()]);

@@ -39,6 +39,13 @@ try {
   await page.goto(url + '?utm_source=test');
   await toggle(worker, page);
   await page.locator('.s').first().waitFor();
+  await page.locator('.open-settings').waitFor();
+  assert.equal(await page.locator('.open-settings').innerText(), 'Settings');
+  await page.waitForFunction(() => document.getElementById('spine-reader-host').shadowRoot.querySelector('.spine').getAnimations().every(a => a.playState !== 'running'));
+  await page.screenshot({ path: 'test/out/settings-reader.png', scale: 'css', clip: { x: 0, y: 0, width: 1440, height: 220 } });
+  await page.locator('.open-settings').click();
+  await until(() => worker.evaluate(async () => (await chrome.runtime.getContexts({ contextTypes: ['SIDE_PANEL'] })).some(c => c.documentUrl.endsWith('options.html?pane'))));
+  await page.bringToFront();
   await page.locator('.s').first().evaluate(el => getSelection().setBaseAndExtent(el.firstChild, 3, el.firstChild, 8));
   await page.keyboard.press('h');
   await page.locator('mark[data-highlight]').waitFor();
@@ -48,6 +55,21 @@ try {
     return item?.position?.ratio > 0.4 && Object.keys(item.marks).length === 1;
   });
   assert.equal(server.shares.size, 0);
+  const pane = await context.newPage();
+  await pane.setViewportSize({ width: 340, height: 805 });
+  await pane.goto('chrome-extension://' + id + '/' + (await worker.evaluate(() => chrome.runtime.getManifest().side_panel.default_path)));
+  await pane.getByText('Copy pairing code', { exact: true }).waitFor();
+  assert.ok(await pane.locator('#all-settings').isVisible());
+  assert.ok(await pane.locator('#claude').isHidden());
+  assert.ok(await pane.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await pane.screenshot({ path: 'test/out/settings-pane.png', scale: 'css' });
+  await pane.locator('#lens [data-value="skim"]').click();
+  await until(async () => (await settings.locator('#lens [data-value="skim"]').getAttribute('aria-checked')) === 'true');
+  await settings.locator('#lens [data-value="read"]').click();
+  await until(async () => (await pane.locator('#lens [data-value="read"]').getAttribute('aria-checked')) === 'true');
+  await pane.close();
+  await settings.evaluate(() => window.scrollTo(0,0));
+  await settings.screenshot({ path: 'test/out/settings-full.png', scale: 'css' });
   await settings.locator('#library').screenshot({ path: 'test/out/sync-desktop.png', scale: 'css' });
   console.log('✓ Opening an article in the extension automatically saves its text, highlights and progress');
 
@@ -61,6 +83,8 @@ try {
     hostId: 'test', clientId: 'test', accessToken: 'test', refreshToken: 'test', expiresAt: Date.now() + 100000,
   } }));
   await phone.locator('[aria-label="Settings"]').tap();
+  await phone.locator('.sync-controls input').waitFor();
+  await phone.screenshot({ path: 'test/out/settings-unpaired.png', scale: 'css' });
   await phone.locator('.sync-controls input').fill(code);
   await phone.getByText('Pair this device', { exact: true }).tap();
   await phone.locator('.sync-controls').getByText('Sync now').waitFor();
@@ -71,11 +95,19 @@ try {
   await phone.waitForFunction(() => __spineTest?.scroller.scrollTop > 1000);
   assert.equal(await phone.locator('mark[data-highlight]').textContent(), 'day 1');
   await phone.locator('.scroller').evaluate(el => el.scrollTop = 0);
+  await phone.locator('.open-settings').tap();
+  await phone.locator('dialog.settings .sync-time').waitFor();
+  await phone.waitForFunction(() => getComputedStyle(document.getElementById('spine-reader-host').shadowRoot.querySelector('.spine')).opacity === '1');
+  await phone.screenshot({ path: 'test/out/settings-in-reader.png', scale: 'css' });
+  await phone.locator('dialog.settings .done').tap();
+  await phone.locator('dialog.settings').waitFor({ state: 'detached' });
+  assert.ok(await phone.locator('.scroller').isVisible());
   await phone.locator('mark[data-highlight]').tap();
   await phone.locator('.highlight-bar [data-color="pink"]').tap();
   await until(async () => Object.values((await remote.read()).value.items[url].marks)[0].color === 'pink');
-  await settings.getByText('Sync now', { exact: true }).click();
-  await page.locator('mark[data-color="pink"]').waitFor();
+  // Neither device presses Sync now. Wait for the extension's actual browser alarm.
+  await page.locator('mark[data-color="pink"]').waitFor({ timeout: 85000 });
+  await until(() => worker.evaluate(async url => (await chrome.storage.local.get('pos:' + url))['pos:' + url]?.ratio < 0.03, url));
   await settings.locator('#synced-articles button').first().click();
   await settings.locator('mark[data-color="pink"]').waitFor();
   await settings.keyboard.press('Escape');
@@ -131,13 +163,25 @@ try {
   }));
   await phone.evaluate(url => window.__spineApp.addArticle(url, () => {}), second);
   await until(async () => (await remote.read()).value.items[second]?.body);
-  await settings.getByText('Sync now', { exact: true }).click();
-  await settings.locator('#synced-articles').getByText('Day at sea').waitFor();
+  await settings.locator('#synced-articles').getByText('Day at sea').waitFor({ timeout: 85000 });
   settings.once('dialog', dialog => dialog.accept());
   await settings.locator('#synced-articles > div').filter({ hasText: 'Day at sea' }).getByText('Remove').click();
   await until(async () => (await remote.read()).value.items[second]?.removed);
-  await phone.evaluate(() => window.dispatchEvent(new Event('online')));
-  await until(async () => phone.evaluate(async url => !(await window.__spineApp.library.get(url)), second));
+  // Pick up an entirely new browser article while the phone reader is already open.
+  const third = 'https://harbour.example/tide';
+  await page.goto(third);
+  await toggle(worker, page);
+  await page.locator('.s').first().waitFor();
+  await page.locator('.s').first().evaluate(el => getSelection().setBaseAndExtent(el.firstChild, 3, el.firstChild, 8));
+  await page.keyboard.press('h');
+  await page.locator('.scroller').evaluate(el => el.scrollTop = el.scrollHeight * 0.45);
+  await phone.waitForFunction(async ([second, third]) => {
+    const { library, local } = window.__spineApp;
+    const marks = 'highlights:' + third, place = 'pos:' + third;
+    const data = await local.get([marks, place]);
+    return !(await library.get(second)) && !!(await library.get(third)) && data[marks]?.length === 1 && data[place]?.ratio > 0.4;
+  }, [second, third], { timeout: 85000, polling: 500 });
+  console.log('✓ A new browser article, highlight and position arrive on an open phone without a manual refresh');
   assert.equal(server.shares.size, 0);
   console.log('✓ An article added on the phone reaches the extension and its removal travels back');
 } finally {
