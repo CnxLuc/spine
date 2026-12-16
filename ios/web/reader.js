@@ -183,6 +183,10 @@ export class MobileReader {
     document.addEventListener('click', hers, true);
     document.addEventListener('keydown', hers, true);
     document.addEventListener('keydown', event => this.onKeyDown(event));
+    document.addEventListener('keyup', event => {
+      if (event.key === 'Alt') this.setXray(false);
+    });
+    window.addEventListener('blur', () => this.setXray(false));
     document.addEventListener('click', event => this.onClick(event));
     // The choice above a list opens the app's own sheet, before the list's
     // dropdown hears the tap.
@@ -628,12 +632,14 @@ export class MobileReader {
   updateSpreadMetrics() {
     if (!this.isSpread()) return;
     const usableW = Math.max(600, this.usableWidth());
-    const rawGap = Math.max(56, Math.min(80, Math.round(this.layout.hingeGap || 60)));
+    const maxGap = Math.max(80, Math.floor(usableW * 0.28));
+    const rawGap = Math.max(56, Math.min(maxGap, Math.round(this.layout.hingeGap || 60)));
     const gap = rawGap % 2 === 0 ? rawGap : rawGap + 1;
     const pad = gap / 2;
     const colW = usableW / 2 - gap;
-    const spreadTop = this.insets.top + 12;
-    const spreadBottom = this.insets.bottom + 16;
+    const extraV = innerHeight >= 740 ? Math.round(Math.min(56, (innerHeight - 700) * 0.16)) : 0;
+    const spreadTop = this.insets.top + 12 + extraV;
+    const spreadBottom = this.insets.bottom + 16 + extraV;
     const spreadH = Math.max(240, Math.floor(innerHeight - spreadTop - spreadBottom));
 
     this.spreadWidth = usableW;
@@ -926,17 +932,90 @@ export class MobileReader {
 
   onKeyDown(event) {
     if (!this.article) return;
+    if (event.key === 'Alt') {
+      if (!event.repeat) this.setXray(true);
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
-    if (event.key === 'h' && this.highlighter.apply()) event.preventDefault();
-    if (event.key === 'Escape' && this.highlighter.dismiss()) event.preventDefault();
+    if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
+    const key = event.key;
+    if (key === 'h' && this.highlighter.apply()) {
+      event.preventDefault();
+      return;
+    }
+    if (key === 'Escape') {
+      if (this.highlighter.dismiss()) event.preventDefault();
+      else native.post('escape');
+      return;
+    }
+    const lensIndex = ['1', '2', '3', '4'].indexOf(key);
+    if (lensIndex > -1) {
+      event.preventDefault();
+      const target = LENSES[lensIndex];
+      if (this.isLensUnavailable(target)) native.post('panel', { panel: 'notes' });
+      else this.setLens(target);
+      return;
+    }
+    if (key === '[' || key === ']') {
+      event.preventDefault();
+      this.stepLens(key === ']' ? 1 : -1);
+      return;
+    }
+    if (key === 'e') {
+      if (['supercut', 'outline'].includes(this.lens)) {
+        event.preventDefault();
+        this.toggleAll();
+      }
+      return;
+    }
+    if (key === 'j' || key === 'k') {
+      event.preventDefault();
+      this.stepSection(key === 'j' ? 1 : -1);
+      return;
+    }
+    if (key === 'o') {
+      event.preventDefault();
+      native.post('panel', { panel: 'contents' });
+      return;
+    }
     if (!this.isSpread()) return;
-    if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+    if (key === 'ArrowRight' || key === 'PageDown') {
       event.preventDefault();
       this.turnPage(1);
-    } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+    } else if (key === 'ArrowLeft' || key === 'PageUp') {
       event.preventDefault();
       this.turnPage(-1);
+    } else if (key === ' ') {
+      event.preventDefault();
+      this.turnPage(event.shiftKey ? -1 : 1);
+    }
+  }
+
+  isLensUnavailable(lens) {
+    if (lens === 'read') return false;
+    const ready = this.lensMinutes(lens) !== null;
+    const outlineEmpty = lens === 'outline' && this.ai.state === 'ready' && !ready;
+    return !ready && (STOPPED.includes(this.ai.state) || outlineEmpty);
+  }
+
+  stepLens(delta) {
+    const available = LENSES.filter(lens => !this.isLensUnavailable(lens));
+    const at = available.indexOf(this.lens);
+    const next = available[Math.max(0, Math.min(available.length - 1, (at < 0 ? 0 : at) + delta))];
+    if (next && next !== this.lens) this.setLens(next);
+  }
+
+  stepSection(delta) {
+    const entries = this.contents();
+    if (!entries.length) return;
+    const currentIdx = entries.findIndex(entry => entry.current);
+    if (delta > 0) {
+      const next = entries[currentIdx + 1];
+      if (next) this.jump(next.index);
+    } else if (currentIdx > 0) {
+      this.jump(entries[currentIdx - 1].index);
+    } else {
+      this.scrollToTop();
     }
   }
 
@@ -2167,7 +2246,17 @@ export class MobileReader {
   // review of b8ce9fe), and so did the last screens without a sentence,
   // which the library offers to continue.
   restorePosition(saved) {
-    if (!saved || saved.ratio < 0.03 || saved.ratio > END) return;
+    if (!saved || saved.ratio > END) return;
+    if (saved.ratio < 0.03) {
+      if (!this.moves && (scrollY > 10 || (this.isSpread() && this.spread > 0))) {
+        this.placed = true;
+        this.liveAnchor = { atTop: true, n: null, ratio: 0 };
+        this.quiet(400);
+        if (this.isSpread()) this.goToSpread(0, { smooth: false, user: false });
+        else scrollToY(0);
+      }
+      return;
+    }
     // The reader is about to put the page back: the top isn't her place
     // meanwhile, and a change of lens or size saved it over the one she had.
     this.placed = true;

@@ -379,3 +379,15 @@ input:disabled {
 .settings .preference input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
 .settings-title .done { border-radius: 10px; margin-right: -8px; }
 .settings-title .done:focus-visible { outline: none; background: var(--chip); }
+
+@media (min-width: 640px) {
+  #app {
+    max-width: 680px;
+    padding-inline: max(32px, env(safe-area-inset-left, 0px)) max(32px, env(safe-area-inset-right, 0px));
+  }
+  .sheet {
+    margin: auto;
+    border-radius: 20px;
+    box-shadow: 0 18px 56px var(--shadow);
+  }
+}

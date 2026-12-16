@@ -56,10 +56,12 @@ struct LibraryView: View {
                 Button { settingsShown = true } label: { Label("Settings", systemImage: "gearshape") }
                     .labelStyle(.titleAndIcon)
                     .accessibilityLabel("Settings")
+                    .keyboardShortcut(",", modifiers: .command)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { adding = true } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Add a link")
+                    .keyboardShortcut("n", modifiers: .command)
             }
         }
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
@@ -132,6 +134,7 @@ struct LibraryView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .modifier(SyncPullToRefresh(enabled: LibrarySync.shared.connected))
         .animation(.spring(duration: 0.4), value: library.articles)
     }
 
@@ -233,6 +236,21 @@ struct LibraryView: View {
         Task {
             try? await Task.sleep(for: .milliseconds(350))
             open(record.id)
+        }
+    }
+}
+
+/// Pull-to-refresh on the library list whenever Library sync is paired.
+private struct SyncPullToRefresh: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.refreshable {
+                await LibrarySync.shared.refreshAndWait()
+            }
+        } else {
+            content
         }
     }
 }

@@ -220,6 +220,82 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertEqual(singlePage.spokenFolio, "Page 1 of 1")
     }
 
+    func testIPadPortraitAndMultitaskingGeometry() {
+        // iPad mini (744×1133), iPad 11" (834×1210), iPad 13" (1032×1376), and 13" 1/2 Split View (683×1032)
+        for size in [
+            CGSize(width: 744, height: 1133),
+            CGSize(width: 834, height: 1210),
+            CGSize(width: 1032, height: 1376),
+            CGSize(width: 683, height: 1032),
+        ] {
+            let geometry = DuoGeometry(
+                size: size,
+                safeArea: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0),
+                horizontalSizeClass: .regular,
+                verticalSizeClass: .regular
+            )
+            XCTAssertEqual(geometry.canvas, .innerPortrait, "Expected portrait wide canvas for \(size)")
+            XCTAssertTrue(geometry.isWideCanvas)
+            XCTAssertFalse(geometry.isBookCanvas)
+            XCTAssertFalse(geometry.isCompactHeight)
+            XCTAssertEqual(geometry.hingeGap, 0)
+            XCTAssertEqual(geometry.lensBarHeight, 46)
+            XCTAssertEqual(geometry.effectiveReadingMode(preferred: .book), .scroll)
+        }
+
+        // Slide Over / 1/3 Split View on iPad (320×834, 375×1032)
+        for size in [CGSize(width: 320, height: 834), CGSize(width: 375, height: 1032)] {
+            let slideOver = DuoGeometry(
+                size: size,
+                safeArea: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0),
+                horizontalSizeClass: .compact,
+                verticalSizeClass: .regular
+            )
+            XCTAssertEqual(slideOver.canvas, .compact)
+            XCTAssertFalse(slideOver.isWideCanvas)
+            XCTAssertFalse(slideOver.isBookCanvas)
+            XCTAssertEqual(slideOver.effectiveReadingMode(preferred: .book), .scroll)
+        }
+    }
+
+    func testIPadLandscapeBookCanvasProportionsAndCompanionWidth() {
+        // iPad mini (1133×744), iPad 11" (1210×834), iPad 13" (1376×1032)
+        let cases: [(size: CGSize, expectedMinGap: CGFloat, expectedMaxCol: CGFloat)] = [
+            (CGSize(width: 1133, height: 744), 96, 480),
+            (CGSize(width: 1210, height: 834), 112, 500),
+            (CGSize(width: 1376, height: 1032), 150, 540),
+        ]
+        for item in cases {
+            let geometry = DuoGeometry(
+                size: item.size,
+                safeArea: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0),
+                horizontalSizeClass: .regular,
+                verticalSizeClass: .regular
+            )
+            XCTAssertEqual(geometry.canvas, .innerBook, "Expected book canvas for \(item.size)")
+            XCTAssertTrue(geometry.isWideCanvas)
+            XCTAssertTrue(geometry.isBookCanvas)
+            XCTAssertFalse(geometry.isCompactHeight)
+            XCTAssertEqual(geometry.lensBarHeight, 46)
+            XCTAssertGreaterThanOrEqual(geometry.hingeGap, item.expectedMinGap)
+            XCTAssertEqual(Int(geometry.hingeGap) % 2, 0, "Gap must be even so pad = gap / 2 is exact")
+
+            let columnWidth = geometry.size.width / 2 - geometry.hingeGap
+            XCTAssertGreaterThanOrEqual(columnWidth, 450)
+            XCTAssertLessThanOrEqual(columnWidth, item.expectedMaxCol)
+
+            // Companion pane stays poised (<= 420 pt) rather than swallowing half a 13" iPad.
+            XCTAssertLessThanOrEqual(geometry.companionWidth, 420)
+            XCTAssertGreaterThanOrEqual(geometry.companionWidth, 380)
+
+            // Bottom two-thumb chrome clears the center spine gutter completely.
+            let leftHalfMaxX = 18 + geometry.utilityPillMaxWidth
+            let rightHalfMinX = geometry.size.width - 18 - geometry.paneMaxChromeWidth
+            XCTAssertLessThanOrEqual(leftHalfMaxX, geometry.hingeX - geometry.hingeGap / 2)
+            XCTAssertGreaterThanOrEqual(rightHalfMinX, geometry.hingeX + geometry.hingeGap / 2)
+        }
+    }
+
     func testDuoLayoutSettingPersistsAndResets() {
         let defaults = AppGroup.defaults
         let saved = defaults.object(forKey: "duoLayout")

@@ -64,6 +64,15 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
         }
     }
 
+    /// Triggers an immediate sync pass and suspends until it settles, for pull-to-refresh.
+    func refreshAndWait() async {
+        guard connected else { return }
+        refresh()
+        while busy && !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+    }
+
     private func stop() {
         watchdog?.cancel()
         watchdog = nil

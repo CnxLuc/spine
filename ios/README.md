@@ -1,22 +1,22 @@
-# Spine for iPhone
+# Spine for iPhone and iPad
 
-Spine for iPhone is the same reading layer as the browser extension, as an app. It keeps a library of the articles you send it and opens each one as a calm page with the four lenses: Read, Skim, Supercut and Outline. ChatGPT reads each article once, on your own ChatGPT plan, through Sign in with ChatGPT.
+Spine for iPhone and iPad is the same reading layer as the browser extension, as an app. It keeps a library of the articles you send it and opens each one as a calm page with the four lenses: Read, Skim, Supercut and Outline. On iPad, landscape can lay an article out as two facing book pages or a single column, with Contents and Reading notes beside the text, Split View and Slide Over support, and keyboard shortcuts. ChatGPT reads each article once, on your own ChatGPT plan, through Sign in with ChatGPT.
 
 ## Install Spine from TestFlight
 
-Open Spine's TestFlight link on your iPhone, install Apple's TestFlight app if it asks, then install Spine. You need iOS 26 or later, and ChatGPT Plus or Pro to read with ChatGPT. Each build works for 90 days, and TestFlight offers the next one.
+Open Spine's TestFlight link on your iPhone or iPad, install Apple's TestFlight app if it asks, then install Spine. You need iOS 26 or iPadOS 26 or later, and ChatGPT Plus or Pro to read with ChatGPT. Each build works for 90 days, and TestFlight offers the next one.
 
-## Put Spine on your iPhone with Xcode
+## Put Spine on your iPhone or iPad with Xcode
 
-You need a Mac with Xcode 26 or later, Node 22 or later, and an iPhone with iOS 26 or later. A free Apple Account is enough.
+You need a Mac with Xcode 26 or later, Node 22 or later, and an iPhone or iPad with iOS 26 or iPadOS 26 or later. A free Apple Account is enough.
 
 1. Run `npm install` at the root of this repository.
 2. In Xcode, open Settings, then Accounts, and add your Apple Account.
-3. Plug in your iPhone, unlock it and tap Trust.
-4. On the iPhone, open Settings, then Privacy & Security, turn on Developer Mode and let the phone restart.
+3. Plug in your iPhone or iPad, unlock it and tap Trust.
+4. On the device, open Settings, then Privacy & Security, turn on Developer Mode and let it restart.
 5. The first time only, register Spine's App Group, which only Xcode's window can do for a free account. Open `ios/Spine.xcodeproj`, select the Spine target, then Signing & Capabilities. Choose your team and tick `group.com.cnxluc.spine` under App Groups.
-6. Run `ios/tools/install-on-iphone.sh` from the root of the repository.
-7. The first time Spine opens, the iPhone asks you to trust its developer. Open Settings, then General, then VPN & Device Management, choose your Apple Account and select Trust.
+6. Run `ios/tools/install-on-iphone.sh` from the root of the repository (it installs on whichever paired iPhone or iPad is plugged in).
+7. The first time Spine opens, iOS asks you to trust its developer. Open Settings, then General, then VPN & Device Management, choose your Apple Account and select Trust.
 
 With a free Apple Account, iOS keeps the app for 7 days. Run the script again to renew it. If Apple says the app's identifier is taken, run it with your own: `SPINE_ID=com.yourname.spine ios/tools/install-on-iphone.sh`.
 
@@ -36,7 +36,7 @@ Touch and hold a word, adjust the selection, then tap a colour. Tap a highlight 
 
 ## Sync with your browser
 
-Under Library sync in the extension settings, start a library and copy the pairing code. In the iPhone app, open Settings → Library sync, paste the code and select Pair this iPhone. Keep the code private. The app includes existing articles and excludes its sample. Reading and highlighting work offline. Once you reconnect, changes and deletions reach your other devices. Disconnect stops further transfers and keeps your local articles.
+Under Library sync in the extension settings, start a library and copy the pairing code. In the app, open Settings → Library sync, paste the code and select Pair this iPhone or Pair this iPad. Paste the same code on both devices to keep your Mac, iPhone and iPad in sync. Keep the code private. The app includes existing articles and excludes its sample. Reading and highlighting work offline, and pulling down on the library list checks for changes right away. Once you reconnect, changes and deletions reach your other devices. Disconnect stops further transfers and keeps your local articles.
 
 ## Read on your ChatGPT plan
 

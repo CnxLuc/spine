@@ -359,9 +359,9 @@ final class SpineTests: XCTestCase {
         XCTAssertFalse(ChatGPTAccount.TokenError.from(status: 500, json: ["error": "server_error"]).isTerminal)
     }
 
-    /// The phone shows in ChatGPT's settings apart from the browser extension.
+    /// The device shows in ChatGPT's settings apart from the browser extension.
     func testThePhoneRegistersAsSpineForIPhone() {
-        XCTAssertEqual(ChatGPTAccount.appName, "Spine for iPhone")
+        XCTAssertEqual(ChatGPTAccount.appName, UIDevice.current.userInterfaceIdiom == .pad ? "Spine for iPad" : "Spine for iPhone")
     }
 
     // MARK: ChatGPT's models, against a stand-in

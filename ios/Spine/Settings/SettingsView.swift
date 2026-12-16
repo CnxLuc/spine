@@ -86,7 +86,7 @@ struct SettingsView: View {
                 } footer: {
                     // Signed in, what goes to ChatGPT is said once, under
                     // Reading, as the switches there have it.
-                    Text("Your sign-in stays in this phone’s Keychain.")
+                    Text("Your sign-in stays in this \(DeviceCopy.noun)’s Keychain.")
                 }
 
                 ReadingSettingsSection(consent: $consent)
@@ -118,7 +118,7 @@ struct SettingsView: View {
                     Picker("Column width", selection: $settings.width) {
                         ForEach(ReaderWidth.allCases) { width in Text(width.label).tag(width) }
                     }
-                    Picker("Unfolded layout", selection: $settings.duoLayout) {
+                    Picker(DeviceCopy.wideLayoutTitle, selection: $settings.duoLayout) {
                         ForEach(DuoReadingMode.allCases) { mode in Text(mode.label).tag(mode) }
                     }
                 }
@@ -162,12 +162,12 @@ struct SettingsView: View {
             } message: {
                 Text(signInError ?? "")
             }
-            .alert("Signed out on this iPhone", isPresented: $signOutUnconfirmed) {
+            .alert("Signed out on this \(DeviceCopy.modelName)", isPresented: $signOutUnconfirmed) {
                 // Where ChatGPT lists the apps that use the plan.
                 Button("Open ChatGPT settings") { openURL(ChatGPTAccount.manageUsage) }
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("ChatGPT didn’t confirm it ended Spine’s session. To be sure, disconnect Spine for iPhone in ChatGPT’s settings.")
+                Text("ChatGPT didn’t confirm it ended Spine’s session. To be sure, disconnect \(DeviceCopy.appName) in ChatGPT’s settings.")
             }
         }
         .chatGPTWelcome(over: .settings, palette: palette)
@@ -248,7 +248,7 @@ private struct LibrarySyncSection: View {
                 Label("Sync is on", systemImage: "checkmark.icloud")
                     .foregroundStyle(palette.ink)
                 Button("Sync now") { sync.refresh() }.disabled(sync.busy)
-                Button("Disconnect this iPhone", role: .destructive) { confirmDisconnect = true }
+                Button("Disconnect this \(DeviceCopy.modelName)", role: .destructive) { confirmDisconnect = true }
             } else {
                 Text("On your computer, open Spine → Settings → Copy pairing code. Paste it here.")
                     .font(.subheadline)
@@ -266,7 +266,7 @@ private struct LibrarySyncSection: View {
                     .controlSize(.small)
                 }
                 .disabled(sync.busy)
-                Button("Pair this iPhone", action: pair)
+                Button("Pair this \(DeviceCopy.modelName)", action: pair)
                     .disabled(trimmedCode.isEmpty || sync.busy)
             }
             if !sync.status.isEmpty {
@@ -277,11 +277,11 @@ private struct LibrarySyncSection: View {
         } footer: {
             Text("Articles, highlights and your reading position sync automatically and are encrypted before upload. Deleting an article removes it on paired devices.")
         }
-        .alert("Disconnect this iPhone?", isPresented: $confirmDisconnect) {
+        .alert("Disconnect this \(DeviceCopy.modelName)?", isPresented: $confirmDisconnect) {
             Button("Disconnect", role: .destructive) { sync.disconnect() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your articles and highlights will stay on this iPhone. You’ll need the pairing code to sync again.")
+            Text("Your articles and highlights will stay on this \(DeviceCopy.modelName). You’ll need the pairing code to sync again.")
         }
         .onChange(of: sync.connected) { if sync.connected { code = "" } }
     }
