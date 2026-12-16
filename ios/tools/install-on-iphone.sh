@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds Spine and puts it on the iPhone plugged into this Mac.
+# Builds Spine and puts it on the iPhone or iPad plugged into this Mac.
 #
 #   ios/tools/install-on-iphone.sh
 #
@@ -17,7 +17,7 @@
 # Options, as environment variables:
 #   TEAM=ABCDE12345           the team to sign with, if you have more than one
 #   SPINE_ID=com.you.spine    other identifiers, if com.cnxluc.spine is taken
-#   DEVICE=<identifier>       which iPhone, if more than one is connected
+#   DEVICE=<identifier>       which iPhone or iPad, if more than one is connected
 set -euo pipefail
 
 here=${0:A:h}
@@ -57,26 +57,36 @@ fi
 [[ $team == *" "* ]] && fail "Xcode knows several teams ($team). Choose one: TEAM=<one of them> $0"
 say "Signing with team $team"
 
-# The iPhone: the one asked for, or the only one connected.
+# The iPhone or iPad: the one asked for, or the only one connected.
 device=${DEVICE:-}
+device_kind="device"
 if [[ -z $device ]]; then
   xcrun devicectl list devices --json-output "$work/devices.json" >/dev/null 2>&1 || true
-  device=$(python3 - "$work/devices.json" <<'EOF'
+  found=$(python3 - "$work/devices.json" <<'EOF'
 import json, sys
 try:
     devices = json.load(open(sys.argv[1]))['result']['devices']
 except Exception:
     sys.exit()
-phones = [d for d in devices
-          if d.get('hardwareProperties', {}).get('deviceType') == 'iPhone'
+paired = [d for d in devices
+          if d.get('hardwareProperties', {}).get('deviceType') in ('iPhone', 'iPad')
           and d.get('connectionProperties', {}).get('pairingState') == 'paired']
-print(' '.join(d['identifier'] for d in phones))
+if len(paired) == 1:
+    print(f"{paired[0]['identifier']}|{paired[0].get('hardwareProperties', {}).get('deviceType', 'device')}")
+elif len(paired) > 1:
+    print(' '.join(d['identifier'] for d in paired))
 EOF
 )
+  if [[ $found == *"|"* ]]; then
+    device=${found%%|*}
+    device_kind=${found#*|}
+  else
+    device=$found
+  fi
 fi
-[[ -z $device ]] && fail "No paired iPhone found. Plug it in, unlock it, tap Trust, and turn on Developer Mode."
-[[ $device == *" "* ]] && fail "Several iPhones are connected. Choose one: DEVICE=<identifier> $0"
-say "Installing on iPhone $device"
+[[ -z $device ]] && fail "No paired iPhone or iPad found. Plug it in, unlock it, tap Trust, and turn on Developer Mode."
+[[ $device == *" "* ]] && fail "Several devices are connected. Choose one: DEVICE=<identifier> $0"
+say "Installing on $device_kind $device"
 
 say "Building Spine (this takes a minute or two the first time)"
 xcodebuild \
@@ -102,10 +112,10 @@ grep -q "BUILD SUCCEEDED" "$work/build.log" || {
 }
 
 app="$ios/build/device/Build/Products/Release-iphoneos/Spine.app"
-say "Copying Spine to the iPhone"
+say "Copying Spine to the $device_kind"
 xcrun devicectl device install app --device "$device" "$app" >/dev/null
 say "Opening Spine"
 if ! xcrun devicectl device process launch --device "$device" "$spine_id" >/dev/null 2>&1; then
-  print "  If the iPhone says the developer isn't trusted: Settings > General > VPN & Device Management > your Apple Account > Trust, then open Spine."
+  print "  If the $device_kind says the developer isn't trusted: Settings > General > VPN & Device Management > your Apple Account > Trust, then open Spine."
 fi
-print -P "%F{green}✓%f Spine is on your iPhone."
+print -P "%F{green}✓%f Spine is on your $device_kind."

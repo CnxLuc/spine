@@ -50,9 +50,9 @@ final class ChatGPTAccount {
     static let planScope = "chatgpt.tokens.use.direct"
     static let resource = "https://api.openai.com/v1"
     static let dynamicClient = "dynamic_agent_client"
-    /// How the phone shows in the reader's ChatGPT settings, apart from the
+    /// How the device shows in the reader's ChatGPT settings, apart from the
     /// browser extension, which registers as Spine.
-    static let appName = "Spine for iPhone"
+    static var appName: String { DeviceCopy.appName }
     static let manageUsage = URL(string: "https://chatgpt.com/settings/usage")!
 
     /// OpenAI's addresses. Debug builds can point them at a stand-in for tests.

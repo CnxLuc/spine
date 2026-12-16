@@ -8,8 +8,11 @@
 //   node ios/tools/asc.mjs app
 //     Finds Spine's app record.
 //   node ios/tools/asc.mjs device [--udid <UDID> --name <name>]
-//     Registers an iPhone, which Xcode needs before it can sign Spine. With no
-//     --udid it registers the one iPhone paired with this Mac.
+//     Registers an iPhone or iPad, which Xcode needs before it can sign Spine.
+//     With no --udid it registers the one device paired with this Mac.
+//   node ios/tools/asc.mjs clean-certs
+//     Revokes temporary "Created via API" development certificates left behind
+//     by earlier CI archive runs, leaving personal and distribution ones alone.
 //   node ios/tools/asc.mjs testflight --build <build number> [--external] [--submit]
 //     Waits for the build to finish processing, fills in TestFlight's test
 //     information, What to Test and the Beta App Review details, and makes
@@ -58,6 +61,7 @@ const USAGE = `Usage:
   node ios/tools/asc.mjs ids
   node ios/tools/asc.mjs app
   node ios/tools/asc.mjs device [--udid <UDID> --name <name>]
+  node ios/tools/asc.mjs clean-certs
   node ios/tools/asc.mjs testflight --build <build number> [--external] [--submit]
 Add --dry-run to print the requests without sending them.`;
 
@@ -240,23 +244,24 @@ async function ids(api) {
   say(`The API can't register the App Group group.${SPINE_ID}, nor attach it to these bundle IDs. In Certificates, Identifiers & Profiles, register it under Identifiers, App Groups. Then open each bundle ID, choose Configure next to App Groups, and select it.`);
 }
 
-// The iPhone paired with this Mac, from Xcode's devicectl: its UDID and name.
+// The iPhone or iPad paired with this Mac, from Xcode's devicectl: its UDID and name.
 function pairedIPhone() {
   const folder = mkdtempSync(join(tmpdir(), 'spine-devices-'));
   try {
     const file = join(folder, 'devices.json');
     execFileSync('xcrun', ['devicectl', 'list', 'devices', '--json-output', file], { stdio: 'ignore' });
-    const phones = JSON.parse(readFileSync(file, 'utf8')).result.devices
-      .filter((item) => item.hardwareProperties?.deviceType === 'iPhone' && item.hardwareProperties?.udid);
-    if (phones.length !== 1) {
-      throw new Stop(phones.length
-        ? `Several iPhones are paired with this Mac (${phones.map((item) => item.deviceProperties?.name).join(', ')}). Choose one with --udid and --name.`
-        : 'No iPhone is paired with this Mac. Give its UDID with --udid and a name with --name.');
+    const devices = JSON.parse(readFileSync(file, 'utf8')).result.devices
+      .filter((item) => ['iPhone', 'iPad'].includes(item.hardwareProperties?.deviceType) && item.hardwareProperties?.udid);
+    if (devices.length !== 1) {
+      throw new Stop(devices.length
+        ? `Several iPhones or iPads are paired with this Mac (${devices.map((item) => item.deviceProperties?.name).join(', ')}). Choose one with --udid and --name.`
+        : 'No iPhone or iPad is paired with this Mac. Give its UDID with --udid and a name with --name.');
     }
-    return { udid: phones[0].hardwareProperties.udid, name: phones[0].deviceProperties?.name || 'iPhone' };
+    const kind = devices[0].hardwareProperties?.deviceType || 'iPhone';
+    return { udid: devices[0].hardwareProperties.udid, name: devices[0].deviceProperties?.name || kind };
   } catch (error) {
     if (error instanceof Stop) throw error;
-    throw new Stop('This Mac could not list its iPhones with xcrun devicectl. Give the UDID with --udid and a name with --name.');
+    throw new Stop('This Mac could not list its devices with xcrun devicectl. Give the UDID with --udid and a name with --name.');
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -270,6 +275,24 @@ async function device(api, options) {
   if (known) return say(`${known.attributes.name} is registered.`);
   await api.request('POST', '/v1/devices', { data: { type: 'devices', attributes: { name, udid: phone.udid, platform: 'IOS' } } });
   say(`Registered ${name}.`);
+}
+
+// Ephemeral CI archive runs mint a throwaway "Created via API" development
+// certificate before -exportArchive re-signs with the distribution certificate.
+// Revoking only those keeps the team under Apple's development-certificate cap
+// without ever touching personal Mac development or distribution certificates.
+async function cleanCerts(api) {
+  const items = await api.all('/v1/certificates?filter[certificateType]=DEVELOPMENT,IOS_DEVELOPMENT&limit=200');
+  const temporary = items.filter((item) => {
+    const type = item.attributes?.certificateType ?? '';
+    const label = `${item.attributes?.name ?? ''} ${item.attributes?.displayName ?? ''}`;
+    return ['DEVELOPMENT', 'IOS_DEVELOPMENT'].includes(type) && /Created via API/i.test(label);
+  });
+  if (!temporary.length) return say('No temporary API development certificates to revoke.');
+  for (const cert of temporary) {
+    await api.request('DELETE', `/v1/certificates/${cert.id}`);
+    say(`Revoked temporary certificate ${cert.attributes?.displayName || cert.attributes?.name || cert.id}.`);
+  }
 }
 
 async function findApp(api) {
@@ -447,7 +470,7 @@ async function main() {
   });
   const [command, extra] = positionals;
   if (options.help || !command) return say(USAGE);
-  const commands = { ids, app: showApp, device, testflight };
+  const commands = { ids, app: showApp, device, 'clean-certs': cleanCerts, testflight };
   if (!commands[command] || extra) throw new Stop(`There's no command ${positionals.join(' ')}.\n${USAGE}`);
   const dryRun = Boolean(options['dry-run']);
   if (dryRun) say('Dry run: printing the requests, sending none.');

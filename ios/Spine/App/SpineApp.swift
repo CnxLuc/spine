@@ -155,7 +155,12 @@ struct RootView: View {
     @State private var selectedID: String?
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
+    @State private var rootSize: CGSize = .zero
     @AppStorage("onboarded", store: AppGroup.defaults) private var onboarded = false
+
+    private var isPortraitWindow: Bool {
+        rootSize.height > 0 && rootSize.width <= rootSize.height
+    }
 
     var body: some View {
         let palette = settings.palette(scheme)
@@ -187,6 +192,21 @@ struct RootView: View {
         }
         .chatGPTWelcome(over: .app, palette: palette)
         .onOpenURL { url in handle(url) }
+        .onGeometryChange(for: CGSize.self) { proxy in
+            proxy.size
+        } action: { old, next in
+            rootSize = next
+            // Rotating an iPad from landscape split into portrait keeps the open
+            // article unobstructed rather than floating an overlay drawer over it.
+            if horizontalSizeClass == .regular,
+               selectedID != nil,
+               old.width > old.height,
+               old.width > 0,
+               next.height >= next.width,
+               columnVisibility != .detailOnly {
+                columnVisibility = .detailOnly
+            }
+        }
         .onChange(of: horizontalSizeClass, initial: true) { old, next in
             if next == .regular {
                 if selectedID != nil {
@@ -261,8 +281,10 @@ struct RootView: View {
     private func selectFromLibrary(_ id: String) {
         session.markPresentationIfNeeded(for: id)
         if horizontalSizeClass == .regular {
-            if selectedID == id {
-                // Tapping the active piece again collapses the sidebar into the full unfolded canvas.
+            if selectedID == id || isPortraitWindow {
+                // Tapping the active piece again (or choosing any piece from a
+                // portrait overlay drawer) reveals the full reading canvas.
+                if selectedID != id { selectedID = id }
                 withAnimation(.spring(duration: 0.38, bounce: 0.08)) {
                     columnVisibility = .detailOnly
                 }

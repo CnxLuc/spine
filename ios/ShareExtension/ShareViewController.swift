@@ -176,6 +176,7 @@ private struct ShareCard: View {
             }
             .padding(.horizontal, 30)
             .padding(.bottom, 20)
+            .frame(maxWidth: 420)
             .opacity(model.closing ? 0 : 1)
             .animation(.spring(duration: 0.45, bounce: 0.35), value: stateKey)
         }

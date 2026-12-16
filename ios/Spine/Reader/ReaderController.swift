@@ -135,6 +135,7 @@ final class ReaderController: NSObject {
     var image: ImageItem?
     var footnote: Footnote?
     var regroup: RegroupChoice?
+    var requestedPanel: String?
     var link: URL?
 
     @ObservationIgnored private var readyWaiters: [CheckedContinuation<Void, Never>] = []
@@ -279,6 +280,7 @@ final class ReaderController: NSObject {
         chromeHidden = false
         footnote = nil
         regroup = nil
+        requestedPanel = nil
         image = nil
         link = nil
         toastTask?.cancel()
@@ -529,6 +531,10 @@ final class ReaderController: NSObject {
             Haptics.tap("light")
         case "tap":
             setChrome(hidden: !chromeHidden)
+        case "panel":
+            if let name = body["panel"] as? String { requestedPanel = name }
+        case "escape":
+            requestedPanel = "escape"
         case "next":
             Haptics.tap("light")
             onNext?()

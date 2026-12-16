@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Checks a built Spine for what App Store Connect needs before it is uploaded:
 # the reader, a privacy manifest in the app and in its share extension, iPhone
-# only, and the same version and build number in both.
+# and iPad support with all four iPad orientations, and the same version and
+# build number in both.
 #
 #   ios/tools/check-app.sh <Spine.xcarchive or Spine.app> [build number]
 #
@@ -32,7 +33,12 @@ for bundle in $app $share; do
   elif ! plutil -convert json -o - "$manifest" 2>/dev/null | grep -q '"NSPrivacyAccessedAPICategoryUserDefaults"'; then
     problem "${bundle:t}'s PrivacyInfo.xcprivacy doesn't declare why it uses UserDefaults (ITMS-91053)"
   fi
-  [[ $(family $bundle) == "[1]" ]] || problem "${bundle:t} is built for device families $(family $bundle), not iPhone only (ITMS-90474)"
+  [[ $(family $bundle) == "[1,2]" ]] || problem "${bundle:t} is built for device families $(family $bundle), not iPhone and iPad [1,2]"
+done
+
+ipad_orientations=$(plutil -extract 'UISupportedInterfaceOrientations~ipad' json -o - "$app/Info.plist" 2>/dev/null || true)
+for orientation in UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight; do
+  [[ $ipad_orientations == *\"$orientation\"* ]] || problem "Spine.app is missing $orientation in UISupportedInterfaceOrientations~ipad (ITMS-90474)"
 done
 
 [[ $(value $app ITSAppUsesNonExemptEncryption) == false ]] || problem "Spine.app doesn't say it uses no non-exempt encryption, so TestFlight would hold each build for export compliance"
@@ -47,4 +53,4 @@ if (( problems )); then
   print -u2 "$problems problem(s) in $target"
   exit 1
 fi
-print "✓ Spine $version ($build) has its reader, both privacy manifests and is iPhone only"
+print "✓ Spine $version ($build) has its reader, both privacy manifests and supports iPhone and iPad"

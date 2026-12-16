@@ -1,4 +1,15 @@
 import SwiftUI
+import UIKit
+
+/// Device-appropriate nouns so iPad screens say "this iPad" and "Landscape layout"
+/// while iPhone and iPhone Duo keep their exact existing strings.
+enum DeviceCopy {
+    static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    static var modelName: String { isPad ? "iPad" : "iPhone" }
+    static var noun: String { isPad ? "iPad" : "phone" }
+    static var appName: String { isPad ? "Spine for iPad" : "Spine for iPhone" }
+    static var wideLayoutTitle: String { isPad ? "Landscape layout" : "Unfolded layout" }
+}
 
 /// Which physical surface Spine is currently drawn on, derived strictly from
 /// view-local geometry and size classes (never `userInterfaceIdiom`, since
@@ -73,9 +84,10 @@ struct ReaderWebLayout: Equatable, Sendable {
     }
 }
 
-/// Pure, view-local geometry for iPhone and iPhone Duo. Computed solely from
-/// container dimensions, view-local safe areas, and trait size classes so every
-/// fold, unfold, rotation and Split View resize behaves deterministically.
+/// Pure, view-local geometry for iPhone, iPhone Duo, and iPad. Computed solely
+/// from container dimensions, view-local safe areas, and trait size classes so
+/// every fold, unfold, rotation, Split View, Slide Over, and Stage Manager
+/// resize behaves deterministically.
 struct DuoGeometry: Equatable {
     let size: CGSize
     let safeArea: EdgeInsets
@@ -111,9 +123,17 @@ struct DuoGeometry: Equatable {
         isBookCanvas ? size.width / 2 : 0
     }
 
-    /// The center gutter reserved across the ~40 pt physical fold band (30 pt per page edge).
+    /// The center gutter reserved between facing pages in Book Spread mode:
+    /// 60 pt across the ~40 pt physical fold on iPhone Duo, scaling up on wider
+    /// iPad canvases so each facing page keeps a calm book measure with generous,
+    /// symmetric outer and inner margins (`pad == gap / 2`).
     var hingeGap: CGFloat {
-        isBookCanvas ? 60 : 0
+        guard isBookCanvas else { return 0 }
+        guard size.width >= 1020 else { return 60 }
+        let half = size.width / 2
+        let targetColumn = min(532, 420 + (half - 475.5) * 0.52)
+        let raw = max(60, Int((half - targetColumn).rounded()))
+        return CGFloat(raw.isMultiple(of: 2) ? raw : raw + 1)
     }
 
     var canvas: DuoCanvas {
@@ -148,24 +168,35 @@ struct DuoGeometry: Equatable {
         return preferred
     }
 
-    /// Width of the left page / companion pane up to the vertical hinge.
+    /// Width of a single facing page up to the center spine.
     var halfWidth: CGFloat {
         floor(size.width / 2)
     }
 
-    /// Max width for the right-thumb `LensBar` so it stays cleanly clear of the hinge gap.
+    /// Width of the left Companion Split pane: exact half-screen up to the
+    /// physical fold on iPhone Duo, and a poised editorial sidebar on wider iPads.
+    var companionWidth: CGFloat {
+        size.width >= 1020 ? min(420, floor(size.width * 0.34)) : halfWidth
+    }
+
+    /// Available width on each side of the center gutter for bottom chrome.
+    private var halfChromeClearance: CGFloat {
+        floor(hingeX - hingeGap / 2) - 22
+    }
+
+    /// Max width for the right-thumb `LensBar` so it stays cleanly clear of the center gutter.
     var paneMaxChromeWidth: CGFloat {
-        isBookCanvas ? max(240, min(400, halfWidth - 52)) : 420
+        isBookCanvas ? max(240, min(400, halfChromeClearance)) : 420
     }
 
-    /// Max width for the left-thumb Spine Utility Pill on the unfolded book canvas.
+    /// Max width for the left-thumb Spine Utility Pill on the book canvas.
     var utilityPillMaxWidth: CGFloat {
-        isBookCanvas ? max(200, min(340, halfWidth - 52)) : 0
+        isBookCanvas ? max(200, min(340, halfChromeClearance)) : 0
     }
 
-    /// Max width for `ReaderStatus` so status cards never straddle the center hinge.
+    /// Max width for `ReaderStatus` so status cards never straddle the center spine.
     var statusCardMaxWidth: CGFloat {
-        isBookCanvas ? max(260, min(410, halfWidth - 52)) : 440
+        isBookCanvas ? max(260, min(410, halfChromeClearance)) : 440
     }
 
     /// Compact `LensBar` segment height on short viewports (outer 678 pt, book 669 pt).

@@ -317,7 +317,7 @@ body.spine[data-canvas='split-pane'] .doc-title {
 }
 
 /* Wider screens keep the column in the middle with room around it, including
-   iPhone Duo upright portrait (669pt). */
+   iPad and iPhone Duo upright portrait (669pt+). */
 @media (min-width: 640px) {
   body.spine:not([data-canvas='outer']):not([data-canvas='split-pane']) {
     --gutter: 40px;
@@ -327,6 +327,22 @@ body.spine[data-canvas='split-pane'] .doc-title {
   }
   body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc-title {
     font-size: min(2.45em, calc(var(--canvas-w, 100vw) * 0.12));
+  }
+}
+
+/* Tablet-width continuous scroll (iPad portrait & landscape): calm unhyphenated
+   measure, rounded wide photography, and two-up list cards. */
+@media (min-width: 720px) {
+  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc-body p,
+  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc-body li {
+    -webkit-hyphens: manual;
+    hyphens: manual;
+  }
+  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc figure.wide img {
+    border-radius: 12px;
+  }
+  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc .carousel-card {
+    flex-basis: min(340px, calc(100% - 2 * var(--gutter) - 28px));
   }
 }
 

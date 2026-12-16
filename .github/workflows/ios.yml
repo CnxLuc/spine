@@ -278,6 +278,11 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           security find-identity -v -p codesigning "$keychain"
+      - name: Clear temporary API development certificates
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: node ios/tools/asc.mjs clean-certs
       - name: Archive Spine for the App Store
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -340,7 +345,13 @@ jobs:
         run: node ios/tools/asc.mjs testflight --build "$BUILD" ${{ inputs.friends && '--external --submit' || '' }}
       - name: Forget the API key and the certificate
         if: always()
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
+          if [ -n "${ASC_KEY_PATH:-}" ] && [ -f "$ASC_KEY_PATH" ]; then
+            node ios/tools/asc.mjs clean-certs || true
+          fi
           rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/dist.p12"
           security delete-keychain "$RUNNER_TEMP/spine.keychain-db" 2>/dev/null || true
       - uses: actions/upload-artifact@v4

@@ -87,7 +87,7 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Point(icon: "doc.text", text: "Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.",
                           link: ("Privacy policy", Self.privacy))
-                    Point(icon: "lock", text: "Your sign-in stays in this phone’s Keychain and only ever goes to OpenAI.")
+                    Point(icon: "lock", text: "Your sign-in stays in this \(DeviceCopy.noun)’s Keychain and only ever goes to OpenAI.")
                     Point(icon: "gauge.with.dots.needle.33percent", text: "Reading counts toward your plan’s usage limits, like any other use.")
                 }
                 Spacer(minLength: 24)
@@ -186,8 +186,10 @@ private struct OnboardingPage<Content: View, Actions: View>: View {
         GeometryReader { proxy in
             let totalHeight = proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
             let compactHeight = totalHeight > 0 && totalHeight < 720
+            let tallTopInset: CGFloat = totalHeight >= 960 ? min(96, (totalHeight - 820) * 0.28) : 0
             ScrollView {
                 content(compactHeight)
+                    .padding(.top, tallTopInset)
                     .frame(maxWidth: 520, alignment: .leading)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: proxy.size.height, alignment: .top)

@@ -134,7 +134,12 @@ struct ReaderView: View {
             HStack(spacing: 0) {
                 if companionOpen, let activePanel = panel {
                     companionPane(activePanel, geometry: geometry)
-                        .frame(width: geometry.halfWidth)
+                        .frame(width: geometry.companionWidth)
+                        .overlay(alignment: .trailing) {
+                            SpineCreaseOverlay(showDivider: true)
+                                .offset(x: 14)
+                        }
+                        .zIndex(1)
                         .transition(.move(edge: .leading).combined(with: .opacity))
                 }
                 ZStack {
@@ -166,12 +171,6 @@ struct ReaderView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .top) { topShade(proxy, geometry: geometry) }
                 .overlay(alignment: .bottom) { bottomShade(proxy, geometry: geometry) }
-            }
-            .overlay(alignment: .center) {
-                if companionOpen {
-                    SpineCreaseOverlay(showDivider: true)
-                        .transition(.opacity)
-                }
             }
             .overlay(alignment: .bottom) {
                 // On compact screens the appearance sheet leaves the page live behind it
@@ -239,6 +238,24 @@ struct ReaderView: View {
             if !latestGeometry.isBookCanvas || isSidebarVisible { showingAppearance = false }
             withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = .regroup(choice) }
             controller.regroup = nil
+        }
+        .onChange(of: controller.requestedPanel) { _, requested in
+            guard let requested else { return }
+            controller.requestedPanel = nil
+            switch requested {
+            case "contents":
+                togglePanel(.contents)
+            case "notes":
+                togglePanel(.notes)
+            case "escape":
+                if showingAppearance {
+                    showingAppearance = false
+                } else if panel != nil {
+                    withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = nil }
+                }
+            default:
+                break
+            }
         }
         .onChange(of: settings.appearanceKey(scheme)) {
             controller.send("appearance", settings.appearance(scheme))
@@ -431,8 +448,9 @@ struct ReaderView: View {
                 // whole: "Noahpinion · 1 min left" for a piece already begun.
                 let line = [next.source, next.readingTime].compactMap { $0 }.joined(separator: " · ")
                 controller.send("upNext", ["title": next.title, "source": line])
-                controller.onNext = { [weak controller] in
-                    library.savePosition(record.id, n: nil, ratio: 1, preview: controller?.shownPreview)
+                let activeController = session.controller
+                controller.onNext = { [weak activeController] in
+                    library.savePosition(record.id, n: nil, ratio: 1, preview: activeController?.shownPreview)
                     openArticle(next.id)
                 }
             }
@@ -470,6 +488,7 @@ struct ReaderView: View {
                 }
                 .accessibilityLabel("Settings")
                 .help("Settings")
+                .keyboardShortcut(",", modifiers: .command)
             }
         }
         ToolbarItem(placement: .principal) {
@@ -669,31 +688,32 @@ struct ReaderView: View {
         let bottomPadding: CGFloat = proxy.safeAreaInsets.bottom > 0 ? 8 : 12
         if geometry.isBookCanvas && !isSidebarVisible {
             if companionOpen {
-                // Companion Split open: keep bottom chrome cleanly clear of the vertical hinge
-                // inside the right article pane (24 pt leading hinge margin, 16 pt outer margin).
-                let rightWidth = max(0, proxy.size.width - geometry.halfWidth)
-                let dockMax = min(400, max(240, rightWidth - 40))
+                // Companion Split open: keep bottom chrome cleanly aligned with the
+                // right article pane (hinge-cleared on Duo, centered under prose on iPad).
+                let rightWidth = max(0, proxy.size.width - geometry.companionWidth)
+                let centerInPane = rightWidth > 540
+                let dockMax = min(centerInPane ? 420 : 400, max(240, rightWidth - 40))
                 HStack(spacing: 0) {
                     Spacer(minLength: 0)
                     VStack(spacing: 10) {
                         toastOverlay
                             .frame(maxWidth: dockMax)
                         chromeDock(
-                            compactHeight: true,
+                            compactHeight: geometry.isCompactHeight,
                             lensMaxWidth: dockMax,
-                            statusMaxWidth: dockMax,
+                            statusMaxWidth: min(440, max(240, rightWidth - 40)),
                             horizontalPadding: 0
                         )
                     }
-                    .padding(.leading, 24)
-                    .padding(.trailing, 16)
+                    .padding(.leading, centerInPane ? 20 : 24)
+                    .padding(.trailing, centerInPane ? 20 : 16)
                     .frame(width: rightWidth)
                 }
                 .padding(.bottom, bottomPadding)
                 .animation(.spring(duration: 0.4, bounce: 0.12), value: controller.ai)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             } else {
-                // Full unfolded Book Canvas: hinge-cleared two-thumb layout.
+                // Full Book Canvas: hinge/gutter-cleared two-thumb layout.
                 // Bottom-left holds the Spine Utility Pill; bottom-right holds Toast + Status + LensBar.
                 let statusInfo = utilityStatus
                 ZStack(alignment: .bottom) {
@@ -703,6 +723,7 @@ struct ReaderView: View {
                                 status: statusInfo.shown,
                                 spokenStatus: statusInfo.spoken,
                                 layoutMode: settings.duoLayout,
+                                compactHeight: geometry.isCompactHeight,
                                 onOpenContents: { togglePanel(.contents) },
                                 onToggleLayout: { toggleDuoLayout() }
                             )
@@ -731,7 +752,7 @@ struct ReaderView: View {
                                     LensBar(
                                         lens: controller.lens,
                                         info: controller.lenses,
-                                        compactHeight: true,
+                                        compactHeight: geometry.isCompactHeight,
                                         onSelect: { lens in controller.setLens(lens) },
                                         onUnavailable: { _ in togglePanel(.notes) },
                                         onXray: { on in controller.send("xray", ["on": on]) }
@@ -1076,7 +1097,7 @@ struct ReaderView: View {
                 await UIApplication.shared.open(url)
             } else {
                 UIPasteboard.general.string = note
-                controller.showToast(Toast(message: "Obsidian isn’t on this phone. The note is copied instead."))
+                controller.showToast(Toast(message: "Obsidian isn’t on this \(DeviceCopy.noun). The note is copied instead."))
             }
         }
     }
@@ -1088,11 +1109,14 @@ private struct SpineUtilityPill: View {
     let status: String
     let spokenStatus: String
     let layoutMode: DuoReadingMode
+    var compactHeight = true
     let onOpenContents: () -> Void
     let onToggleLayout: () -> Void
 
     @Environment(\.palette) private var palette
     @Environment(\.coveredBySheet) private var coveredBySheet
+
+    private var height: CGFloat { compactHeight ? 40 : 46 }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -1110,7 +1134,7 @@ private struct SpineUtilityPill: View {
                 }
                 .padding(.leading, 14)
                 .padding(.trailing, 12)
-                .frame(height: 40)
+                .frame(height: height)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
@@ -1129,7 +1153,7 @@ private struct SpineUtilityPill: View {
                 Image(systemName: layoutMode.symbol)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(layoutMode == .book ? palette.accent : palette.ink2)
-                    .frame(width: 44, height: 40)
+                    .frame(width: compactHeight ? 44 : 48, height: height)
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())

@@ -48,7 +48,7 @@ function section(title) {
 /** A small App Store Connect, in memory: the part of it Spine's tool uses. */
 async function fakeAppStoreConnect(t, options = {}) {
   const db = {
-    bundleIds: [], capabilities: [], devices: [], apps: [], builds: [], betaAppLocalizations: [], betaAppReviewDetails: [],
+    bundleIds: [], capabilities: [], certificates: [], devices: [], apps: [], builds: [], betaAppLocalizations: [], betaAppReviewDetails: [],
     betaBuildLocalizations: [], betaGroups: [], groupBuilds: {}, submissions: [],
   };
   // arrives: looks at the build list before the build shows up; processes: looks while it processes.
@@ -132,6 +132,16 @@ async function fakeAppStoreConnect(t, options = {}) {
       const capability = { type: 'bundleIdCapabilities', id: id('C'), attributes: body.data.attributes, bundleId: body.data.relationships.bundleId.data.id };
       db.capabilities.push(capability);
       return created(capability);
+    }],
+    ['GET', /^\/v1\/certificates$/, (url) => {
+      const types = (url.searchParams.get('filter[certificateType]') ?? '').split(',').filter(Boolean);
+      return page(url, db.certificates.filter((c) => !types.length || types.includes(c.attributes.certificateType)));
+    }],
+    ['DELETE', /^\/v1\/certificates\/([^/]+)$/, (url, body, [key]) => {
+      const index = db.certificates.findIndex((c) => c.id === key);
+      if (index < 0) return refusal(404, 'No such certificate.');
+      db.certificates.splice(index, 1);
+      return { status: 204 };
     }],
     ['GET', /^\/v1\/devices$/, (url) => page(url, db.devices.filter((d) => d.attributes.udid === url.searchParams.get('filter[udid]')))],
     ['POST', /^\/v1\/devices$/, (url, body) => {
@@ -314,6 +324,24 @@ test('device registers an iPhone once', async (t) => {
   assert.equal(again.code, 0, again.stderr);
   assert.match(again.stdout, /Luc's iPhone is registered/);
   assert.equal(fake.db.devices.length, 1);
+});
+
+test('clean-certs revokes only temporary Created via API development certificates', async (t) => {
+  const fake = await fakeAppStoreConnect(t);
+  fake.db.certificates.push(
+    { type: 'certificates', id: 'CERT_MAC', attributes: { name: 'Apple Development: luc.de.leyritz@gmail.com (26Z9845QVS)', displayName: 'luc.de.leyritz@gmail.com', certificateType: 'DEVELOPMENT' } },
+    { type: 'certificates', id: 'CERT_API_1', attributes: { name: 'Apple Development: Created via API (C2Q54BZHAT)', displayName: 'Created via API (C2Q54BZHAT)', certificateType: 'DEVELOPMENT' } },
+    { type: 'certificates', id: 'CERT_API_2', attributes: { name: 'iOS Development: Created via API', displayName: 'Created via API', certificateType: 'IOS_DEVELOPMENT' } },
+    { type: 'certificates', id: 'CERT_DIST', attributes: { name: 'Apple Distribution: Created via API', displayName: 'Created via API', certificateType: 'DISTRIBUTION' } },
+  );
+  const first = await run(['clean-certs'], fake);
+  assert.equal(first.code, 0, first.stderr);
+  assert.match(first.stdout, /Revoked temporary certificate Created via API \(C2Q54BZHAT\)\./);
+  assert.match(first.stdout, /Revoked temporary certificate Created via API\./);
+  assert.deepEqual(fake.db.certificates.map((c) => c.id), ['CERT_MAC', 'CERT_DIST']);
+  const second = await run(['clean-certs'], fake);
+  assert.equal(second.code, 0, second.stderr);
+  assert.match(second.stdout, /No temporary API development certificates to revoke\./);
 });
 
 test('app finds the record, or says it must be made on the website', async (t) => {
@@ -568,6 +596,7 @@ test('every request matches Apple\'s OpenAPI spec', { skip: !process.env.ASC_SPE
     App: ['name', 'bundleId', 'sku', 'primaryLocale'],
     BundleId: ['identifier', 'seedId'],
     BundleIdCapability: ['capabilityType'],
+    Certificate: ['name', 'displayName', 'certificateType'],
     Build: ['version', 'processingState'],
     BetaAppLocalization: ['locale'],
     BetaBuildLocalization: ['locale'],
@@ -581,5 +610,5 @@ test('every request matches Apple\'s OpenAPI spec', { skip: !process.env.ASC_SPE
   }
   assert.deepEqual(problems, []);
   console.log(`Checked ${sent.length} requests, ${operations.size} operations: ${[...operations].sort().join(', ')}`);
-  assert.equal(operations.size, 24, 'every operation the tool uses was exercised');
+  assert.equal(operations.size, 26, 'every operation the tool uses was exercised');
 });

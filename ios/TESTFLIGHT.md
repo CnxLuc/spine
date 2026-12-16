@@ -18,7 +18,7 @@ Your friends will install Spine from a TestFlight public link and read on their 
 
 The agent stores these as GitHub secrets, never in the repository. It also makes an Apple Distribution certificate, keeps its key in `~/.appstoreconnect/distribution` on your Mac, and stores it as the secrets `DIST_CERT_P12` and `DIST_CERT_PASSWORD`. Xcode's own cloud signing can't be used: it writes the é in your team's name, Luc Chéneaux de Leyritz, in a form App Store Connect refuses. Then it runs the TestFlight job. The job uploads Spine, fills in TestFlight and sends the first build to Beta App Review. Once Apple approves the build, the agent makes sure the public link is on and gives it to you to share. To get every build straight away, without review, add yourself to the Spine team group in TestFlight.
 
-Friends need an iPhone with iOS 26 or later and Apple's TestFlight app. Each build works for 90 days.
+Friends need an iPhone or iPad with iOS 26 or iPadOS 26 or later and Apple's TestFlight app. Each build works for 90 days.
 
 ## Part 2: what reviewers and testers read
 
@@ -41,7 +41,7 @@ Skim, Supercut and Outline need notes that ChatGPT writes once for each article,
 
 Select a passage and choose a colour. Tap the highlight to change it or remove it. If you use the browser extension, pair it under Settings → Library sync, then check that your article, highlights and reading position follow you between devices.
 
-Open the sample essay and try each lens in the lens bar. On iPhone Duo, unfold the phone to read as a two-page book spread, open Contents or Reading notes across the fold, and fold it closed again to check that your place stays put. Then share a long article to Spine from Safari and read it. If you have ChatGPT Plus or Pro, sign in with ChatGPT and open a new article to see its notes arrive. Tell us what feels slow, confusing or broken: take a screenshot in Spine, then choose Share Beta Feedback.
+Open the sample essay and try each lens in the lens bar. On iPad in landscape or unfolded iPhone Duo, read as a two-page book spread or continuous scroll, open Contents or Reading notes beside the page, and rotate or resize to check that your place stays put. Then share a long article to Spine from Safari and read it. If you have ChatGPT Plus or Pro, sign in with ChatGPT and open a new article to see its notes arrive. Tell us what feels slow, confusing or broken: take a screenshot in Spine, then choose Share Beta Feedback.
 
 ### Review Notes
 
