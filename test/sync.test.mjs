@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
 import { startShareServer } from './share-server.mjs';
+import { blobSyncStore, syncRequest } from '../share/lib/sync.js';
 import { connect, createCode } from '../src/shared/sync-transport.js';
 import { syncLibrary } from '../src/shared/library-sync.js';
 
@@ -150,4 +153,75 @@ test('an oversized article does not stop another piece syncing', async t => {
   } };
   await assert.rejects(syncLibrary(rejecting, local), { status: 413 });
   assert.deepEqual(Object.keys((await remote.read()).value.items), [url]);
+});
+
+test('blob sync store handles CDN-weakened ETags and keeps strong ifMatch checks', async t => {
+  class PreconditionFailedError extends Error {}
+  async function startBlobSync({ alwaysWeak = false } = {}) {
+    const blobs = new Map();
+    const getOptions = [];
+    const store = blobSyncStore({
+      BlobPreconditionFailedError: PreconditionFailedError,
+      async get(path, options) {
+        getOptions.push(options);
+        const found = blobs.get(path);
+        if (!found) return null;
+        const weak = alwaysWeak || options?.headers?.['accept-encoding'] !== 'identity';
+        return {
+          statusCode: 200,
+          blob: { etag: weak ? 'W/' + found.etag : found.etag },
+          stream: new Response(found.data).body,
+        };
+      },
+      async put(path, data, options) {
+        if (!options.allowOverwrite && blobs.has(path)) {
+          throw new Error('Vercel Blob: This blob already exists');
+        }
+        if (options.ifMatch !== undefined) {
+          if (options.ifMatch.startsWith('W/') || blobs.get(path)?.etag !== options.ifMatch) {
+            throw new PreconditionFailedError('Precondition failed: ETag mismatch.');
+          }
+        }
+        const etag = '"' + createHash('md5').update(data).digest('hex') + '"';
+        blobs.set(path, { data, etag });
+        return { etag };
+      },
+      async del(path) { blobs.delete(path); },
+    });
+    const key = 'a-test-key-long-enough';
+    const server = createServer(async (incoming, outgoing) => {
+      const chunks = [];
+      for await (const chunk of incoming) chunks.push(chunk);
+      const headers = Object.fromEntries(
+        ['authorization', 'content-type', 'content-length'].flatMap(name => (incoming.headers[name] ? [[name, incoming.headers[name]]] : [])),
+      );
+      const request = new Request(new URL(incoming.url, `http://${incoming.headers.host}`), {
+        method: incoming.method,
+        headers,
+        body: ['GET', 'HEAD'].includes(incoming.method) ? undefined : Buffer.concat(chunks),
+      });
+      const response = await syncRequest(request, { key, store });
+      outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+      outgoing.end(Buffer.from(await response.arrayBuffer()));
+    });
+    await new Promise(done => server.listen(0, '127.0.0.1', done));
+    t.after(() => new Promise(done => server.close(done)));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const code = await createCode(origin, key);
+    return { remote: await connect(origin, code), getOptions };
+  }
+
+  for (const alwaysWeak of [false, true]) {
+    const { remote, getOptions } = await startBlobSync({ alwaysWeak });
+    const a = device(article);
+    await syncLibrary(remote, a);
+    const firstVersion = (await remote.read()).version;
+    a.row.position = { ratio: 0.65, at: 222, n: 14 };
+    await syncLibrary(remote, a);
+    assert.ok(firstVersion && !firstVersion.startsWith('W/'));
+    assert.equal((await remote.read()).value.items[url].position.n, 14);
+    assert.ok(getOptions.every(o => o?.headers?.['accept-encoding'] === 'identity'));
+    await assert.rejects(remote.write('index', { v: 1, items: {} }, firstVersion), { status: 409 });
+    await assert.rejects(remote.write('index', { v: 1, items: {} }, null), { status: 409 });
+  }
 });

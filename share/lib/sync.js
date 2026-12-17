@@ -17,6 +17,36 @@ const validID = /^[A-Za-z0-9_-]{43}$/;
 const fileID = /^[0-9a-f]{32}$/;
 const limit = 4 * 1024 * 1024;
 
+export function blobSyncStore({ get, put, del, BlobPreconditionFailedError }) {
+  return {
+    async read(path) {
+      // Encrypted base64url blobs do not benefit from CDN compression, which
+      // weakens the ETag to W/"..." and breaks strong If-Match checks.
+      const result = await get(path, {
+        access: 'private', useCache: false, headers: { 'accept-encoding': 'identity' },
+      });
+      if (!result || result.statusCode !== 200) return null;
+      return {
+        version: result.blob.etag.replace(/^W\//, ''),
+        data: await new Response(result.stream).text(),
+      };
+    },
+    async write(path, data, version) {
+      try {
+        await put(path, data, {
+          access: 'private', addRandomSuffix: false, allowOverwrite: version !== null,
+          ...(version === null ? {} : { ifMatch: version }),
+        });
+        return true;
+      } catch (error) {
+        if (error instanceof BlobPreconditionFailedError || (version === null && /already exists/i.test(error.message))) return false;
+        throw error;
+      }
+    },
+    remove: path => del(path),
+  };
+}
+
 export async function syncRequest(request, { key, setupKey, store }) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   const query = new URL(request.url).searchParams;
