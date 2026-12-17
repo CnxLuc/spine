@@ -14,6 +14,7 @@ import { Cards, Regroup } from '../../src/content/lists.js';
 import { minutes, squash } from '../../src/content/text.js';
 import * as exporter from '../../src/content/exporter.js';
 import { Analysis } from './analysis.js';
+import { BookTurn } from './book-turn.js';
 import * as native from './native.js';
 
 export const LENSES = ['read', 'skim', 'supercut', 'outline'];
@@ -162,7 +163,10 @@ export class MobileReader {
     this.spreadGap = 60;
     this.spreadPad = 30;
     this.spreadCol = 415.5;
+    this.internalScrollTarget = null;
+    this.internalScrollUntil = 0;
     this.reset();
+    this.bookTurn = new BookTurn(this);
     this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
     window.addEventListener('scroll', () => this.onScroll(), { passive: true });
     this.scroller.addEventListener('scroll', () => this.onSpreadScroll(), { passive: true });
@@ -284,10 +288,13 @@ export class MobileReader {
     this.outline = new TouchOutline(article, this);
     this.setLens(this.settings.lens, { anchor: false, remember: false });
     if (this.isSpread()) {
-      this.scroller.scrollLeft = 0;
+      this.setScrollerLeftInstant(0);
       this.updateSpreadMetrics();
+      this.bookTurn.observeArticle(article.root);
+      this.bookTurn.markDirty();
     } else {
       this.removeSpreadRail();
+      this.bookTurn.clear();
       this.emitSpread();
     }
     this.updateDock();
@@ -313,6 +320,7 @@ export class MobileReader {
 
   close() {
     if (!this.article) return;
+    this.bookTurn.cancel({ snap: true });
     this.savePositionNow();
     this.highlighter.stop();
     this.highlighter = null;
@@ -341,6 +349,7 @@ export class MobileReader {
       native.post('reflow', { active: false });
     }
     this.root.classList.remove('has-keys', 'fades', 'skimming', 'emphasis', 'live', 'shown');
+    this.bookTurn.clear();
     this.scroller.scrollLeft = 0;
     this.scroller.replaceChildren();
     this.spreadRail = null;
@@ -461,6 +470,8 @@ export class MobileReader {
       nextMode === 'spread' && (nextHingeGap !== prevHingeGap || nextTop !== prevTop || nextBottom !== prevBottom);
     const geometryChanged = modeChanged || widthChanged || nextCanvas !== prevCanvas || spreadDimsChanged;
 
+    if (this.bookTurn.active) this.bookTurn.cancel({ snap: true });
+
     // Capture the exact reading anchor BEFORE changing layout DOM/CSS.
     const place = this.article && geometryChanged ? this.placeForReflow() : null;
     const needsReflowSignal = Boolean(this.article && (modeChanged || widthChanged));
@@ -497,7 +508,10 @@ export class MobileReader {
       this.updateWideImages(this.article);
       if (nextMode === 'spread') {
         this.updateSpreadMetrics();
+        this.bookTurn.observeArticle(this.article.root);
+        this.bookTurn.markDirty();
       } else {
+        this.bookTurn.clear();
         this.emitSpread();
       }
       this.outline?.place();
@@ -526,6 +540,7 @@ export class MobileReader {
     this.lastWidth = newWidth;
     this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
     if (!this.article) return;
+    if (this.bookTurn.active) this.bookTurn.cancel({ snap: true });
 
     if (widthChanged) {
       const place = this.placeForReflow();
@@ -648,12 +663,14 @@ export class MobileReader {
     this.spreadCol = colW;
 
     this.root.style.setProperty('--spread-w', `${usableW}px`);
+    this.root.style.setProperty('--spread-half', `${usableW / 2}px`);
     this.root.style.setProperty('--spread-h', `${spreadH}px`);
     this.root.style.setProperty('--spread-gap', `${gap}px`);
     this.root.style.setProperty('--spread-pad', `${pad}px`);
     this.root.style.setProperty('--spread-col', `${colW}px`);
     this.root.style.setProperty('--spread-top', `${spreadTop}px`);
     this.root.style.setProperty('--spread-bottom', `${spreadBottom}px`);
+    this.bookTurn?.syncHostAttrs();
 
     if (!this.article) {
       this.totalPages = 1;
@@ -696,6 +713,7 @@ export class MobileReader {
     this.syncSpreadRail(this.spreads);
     this.spread = Math.max(0, Math.min(this.spreads - 1, Math.round(this.scroller.scrollLeft / usableW)));
     this.emitSpread();
+    this.bookTurn?.markDirty();
   }
 
   syncSpreadRail(count) {
@@ -764,27 +782,15 @@ export class MobileReader {
     return Math.max(0, Math.min(this.spreads - 1, Math.floor(this.colOfRect(rect) / 2)));
   }
 
-  goToSpread(index, { smooth = false, user = false, haptic = false } = {}) {
-    if (!this.isSpread() || !this.article) return false;
-    cancelAnimationFrame(this.appearanceFrame);
-    this.appearanceFrame = 0;
-    this.settling?.disconnect();
-    this.settlingAnchor = null;
-    clearTimeout(this.turnFallbackTimer);
+  setScrollerLeftInstant(left) {
+    const target = Math.max(0, left);
+    this.internalScrollTarget = target;
+    this.internalScrollUntil = performance.now() + 140;
+    this.scroller.scrollTo({ left: target, top: 0, behavior: 'instant' });
+  }
 
-    const clamped = Math.max(0, Math.min(this.spreads - 1, Math.round(index)));
+  commitSpreadState(clamped, { user = false, haptic = false, deferAnchor = false } = {}) {
     const changed = clamped !== this.spread;
-    const targetLeft = clamped * this.spreadWidth;
-    const isSmooth = Boolean(smooth && !reduceMotion.matches && Math.abs(this.scroller.scrollLeft - targetLeft) > 2);
-
-    if (isSmooth) {
-      this.turningTo = clamped;
-      this.turningUntil = performance.now() + 650;
-    } else {
-      this.turningTo = null;
-      this.turningUntil = 0;
-    }
-
     if (user) {
       this.placed = false;
       this.moves++;
@@ -793,42 +799,67 @@ export class MobileReader {
       this.quiet();
     }
     this.spread = clamped;
-    this.scroller.scrollTo({
-      left: targetLeft,
-      top: 0,
-      behavior: isSmooth ? 'smooth' : 'instant',
-    });
     this.emitSpread();
-    this.onFrame();
-    if (user) {
-      this.updateSection();
-      if (isSmooth) {
-        this.turnFallbackTimer = setTimeout(() => {
-          if (this.turningTo === clamped) {
-            this.turningTo = null;
-            this.turningUntil = 0;
-            this.recordLiveAnchor();
-          }
-        }, 680);
-      } else {
-        this.recordLiveAnchor();
-      }
-      this.savePositionSoon();
-      if (haptic && changed) {
-        this.lastHapticSpread = clamped;
-        native.post('haptic', { style: 'soft' });
-      }
+    this.onFrame({ recordAnchor: !deferAnchor });
+    if (user && haptic && changed) {
+      this.lastHapticSpread = clamped;
+      native.post('haptic', { style: 'soft' });
     }
     return changed;
   }
 
+  finalizeSpreadTurn() {
+    if (!this.isSpread() || !this.article) return;
+    this.updateSection();
+    this.recordLiveAnchor();
+    this.savePositionSoon();
+  }
+
+  snapToSpread(clamped, { user = false, haptic = false } = {}) {
+    cancelAnimationFrame(this.appearanceFrame);
+    this.appearanceFrame = 0;
+    this.settling?.disconnect();
+    this.settlingAnchor = null;
+    clearTimeout(this.turnFallbackTimer);
+    this.turningTo = null;
+    this.turningUntil = 0;
+
+    const targetLeft = clamped * this.spreadWidth;
+    this.setScrollerLeftInstant(targetLeft);
+    const changed = this.commitSpreadState(clamped, { user, haptic, deferAnchor: false });
+    if (user) {
+      this.updateSection();
+      this.recordLiveAnchor();
+      this.savePositionSoon();
+    }
+    return changed;
+  }
+
+  goToSpread(index, { smooth = false, user = false, haptic = false } = {}) {
+    if (!this.isSpread() || !this.article) return false;
+    const clamped = Math.max(0, Math.min(this.spreads - 1, Math.round(index)));
+    if (smooth && !reduceMotion.matches && clamped !== this.spread && this.bookTurn.canAnimate()) {
+      cancelAnimationFrame(this.appearanceFrame);
+      this.appearanceFrame = 0;
+      this.settling?.disconnect();
+      this.settlingAnchor = null;
+      clearTimeout(this.turnFallbackTimer);
+      this.turningTo = null;
+      this.turningUntil = 0;
+      return this.bookTurn.animateTo(clamped, { user, haptic });
+    }
+    this.bookTurn.cancel({ snap: false });
+    return this.snapToSpread(clamped, { user, haptic });
+  }
+
   turnPage(delta) {
     if (!this.isSpread() || !this.article) return;
+    if (this.bookTurn.active) this.bookTurn.finishNow();
     const step = delta < 0 ? -1 : delta > 0 ? 1 : 0;
     if (!step) return;
     const next = this.spread + step;
     if (next < 0 || next >= this.spreads) {
-      this.nudgeBoundary(step);
+      this.bookTurn.peekBoundary(step);
       native.post('haptic', { style: 'light' });
       return;
     }
@@ -847,30 +878,13 @@ export class MobileReader {
 
   onSpreadScroll() {
     if (!this.isSpread() || !this.article || !this.spreadWidth) return;
-    if (this.turningTo !== null) {
-      const targetLeft = this.turningTo * this.spreadWidth;
-      const arrived = Math.abs(this.scroller.scrollLeft - targetLeft) <= 2;
-      if (arrived || performance.now() > this.turningUntil) {
-        this.turningTo = null;
-        this.turningUntil = 0;
-        clearTimeout(this.turnFallbackTimer);
-      } else {
-        clearTimeout(this.spreadSettleTimer);
-        this.spreadSettleTimer = setTimeout(() => {
-          if (!this.isSpread() || !this.article || !this.spreadWidth) return;
-          this.turningTo = null;
-          this.turningUntil = 0;
-          clearTimeout(this.turnFallbackTimer);
-          const dest = this.spread * this.spreadWidth;
-          if (Math.abs(this.scroller.scrollLeft - dest) > 2) {
-            this.scroller.scrollTo({ left: dest, top: 0, behavior: 'instant' });
-          }
-          this.updateSection();
-          this.recordLiveAnchor();
-          this.savePositionSoon();
-        }, REST_MS);
-        return;
-      }
+    if (this.bookTurn.active) return;
+    if (
+      this.internalScrollTarget !== null &&
+      performance.now() < this.internalScrollUntil &&
+      Math.abs(this.scroller.scrollLeft - this.internalScrollTarget) <= 2
+    ) {
+      return;
     }
     const quiet = performance.now() < Math.max(this.quietUntil, this.relaidAt + RELAID_MS);
     if (!quiet) {
@@ -884,21 +898,17 @@ export class MobileReader {
     if (liveSpread !== this.spread) {
       this.spread = liveSpread;
       this.emitSpread();
-      if (!quiet && performance.now() > this.turningUntil && this.lastHapticSpread !== liveSpread) {
+      if (!quiet && this.lastHapticSpread !== liveSpread) {
         this.lastHapticSpread = liveSpread;
         native.post('haptic', { style: 'soft' });
       }
     }
     clearTimeout(this.spreadSettleTimer);
     this.spreadSettleTimer = setTimeout(() => {
-      if (!this.isSpread() || !this.article || !this.spreadWidth) return;
+      if (!this.isSpread() || !this.article || !this.spreadWidth || this.bookTurn.active) return;
       const targetLeft = this.spread * this.spreadWidth;
       if (Math.abs(this.scroller.scrollLeft - targetLeft) > 2) {
-        this.scroller.scrollTo({
-          left: targetLeft,
-          top: 0,
-          behavior: reduceMotion.matches ? 'instant' : 'smooth',
-        });
+        this.setScrollerLeftInstant(targetLeft);
       }
       this.updateSection();
       this.recordLiveAnchor();
@@ -1123,12 +1133,14 @@ export class MobileReader {
     const em = { narrow: 29, medium: 33, wide: 38 }[width] ?? 33;
     const scale = { charter: 0.94, sans: 0.9 }[font] ?? 1;
     this.root.style.setProperty('--measure-px', `${Math.round(em * size * scale)}px`);
+    this.bookTurn?.syncHostAttrs();
     requestAnimationFrame(() => requestAnimationFrame(() => this.root.classList.remove('restyling')));
     this.outline?.place();
   }
 
   setAppearance(changes) {
     // Her change, from the app's sheet: no hold puts the page back after it.
+    if (this.bookTurn?.active) this.bookTurn.cancel({ snap: true });
     this.settling?.disconnect();
     this.settlingAnchor = null;
     cancelAnimationFrame(this.appearanceFrame);
@@ -1156,6 +1168,7 @@ export class MobileReader {
   }
 
   setIdeas(changes) {
+    if (this.bookTurn?.active) this.bookTurn.cancel({ snap: true });
     const before = { ...this.settings };
     const anchor = this.isSpread() && this.article ? this.captureAnchor() : null;
     Object.assign(this.settings, changes);
@@ -1181,6 +1194,7 @@ export class MobileReader {
   /* Lenses */
 
   setLens(lens, { anchor = true, remember = true } = {}) {
+    if (this.bookTurn?.active) this.bookTurn.cancel({ snap: true });
     this.highlighter?.dismiss();
     if (!LENSES.includes(lens)) lens = 'skim';
     const prevLens = this.lens;
@@ -1244,6 +1258,7 @@ export class MobileReader {
     }
     this.root.classList.toggle('skimming', Boolean(fades && ((lensFades && (this.scrolling || stays)) || this.xray)));
     this.root.classList.toggle('emphasis', Boolean(this.settings.emphasis && (lensFades || this.xray)));
+    this.bookTurn?.syncHostAttrs();
   }
 
   // Holding the Skim button shows the key sentences without scrolling.
@@ -2099,7 +2114,7 @@ export class MobileReader {
     }
   }
 
-  onFrame() {
+  onFrame({ recordAnchor = true } = {}) {
     if (!this.article) return;
     if (this.isSpread()) {
       const past = this.spread > 0;
@@ -2115,7 +2130,7 @@ export class MobileReader {
       }
     }
     this.updateMeter();
-    if (this.turningTo === null) this.recordLiveAnchor();
+    if (recordAnchor && this.turningTo === null && !this.bookTurn?.active) this.recordLiveAnchor();
   }
 
   // Her place at the top, to come back to: { n, letter }. Under a heading,
@@ -2246,6 +2261,7 @@ export class MobileReader {
   // review of b8ce9fe), and so did the last screens without a sentence,
   // which the library offers to continue.
   restorePosition(saved) {
+    if (this.bookTurn?.active) this.bookTurn.cancel({ snap: false });
     if (!saved || saved.ratio > END) return;
     if (saved.ratio < 0.03) {
       if (!this.moves && (scrollY > 10 || (this.isSpread() && this.spread > 0))) {
@@ -2348,6 +2364,7 @@ export class MobileReader {
   // 5e31af1).
   toggleAll() {
     if (!this.article || !['supercut', 'outline'].includes(this.lens)) return null;
+    if (this.bookTurn?.active) this.bookTurn.cancel({ snap: true });
     this.keepPlace();
     const keep = this.captureAnchor();
     let opening;
@@ -2376,6 +2393,7 @@ export class MobileReader {
 
   onClick(event) {
     if (!this.article) return;
+    if (this.bookTurn.shouldSuppressClick()) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
 
@@ -2503,6 +2521,7 @@ export class MobileReader {
 
   // The grouping chosen in the app's sheet.
   pickGrouping(list, index) {
+    if (this.bookTurn?.active) this.bookTurn.cancel({ snap: true });
     const found = this.regroup?.found.find(entry => entry.index === list);
     const option = found?.control.line.querySelectorAll('.regroup-option')[index];
     if (!option) return;

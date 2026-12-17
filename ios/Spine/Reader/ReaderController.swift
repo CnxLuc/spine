@@ -211,6 +211,7 @@ final class ReaderController: NSObject {
         reflowWatchdog = nil
         isReflowing = false
         spread = SpreadState()
+        updateScrollBehavior(spreadActive: layout?.mode == "spread")
         await ready()
         guard !Task.isCancelled else { return nil }
         articleID = record.id
@@ -274,6 +275,7 @@ final class ReaderController: NSObject {
         pastTitle = false
         meter = Meter()
         spread = SpreadState()
+        updateScrollBehavior(spreadActive: false)
         isReflowing = false
         sections = []
         currentSection = nil
@@ -326,7 +328,16 @@ final class ReaderController: NSObject {
     func setLayout(_ layout: ReaderWebLayout, force: Bool = false) {
         guard force || layout != lastSentLayout else { return }
         lastSentLayout = layout
+        updateScrollBehavior(spreadActive: layout.mode == "spread")
         send("layout", layout.payload)
+    }
+
+    private func updateScrollBehavior(spreadActive: Bool) {
+        // In Book Spread mode, page turns pivot directly around the center spine;
+        // lock the outer WKScrollView so it never rubber-bands or glides sideways
+        // during a page-turn drag.
+        webView.scrollView.isScrollEnabled = !spreadActive
+        webView.scrollView.bounces = !spreadActive
     }
 
     func turnPage(_ delta: Int) {
@@ -449,6 +460,7 @@ final class ReaderController: NSObject {
             if next != spread {
                 withAnimation(.easeInOut(duration: 0.2)) { spread = next }
             }
+            updateScrollBehavior(spreadActive: next.active)
         case "reflow":
             let active = body["active"] as? Bool ?? false
             reflowWatchdog?.cancel()
@@ -639,6 +651,7 @@ extension ReaderController: WKNavigationDelegate, WKUIDelegate {
         isOpen = false
         isReflowing = false
         spread = SpreadState()
+        updateScrollBehavior(spreadActive: false)
         lastSentLayout = nil
         WebBundle.load(into: webView)
     }

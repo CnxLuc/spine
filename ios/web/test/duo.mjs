@@ -612,6 +612,256 @@ try {
       JSON.stringify(reopenPosts),
     );
 
+    // ── Physical Book Page-Turn Engine Checks (zero horizontal smooth scroll) ─
+    const turnEngineMeta = await page.evaluate(() => {
+      const scroller = document.querySelector('.scroller');
+      const r = window.spine.reader;
+      const bt = r.bookTurn;
+      bt.ensureFresh();
+      bt.from = 0;
+      bt.to = 1;
+      bt.direction = 1;
+      bt.boundary = false;
+      bt.prepareStage();
+      bt.render(0);
+      bt.host.classList.add('active');
+      const visibleRight = [...r.article.root.querySelectorAll('.s')].find(el => {
+        const rect = el.getClientRects()[0];
+        return rect && rect.left > 490 && rect.right < 940 && rect.top > 90 && rect.bottom < 550;
+      });
+      const n = visibleRight?.dataset.s;
+      const liveR = visibleRight.getClientRects()[0];
+      const cloneR = bt.leafSheet.querySelector(`.s[data-s="${n}"]`).getClientRects()[0];
+      bt.hideStage();
+      return {
+        overflowX: getComputedStyle(scroller).overflowX,
+        lightDocs: document.querySelectorAll('.doc').length,
+        stylesReady: bt.stylesReady,
+        deltaL: Math.abs(cloneR.left - liveR.left),
+        deltaT: Math.abs(cloneR.top - liveR.top),
+      };
+    });
+    check(
+      turnEngineMeta.overflowX === 'hidden' &&
+        turnEngineMeta.lightDocs === 1 &&
+        turnEngineMeta.stylesReady &&
+        turnEngineMeta.deltaL <= 0.5 &&
+        turnEngineMeta.deltaT <= 0.5,
+      'Book Turn: scroller locks overflow-x:hidden, Shadow DOM isolates clones & aligns to 0px',
+      JSON.stringify(turnEngineMeta),
+    );
+
+    // Interactive touch drag forward (1:1 tracking around spine -> commits to spread 1)
+    const dispatchTouch = async (type, x, y, id = 1) =>
+      page.evaluate(
+        ({ type, x, y, id }) => {
+          const scroller = document.querySelector('.scroller');
+          const point = { identifier: id, target: scroller, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y };
+          const ev = new Event(type, { bubbles: true, cancelable: true });
+          Object.defineProperty(ev, 'touches', { value: type === 'touchend' || type === 'touchcancel' ? [] : [point] });
+          Object.defineProperty(ev, 'changedTouches', { value: [point] });
+          Object.defineProperty(ev, 'targetTouches', { value: type === 'touchend' || type === 'touchcancel' ? [] : [point] });
+          scroller.dispatchEvent(ev);
+        },
+        { type, x, y, id },
+      );
+
+    await page.evaluate(() => {
+      window.spine.reader.goToSpread(0, { smooth: false, user: false });
+      window.__posts.length = 0;
+    });
+    await page.waitForTimeout(180);
+    await dispatchTouch('touchstart', 840, 340);
+    await dispatchTouch('touchmove', 790, 342);
+    await dispatchTouch('touchmove', 650, 344);
+    const midLift = await page.evaluate(() => ({
+      progress: +window.spine.reader.bookTurn.progress.toFixed(3),
+      leafTransform: window.spine.reader.bookTurn.leaf.style.transform,
+      scrollLeft: document.querySelector('.scroller').scrollLeft,
+    }));
+    await dispatchTouch('touchmove', 520, 344);
+    const midDrag = await page.evaluate(() => {
+      const bt = window.spine.reader.bookTurn;
+      return {
+        active: bt.active,
+        state: bt.state,
+        direction: bt.direction,
+        progress: +bt.progress.toFixed(3),
+        scrollLeft: document.querySelector('.scroller').scrollLeft,
+        leafTransform: bt.leaf.style.transform,
+        hostActive: bt.host.classList.contains('active'),
+      };
+    });
+    await dispatchTouch('touchend', 520, 344);
+    await page.waitForTimeout(450);
+    const afterDragCommit = await page.evaluate(() => ({
+      spread: window.spine.reader.spread,
+      scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
+      turnActive: window.spine.reader.bookTurn.active,
+      haptic: window.__posts.some(p => p.type === 'haptic' && p.style === 'soft'),
+      tap: window.__posts.some(p => p.type === 'tap'),
+    }));
+    check(
+      midLift.progress > 0.2 &&
+        midLift.progress < 0.5 &&
+        /rotateY\(-\d/.test(midLift.leafTransform) &&
+        midLift.scrollLeft === 0 &&
+        midDrag.active &&
+        midDrag.state === 'dragging' &&
+        midDrag.direction === 1 &&
+        midDrag.progress > 0.5 &&
+        midDrag.scrollLeft === 0 &&
+        /rotateY\(\d/.test(midDrag.leafTransform) &&
+        midDrag.hostActive &&
+        afterDragCommit.spread === 1 &&
+        Math.abs(afterDragCommit.scrollLeft - 951) <= 1 &&
+        !afterDragCommit.turnActive &&
+        afterDragCommit.haptic &&
+        !afterDragCommit.tap,
+      'Book Turn: interactive touch drag rotates leaf across spine (0°→-90°→+90°→0°) without scrolling & commits',
+      JSON.stringify({ midLift, midDrag, afterDragCommit }),
+    );
+
+    // Gentle short drag released early cancels cleanly back to spread 1
+    await dispatchTouch('touchstart', 800, 340);
+    await page.waitForTimeout(60);
+    await dispatchTouch('touchmove', 740, 340);
+    await page.waitForTimeout(120);
+    await dispatchTouch('touchend', 740, 340);
+    await page.waitForTimeout(400);
+    const afterDragCancel = await page.evaluate(() => ({
+      spread: window.spine.reader.spread,
+      scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
+      turnActive: window.spine.reader.bookTurn.active,
+    }));
+    check(
+      afterDragCancel.spread === 1 && Math.abs(afterDragCancel.scrollLeft - 951) <= 1 && !afterDragCancel.turnActive,
+      'Book Turn: gentle partial drag cancels smoothly back onto current spread',
+      JSON.stringify(afterDragCancel),
+    );
+
+    // Brisk short flick left-to-right commits backward page turn (1 -> 0)
+    await dispatchTouch('touchstart', 200, 340);
+    await page.waitForTimeout(20);
+    await dispatchTouch('touchmove', 275, 340);
+    await dispatchTouch('touchend', 275, 340);
+    await page.waitForTimeout(450);
+    const afterBackFlick = await page.evaluate(() => ({
+      spread: window.spine.reader.spread,
+      scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
+      turnActive: window.spine.reader.bookTurn.active,
+    }));
+    check(
+      afterBackFlick.spread === 0 && afterBackFlick.scrollLeft <= 1 && !afterBackFlick.turnActive,
+      'Book Turn: brisk backward flick commits smoothly back to spread 0',
+      JSON.stringify(afterBackFlick),
+    );
+
+    // Boundary cover-peek at spread 0 (dragging left-to-right resists and springs flat)
+    await page.evaluate(() => {
+      window.__posts.length = 0;
+    });
+    await dispatchTouch('touchstart', 180, 340);
+    await dispatchTouch('touchmove', 360, 340);
+    const boundaryMid = await page.evaluate(() => {
+      const bt = window.spine.reader.bookTurn;
+      return {
+        active: bt.active,
+        boundary: bt.boundary,
+        progress: +bt.progress.toFixed(3),
+        underBoundary: bt.under.classList.contains('boundary'),
+      };
+    });
+    await dispatchTouch('touchend', 360, 340);
+    await page.waitForTimeout(380);
+    const boundaryEnd = await page.evaluate(() => ({
+      spread: window.spine.reader.spread,
+      turnActive: window.spine.reader.bookTurn.active,
+      lightHaptic: window.__posts.some(p => p.type === 'haptic' && p.style === 'light'),
+    }));
+    check(
+      boundaryMid.active &&
+        boundaryMid.boundary &&
+        boundaryMid.progress > 0.03 &&
+        boundaryMid.progress <= 0.1 &&
+        boundaryMid.underBoundary &&
+        boundaryEnd.spread === 0 &&
+        !boundaryEnd.turnActive &&
+        boundaryEnd.lightHaptic,
+      'Book Turn: boundary drag at spread 0 peeks endpaper with resistance & springs back',
+      JSON.stringify({ boundaryMid, boundaryEnd }),
+    );
+
+    // Rapid chained page turns (second turnPage fires mid-animation and chains cleanly 0 -> 1 -> 2)
+    await page.evaluate(() => window.spine.command('turnPage', { delta: 1 }));
+    await page.waitForTimeout(80);
+    const midFirstTurn = await page.evaluate(() => window.spine.reader.bookTurn.active);
+    await page.evaluate(() => window.spine.command('turnPage', { delta: 1 }));
+    await page.waitForTimeout(500);
+    const afterRapidChain = await page.evaluate(midFirstTurn => ({
+      midFirstTurn,
+      spread: window.spine.reader.spread,
+      scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
+      turnActive: window.spine.reader.bookTurn.active,
+    }), midFirstTurn);
+    check(
+      afterRapidChain.midFirstTurn &&
+        afterRapidChain.spread === 2 &&
+        Math.abs(afterRapidChain.scrollLeft - 1902) <= 2 &&
+        !afterRapidChain.turnActive,
+      'Book Turn: rapid consecutive turnPage calls chain cleanly without dropping or sticking',
+      JSON.stringify(afterRapidChain),
+    );
+
+    // Discrete trackpad / wheel scroll turns exactly ONE page per gesture (no smooth horizontal glide!)
+    await page.evaluate(() => {
+      const scroller = document.querySelector('.scroller');
+      scroller.dispatchEvent(new WheelEvent('wheel', { deltaX: 75, deltaY: 0, bubbles: true, cancelable: true }));
+      // Trailing inertia event during cooldown must be absorbed
+      scroller.dispatchEvent(new WheelEvent('wheel', { deltaX: 65, deltaY: 0, bubbles: true, cancelable: true }));
+    });
+    await page.waitForTimeout(500);
+    const afterWheelFwd = await page.evaluate(() => ({
+      spread: window.spine.reader.spread,
+      scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
+      turnActive: window.spine.reader.bookTurn.active,
+    }));
+    await page.evaluate(() => {
+      const scroller = document.querySelector('.scroller');
+      scroller.dispatchEvent(new WheelEvent('wheel', { deltaX: 0, deltaY: -80, bubbles: true, cancelable: true }));
+    });
+    await page.waitForTimeout(480);
+    const afterWheelBack = await page.evaluate(() => ({
+      spread: window.spine.reader.spread,
+      scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
+      turnActive: window.spine.reader.bookTurn.active,
+    }));
+    check(
+      afterWheelFwd.spread === 3 &&
+        Math.abs(afterWheelFwd.scrollLeft - 2853) <= 2 &&
+        !afterWheelFwd.turnActive &&
+        afterWheelBack.spread === 2 &&
+        Math.abs(afterWheelBack.scrollLeft - 1902) <= 2 &&
+        !afterWheelBack.turnActive,
+      'Book Turn: horizontal & vertical wheel gestures turn exactly one discrete spread per gesture',
+      JSON.stringify({ afterWheelFwd, afterWheelBack }),
+    );
+
+    // Leaving spread mode releases Shadow DOM clones cleanly
+    await page.evaluate(() => {
+      window.spine.command('layout', { top: 54, bottom: 76, left: 0, right: 0, mode: 'scroll', hingeX: 0, hingeGap: 0, canvas: 'inner-book' });
+    });
+    await page.waitForTimeout(150);
+    const afterLeaveSpread = await page.evaluate(() => ({
+      hasClones: window.spine.reader.bookTurn.hasClones,
+      active: window.spine.reader.bookTurn.active,
+    }));
+    check(
+      !afterLeaveSpread.hasClones && !afterLeaveSpread.active,
+      'Book Turn: leaving spread mode frees mirror clones cleanly',
+      JSON.stringify(afterLeaveSpread),
+    );
+
     await page.close();
   }
 
@@ -926,6 +1176,49 @@ try {
       !bmBefore.open && bmBefore.spreads === 1 && bmAfter.open && bmAfter.spreads > 1 && bmAfter.snaps === bmAfter.spreads && bmAfter.spread === 1,
       'Outline + Book Spread: expanding .back-matter updates spreads/snap-rail and turnPage enters notes',
       JSON.stringify({ bmBefore, bmAfter }),
+    );
+
+    // Wide <pre> horizontal scroll inside Book Spread must NOT hijack into a page turn
+    const codeArticle = {
+      meta: { title: 'Code Block Safety', siteName: 'Spine Test', byline: 'Engineer', url: 'https://example.com/code' },
+      words: 120,
+      html: `<p>Intro sentence before an overflowing code sample inside a two-page book spread.</p><pre><code>const veryLongUnbrokenLineOfCode = "abcdefghijklmnopqrstuvwxyz0123456789_abcdefghijklmnopqrstuvwxyz0123456789_abcdefghijklmnopqrstuvwxyz0123456789";</code></pre><p>${'Following prose paragraph to push across multiple pages cleanly. '.repeat(60)}</p>`,
+    };
+    await page.evaluate(
+      ({ codeArticle, spreadLayout }) => {
+        window.spine.command('open', {
+          content: codeArticle,
+          settings: { lens: 'read', theme: 'paper', size: 19, autoRead: false },
+          access: {},
+          layout: spreadLayout,
+        });
+      },
+      { codeArticle, spreadLayout },
+    );
+    await page.waitForTimeout(250);
+    const preGuard = await page.evaluate(() => {
+      const pre = document.querySelector('pre');
+      const scroller = document.querySelector('.scroller');
+      const overflow = pre.scrollWidth - pre.clientWidth;
+      const rect = pre.getBoundingClientRect();
+      const mk = (type, x, y) => {
+        const pt = { identifier: 9, target: pre, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y };
+        const ev = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [] : [pt] });
+        Object.defineProperty(ev, 'changedTouches', { value: [pt] });
+        Object.defineProperty(ev, 'targetTouches', { value: type === 'touchend' ? [] : [pt] });
+        pre.dispatchEvent(ev);
+      };
+      mk('touchstart', rect.left + 120, rect.top + 20);
+      mk('touchmove', rect.left + 40, rect.top + 20);
+      const turnedWhileInPre = window.spine.reader.bookTurn.active;
+      mk('touchend', rect.left + 40, rect.top + 20);
+      return { overflow, turnedWhileInPre, spread: window.spine.reader.spread, scrollerOverflowX: getComputedStyle(scroller).overflowX };
+    });
+    check(
+      preGuard.overflow > 20 && !preGuard.turnedWhileInPre && preGuard.spread === 0 && preGuard.scrollerOverflowX === 'hidden',
+      'Book Turn: horizontal drag inside overflowing <pre> scrolls code block without turning page',
+      JSON.stringify(preGuard),
     );
 
     await page.close();

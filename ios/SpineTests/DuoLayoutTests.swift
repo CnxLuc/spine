@@ -381,4 +381,33 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertFalse(session.shown)
         XCTAssertFalse(session.controller.isOpen)
     }
+
+    @MainActor
+    func testReaderControllerLocksScrollViewInBookSpreadMode() {
+        let controller = ReaderController()
+        let bookGeometry = DuoGeometry(
+            size: CGSize(width: 951, height: 669),
+            safeArea: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0),
+            horizontalSizeClass: .regular,
+            verticalSizeClass: .regular
+        )
+        let insets = EdgeInsets(top: 72, leading: 0, bottom: 86, trailing: 0)
+
+        XCTAssertTrue(controller.webView.scrollView.isScrollEnabled)
+        XCTAssertTrue(controller.webView.scrollView.bounces)
+
+        controller.setLayout(bookGeometry.webLayout(insets: insets, mode: .book))
+        XCTAssertFalse(controller.webView.scrollView.isScrollEnabled)
+        XCTAssertFalse(controller.webView.scrollView.bounces)
+
+        controller.setLayout(bookGeometry.webLayout(insets: insets, mode: .scroll))
+        XCTAssertTrue(controller.webView.scrollView.isScrollEnabled)
+        XCTAssertTrue(controller.webView.scrollView.bounces)
+
+        controller.setLayout(bookGeometry.webLayout(insets: insets, mode: .book))
+        XCTAssertFalse(controller.webView.scrollView.isScrollEnabled)
+        controller.resetTransientUI()
+        XCTAssertTrue(controller.webView.scrollView.isScrollEnabled)
+        XCTAssertTrue(controller.webView.scrollView.bounces)
+    }
 }

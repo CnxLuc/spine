@@ -212,14 +212,26 @@ try {
     );
     await page.waitForTimeout(350);
 
-    // Space & Shift+Space page turning
+    // Space & Shift+Space page turning + discrete book-turn check (no horizontal smooth scroll)
+    const scrollerOverflowX = await page.evaluate(() => getComputedStyle(document.querySelector('.scroller')).overflowX);
     await page.keyboard.press('Space');
     await page.waitForTimeout(550);
     const afterSpace = await page.evaluate(() => window.spine.reader.spread);
+    await page.evaluate(() => {
+      document.querySelector('.scroller').dispatchEvent(new WheelEvent('wheel', { deltaX: 90, deltaY: 0, bubbles: true, cancelable: true }));
+    });
+    await page.waitForTimeout(500);
+    const afterWheel = await page.evaluate(() => ({ spread: window.spine.reader.spread, turning: window.spine.reader.bookTurn.active }));
+    await page.keyboard.press('Shift+Space');
+    await page.waitForTimeout(550);
     await page.keyboard.press('Shift+Space');
     await page.waitForTimeout(550);
     const afterShiftSpace = await page.evaluate(() => window.spine.reader.spread);
-    check(afterSpace === 1 && afterShiftSpace === 0, 'iPad keyboard: Space and Shift+Space turn Book Spread pages cleanly', `afterSpace=${afterSpace}, afterShiftSpace=${afterShiftSpace}`);
+    check(
+      scrollerOverflowX === 'hidden' && afterSpace === 1 && afterWheel.spread === 2 && !afterWheel.turning && afterShiftSpace === 0,
+      'iPad Book Turn: Space, trackpad wheel & Shift+Space turn pages cleanly with overflow-x:hidden',
+      `overflowX=${scrollerOverflowX}, afterSpace=${afterSpace}, afterWheel=${JSON.stringify(afterWheel)}, afterShiftSpace=${afterShiftSpace}`,
+    );
 
     // Alt hold X-ray
     await page.keyboard.down('Alt');
