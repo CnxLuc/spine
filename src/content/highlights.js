@@ -1,6 +1,6 @@
 // The reader already splits each sentence at links and emphasis. Keep offsets
 // inside those fragments so reflow, wrapping and folds cannot move a highlight.
-// Only the offsets and checksums are saved, never a copy of the article.
+// A short quotation lets a closed chapter appear in the highlights drawer.
 import { icon } from './icons.js';
 import { fingerprint } from './text.js';
 
@@ -72,6 +72,7 @@ function paint(span, strokes) {
       const mark = document.createElement('mark');
       mark.dataset.highlight = stroke.index;
       mark.dataset.color = stroke.color;
+      if (stroke.annotated) mark.classList.add('annotated');
       mark.textContent = words;
       nodes.push(mark);
     } else nodes.push(words);
@@ -122,12 +123,48 @@ export class Highlighter {
     remove.textContent = 'Remove';
     remove.hidden = true;
     remove.addEventListener('click', () => this.apply(null));
-    bar.append(remove);
+    const note = document.createElement('button');
+    note.type = 'button';
+    note.className = 'highlight-note';
+    note.innerHTML = icon('message-circle') + '<span>Note</span>';
+    const editor = document.createElement('form');
+    editor.className = 'margin-note';
+    editor.hidden = true;
+    editor.innerHTML = `<textarea aria-label="Margin note" placeholder="Add a margin note…" rows="3" maxlength="4000"></textarea>
+      <button type="button">Cancel</button><button type="submit">Save</button>`;
+    this.editor = editor;
+    const input = editor.querySelector('textarea');
+    const commit = () => this.apply(this.items[this.editing]?.color ?? 'yellow', input.value.trim().slice(0, 4000));
+    note.addEventListener('click', () => {
+      // Focusing the editor clears WebKit's selection. Keep the cloned range.
+      input.value = this.items[this.editing]?.note ?? '';
+      editor.hidden = false;
+      this.place();
+      input.focus({ preventScroll: true });
+    });
+    editor.addEventListener('submit', event => {
+      event.preventDefault();
+      commit();
+    });
+    editor.querySelector('button').addEventListener('click', () => this.dismiss());
+    editor.addEventListener('keydown', event => {
+      event.stopPropagation();
+      if (event.isComposing) return;
+      if (event.key === 'Escape' || (event.key === 'Enter' && !event.shiftKey && event.target === input)) {
+        event.preventDefault();
+        if (event.key === 'Escape') this.dismiss();
+        else commit();
+      }
+    });
+    bar.append(note, remove, editor);
+    this.removeButton = remove;
     reader.root.append(bar);
 
     // Preserve the selection without cancelling the click WebKit sends
     // after a tap (cancelling pointerdown suppresses that click).
-    bar.addEventListener('mousedown', event => event.preventDefault());
+    bar.addEventListener('mousedown', event => {
+      if (!editor.contains(event.target)) event.preventDefault();
+    });
     bar.addEventListener('click', event => event.stopPropagation());
     reader.root.addEventListener('pointerdown', event => {
       if (!bar.contains(event.target)) this.hide();
@@ -142,7 +179,7 @@ export class Highlighter {
     const refresh = () => {
       cancelAnimationFrame(this.frame);
       this.frame = requestAnimationFrame(() => {
-        if (this.editing !== null) return;
+        if (this.editing !== null || !editor.hidden) return;
         const range = selectionRange(this.article.body);
         if (!range || !range.toString().trim()) return this.hide();
         const node = range.commonAncestorContainer;
@@ -155,37 +192,56 @@ export class Highlighter {
     document.addEventListener('selectionchange', refresh, { signal });
     const reposition = () => {
       if (bar.hidden) return;
-      if (this.editing !== null) this.hide();
+      if (!editor.hidden) this.place();
+      else if (this.editing !== null) this.hide();
       else refresh();
     };
     for (const target of [reader.scroller, window]) target.addEventListener('scroll', reposition, { signal, passive: true });
     window.addEventListener('resize', reposition, { signal });
+    window.visualViewport?.addEventListener('resize', reposition, { signal });
     this.draw();
   }
 
   show(rect, index = null, link = null) {
-    const { bar, reader } = this;
-    const touch = reader.insets || matchMedia('(pointer: coarse)').matches;
-    const top = (reader.insets?.top ?? 64) + 10;
-    const bottom = innerHeight - (reader.insets?.bottom ?? 94) - 10;
+    const { bar } = this;
+    this.rect = rect;
     if (rect.bottom < 0 || rect.top > innerHeight) return this.hide();
     this.editing = index;
     this.link = link;
     bar.querySelector('.highlight-link').hidden = !link;
-    bar.lastElementChild.hidden = index === null;
+    this.removeButton.hidden = index === null;
+    bar.querySelector('.highlight-note span').textContent = this.items[index]?.note ? 'Edit note' : 'Note';
     bar.firstElementChild.textContent = index === null ? 'Highlight' : '';
     for (const button of bar.querySelectorAll('[data-color]')) {
       button.setAttribute('aria-pressed', String(button.dataset.color === this.items[index]?.color));
     }
     bar.hidden = false;
+    this.place();
+  }
+
+  place() {
+    const { bar, reader, rect, editing: index } = this;
+    const touch = reader.insets || matchMedia('(pointer: coarse)').matches;
+    const viewport = window.visualViewport;
+    const top = (viewport?.offsetTop ?? 0) + (reader.insets?.top ?? 64) + 10;
+    const bottom = (viewport ? viewport.height + viewport.offsetTop : innerHeight) - (reader.insets?.bottom ?? 94) - 10;
+    // Keep the entire palette on the selected leaf, clear of the hinge and rail.
+    let left = (reader.insets?.left ?? 0) + 8;
+    let right = innerWidth - (reader.insets?.right ?? 0) - 8;
+    if (reader.isSpread?.()) {
+      const middle = (left + right) / 2;
+      if (rect.left < middle) right = middle - reader.spreadPad;
+      else left = middle + reader.spreadPad;
+    }
+    bar.style.maxWidth = right - left + 'px';
     const width = bar.offsetWidth;
     const height = bar.offsetHeight;
     // On touch screens leave the area beside the handles to the system menu.
-    const x = touch ? innerWidth / 2 : rect.left + rect.width / 2;
+    const x = touch ? (left + right) / 2 : rect.left + rect.width / 2;
     const above = rect.top - height - 10;
     let y = above >= top ? above : rect.bottom + 10;
     if (touch && index === null) y = rect.top + rect.bottom > top + bottom ? top : bottom - height;
-    bar.style.left = Math.max(8, Math.min(innerWidth - width - 8, x - width / 2)) + 'px';
+    bar.style.left = Math.max(left, Math.min(right - width, x - width / 2)) + 'px';
     bar.style.top = Math.max(top, Math.min(bottom - height, y)) + 'px';
   }
 
@@ -194,7 +250,9 @@ export class Highlighter {
     this.editing = null;
     this.range = null;
     this.link = null;
+    this.editor.querySelector('textarea').blur();
     this.bar.hidden = true;
+    this.editor.hidden = true;
   }
 
   dismiss() {
@@ -204,7 +262,7 @@ export class Highlighter {
     return true;
   }
 
-  apply(color = 'yellow') {
+  apply(color = 'yellow', note) {
     const index = this.editing;
     if (index === null) {
       const range = this.range ?? selectionRange(this.article.body);
@@ -212,9 +270,15 @@ export class Highlighter {
       const parts = selectedParts(this.article, range);
       if (!parts.length) return false;
       const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-      this.items.push({ id, at: Date.now(), color, parts });
-    } else if (color) Object.assign(this.items[index], { color, at: Date.now() });
-    else this.items.splice(index, 1);
+      const quote = range.toString().trim().slice(0, 1000).trimEnd();
+      const chapter = this.article.meta.chapterId;
+      this.items.push({ id, at: Date.now(), color, parts, quote, ...(note && { note }), ...(chapter && { chapter }) });
+    } else if (color) {
+      const item = this.items[index];
+      Object.assign(item, { color, at: Math.max(Date.now(), (item.at ?? 0) + 1) });
+      if (note) item.note = note;
+      else if (note === '') delete item.note;
+    } else this.items.splice(index, 1);
     this.hide();
     document.getSelection().removeAllRanges();
     this.draw();
@@ -231,13 +295,14 @@ export class Highlighter {
 
   draw() {
     const grouped = new Map();
-    this.items.forEach(({ color, parts }, index) => {
+    this.items.forEach(({ color, parts, note, chapter }, index) => {
+      if (chapter && chapter !== this.article.meta.chapterId) return;
       for (const part of parts) {
         const sentence = this.article.byId.get('s' + part.n);
         const span = sentence?.frags[part.frag];
         if (!span || checksum(sentence, span) !== part.hash) continue;
         if (!grouped.has(span)) grouped.set(span, []);
-        grouped.get(span).push({ ...part, color, index });
+        grouped.get(span).push({ ...part, color, index, annotated: Boolean(note) });
       }
     });
     // Leave untouched words alone. The phone can be holding a particular
@@ -246,7 +311,7 @@ export class Highlighter {
     for (const [span, strokes] of grouped) {
       const old = this.painted.get(span);
       if (old?.length === strokes.length && strokes.every((s, i) =>
-        s.index === old[i].index && s.color === old[i].color && s.start === old[i].start && s.end === old[i].end)) continue;
+        s.index === old[i].index && s.annotated === old[i].annotated && s.color === old[i].color && s.start === old[i].start && s.end === old[i].end)) continue;
       paint(span, strokes);
     }
     if (this.painted.size || grouped.size) this.article.root.dispatchEvent(new CustomEvent('spine:marks'));

@@ -167,6 +167,23 @@ export class MobileReader {
     this.internalScrollUntil = 0;
     this.reset();
     this.bookTurn = new BookTurn(this);
+    // main.js publishes the bridge after construction, before the ready event.
+    queueMicrotask(() => {
+      const bridge = window.spine;
+      if (bridge?.reader !== this) return;
+      const command = bridge.command;
+      bridge.command = (name, args) => {
+        if (name === 'jumpSentence') return this.jumpSentence(args ?? {}) ?? null;
+        if (name === 'updateBookContext') return this.updateBookContext(args ?? {}) ?? null;
+        if (name === 'synced' && this.book) {
+          const id = this.book.chapterId;
+          if (args?.chapterId && args.chapterId !== id) return null;
+          args = { ...args, highlights: this.chapterMarks(args?.highlights ?? []) };
+          if (args.position?.chapter && args.position.chapter !== id) args.position = null;
+        }
+        return command(name, args);
+      };
+    });
     this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
     window.addEventListener('scroll', () => this.onScroll(), { passive: true });
     this.scroller.addEventListener('scroll', () => this.onSpreadScroll(), { passive: true });
@@ -215,6 +232,7 @@ export class MobileReader {
 
   reset() {
     this.article = null;
+    this.book = null;
     this.keys = new Set();
     this.runKeys = null;
     this.runFolds = null;
@@ -259,9 +277,11 @@ export class MobileReader {
 
   /* Opening and closing an article */
 
-  open({ content, articleID, highlights = [], notes = null, position = null, settings = {}, access = {}, insets, layout }) {
+  open({ content, articleID, highlights = [], notes = null, position = null, settings = {}, access = {}, insets, layout, book = null }) {
     this.close();
     this.reset();
+    this.book = book;
+    this.explicitBookLens = book && LENSES.includes(settings.lens);
     Object.assign(this.settings, settings);
     Object.assign(this.access, access);
     if (insets) this.setInsets(insets);
@@ -272,21 +292,38 @@ export class MobileReader {
 
     const template = document.createElement('template');
     this.articleID = articleID;
-    if (content.synced) template.content.append(...cleanBlock(content.html));
+    const meta = { ...content.meta };
+    if (book) {
+      Object.assign(meta, { isBook: true, chapterId: book.chapterId, title: book.chapterTitle || meta.title,
+        byline: book.bookByline || meta.byline, siteName: book.bookTitle, favicon: 'data:,' });
+    }
+    if (content.synced || book) template.content.append(...cleanBlock(content.html ?? content.blocks.join('')));
     else template.innerHTML = content.html;
-    const article = buildArticle({ meta: { ...content.meta }, blocks: [...template.content.children], words: content.words });
+    const article = buildArticle({ meta, blocks: [...template.content.children], words: content.words });
     this.article = article;
     this.spreadRail = null;
     this.scroller.replaceChildren(article.root);
     this.titleEl = article.root.querySelector('.doc-title');
-    if (article.meta.preview) article.root.querySelector('.doc-foot')?.prepend(previewNote(article.meta));
+    if (book) {
+      article.bookContext = book.bookContext;
+      article.root.classList.add('book-chapter');
+      const head = article.root.querySelector('.doc-head');
+      head.classList.add('chapter-opener');
+      head.replaceChildren();
+      if (book.part) head.append(chapterLine('part', book.part));
+      head.append(chapterLine('number', `Chapter ${book.chapterIndex + 1} of ${book.chapterCount}`),
+        this.titleEl, chapterLine('time', `${minutes(article.words)} min read`));
+      this.renderChapterNav();
+      highlights = this.chapterMarks(highlights);
+    } else if (article.meta.preview) article.root.querySelector('.doc-foot')?.prepend(previewNote(article.meta));
     this.watchImages(article);
 
     this.highlighter = new Highlighter(this, highlights, items => {
-      native.post('highlights', { articleID, items });
+      native.post('highlights', { articleID, ...this.chapterTag(), items });
     });
     this.outline = new TouchOutline(article, this);
-    this.setLens(this.settings.lens, { anchor: false, remember: false });
+    const lens = book?.bookMode === 'fiction' && !settings.lens ? 'read' : this.settings.lens;
+    this.setLens(lens, { anchor: false, remember: false });
     if (this.isSpread()) {
       this.setScrollerLeftInstant(0);
       this.updateSpreadMetrics();
@@ -306,7 +343,7 @@ export class MobileReader {
     // Everyone starts at the top: the reader hasn't placed the page there.
     this.placed = false;
     this.liveAnchor = { atTop: true, n: null, ratio: 0 };
-    this.restorePosition(position);
+    if (!book?.startAtEnd) this.restorePosition(position);
     // At once, not in the next animation frame, which WebKit can hold back
     // from a web view it doesn't yet treat as visible. The page doesn't slide
     // in either way: restyling keeps transitions off for two frames.
@@ -315,11 +352,13 @@ export class MobileReader {
     this.analysis = new Analysis(this);
     if (this.settings.autoRead || notes?.notes) this.analysis.start();
     else this.setAI('paused');
+    if (book?.startAtEnd) this.placeAtChapterEnd();
     return { words: article.words, minutes: minutes(article.words), sections: article.sections.length };
   }
 
   close() {
     if (!this.article) return;
+    clearTimeout(this.flashTimer);
     this.bookTurn.cancel({ snap: true });
     this.savePositionNow();
     this.highlighter.stop();
@@ -354,15 +393,21 @@ export class MobileReader {
     this.scroller.replaceChildren();
     this.spreadRail = null;
     this.article = null;
+    this.book = null;
   }
 
   // Images: wide ones run the full width of the phone; broken ones go away.
   watchImages(article) {
+    const reflow = () => {
+      if (this.article !== article) return;
+      if (this.isSpread()) this.updateSpreadMetrics();
+      if (this.book?.startAtEnd && !this.moves && this.placed) this.placeAtChapterEnd();
+    };
     for (const img of article.root.querySelectorAll('figure img')) {
       const settle = () => {
         img.dataset.loaded = '';
         this.updateWideImage(article, img);
-        if (this.isSpread()) this.updateSpreadMetrics();
+        reflow();
       };
       if (img.complete && img.naturalWidth) settle();
       else img.addEventListener('load', settle, { once: true });
@@ -372,7 +417,7 @@ export class MobileReader {
           const figure = img.closest('figure');
           if (figure?.querySelectorAll('img').length <= 1) figure.hidden = true;
           else img.hidden = true;
-          if (this.isSpread()) this.updateSpreadMetrics();
+          reflow();
         },
         { once: true },
       );
@@ -859,6 +904,7 @@ export class MobileReader {
     if (!step) return;
     const next = this.spread + step;
     if (next < 0 || next >= this.spreads) {
+      if (this.chapterBoundary(step, 'turn')) return;
       this.bookTurn.peekBoundary(step);
       native.post('haptic', { style: 'light' });
       return;
@@ -1234,7 +1280,8 @@ export class MobileReader {
     }
     if (remember) {
       this.settings.lens = lens;
-      native.post('setting', { name: 'lens', value: lens });
+      if (this.book) this.explicitBookLens = true;
+      native.post('setting', { name: 'lens', value: lens, ...this.chapterTag() });
     }
     this.updateDock();
   }
@@ -1757,7 +1804,7 @@ export class MobileReader {
 
   saveNotes(saved) {
     this.savedNotes = saved;
-    native.post('notes', { notes: saved, supercut: this.lensMinutes('supercut'), outline: this.lensMinutes('outline') });
+    native.post('notes', { notes: saved, ...this.chapterTag(), supercut: this.lensMinutes('supercut'), outline: this.lensMinutes('outline') });
   }
 
   setAI(state, detail = {}) {
@@ -1770,7 +1817,7 @@ export class MobileReader {
     // Outline, the lens went with nothing holding her line, and the notes it
     // put back held the line it had moved to (both reader reviews of
     // f9700cb).
-    if (STOPPED.includes(state) && !this.keys.size && this.lens !== 'read' && !(state === 'error' && this.restores(this.analysis))) {
+    if (!this.explicitBookLens && STOPPED.includes(state) && !this.keys.size && this.lens !== 'read' && !(state === 'error' && this.restores(this.analysis))) {
       this.wantedLens = this.lens;
       this.setLens('read', { remember: false, anchor: false });
     }
@@ -2239,7 +2286,7 @@ export class MobileReader {
       const max = document.scrollingElement.scrollHeight - innerHeight;
       ratio = max > 0 ? Math.min(1, scrollY / max) : 0;
     }
-    native.post('position', { ...this.topPlace(), ratio, moved: this.moves > 0 });
+    native.post('position', { ...this.chapterTag(), ...this.topPlace(), ratio, moved: this.moves > 0 });
   }
 
   // Her place, saved before the reader moves the page away from it.
@@ -2277,8 +2324,9 @@ export class MobileReader {
     // meanwhile, and a change of lens or size saved it over the one she had.
     this.placed = true;
     this.liveAnchor = { atTop: false, ...saved };
+    const article = this.article;
     requestAnimationFrame(() => {
-      if (!this.article) return;
+      if (!article || article !== this.article || this.moves) return;
       if (this.isSpread()) {
         this.updateSpreadMetrics();
         const target = this.spreadForPlace(saved);
@@ -2397,7 +2445,7 @@ export class MobileReader {
     const target = event.target;
     if (!(target instanceof Element)) return;
 
-    const link = target.closest('a[href]');
+    const link = target.closest('a[href], a[data-jump]') ?? target.closest('sup.fn')?.querySelector('a[data-jump]');
     if (link) {
       event.preventDefault();
       const jump = link.dataset.jump;
@@ -2449,6 +2497,11 @@ export class MobileReader {
     if (marker && !marker.querySelector('a')) {
       const number = parseInt(squash(marker.textContent).replace(/\D/g, ''), 10);
       const note = Number.isFinite(number) && this.footnoteItem(number);
+      if (!note && this.book?.footnotes) {
+        const anchor = marker.dataset.jump ?? Object.keys(this.book.footnotes).find(key =>
+          key === `fn-${number}` || this.book.footnotes[key].label === squash(marker.textContent));
+        if (anchor) return this.jumpTo(anchor, marker);
+      }
       if (note) {
         native.post('footnote', {
           anchor: '',
@@ -2539,7 +2592,11 @@ export class MobileReader {
   jumpTo(anchor, link) {
     const escaped = CSS.escape(anchor);
     const target = this.article.root.querySelector(`[data-anchor="${escaped}"], #${escaped}`);
-    if (!target) return;
+    if (!target) {
+      const entry = this.book?.footnotes?.[anchor];
+      if (entry?.text) native.post('footnote', { anchor, label: entry.label || squash(link.textContent), text: entry.text });
+      return;
+    }
     const note = target.closest('li') ?? target.closest('p');
     const inBack = target.closest('.back-matter') || link.closest('sup.fn');
     if (note && inBack && squash(note.textContent).length > 0) {
@@ -2605,8 +2662,118 @@ export class MobileReader {
     );
   }
 
+  placeAtChapterEnd() {
+    this.placed = true;
+    if (this.isSpread()) this.goToSpread(this.spreads - 1);
+    else scrollToY(document.scrollingElement.scrollHeight);
+    this.recordLiveAnchor();
+  }
+
+  chapterMarks(items) {
+    return items.filter(item => !item.chapter || item.chapter === this.book.chapterId);
+  }
+
+  chapterTag() {
+    return this.book ? { chapterId: this.book.chapterId } : {};
+  }
+
+  chapterBoundary(step, trigger) {
+    if (!(step > 0 ? this.book?.nextChapter : this.book?.prevChapter)) return false;
+    this.savePositionNow();
+    native.post('chapterBoundary', { direction: step > 0 ? 'next' : 'prev', trigger });
+    return true;
+  }
+
+  renderChapterNav() {
+    const { nextChapter: next, prevChapter, chapterIndex } = this.book;
+    const foot = this.article.root.querySelector('.doc-foot');
+    const end = foot.querySelector('.end-mark');
+    const nav = document.createElement('nav');
+    nav.className = 'chapter-nav';
+    nav.setAttribute('aria-label', 'Chapter navigation');
+    const action = (name, step) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chapter-' + name;
+      button.addEventListener('click', () => {
+        if (!this.bookTurn.shouldSuppressClick()) this.chapterBoundary(step, 'card');
+      });
+      nav.append(button);
+      return button;
+    };
+    if (next) {
+      const card = action('next', 1);
+      const number = chapterIndex + 2;
+      card.append(chapterLine('kicker', `Next · Chapter ${number}`), chapterLine('title', next.title));
+      if (next.words) {
+        // Until the next chapter is analysed, use the notes engine's expected share.
+        card.append(chapterLine('time', `Full ${minutes(next.words)} min · Supercut ~${minutes(next.words * 0.34)} min`));
+      }
+      if (next.role) card.append(chapterLine('role', next.role));
+      if (next.summary) card.append(chapterLine('summary', next.summary));
+      card.append(chapterLine('action', `Continue to Chapter ${number} →`));
+    }
+    if (prevChapter) action('prev', -1).textContent = '← Previous chapter';
+    foot.replaceChildren(end, nav);
+  }
+
+  updateBookContext(changes) {
+    if (!this.book || !this.article) return;
+    for (const key of ['bookContext', 'nextChapter', 'bookMode']) {
+      if (key in changes) this.book[key] = changes[key];
+    }
+    this.article.bookContext = this.book.bookContext;
+    if (changes.bookMode === 'fiction' && !this.explicitBookLens) {
+      this.wantedLens = null;
+      if (this.lens !== 'read') this.setLens('read', { remember: false });
+    }
+    if ('nextChapter' in changes) {
+      this.renderChapterNav();
+      if (this.isSpread()) this.updateSpreadMetrics();
+      if (this.book.startAtEnd && !this.moves && this.placed) this.placeAtChapterEnd();
+    }
+    this.updateMeter();
+  }
+
+  jumpSentence({ n, highlight }) {
+    const sentence = this.article?.byId.get('s' + n);
+    if (!sentence?.frags.length) return;
+    const first = sentence.frags[0];
+    this.highlighter.dismiss();
+    this.settling?.disconnect();
+    this.settlingAnchor = null;
+    this.bookTurn.cancel({ snap: false });
+    // Reveal the actual words even inside a closed summary or Supercut pill.
+    const section = this.article.sections[sentence.sec];
+    if (this.lens === 'outline' && section.el.matches('.foldable:not(.open)')) {
+      section.el.classList.add('open');
+      section.callout.setAttribute('aria-expanded', 'true');
+      this.outlineMoved = true;
+    }
+    const run = first.dataset.run ?? sentence.block.el.dataset.run;
+    if (this.lens === 'supercut' && run && !this.shows(first)) this.toggleRun(run, true);
+    if (!this.shows(first)) this.setLens('read', { anchor: false, remember: false });
+    this.quiet(400);
+    this.placed = false;
+    if (this.isSpread()) {
+      this.updateSpreadMetrics();
+      this.goToSpread(this.spreadOfRect(this.firstVisibleRect(first)), { user: true });
+    } else {
+      this.moveTo(first.getBoundingClientRect().top + scrollY - this.insets.top - 32);
+    }
+    clearTimeout(this.flashTimer);
+    for (const span of this.article.root.querySelectorAll('.jump-flash')) span.classList.remove('jump-flash');
+    if (highlight) {
+      for (const span of sentence.frags) span.classList.add('jump-flash');
+      this.flashTimer = setTimeout(() => {
+        for (const span of sentence.frags) span.classList.remove('jump-flash');
+      }, 1600);
+    }
+  }
+
   // The next piece in the library, at the very end of this one.
   setUpNext(next) {
+    if (this.book) return;
     this.article?.root.querySelector('.up-next')?.remove();
     if (!this.article || !next?.title) return;
     const card = document.createElement('button');
@@ -2704,4 +2871,11 @@ export function extract({ html, url, force = false }) {
     words: article.words,
     minutes: minutes(article.words),
   };
+}
+
+function chapterLine(name, text) {
+  const line = document.createElement('div');
+  line.className = 'chapter-' + name;
+  line.textContent = text;
+  return line;
 }

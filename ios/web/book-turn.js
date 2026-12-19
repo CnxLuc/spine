@@ -709,6 +709,9 @@ export class BookTurn {
     const angle = firstHalf ? -dir * 180 * p : dir * 180 * (1 - p);
     this.leaf.style.transform = `rotateY(${angle.toFixed(3)}deg)`;
 
+    // The next chapter has no DOM yet. Leave the reverse side blank instead
+    // of mirroring the current chapter's opposite page during a long drag.
+    this.leafSheet.style.visibility = this.boundary && !firstHalf ? 'hidden' : 'visible';
     const leafOffset = firstHalf
       ? this.from * W + (dir > 0 ? H : 0)
       : this.to * W + (dir > 0 ? 0 : H);
@@ -856,6 +859,7 @@ export class BookTurn {
       g.committed = true;
       g.dir = dir;
       g.boundary = boundary;
+      g.chapter = boundary && Boolean(dir > 0 ? this.reader.book?.nextChapter : this.reader.book?.prevChapter);
       this.reader.highlighter?.hide();
 
       if (!reduceMotion.matches && this.canAnimate() && this.ensureFresh()) {
@@ -888,7 +892,7 @@ export class BookTurn {
 
     const effectiveSpan = clamp(this.reader.spreadWidth * 0.62, 240, 560);
     const travel = -dx * g.dir;
-    const p = g.boundary
+    const p = g.boundary && !g.chapter
       ? travel > 0
         ? 0.095 * (1 - Math.exp(-travel / 140))
         : 0
@@ -911,7 +915,13 @@ export class BookTurn {
     const vx = sampleVelocityX(g.samples, performance.now());
     const vTurn = -vx * g.dir; // px/ms in the turn direction
 
+    const commit = vTurn > FLICK_VELOCITY || (this.progress >= COMMIT_PROGRESS && vTurn > -0.25);
     if (g.boundary) {
+      if (g.chapter && commit) {
+        this.hideStage();
+        this.reader.chapterBoundary(g.dir, 'turn');
+        return;
+      }
       if (this.progress > 0.025) native.post('haptic', { style: 'light' });
       if (this.host.classList.contains('active')) {
         this.animateDragFinish(0, 0);
@@ -920,8 +930,6 @@ export class BookTurn {
       }
       return;
     }
-
-    const commit = vTurn > FLICK_VELOCITY || (this.progress >= COMMIT_PROGRESS && vTurn > -0.25);
 
     if (!this.host.classList.contains('active')) {
       this.hideStage();
