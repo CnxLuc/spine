@@ -5,7 +5,7 @@ export class IntakeError extends Error {}
 
 // Redact before slicing article text too, so an offset cannot split a code.
 export function redact(text) {
-  return text.replace(/spine1\.[\w.-]*/gi, '[redacted]')
+  return text.replace(/spine(?:1|_oauth1|_ac1|_client1)\.[\w.-]*/gi, '[redacted]')
     .replace(/authorization[ \t]*:[^\r\n]*/gi, '[redacted]')
     .replace(/\bbearer[ \t]+[\w.+/~=-]{16,}/gi, '[redacted]');
 }

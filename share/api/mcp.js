@@ -1,6 +1,7 @@
 import { encryptedLibrary } from '../lib/encrypted-library.js';
 import { blobSyncStore, libraryFiles } from '../lib/sync.js';
 import { failure, rpc, serialize } from '../lib/mcp.js';
+import { resolvePairingCode } from '../lib/oauth.js';
 
 const headers = {
   'cache-control': 'private, no-store',
@@ -14,12 +15,16 @@ const response = (data, status, extra) => new Response(data ? serialize(data) : 
 export async function mcpRequest(request, { key, store }) {
   if (request.method === 'OPTIONS') return response(null, 204);
   if (request.method !== 'POST') return response(failure(null, -32600, 'Method not allowed.'), 405, { allow: 'POST, OPTIONS' });
-  const code = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+  const bearer = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1] ?? '';
+  const code = resolvePairingCode(bearer, key);
   let remote;
   try {
-    remote = await encryptedLibrary(code ?? '', (id, signature) => libraryFiles(id, signature, key, store));
+    remote = await encryptedLibrary(code, (id, signature) => libraryFiles(id, signature, key, store));
   } catch {
-    return response(failure(null, -32001, 'Unauthorized.'), 401, { 'www-authenticate': 'Bearer realm="spine-mcp"' });
+    const resourceMetadata = new URL('/.well-known/oauth-protected-resource', request.url).href;
+    return response(failure(null, -32001, 'Unauthorized.'), 401, {
+      'www-authenticate': `Bearer realm="spine-mcp", resource_metadata="${resourceMetadata}"`,
+    });
   }
   const limit = 4 * 1024 * 1024;
   if (Number(request.headers.get('content-length')) > limit) return response(failure(null, -32600, 'Too large.'), 413);

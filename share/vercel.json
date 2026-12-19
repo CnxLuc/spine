@@ -4,13 +4,20 @@
   "regions": ["lhr1"],
   "functions": {
     "api/fetch.js": { "maxDuration": 30 },
-    "api/mcp.js": { "maxDuration": 30 }
+    "api/mcp.js": { "maxDuration": 30 },
+    "api/oauth.js": { "maxDuration": 15 }
   },
   "redirects": [
     { "source": "/", "destination": "https://cnxluc.github.io/spine/", "permanent": false },
     { "source": "/app", "destination": "/app/", "permanent": true }
   ],
-  "rewrites": [{ "source": "/:id([A-Za-z0-9]{8})", "destination": "/api/share?page=:id" }],
+  "rewrites": [
+    { "source": "/.well-known/oauth-protected-resource", "destination": "/api/oauth?step=protected-resource" },
+    { "source": "/.well-known/oauth-protected-resource/api/mcp", "destination": "/api/oauth?step=protected-resource" },
+    { "source": "/.well-known/oauth-authorization-server", "destination": "/api/oauth?step=authorization-server" },
+    { "source": "/.well-known/openid-configuration", "destination": "/api/oauth?step=authorization-server" },
+    { "source": "/:id([A-Za-z0-9]{8})", "destination": "/api/share?page=:id" }
+  ],
   "headers": [
     {
       "source": "/reader/(.*)",
