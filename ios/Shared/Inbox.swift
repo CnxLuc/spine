@@ -13,7 +13,8 @@ nonisolated struct InboxItem: Codable, Identifiable, Sendable {
 
 nonisolated enum Inbox {
     /// Saves a shared article for the app to pick up.
-    static func put(url: URL, title: String?, page: String?) throws {
+    @discardableResult
+    static func put(url: URL, title: String?, page: String?) throws -> InboxItem {
         let item = InboxItem(
             id: UUID().uuidString,
             url: url,
@@ -27,6 +28,7 @@ nonisolated enum Inbox {
         }
         let data = try JSONEncoder().encode(item)
         try data.write(to: folder.appendingPathComponent("\(item.id).json"), options: .atomic)
+        return item
     }
 
     /// Everything waiting, oldest first.
@@ -156,5 +158,57 @@ nonisolated extension Inbox {
 
     static func removeBook(_ item: InboxBook) {
         try? FileManager.default.removeItem(at: bookDirectory(item.id))
+    }
+}
+
+/// Deep links into the app from the share sheet ("Read now"), Shortcuts, or external links.
+nonisolated enum SpineDeepLink: Equatable, Sendable {
+    case article(inboxID: String?, url: URL)
+    case book(inboxID: UUID)
+    case inbox
+
+    var url: URL {
+        var parts = URLComponents()
+        parts.scheme = "spine"
+        parts.host = "open"
+        switch self {
+        case .article(let inboxID, let target):
+            var items: [URLQueryItem] = []
+            if let inboxID, !inboxID.isEmpty {
+                items.append(URLQueryItem(name: "inbox", value: inboxID))
+            }
+            items.append(URLQueryItem(name: "url", value: target.absoluteString))
+            parts.queryItems = items
+        case .book(let inboxID):
+            parts.queryItems = [URLQueryItem(name: "book", value: inboxID.uuidString)]
+        case .inbox:
+            break
+        }
+        return parts.url!
+    }
+
+    static func parse(_ url: URL, resolveURL: (String) -> URL? = Self.webURL) -> SpineDeepLink? {
+        guard url.scheme?.lowercased() == "spine" else { return nil }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if let rawBook = items.first(where: { $0.name == "book" })?.value,
+           let bookID = UUID(uuidString: rawBook) {
+            return .book(inboxID: bookID)
+        }
+        let rawInbox = items.first(where: { $0.name == "inbox" })?.value
+        let inboxID = rawInbox?.isEmpty == false ? rawInbox : nil
+        if let address = items.first(where: { $0.name == "url" })?.value,
+           let target = resolveURL(address) {
+            return .article(inboxID: inboxID, url: target)
+        }
+        return .inbox
+    }
+
+    private static func webURL(_ text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              url.host() != nil else { return nil }
+        return url
     }
 }

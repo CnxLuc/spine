@@ -13,6 +13,7 @@ private enum Shelf: String, CaseIterable, Identifiable {
 /// the middle of first, then everything waiting, then what you've finished.
 struct LibraryView: View {
     var selectedID: String? = nil
+    var directOpenCount: Int = 0
     let onImport: () -> Void
     let onSelect: (String) -> Void
 
@@ -79,6 +80,10 @@ struct LibraryView: View {
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
         .onChange(of: library.books.isEmpty) { _, empty in
             if empty { shelf = .all }
+        }
+        .onChange(of: directOpenCount) {
+            adding = false
+            settingsShown = false
         }
         .sheet(isPresented: $adding, onDismiss: {
             if importAfterDismissal {

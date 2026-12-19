@@ -32,7 +32,9 @@ final class Library {
     /// Articles shared again while Spine was looking for their article: it
     /// looks once more, on the page that came, when that look ends.
     private var again: Set<String> = []
-    @ObservationIgnored private var importingInboxBooks: Set<UUID> = []
+    @ObservationIgnored private var inboxBookImports: [UUID: Task<String?, Never>] = [:]
+    @ObservationIgnored private var importedInboxArticles: [String: String] = [:]
+    @ObservationIgnored private var importedInboxBooks: [UUID: String] = [:]
 
     private let folder: URL
     private var saveTask: Task<Void, Never>?
@@ -137,12 +139,45 @@ final class Library {
     /// Picks up what the share extension saved (web articles and book files).
     func importInbox() {
         for item in Inbox.waiting() {
-            add(url: item.url, title: item.title, page: Inbox.page(for: item))
+            let record = add(url: item.url, title: item.title, page: Inbox.page(for: item))
+            importedInboxArticles[item.id] = record.id
             Inbox.remove(item)
         }
         for book in Inbox.waitingBooks() where !articles.contains(where: { $0.inboxBookID == book.id }) {
             importSharedBook(book)
         }
+    }
+
+    /// Resolves a `spine://open` article link (from the share sheet's "Read now",
+    /// Shortcuts, or external links), draining the inbox first so Safari's captured
+    /// page is preserved instead of re-fetching the URL without cookies.
+    func openLinkedArticle(inboxID: String?, url: URL) -> ArticleRecord {
+        importInbox()
+        if let inboxID, let importedID = importedInboxArticles[inboxID], let existing = record(importedID) {
+            return existing
+        }
+        let id = ArticleRecord.id(for: url)
+        if inboxID != nil, let existing = record(id) {
+            return existing
+        }
+        return add(url: url)
+    }
+
+    /// Resolves a `spine://open?book=…` link from the share sheet's "Read now",
+    /// awaiting the in-flight book import (or starting one) and returning its
+    /// library record ID once ready.
+    func openLinkedBook(inboxID: UUID) async -> String? {
+        importInbox()
+        if let importedID = importedInboxBooks[inboxID], record(importedID) != nil {
+            return importedID
+        }
+        if let task = inboxBookImports[inboxID] {
+            return await task.value
+        }
+        if let book = Inbox.waitingBooks().first(where: { $0.id == inboxID }) {
+            return await importSharedBook(book).value
+        }
+        return nil
     }
 
     func retrySharedBook(_ record: ArticleRecord) {
@@ -154,21 +189,24 @@ final class Library {
         importSharedBook(book)
     }
 
-    func importSharedBook(_ book: InboxBook) {
-        guard importingInboxBooks.insert(book.id).inserted else { return }
+    @discardableResult
+    func importSharedBook(_ book: InboxBook) -> Task<String?, Never> {
+        if let existing = inboxBookImports[book.id] { return existing }
         let fileURL = Inbox.bookFileURL(for: book)
         let id = ArticleRecord.id(for: fileURL)
         working.insert(id)
-        Task {
+        let task = Task<String?, Never> {
             defer {
-                importingInboxBooks.remove(book.id)
+                inboxBookImports.removeValue(forKey: book.id)
                 working.remove(id)
                 saveNow()
             }
             do {
-                try await importBook(from: fileURL, conflictPolicy: .keepBoth)
+                let record = try await importBook(from: fileURL, conflictPolicy: .keepBoth)
+                importedInboxBooks[book.id] = record.id
                 articles.removeAll { $0.inboxBookID == book.id }
                 Inbox.removeBook(book)
+                return record.id
             } catch {
                 var failure = ArticleRecord.placeholder(for: fileURL, title: book.filename)
                 failure.kind = .book
@@ -177,8 +215,11 @@ final class Library {
                 failure.failure = error.localizedDescription
                 articles.removeAll { $0.inboxBookID == book.id }
                 articles.append(failure)
+                return nil
             }
         }
+        inboxBookImports[book.id] = task
+        return task
     }
 
     /// Converts a local EPUB, PDF, or Markdown file into a Spine book, saves it
@@ -431,7 +472,7 @@ final class Library {
     func remove(_ id: String) {
         guard let record = record(id) else { return }
         if let inboxID = record.inboxBookID {
-            guard !importingInboxBooks.contains(inboxID) else { return }
+            guard inboxBookImports[inboxID] == nil else { return }
             if let book = Inbox.waitingBooks().first(where: { $0.id == inboxID }) { Inbox.removeBook(book) }
             articles.removeAll { $0.id == id }
             saveNow()
@@ -680,6 +721,10 @@ final class Library {
     /// Clears everything, for a fresh start in tests.
     func erase() {
         articles = []
+        for task in inboxBookImports.values { task.cancel() }
+        inboxBookImports.removeAll()
+        importedInboxArticles.removeAll()
+        importedInboxBooks.removeAll()
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }

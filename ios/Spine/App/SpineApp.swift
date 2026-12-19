@@ -175,6 +175,7 @@ struct RootView: View {
     @State private var conflict: BookImportConflictError?
     @State private var session = ReaderSession()
     @State private var selectedID: String?
+    @State private var directOpenCount = 0
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
     @State private var rootSize: CGSize = .zero
@@ -187,7 +188,7 @@ struct RootView: View {
     var body: some View {
         let palette = settings.palette(scheme)
         NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
-            LibraryView(selectedID: selectedID, onImport: { choosingBook = true }) { id in
+            LibraryView(selectedID: selectedID, directOpenCount: directOpenCount, onImport: { choosingBook = true }) { id in
                 selectFromLibrary(id)
             }
             // Keep the sidebar cleanly left of the 475.5 pt vertical hinge on unfolded Duo
@@ -345,6 +346,15 @@ struct RootView: View {
     }
 
     private func openDirectly(_ id: String) {
+        directOpenCount += 1
+        choosingBook = false
+        session.controller.link = nil
+        session.controller.image = nil
+        if session.activeID == id,
+           let record = library.record(id),
+           record.state == .finding || (session.controller.shownPreview != nil && !record.isPreview) {
+            session.close()
+        }
         session.markPresentationIfNeeded(for: id)
         selectedID = id
         compactColumn = .detail
@@ -364,7 +374,7 @@ struct RootView: View {
         }
     }
 
-    /// spine://open?url=… adds an article and opens it, for Shortcuts and links.
+    /// spine://open?… opens a shared item ("Read now"), a Shortcuts link, or drains the inbox.
     private func handle(_ url: URL) {
         if url.isFileURL {
             importingBooks += 1
@@ -379,12 +389,20 @@ struct RootView: View {
             }
             return
         }
-        guard url.scheme == "spine" else { return }
-        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        if let address = items.first(where: { $0.name == "url" })?.value, let target = Links.first(in: address) {
-            let record = library.add(url: target)
+        guard let link = SpineDeepLink.parse(url, resolveURL: Links.first(in:)) else { return }
+        switch link {
+        case .article(let inboxID, let target):
+            let record = library.openLinkedArticle(inboxID: inboxID, url: target)
             openDirectly(record.id)
-        } else {
+        case .book(let inboxID):
+            importingBooks += 1
+            Task {
+                defer { importingBooks -= 1 }
+                if let recordID = await library.openLinkedBook(inboxID: inboxID) {
+                    openDirectly(recordID)
+                }
+            }
+        case .inbox:
             library.importInbox()
         }
     }
