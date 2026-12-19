@@ -73,6 +73,130 @@ final class BookModelTests: XCTestCase {
         XCTAssertEqual(BookCanonical.url(title: name + " b", byline: "", sourceFormat: "web"), prefix + name + "-c8be0af651c711e2")
     }
 
+    func testMappingRequiresEveryPermission() {
+        for bits in 0..<32 {
+            let access = BookAnalysisAccess(signedIn: bits & 1 != 0, planRefused: bits & 2 == 0,
+                consent: bits & 4 != 0, bookMapConsent: bits & 8 != 0, autoRead: bits & 16 != 0)
+            XCTAssertEqual(access.canMap, bits & 15 == 15)
+            XCTAssertEqual(access.canStartAutomatically, bits == 31)
+        }
+    }
+
+    func testImportCollisionKeepsBothAndReusesIdenticalImports() async throws {
+        let library = try library()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".md")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("# Notes\n\nFirst draft".utf8).write(to: file)
+        let first = try await library.importBook(from: file, autoMap: false)
+        library.saveBookPosition(first.id, chapterId: "ch-001", chapterIndex: 0, n: 1, letter: nil, ratio: 0.4)
+        library.saveChapterNotes(first.id, chapterId: "ch-001", notes: note)
+        let same = try await library.importBook(from: file, autoMap: false)
+        XCTAssertEqual(same.progress, 0.4)
+        try Data("# Notes\n\nAnother draft".utf8).write(to: file)
+        do {
+            try await library.importBook(from: file, autoMap: false)
+            XCTFail("An interactive import should ask before replacing text")
+        } catch let conflict as BookImportConflictError {
+            XCTAssertEqual(conflict.existingTitle, "Notes")
+            let second = try library.importBook(conflict.imported, autoMap: false, conflictPolicy: .keepBoth)
+            XCTAssertNotEqual(first.id, second.id)
+            XCTAssertEqual(library.bookManifest(second.id)?.meta.url, second.url.absoluteString)
+            XCTAssertEqual(library.bookChapter(second.id, chapterId: "ch-001")?.bookUrl, second.url.absoluteString)
+            XCTAssertEqual(library.bookChapter(first.id, chapterId: "ch-001")?.blocks, ["<p>First draft</p>"])
+            XCTAssertEqual(library.bookChapter(second.id, chapterId: "ch-001")?.blocks, ["<p>Another draft</p>"])
+            let again = try await library.importBook(from: file, autoMap: false, conflictPolicy: .keepBoth)
+            XCTAssertEqual(second.id, again.id)
+            XCTAssertEqual(library.books.count, 2)
+            XCTAssertEqual(library.record(first.id)?.progress, 0.4)
+            XCTAssertNotNil(library.chapterNotes(first.id, chapterId: "ch-001"))
+            let replacement = try library.importBook(conflict.imported, autoMap: false, conflictPolicy: .replace)
+            XCTAssertEqual(first.id, replacement.id)
+            XCTAssertNil(library.position(first.id))
+            XCTAssertNil(library.chapterNotes(first.id, chapterId: "ch-001"))
+            XCTAssertTrue(library.chapterProgress(first.id).isEmpty)
+        }
+    }
+
+    func testFailedShareRetainedUntilRetryOrRemoval() async throws {
+        let library = try library()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("   ".utf8).write(to: file)
+        func finish() async throws {
+            for _ in 0..<200 where !library.working.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertTrue(library.working.isEmpty)
+        }
+        for retry in [true, false] {
+            let inbox = try Inbox.putBook(fileURL: file)
+            defer { Inbox.removeBook(inbox) }
+            library.importSharedBook(inbox)
+            try await finish()
+            let failure = try XCTUnwrap(library.books.first { $0.inboxBookID == inbox.id })
+            XCTAssertEqual(failure.state, .failed)
+            XCTAssertNotNil(failure.failure)
+            XCTAssertTrue(Inbox.waitingBooks().contains { $0.id == inbox.id })
+            if retry {
+                try Data("# Shared\n\nReadable text".utf8).write(to: Inbox.bookFileURL(for: inbox))
+                library.retrySharedBook(failure)
+                try await finish()
+                XCTAssertTrue(library.books.contains { $0.title == "Shared" && $0.state == .ready })
+            } else { library.remove(failure.id) }
+            XCTAssertNil(library.record(failure.id))
+            XCTAssertFalse(Inbox.waitingBooks().contains { $0.id == inbox.id })
+        }
+    }
+
+    func testNotesUseLatestTimestampAndAdvanceOnEdit() throws {
+        let library = try library()
+        let id = try library.saveBook(manifest: manifest, chapters: chapters).id
+        var legacy = note
+        legacy["savedAt"] = 10.0
+        legacy["at"] = 20.0
+        library.saveChapterNotes(id, chapterId: "ch-001", notes: legacy)
+        func timestamp() throws -> Double {
+            let meta = library.syncRows().first?["chapterNotesMeta"] as? [String: [String: Any]]
+            return try XCTUnwrap(meta?["ch-001"]?["at"] as? Double)
+        }
+        let initial = try timestamp()
+        XCTAssertEqual(initial, 1700000000123)
+        legacy["bridges"] = ["s1": "A new bridge"]
+        library.saveChapterNotes(id, chapterId: "ch-001", notes: legacy)
+        XCTAssertGreaterThan(try timestamp(), initial)
+    }
+
+    func testFutureFictionAndFootnotePresentation() throws {
+        let entry = manifest.chapters[1]
+        let digest = try XCTUnwrap(map.chapters[entry.id])
+        let next = ReaderController.nextChapter(entry, digest: digest, mode: .fiction)
+        XCTAssertEqual(Set(next.keys), ["id", "title", "words", "index"])
+        XCTAssertEqual(ReaderController.nextChapter(entry, digest: digest, mode: .nonfiction)["summary"] as? String, digest.summary)
+        XCTAssertNil(BookContentsView.visibleDigest(digest, mode: .fiction, index: 1, current: 0, finished: false))
+        XCTAssertEqual(BookContentsView.visibleDigest(digest, mode: .fiction, index: 1, current: 0, finished: true), digest)
+        XCTAssertFalse(Footnote.message(["anchor": "fn-1", "canJump": false]).canJump)
+        XCTAssertTrue(Footnote.message(["anchor": "note", "canJump": true]).canJump)
+        XCTAssertTrue(Footnote.message(["number": 1]).canJump)
+    }
+
+    func testNumberedSearchAndChapterSectionExport() throws {
+        let library = try library()
+        var bodies = chapters
+        bodies[0].blocks = [
+            "<pre>Example. Hidden.</pre>", "<table><tr><td><p>Hidden.</p></td></tr></table>",
+            "<figure><figcaption><p>Hidden.</p></figcaption></figure>", "<pre><p>Hidden.</p></pre>",
+            "<ul><li>One</li><li class=\"item\">Two</li></ul>",
+            "<p class=\"body\">Three.<sup class=\"fn\">Hidden. Hidden.</sup> Find me.</p>"
+        ]
+        let id = try library.saveBook(manifest: manifest, chapters: bodies).id
+        XCTAssertEqual(library.searchBook(id, query: "Find me").first?.sentenceN, 4)
+        XCTAssertTrue(library.searchBook(id, query: "Hidden").isEmpty)
+        library.saveChapterNotes(id, chapterId: "ch-001", notes: ["notes": [
+            "sections": ["2": ["summary": "Two."], "1": "One."] as [String: Any],
+            "chapters": [["title": "Turning point", "summary": "Three."]]
+        ] as [String: Any]])
+        let export = library.exportBookObsidianMarkdown(id)
+        XCTAssertTrue(export.contains("#### Section notes\n\n- One.\n- Two.\n- **Turning point** — Three."))
+    }
+
     func testBookStorageAndProgress() throws {
         let library = try library()
         let book = try library.saveBook(manifest: manifest, chapters: chapters)
@@ -206,6 +330,77 @@ final class BookModelTests: XCTestCase {
         XCTAssertNil(destination.chapterNotes(id, chapterId: "ch-001"))
     }
 
+    func testFirstPairingPreservesLocalEditionWithItsState() throws {
+        let local = try library()
+        let remote = try library()
+        let id = try local.saveBook(manifest: manifest, chapters: chapters, bookMap: map).id
+        local.saveChapterNotes(id, chapterId: "ch-001", notes: note)
+        local.saveBookPosition(id, chapterId: "ch-002", chapterIndex: 1, n: 2, letter: nil, ratio: 0.5)
+        try local.saveHighlights(id, marks)
+        var other = manifest
+        var bodies = chapters
+        other.chapters[0].fingerprint = "new"
+        bodies[0].blocks = ["<p>Unrelated text</p>"]
+        try remote.saveBook(manifest: other, chapters: bodies)
+        let item: [String: Any] = ["kind": "book", "manifest": String(repeating: "b", count: 32)]
+        let change: [String: Any] = [
+            "localURL": url, "item": item, "highlights": [], "expected": try XCTUnwrap(local.syncRows().first?["revision"]),
+            "manifest": try XCTUnwrap(remote.syncReadBookManifest(url: url)),
+            "chapters": try Dictionary(uniqueKeysWithValues: other.chapters.map {
+                ($0.id, try XCTUnwrap(remote.syncReadBookChapter(url: url, chapterId: $0.id)))
+            })
+        ]
+        XCTAssertTrue(try local.applySync(change))
+        XCTAssertEqual(local.books.count, 2)
+        XCTAssertEqual(local.bookChapter(id, chapterId: "ch-001"), bodies[0])
+        XCTAssertNil(local.bookMap(id))
+        XCTAssertNil(local.position(id))
+        let copy = try XCTUnwrap(local.books.first { $0.id != id })
+        XCTAssertEqual(local.bookManifest(copy.id)?.meta.url, copy.url.absoluteString)
+        XCTAssertEqual(local.bookChapter(copy.id, chapterId: "ch-001")?.bookUrl, copy.url.absoluteString)
+        XCTAssertEqual(local.bookChapter(copy.id, chapterId: "ch-001")?.blocks, chapters[0].blocks)
+        XCTAssertEqual(local.bookMap(copy.id), map)
+        XCTAssertEqual(local.bookHighlights(copy.id).count, 2)
+        XCTAssertEqual(local.chapterNotes(copy.id, chapterId: "ch-001") as? NSDictionary, note as NSDictionary)
+        XCTAssertEqual(copy.progress, 0.625)
+        XCTAssertNil(local.syncRows().first { $0["url"] as? String == copy.url.absoluteString }?["base"])
+    }
+
+    func testSyncResetPrunesOldStateAndKeepsNewChapterProgress() throws {
+        let library = try library()
+        let id = try library.saveBook(manifest: manifest, chapters: chapters, bookMap: map).id
+        library.saveChapterNotes(id, chapterId: "ch-001", notes: note)
+        library.saveBookPosition(id, chapterId: "ch-001", chapterIndex: 0, n: 2, letter: nil, ratio: 0.5)
+        let row = try XCTUnwrap(library.syncRows().first)
+        let reset = Date().timeIntervalSince1970 * 1000 + 10_000
+        var progress = try XCTUnwrap(row["chapterProgress"] as? [String: Any])
+        progress["ch-002"] = ["ratio": 0.2, "finished": false, "at": reset + 1] as [String: Any]
+        let item: [String: Any] = [
+            "kind": "book", "v": 2, "resetAt": reset, "manifest": String(repeating: "a", count: 32),
+            "chapterProgress": progress, "position": try XCTUnwrap(row["position"]),
+            "bookMap": ["at": reset - 1], "chapterNotes": ["ch-001": ["at": reset - 1], "ch-002": ["at": reset]]
+        ]
+        let change: [String: Any] = [
+            "localURL": url, "expected": try XCTUnwrap(row["revision"]), "item": item, "highlights": [],
+            "bookMap": try XCTUnwrap(library.syncReadBookMap(url: url)),
+            "chapterNotes": ["ch-001": note, "ch-002": ["savedAt": reset]]
+        ]
+        XCTAssertTrue(try library.applySync(change))
+        XCTAssertNil(library.position(id))
+        XCTAssertEqual(library.record(id)?.progress, 0)
+        XCTAssertNil(library.chapterProgress(id)["ch-001"])
+        XCTAssertEqual(library.chapterProgress(id)["ch-002"]?.ratio, 0.2)
+        XCTAssertNil(library.bookMap(id))
+        XCTAssertNil(library.chapterNotes(id, chapterId: "ch-001"))
+        XCTAssertNotNil(library.chapterNotes(id, chapterId: "ch-002"))
+        let result = try XCTUnwrap(library.syncRows().first)
+        let base = try XCTUnwrap(result["base"] as? [String: Any])
+        XCTAssertEqual(result["resetAt"] as? Double, reset)
+        XCTAssertEqual(base["resetAt"] as? Double, reset)
+        XCTAssertEqual(base["v"] as? Int, 2)
+        XCTAssertNil(base["bookMap"])
+    }
+
     func testArticleNotesSync() throws {
         let sender = try library()
         let receiver = try library()
@@ -228,6 +423,11 @@ final class BookModelTests: XCTestCase {
         XCTAssertEqual(receiver.notes(id) as? NSDictionary, note as NSDictionary)
         XCTAssertEqual(receiver.articleItems.first?.hasNotes, true)
         XCTAssertTrue(receiver.books.isEmpty)
+        var edited = note
+        edited["lists"] = ["new"]
+        receiver.saveNotes(id, edited, supercut: 1, outline: 1)
+        let updated = try XCTUnwrap(receiver.syncRows().first?["notesMeta"] as? [String: Any])
+        XCTAssertGreaterThan(try XCTUnwrap(updated["at"] as? Double), 1700000000123)
     }
 
     func testMalformedReplacementKeepsPreviousBook() throws {

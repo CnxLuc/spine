@@ -25,7 +25,7 @@ window.spineNative = {
 
 // One read: the reply streams through onText and resolves with the parsed
 // JSON. Aborting the signal stops the request in the app too.
-export function ask(kind, user, onText, signal) {
+export function ask(kind, user, onText, signal, approved = false) {
   return new Promise((resolve, reject) => {
     const id = ++serial;
     let text = '';
@@ -63,6 +63,6 @@ export function ask(kind, user, onText, signal) {
         reject(Object.assign(new Error(message.message), { code: message.code }));
       }
     });
-    post('ask', { id, kind, user });
+    post('ask', { id, kind, user, approved });
   });
 }

@@ -120,7 +120,7 @@ final class ShareViewController: UIViewController {
     }
 
     private func savedBook(_ book: InboxBook) async {
-        model.state = .saved(title: book.filename, site: "Book")
+        model.state = .saved(title: book.filename, site: "Book", queued: true)
         try? await Task.sleep(for: .seconds(1.6))
         finish()
     }
@@ -144,7 +144,7 @@ final class ShareViewController: UIViewController {
 final class ShareModel {
     enum State {
         case saving
-        case saved(title: String, site: String)
+        case saved(title: String, site: String, queued: Bool = false)
         case failed(String)
     }
 
@@ -198,8 +198,8 @@ private struct ShareCard: View {
                 switch model.state {
                 case .saving:
                     title("Saving to Spine…")
-                case .saved(let article, let site):
-                    title("Saved to Spine")
+                case .saved(let article, let site, let queued):
+                    title(queued ? "Queued for Spine" : "Saved to Spine")
                     Text(article)
                         .font(.custom("Newsreader16pt-Regular", size: 20, relativeTo: .title3))
                         .foregroundStyle(ink2)
@@ -214,7 +214,7 @@ private struct ShareCard: View {
                     Text(message).font(.subheadline).foregroundStyle(ink2).multilineTextAlignment(.center).padding(.top, 10)
                 }
                 Spacer()
-                Text("It’s in your library, ready when you open Spine.")
+                Text(confirmation)
                     .font(.subheadline)
                     .foregroundStyle(ink3)
                     .multilineTextAlignment(.center)
@@ -246,6 +246,11 @@ private struct ShareCard: View {
             .font(.custom("NewsreaderRoman-SemiBold", size: 30, relativeTo: .title))
             .foregroundStyle(ink)
             .multilineTextAlignment(.center)
+    }
+
+    private var confirmation: String {
+        if case .saved(_, _, true) = model.state { return "Spine will import this book when you open the app." }
+        return "It’s in your library, ready when you open Spine."
     }
 
     private var stateKey: String {

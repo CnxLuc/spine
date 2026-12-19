@@ -141,6 +141,8 @@ final class ReaderSession {
         }
     }
 
+    func waitForClose() async { await inFlightTask?.value }
+
     /// Saves and closes the active article when truly leaving the reader
     /// (for example, navigating back to the Library on compact width).
     func close() {
@@ -170,6 +172,7 @@ struct RootView: View {
     @State private var choosingBook = false
     @State private var importingBooks = 0
     @State private var importError: String?
+    @State private var conflict: BookImportConflictError?
     @State private var session = ReaderSession()
     @State private var selectedID: String?
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -225,6 +228,15 @@ struct RootView: View {
         .alert("Couldn’t import book", isPresented: Binding(
             get: { importError != nil }, set: { if !$0 { importError = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(importError ?? "") }
+        .confirmationDialog("A book with this title already exists", isPresented: Binding(
+            get: { conflict != nil }, set: { if !$0 { conflict = nil } }
+        ), titleVisibility: .visible, presenting: conflict) { pending in
+            Button("Keep Both") { resolve(pending, policy: .keepBoth) }
+            Button("Replace Existing", role: .destructive) { resolve(pending, policy: .replace) }
+            Button("Cancel", role: .cancel) {}
+        } message: { pending in
+            Text("“\(pending.existingTitle)” has different contents. Replacing it removes its notes, highlights and reading progress.")
+        }
         .onOpenURL { url in handle(url) }
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
@@ -248,7 +260,7 @@ struct RootView: View {
                         // Unfolding from an article open on the outer display expands straight into the book canvas.
                         columnVisibility = .detailOnly
                     }
-                } else if let pick = library.current?.id ?? library.articles.first?.id {
+                } else if let pick = library.current?.id ?? library.articles.first(where: { $0.inboxBookID == nil })?.id {
                     // Unfolding from the Library immediately reveals your current read on the right page.
                     session.markPresentationIfNeeded(for: pick)
                     selectedID = pick
@@ -282,7 +294,7 @@ struct RootView: View {
         }
         .onChange(of: library.articles) {
             if let current = selectedID, library.record(current) == nil {
-                if horizontalSizeClass == .regular, let replacement = library.current?.id ?? library.articles.first?.id {
+                if horizontalSizeClass == .regular, let replacement = library.current?.id ?? library.articles.first(where: { $0.inboxBookID == nil })?.id {
                     session.markPresentationIfNeeded(for: replacement)
                     selectedID = replacement
                 } else {
@@ -291,7 +303,7 @@ struct RootView: View {
                     session.close()
                 }
             } else if horizontalSizeClass == .regular, selectedID == nil,
-                      let first = library.current?.id ?? library.articles.first?.id {
+                      let first = library.current?.id ?? library.articles.first(where: { $0.inboxBookID == nil })?.id {
                 session.markPresentationIfNeeded(for: first)
                 selectedID = first
             }
@@ -304,7 +316,7 @@ struct RootView: View {
             if let id = Debug.openOnLaunch(library) {
                 openDirectly(id)
             } else if horizontalSizeClass == .regular, selectedID == nil,
-                      let pick = library.current?.id ?? library.articles.first?.id {
+                      let pick = library.current?.id ?? library.articles.first(where: { $0.inboxBookID == nil })?.id {
                 session.markPresentationIfNeeded(for: pick)
                 selectedID = pick
                 columnVisibility = .all
@@ -341,6 +353,17 @@ struct RootView: View {
         }
     }
 
+    private func resolve(_ pending: BookImportConflictError, policy: BookImportConflictPolicy) {
+        Task {
+            if policy == .replace, selectedID == ArticleRecord.id(for: pending.imported.url) {
+                session.close()
+                await session.waitForClose()
+            }
+            do { openDirectly(try library.importBook(pending.imported, conflictPolicy: policy).id) }
+            catch { importError = error.localizedDescription }
+        }
+    }
+
     /// spine://open?url=… adds an article and opens it, for Shortcuts and links.
     private func handle(_ url: URL) {
         if url.isFileURL {
@@ -350,6 +373,8 @@ struct RootView: View {
                 do {
                     let record = try await library.importBook(from: url)
                     openDirectly(record.id)
+                } catch let pending as BookImportConflictError {
+                    conflict = pending
                 } catch { importError = error.localizedDescription }
             }
             return
@@ -414,7 +439,7 @@ enum Debug {
         if defaults.bool(forKey: "SpineReset") {
             Library.shared.erase()
             Keychain.delete("record")
-            for key in ["onboarded", "consent", "chatgptWelcomed", "onboardLater"] { AppGroup.defaults.removeObject(forKey: key) }
+            for key in ["onboarded", "consent", "bookMapConsent", "chatgptWelcomed", "onboardLater"] { AppGroup.defaults.removeObject(forKey: key) }
             // The look too: a journey that left Night, size 21 and Supercut
             // behind gave every later one its look (final journeys, 54b1ee7).
             ReaderSettings.shared.reset()
@@ -448,7 +473,7 @@ enum Debug {
     static func openOnLaunch(_ library: Library) -> String? {
         #if DEBUG
         guard let target = UserDefaults.standard.string(forKey: "SpineOpen") else { return nil }
-        if target == "first" { return library.reading.first?.id ?? library.articles.first?.id }
+        if target == "first" { return library.reading.first?.id ?? library.articles.first(where: { $0.inboxBookID == nil })?.id }
         return library.record(target)?.id
         #else
         return nil

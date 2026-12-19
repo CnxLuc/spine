@@ -102,6 +102,7 @@ struct ReaderView: View {
     @State private var latestWebLayout: ReaderWebLayout?
     @State private var bookOpenFailed = false
     @AppStorage("consent", store: AppGroup.defaults) private var consent = false
+    @AppStorage("bookMapConsent", store: AppGroup.defaults) private var bookMapConsent = false
     @State private var retrying = false
     @AppStorage("onboardLater", store: AppGroup.defaults) private var onboardLater = false
 
@@ -245,6 +246,10 @@ struct ReaderView: View {
             // never collide in the same frame during a fold, unfold, or sidebar toggle.
             if showingAppearance { showingAppearance = false }
         }
+        .onChange(of: controller.editionRevision) {
+            session.close()
+            open()
+        }
         .onChange(of: controller.footnote) { _, note in
             guard let note else { return }
             if !latestGeometry.isBookCanvas || isSidebarVisible { showingAppearance = false }
@@ -268,7 +273,7 @@ struct ReaderView: View {
         .onChange(of: record?.bookMode) {
             if controller.articleID == id, record?.bookMode != controller.bookMode { controller.updateBookContext() }
         }
-        .onChange(of: consent) {
+        .onChange(of: [consent, bookMapConsent, settings.autoRead, account.planRefused]) {
             if controller.isBook {
                 controller.send("access", access)
                 startMapIfNeeded()
@@ -462,7 +467,8 @@ struct ReaderView: View {
     // MARK: Opening
 
     private var access: [String: Any] {
-        ["ready": account.signedIn, "consent": account.signedIn && AppGroup.defaults.bool(forKey: "consent")]
+        ["ready": account.signedIn, "consent": account.signedIn && !account.planRefused && AppGroup.defaults.bool(forKey: "consent"),
+         "bookMapConsent": AppGroup.defaults.bool(forKey: "bookMapConsent"), "autoRead": settings.autoRead]
     }
 
     private func open() {
@@ -539,9 +545,8 @@ struct ReaderView: View {
     }
 
     private func startMapIfNeeded() {
-        guard controller.isBook, controller.articleID == id, account.signedIn, !account.planRefused, consent,
-              record?.hasBookMap != true, BookMapRunner.shared.state(for: id) == .idle else { return }
-        BookMapRunner.shared.start(bookID: id)
+        guard controller.isBook, controller.articleID == id, record?.hasBookMap != true else { return }
+        BookMapRunner.shared.startAutomatically(bookID: id)
     }
 
     private func navigate(_ destination: BookDestination) {
@@ -914,6 +919,7 @@ struct ReaderView: View {
                                     ReaderStatus(
                                         ai: controller.ai,
                                         signingIn: account.signingIn,
+                                        isBook: controller.isBook,
                                         quiet: onboardLater || controller.meter.fraction > 0.9,
                                         lapsed: account.lapsed,
                                         maxWidth: geometry.statusCardMaxWidth,
@@ -1002,6 +1008,7 @@ struct ReaderView: View {
                 ReaderStatus(
                     ai: controller.ai,
                     signingIn: account.signingIn,
+                    isBook: controller.isBook,
                     // At the end of a piece, the next one matters more than the card.
                     quiet: onboardLater || controller.meter.fraction > 0.9,
                     lapsed: account.lapsed,

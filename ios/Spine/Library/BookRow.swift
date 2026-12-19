@@ -49,6 +49,29 @@ struct BookCover: View {
     }
 }
 
+struct FailedBookRow: View {
+    let record: ArticleRecord
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(record.title, systemImage: "exclamationmark.triangle").font(.headline)
+            Text(record.failure ?? "Couldn’t import this book.").font(.subheadline)
+            if library.working.contains(record.id) {
+                ProgressView("Importing book…")
+            } else {
+                HStack(spacing: 24) {
+                    Button("Retry") { library.retrySharedBook(record) }
+                    Button("Remove", role: .destructive) { library.remove(record.id) }
+                }
+                .buttonStyle(.borderless)
+                .frame(minHeight: 44)
+            }
+        }
+        .padding(.vertical, 10)
+    }
+}
+
 struct BookRow: View {
     let record: ArticleRecord
     var selected = false

@@ -40,7 +40,7 @@ struct BookContentsView: View {
     }
 
     private func partHeading(_ entry: BookChapterEntry) -> BookPartSummary? {
-        let parts = controller.bookMap?.synthesis.parts ?? []
+        let parts = controller.bookMode == .fiction ? [] : controller.bookMap?.synthesis.parts ?? []
         let mapped = parts.first { $0.chapters.contains(entry.id) }
         guard let name = entry.part ?? mapped?.title else { return nil }
         if entry.index > 0 {
@@ -51,9 +51,14 @@ struct BookContentsView: View {
         return BookPartSummary(title: name, summary: summary, chapters: [])
     }
 
+    static func visibleDigest(_ digest: BookChapterDigest?, mode: BookMode, index: Int, current: Int, finished: Bool) -> BookChapterDigest? {
+        mode == .fiction && index > current && !finished ? nil : digest
+    }
+
     private func chapter(_ entry: BookChapterEntry, active: Bool) -> some View {
-        let digest = controller.bookMap?.chapters[entry.id]
         let saved = progress[entry.id]
+        let digest = Self.visibleDigest(controller.bookMap?.chapters[entry.id], mode: controller.bookMode,
+                                        index: entry.index, current: controller.currentChapterIndex, finished: saved?.finished == true)
         let fraction = active ? controller.meter.fraction : saved?.ratio ?? 0
         let minutes = max(1, Int((Double(entry.words) / 238).rounded()))
         let cut = max(1, Int((Double(entry.words) * 0.34 / 238).rounded()))

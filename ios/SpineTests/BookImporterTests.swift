@@ -218,18 +218,33 @@ final class BookImporterTests: XCTestCase {
         XCTAssertEqual(book.chapters.last?.fingerprint, "fe6efdef185b5108")
         let multi = "# One\nAlpha\n# Two\n[Bad](javascript:evil)"
         let md = try BookImporter.importFile(at: file(Data(multi.utf8), name: "Book.md"))
+        XCTAssertEqual(md.title, "One")
         XCTAssertEqual(md.chapters.map(\.title), ["One", "Two"])
         XCTAssertFalse(try XCTUnwrap(md.chapters.last).blocks.joined().contains("javascript:"))
         let text = try BookImporter.importFile(at: file(Data("# Text\n\n<b>Plain</b>".utf8), name: "Reader.txt"))
-        XCTAssertEqual(text.chapters.first?.blocks, ["<p># Text</p>", "<p>&lt;b&gt;Plain&lt;/b&gt;</p>"])
+        XCTAssertEqual(text.title, "Text")
+        XCTAssertEqual(text.chapters.first?.blocks, ["<p>&lt;b&gt;Plain&lt;/b&gt;</p>"])
     }
 
     func testLargePlainParagraphPreservesWordsAcrossChapters() throws {
         let text = String(repeating: "pages ", count: 20_000)
         let book = try BookImporter.importFile(at: file(Data(text.utf8), name: "Long.txt"))
         XCTAssertEqual(book.words, 20_000)
-        XCTAssertEqual(book.chapters.map(\.id), ["ch-001", "ch-002"])
-        XCTAssertEqual(book.chapters.map(\.words), [10_000, 10_000])
+        XCTAssertEqual(book.chapters.map(\.id), ["ch-001", "ch-002", "ch-003", "ch-004"])
+        XCTAssertEqual(book.chapters.map(\.words), [6_000, 6_000, 6_000, 2_000])
+    }
+
+    func testTextTitleAndParagraphBoundaries() throws {
+        for ext in ["md", "markdown", "txt"] {
+            let first = String(repeating: "word ", count: 5_999)
+            let text = "\n\n# Notes\n\n" + first + "\n\ntwo words"
+            let book = try BookImporter.importFile(at: file(Data(text.utf8), name: "other." + ext))
+            XCTAssertEqual(book.title, "Notes")
+            XCTAssertEqual(book.chapters.map(\.title), ["Notes", "Notes (2)"])
+            XCTAssertEqual(book.chapters.map(\.words), [5_999, 2])
+            let fallback = try BookImporter.importFile(at: file(Data("Opening\n# Later\nText".utf8), name: "Diary." + ext))
+            XCTAssertEqual(fallback.title, "Diary")
+        }
     }
 
     func testPDFRejectsEncryptedAndScannedDocuments() throws {

@@ -228,10 +228,12 @@ struct NotesSheet: View {
         case "no-key":
             return "Spine picks out the sentences that carry the piece, folds the rest and writes a note for each section, on your ChatGPT Plus or Pro plan. ChatGPT Free can’t be used. Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else."
         case "consent":
+            if bookController != nil { return "Allow ChatGPT to read the text of this chapter and write its notes on your plan." }
             return "When you open an article, Spine sends its text to OpenAI’s ChatGPT so it can pick the key sentences and write the notes. It runs on your ChatGPT plan and counts toward its usage limits. Spine sends nothing else."
         case "short":
             return "At \(ai.words) words, Spine didn’t ask ChatGPT to read it. Reading it uses a little of your ChatGPT plan."
         case "paused":
+            if bookController != nil { return "Reading sends this chapter to ChatGPT on your plan. You can read the book without sending it." }
             return "Spine waits for you before asking ChatGPT to read. It uses your ChatGPT plan."
         default:
             // Before the reader opens an article, or where Spine found none.

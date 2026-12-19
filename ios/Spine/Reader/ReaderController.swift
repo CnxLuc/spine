@@ -108,6 +108,13 @@ struct Footnote: Identifiable, Equatable {
     var number: Int?
     let label: String
     let text: String
+    var canJump: Bool = true
+
+    static func message(_ body: [String: Any]) -> Footnote {
+        Footnote(anchor: body["anchor"] as? String ?? "", number: (body["number"] as? NSNumber)?.intValue,
+                 label: body["label"] as? String ?? "", text: body["text"] as? String ?? "",
+                 canJump: body["canJump"] as? Bool ?? true)
+    }
 }
 
 /// The reader's web view and everything it reports, for the SwiftUI chrome
@@ -137,6 +144,14 @@ final class ReaderController: NSObject {
     var chapterBoundaryEvent: (direction: String, trigger: String, token: UUID)?
     var jumpBackStack: [BookPlace] = []
     private(set) var marksRevision = 0
+    private(set) var editionRevision = 0
+
+    // Stop the outgoing page's final writes from undoing a synced reset.
+    func invalidateEdition() {
+        articleID = nil
+        editionRevision += 1
+    }
+
     @ObservationIgnored private var openingChapter = false
     @ObservationIgnored private var upcomingChapter: BookChapterContent?
 
@@ -611,12 +626,7 @@ final class ReaderController: NSObject {
             }
             regroup = RegroupChoice(list: (body["list"] as? NSNumber)?.intValue ?? 0, sentence: body["sentence"] as? String ?? "", options: options)
         case "footnote":
-            footnote = Footnote(
-                anchor: body["anchor"] as? String ?? "",
-                number: (body["number"] as? NSNumber)?.intValue,
-                label: body["label"] as? String ?? "",
-                text: body["text"] as? String ?? ""
-            )
+            footnote = Footnote.message(body)
             Haptics.tap("light")
         case "tap":
             setChrome(hidden: !chromeHidden)
@@ -629,6 +639,14 @@ final class ReaderController: NSObject {
             onNext?()
         case "ask":
             guard let id = (body["id"] as? NSNumber)?.intValue, let kind = body["kind"] as? String, let user = body["user"] as? String else { return }
+            if isBook {
+                guard articleID != nil else { return }
+                let access = BookAnalysisAccess.current
+                guard access.canRead && (body["approved"] as? Bool == true || access.canStartAutomatically) else {
+                    deliver(id, ["type": "error", "code": "consent", "message": "Book reading is paused."])
+                    return
+                }
+            }
             ask(id: id, kind: kind, user: user)
         case "cancel":
             if let id = (body["id"] as? NSNumber)?.intValue {
@@ -920,15 +938,19 @@ extension ReaderController {
         ]
         if index + 1 < chapterCount {
             let entry = manifest.chapters[index + 1]
-            var next: [String: Any] = ["id": entry.id, "title": entry.title, "words": entry.words]
-            if let digest = bookMap?.chapters[entry.id] {
-                next["summary"] = digest.summary
-                next["role"] = digest.role
-                next["recommendedLens"] = digest.recommendedLens
-            }
-            payload["nextChapter"] = next
+            payload["nextChapter"] = Self.nextChapter(entry, digest: bookMap?.chapters[entry.id], mode: bookMode)
         }
         return payload
+    }
+
+    static func nextChapter(_ entry: BookChapterEntry, digest: BookChapterDigest?, mode: BookMode) -> [String: Any] {
+        var next: [String: Any] = ["id": entry.id, "title": entry.title, "words": entry.words, "index": entry.index]
+        if mode != .fiction, let digest {
+            next["summary"] = digest.summary
+            next["role"] = digest.role
+            next["recommendedLens"] = digest.recommendedLens
+        }
+        return next
     }
 
     /// Mirrors buildBookContext in src/shared/book-analysis.js. Prioritize

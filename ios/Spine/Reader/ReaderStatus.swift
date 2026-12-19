@@ -5,6 +5,7 @@ import SwiftUI
 struct ReaderStatus: View {
     let ai: AIStatus
     let signingIn: Bool
+    var isBook = false
     /// The reader said not now once: ask with a quiet line, not the card.
     var quiet = false
     /// ChatGPT signed Spine out: ask the reader to sign in again.
@@ -177,7 +178,8 @@ struct ReaderStatus: View {
                     Text("Read with ChatGPT?")
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(palette.ink)
-                    Text("Spine sends the text of each article you open to OpenAI’s ChatGPT, on your ChatGPT plan.")
+                    Text(isBook ? "Spine sends this chapter to OpenAI’s ChatGPT on your plan."
+                         : "Spine sends the text of each article you open to OpenAI’s ChatGPT, on your ChatGPT plan.")
                         .font(.subheadline)
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)

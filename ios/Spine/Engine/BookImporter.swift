@@ -157,19 +157,6 @@ private nonisolated struct BookDraft {
         SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
-    private func canonicalURL(author: String?) throws -> URL {
-        func normalized(_ value: String) -> String {
-            value.squashed.precomposedStringWithCompatibilityMapping.lowercased()
-        }
-        let name = normalized(title)
-        let slug = String(name.sub("[^a-z0-9]+", "-").prefix(64)).sub("^-|-$").nonempty ?? "book"
-        let input = try JSONSerialization.data(withJSONObject: [name, normalized(author ?? ""), format], options: .withoutEscapingSlashes)
-        guard let url = URL(string: "https://read-with-spine.vercel.app/books/\(slug)-\(hash(input))") else {
-            throw BookImportError.document
-        }
-        return url
-    }
-
     private func mode(_ chapters: [ImportedChapter]) -> String {
         if subjects.matches(#"(?i)\bnon[- ]?fiction\b"#) { return "nonfiction" }
         if subjects.matches(#"(?i)\b(fiction|novels?|fantasy|thriller|romance)\b"#) { return "fiction" }
@@ -189,7 +176,9 @@ private nonisolated struct BookDraft {
 
     func finish() throws -> ImportedBook {
         let author = byline?.squashed.sub(#"(?i)^by\s+"#).nonempty
-        let url = try canonicalURL(author: author)
+        guard let url = URL(string: BookCanonical.url(title: title, byline: author, sourceFormat: format)) else {
+            throw BookImportError.document
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
         var chapters: [ImportedChapter] = []
@@ -995,7 +984,7 @@ private nonisolated extension BookImporter {
         let encoding: String.Encoding = data.starts(with: [255, 254]) || data.starts(with: [254, 255]) ? .utf16 : .utf8
         guard let text = String(data: data, encoding: encoding) else { throw BookImportError.document }
         let plain = url.pathExtension.lowercased() == "txt"
-        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        let lines = text.trimmingPrefix("\u{FEFF}").replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             .components(separatedBy: "\n")
         var blocks: [String] = []
         var paragraph: [String] = []
@@ -1010,7 +999,7 @@ private nonisolated extension BookImporter {
             let line = lines[i].trimmingCharacters(in: .whitespaces)
             i += 1
             if line.isEmpty { flush(); continue }
-            if plain { paragraph.append(line); continue }
+            if plain && !line.matches(#"^#{1,2}\s+.+"#) { paragraph.append(line); continue }
             if let fence = line.firstMatch(of: /^(~{3,}|\x60{3,})/) {
                 flush()
                 let start = i
@@ -1057,16 +1046,41 @@ private nonisolated extension BookImporter {
             } else { paragraph.append(line) }
         }
         flush()
-        let h1 = blocks.filter { $0.hasPrefix("<h1>") }.count
-        let title = h1 == 1 && blocks.first?.hasPrefix("<h1>") == true ? blocks.removeFirst().visible.nonempty : nil
-        var book = BookDraft(title: title ?? fallback, format: "markdown")
-        var section = SectionDraft(title: title ?? (plain ? fallback : "Introduction"))
+        let title = blocks.first?.hasPrefix("<h1>") == true ? blocks.removeFirst().visible.nonempty ?? fallback : fallback
+        var book = BookDraft(title: title, format: "markdown")
+        var section = SectionDraft(title: title)
+        let level = blocks.contains { $0.hasPrefix("<h1>") } ? "<h1>" : "<h2>"
+        let headed = blocks.contains { $0.hasPrefix(level) }
+        var words = 0
+        func append(_ block: String, count: Int) {
+            if !headed, !section.blocks.isEmpty, words + count > 6_000 {
+                book.sections.append(section)
+                section = SectionDraft(title: "\(title) (\(book.sections.count + 1))")
+                words = 0
+            }
+            section.blocks.append(block)
+            words += count
+        }
         for block in blocks {
-            if block.hasPrefix(h1 > 1 ? "<h1>" : "<h2>") {
+            if block.hasPrefix(level) {
                 if !section.blocks.isEmpty { book.sections.append(section) }
-                section = SectionDraft(title: block.visible.nonempty ?? fallback)
-            } else if block.visible.nonempty != nil || block == "<hr>" {
-                section.blocks.append(block.sub("<(/?)h1>", "<$1h2>"))
+                section = SectionDraft(title: block.visible.nonempty ?? title)
+                continue
+            }
+            let text = block.visible
+            guard !text.isEmpty || block == "<hr>" else { continue }
+            let count = text.wordCount
+            // Only break inside a paragraph when it alone exceeds the limit.
+            // Keep inline tags intact, including links and emphasis.
+            if !headed, count > 6_000, block.hasPrefix("<p>"), block.hasSuffix("</p>"),
+               !block.dropFirst(3).dropLast(4).contains("<") {
+                let tokens = text.split(separator: " ")
+                for start in stride(from: 0, to: tokens.count, by: 6_000) {
+                    let chunk = tokens[start...].prefix(6_000).joined(separator: " ")
+                    append("<p>\(chunk.escaped)</p>", count: chunk.wordCount)
+                }
+            } else {
+                append(block, count: count)
             }
         }
         if !section.blocks.isEmpty { book.sections.append(section) }
