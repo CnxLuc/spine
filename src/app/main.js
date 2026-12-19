@@ -13,12 +13,13 @@ import { decodeHandoff } from '../shared/handoff.js';
 import { SHARE_SERVER } from '../shares.js';
 import { browserSync } from '../browser-sync.js';
 import { syncControls, showSyncTime } from '../shared/sync-controls.js';
-import { area, library } from './storage.js';
+import { highlightURL } from '../shared/highlight-storage.js';
+import { area, library, watchHighlights } from './storage.js';
 import { importBookFile } from './epub-browser.js';
 import { articleMarkdown, bookObsidianNote, header, openInObsidian, outlineMarkdown, supercutMarkdown } from '../content/exporter.js';
 import { buildBookContext, runBookMap, runBookRecap } from '../shared/book-analysis.js';
 import { INPUTS, SCHEMAS, SYSTEMS } from '../shared/prompts.js';
-import { computeBookRatio } from '../../share/lib/book-schema.js';
+import { computeBookRatio, manifestFingerprint } from '../../share/lib/book-schema.js';
 import { cleanBlocks } from '../../share/lib/intake-blocks.js';
 import STYLES from './app.css';
 
@@ -572,6 +573,7 @@ async function mapBook(book) {
         notify();
       },
     });
+    map.manifestFingerprint = await manifestFingerprint(manifest);
     const key = 'bookManifest:' + id;
     const current = (await local.get(key))[key];
     signal.throwIfAborted();
@@ -997,7 +999,8 @@ async function openBook(book, requested, finished = false) {
     reader.settings.lens = progress[key]?.lens ?? (mode === 'fiction' ? 'read' : reader.settings.lens);
     if (!await connected()) reader.settings.autoRead = false;
     const cached = reader.settings.autoRead ? null : await loadNotes(id + '#spine-chapter=' + key);
-    const meta = { ...manifest.meta, title: chapter.title, siteName: manifest.meta.title, isBook: true, chapterId: key, favicon: 'data:,' };
+    const meta = { ...manifest.meta, title: chapter.title, siteName: manifest.meta.title, isBook: true,
+      chapterId: key, chapterFingerprint: manifest.chapters[index].fingerprint, favicon: 'data:,' };
     await reader.openFound({ meta, blocks: chapter.blocks.flatMap(cleanBlock), words: chapter.words,
       book: { id, index, chapter, manifest, map, mode, position } });
     if (cached?.notes && cached.v === 1 && cached.fingerprint === reader.article.fingerprint) {
@@ -1083,6 +1086,14 @@ hooks.signIn = () => {
   else render();
 };
 hooks.options = () => showSettings();
+async function refreshHighlights(url) {
+  const article = reader?.article;
+  if (!article || (url && highlightURL(article.key) !== url)) return;
+  const marks = await loadHighlights(article.key);
+  if (article === reader.article) reader.highlighter?.replace(marks);
+}
+watchHighlights(refreshHighlights);
+
 const sync = browserSync(local, library, async () => {
   const article = reader?.article;
   if (reader?.layer.isOpen && article) {
@@ -1094,8 +1105,7 @@ const sync = browserSync(local, library, async () => {
       book.position = data['pos:' + book.id];
       updateContext(book);
     }
-    const marks = await loadHighlights(article.key);
-    if (article === reader.article) reader.highlighter?.replace(marks);
+    await refreshHighlights(highlightURL(article.key));
     if (!reader.moved) void reader.restorePosition();
   } else if (app.querySelector('.library')) void showLibrary();
 });

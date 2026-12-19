@@ -1,9 +1,10 @@
 // Each reader keeps the last index entry it applied. Comparing with that
 // entry distinguishes offline edits from data this device has never seen.
-import { fingerprint } from '../content/text.js';
+import { markID } from './highlight-storage.js';
+import { checkIndexVersion, indexForWrite, UPDATE_REQUIRED } from '../../share/lib/encrypted-library.js';
 import { syncURL } from '../../share/lib/article-text.js';
 import {
-  isBookEntry, isValidBlobID, normalizeMark, validateBookChapter, validateBookManifest, validateBookMap,
+  isBookEntry, isValidBlobID, manifestFingerprint, normalizeMark, validateBookChapter, validateBookManifest, validateBookMap,
 } from '../../share/lib/book-schema.js';
 export { syncURL };
 
@@ -15,8 +16,6 @@ function same(a, b) {
   return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && same(a[key], b[key]));
 }
 const id = () => crypto.randomUUID().replaceAll('-', '');
-const partsKey = parts => parts.map(({ n, frag, start, end, hash }) => [n, frag, start, end, hash]);
-const markID = item => item.id || 'legacy-' + fingerprint((item.chapter ?? '') + JSON.stringify(partsKey(item.parts)));
 const alive = item => item && !item.removed;
 const latest = (a, b) => !a || b?.at > a.at ? b : a;
 const visible = marks => Object.entries(marks ?? {}).filter(([, m]) => alive(m)).map(([id, m]) => ({ ...normalizeMark(m), id }));
@@ -115,48 +114,91 @@ async function mergeManifest(url, row, current, local, blobs) {
   return blobs.upload(url, 'manifest', () => manifest);
 }
 
+// A reset belongs to the book, even after another replacement. Apply the
+// cutoff to both copies, including a remote-only book on first pairing.
+function pruneBookState(item, active, binding) {
+  const stale = value => item.resetAt && !(value?.at >= item.resetAt);
+  if (stale(item.position)) item.position = null;
+  if (item.bookMap && (stale(item.bookMap) ||
+      (active && item.bookMap.manifestFingerprint && item.bookMap.manifestFingerprint !== binding))) delete item.bookMap;
+  for (const [id, note] of Object.entries(item.chapterNotes ?? {})) {
+    if (stale(note) || (active && (!active.has(id) ||
+        (note.chapterFingerprint && note.chapterFingerprint !== active.get(id).fingerprint)))) delete item.chapterNotes[id];
+  }
+  for (const [id, progress] of Object.entries(item.chapterProgress ?? {})) {
+    if (stale(progress) || (active && !active.has(id))) delete item.chapterProgress[id];
+  }
+}
+
 async function mergeBook(url, row, current, item, local, blobs) {
   item.kind = 'book';
   item.manifest = await mergeManifest(url, row, current, local, blobs);
+  const resetAt = Math.max(current?.resetAt ?? 0, row.resetAt ?? 0, row.base?.resetAt ?? 0);
+  if (resetAt) item.resetAt = resetAt;
   item.chapterProgress = { ...current?.chapterProgress };
+  item.chapterNotes = { ...current?.chapterNotes };
   for (const [key, progress] of Object.entries(row.chapterProgress ?? {})) {
     item.chapterProgress[key] = latest(item.chapterProgress[key], progress);
   }
   if (row.bookMode) item.bookMode = latest(current?.bookMode, row.bookMode);
-  if (local.readBookMap && newer(row.bookMapMeta, current?.bookMap, row.base?.bookMap)) {
+
+  const fresh = (meta, ref, base) => newer(meta, ref, base) && meta.at >= resetAt;
+  const uploadMap = local.readBookMap && fresh(row.bookMapMeta, current?.bookMap, row.base?.bookMap);
+  const notes = Object.entries(row.chapterNotesMeta ?? {}).filter(([key, meta]) =>
+    local.readChapterNotes && fresh(meta, current?.chapterNotes?.[key], row.base?.chapterNotes?.[key]));
+  const replaced = current && item.manifest !== current.manifest;
+  const incoming = item.manifest !== row.base?.manifest;
+  const newAnalysis = !same(current?.bookMap, row.base?.bookMap) || !same(current?.chapterNotes, row.base?.chapterNotes);
+  if (!incoming && !replaced && !uploadMap && !notes.length && !newAnalysis) {
+    pruneBookState(item);
+    return;
+  }
+
+  const manifest = await blobs.manifest(item.manifest, url);
+  const active = new Map(manifest.chapters.map(ch => [ch.id, ch]));
+  const binding = await manifestFingerprint(manifest);
+  // Older pointers have no text binding. Compare immutable bodies when this
+  // device replaces their manifest, keeping notes for unchanged chapters.
+  if (replaced) {
+    const old = await blobs.manifest(current.manifest, url);
+    if (old.chapters.length !== manifest.chapters.length ||
+        old.chapters.some((ch, i) => ch.body !== manifest.chapters[i].body)) delete item.bookMap;
+    for (const ch of old.chapters) {
+      if (active.get(ch.id)?.body !== ch.body) delete item.chapterNotes[ch.id];
+    }
+  }
+  // A remote replacement can reuse chapter IDs. Compare against the local
+  // text that actually produced unpublished analysis, never the new text.
+  const competing = incoming && !blobs.uploaded.has(item.manifest);
+  const source = competing && (uploadMap || notes.length) ? await local.readBookManifest?.(row) ?? row.manifest : manifest;
+  const localChapters = new Map(source?.chapters?.map(ch => [ch.id, ch]));
+  const mapMatches = !competing || (uploadMap && binding && source?.chapters && await manifestFingerprint(source) === binding);
+  if (uploadMap && mapMatches && (!row.bookMapMeta.manifestFingerprint || row.bookMapMeta.manifestFingerprint === binding)) {
     item.bookMap = await attachment(row.bookMapMeta, () =>
       blobs.upload(url, 'map', async () => validateBookMap(await local.readBookMap(row))), true);
+    if (binding) item.bookMap.manifestFingerprint = binding;
   }
-  item.chapterNotes = { ...current?.chapterNotes };
-  if (local.readChapterNotes) {
-    for (const [key, meta] of Object.entries(row.chapterNotesMeta ?? {})) {
-      if (!newer(meta, item.chapterNotes[key], row.base?.chapterNotes?.[key])) continue;
-      item.chapterNotes[key] = await attachment(meta, () =>
-        blobs.upload(url, 'notes:' + key, () => local.readChapterNotes(row, key)));
-    }
+  for (const [key, meta] of notes) {
+    const chapter = active.get(key);
+    if (!chapter || (competing && (!chapter.fingerprint || chapter.fingerprint !== localChapters.get(key)?.fingerprint)) ||
+        (meta.chapterFingerprint && meta.chapterFingerprint !== chapter.fingerprint)) continue;
+    const ref = await attachment(meta, () => blobs.upload(url, 'notes:' + key, () => local.readChapterNotes(row, key)));
+    // The reader's own fingerprint hashes sentences, not chapter HTML.
+    if (chapter.fingerprint) ref.chapterFingerprint = chapter.fingerprint;
+    item.chapterNotes[key] = ref;
   }
-  if (item.manifest !== row.base?.manifest || item.manifest !== current?.manifest) {
-    const { chapters } = await blobs.manifest(item.manifest, url);
-    const active = new Map(chapters.map(ch => [ch.id, ch.body]));
-    for (const key of Object.keys(item.chapterNotes)) if (!active.has(key)) delete item.chapterNotes[key];
-    for (const key of Object.keys(item.chapterProgress)) if (!active.has(key)) delete item.chapterProgress[key];
-    if (current && item.manifest !== current.manifest) {
-      // Keep analysis of unchanged chapters. A changed chapter or ordering
-      // invalidates the synthesis unless this import supplied a newer one.
-      const old = await blobs.manifest(current.manifest, url);
-      if (old.chapters.length !== chapters.length || old.chapters.some((ch, i) => ch.body !== chapters[i].body)) {
-        if (item.bookMap === current.bookMap) delete item.bookMap;
-        for (const ch of old.chapters) {
-          if (active.get(ch.id) !== ch.body && item.chapterNotes[ch.id] === current.chapterNotes?.[ch.id]) {
-            delete item.chapterNotes[ch.id];
-          }
-        }
-      }
-    }
-  }
+  pruneBookState(item, active, binding);
 }
 
 async function merge(url, row, other, local, blobs) {
+  // Treat a remote-only book and a new reset generation as fresh downloads.
+  // A device still on the old edition cannot win by clock skew.
+  if (!row || (isBookEntry(other) && row.base?.manifest && !row.removed &&
+      other.resetAt > Math.max(row.resetAt ?? 0, row.base.resetAt ?? 0))) {
+    const item = { ...other };
+    await mergeBook(url, {}, other, item, local, blobs);
+    return item;
+  }
   if (row.removed) {
     if (other && (other.removed || other.added) >= row.removed) return other;
     return { removed: row.removed };
@@ -221,10 +263,19 @@ async function retire(remote, candidates, next, blobs) {
 
 // A local cache can be restored from an older backup even if the index
 // itself has not changed since this device last synced.
-const behind = (ref, meta) => ref?.at > meta?.at;
-function staleAnalysis(item, row) {
-  return behind(item.notes, row.notesMeta) || behind(item.bookMap, row.bookMapMeta) ||
-    Object.entries(row.chapterNotesMeta ?? {}).some(([id, meta]) => behind(item.chapterNotes?.[id], meta));
+const behind = (ref, meta) => ref && (!meta || !Number.isFinite(meta.at) || ref.at > meta.at ||
+  (meta.manifestFingerprint && ref.manifestFingerprint && meta.manifestFingerprint !== ref.manifestFingerprint) ||
+  (meta.chapterFingerprint && ref.chapterFingerprint && meta.chapterFingerprint !== ref.chapterFingerprint));
+function staleLocalState(item, row) {
+  if (behind(item.notes, row.notesMeta) || behind(item.bookMap, row.bookMapMeta) ||
+      Object.entries(item.chapterNotes ?? {}).some(([id, ref]) => behind(ref, row.chapterNotesMeta?.[id]))) return true;
+  if (!isBookEntry(item)) return false;
+  // Clear discarded local analysis and progress even if the index itself
+  // didn't change (for example, a backup restored after a reset).
+  return (!item.bookMap && row.bookMapMeta) ||
+    Object.keys(row.chapterNotesMeta ?? {}).some(id => !item.chapterNotes?.[id]) ||
+    (item.resetAt && (row.position?.at < item.resetAt ||
+      Object.values(row.chapterProgress ?? {}).some(progress => progress.at < item.resetAt)));
 }
 
 async function download(remote, blobs, url, item, row) {
@@ -274,12 +325,14 @@ export async function syncLibrary(remote, local, initial = null) {
   const failed = new Set();
   for (let attempt = 0; attempt < 4; attempt++) {
     const { value, version } = attempt === 0 && initial ? initial : await remote.read();
-    if (value?.v !== 1 || !value.items || typeof value.items !== 'object' || Array.isArray(value.items)) throw new Error('Update Spine before syncing this library.');
+    checkIndexVersion(value);
+    if (!value.items || typeof value.items !== 'object' || Array.isArray(value.items)) throw new Error(UPDATE_REQUIRED);
     const next = { ...value.items };
     const retired = new Set();
-    for (const [url, row] of rows) {
-      if (failed.has(url)) continue;
+    for (const url of new Set([...rows.keys(), ...Object.keys(value.items)])) {
+      const row = rows.get(url);
       const before = value.items[url];
+      if (failed.has(url) || (!row && !isBookEntry(before))) continue;
       try {
         const item = await merge(url, row, before, local, blobs);
         if (before && !same(before, item)) {
@@ -300,9 +353,10 @@ export async function syncLibrary(remote, local, initial = null) {
         failed.add(url);
       }
     }
-    if (!same(next, value.items)) {
+    const index = indexForWrite(value, next);
+    if (index.v !== value.v || !same(next, value.items)) {
       try {
-        await remote.write('index', { ...value, items: next }, version);
+        await remote.write('index', index, version);
       } catch (error) {
         if (error.status === 409) continue;
         throw error;
@@ -314,7 +368,7 @@ export async function syncLibrary(remote, local, initial = null) {
       const row = rows.get(url);
       if (failed.has(url) || (!row && item.removed)) continue;
       if (syncURL(url) !== url || (alive(item) && !isValidBlobID(contentID(item)))) throw new Error('Invalid library entry.');
-      if (row && same(row.base, item) && !staleAnalysis(item, row)) continue;
+      if (row && same(row.base, item) && !staleLocalState(item, row)) continue;
       try {
         const change = await download(remote, blobs, url, item, row);
         const applied = await local.apply({ ...change, url, item, expected: row?.revision ?? null, localURL: row?.url ?? url });

@@ -6,6 +6,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { BOOK_REQUESTS, DEFAULT_MODEL, INPUTS, SCHEMAS, SYSTEMS } from './shared/prompts.js';
 import { ICONS } from './shared/lucide-icons.js';
 import * as chatgpt from './chatgpt.js';
+import { persistHighlights } from './shared/highlight-storage.js';
 import { browserSync } from './browser-sync.js';
 import * as shares from './shares.js';
 import { HOST, NAMES, PING, TOOLS, claudeReading, codexReading, describe, runRequest, unreachable } from './local.js';
@@ -88,6 +89,12 @@ chrome.alarms.onAlarm.addListener(alarm => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type === 'spine:save-highlights') {
+    if (sender.tab?.incognito) return false;
+    persistHighlights(chrome.storage.local, message.url, message.items, message.delta)
+      .then(() => reply({ ok: true }), () => reply({ ok: false }));
+    return true;
+  }
   if (message?.type === 'spine:sync-edit') {
     librarySync.schedule();
     reply({});

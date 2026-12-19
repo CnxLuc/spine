@@ -1,6 +1,7 @@
 // The reader already splits each sentence at links and emphasis. Keep offsets
 // inside those fragments so reflow, wrapping and folds cannot move a highlight.
 // A short quotation lets a closed chapter appear in the highlights drawer.
+import { markID } from '../shared/highlight-storage.js';
 import { icon } from './icons.js';
 import { fingerprint } from './text.js';
 
@@ -264,6 +265,7 @@ export class Highlighter {
 
   apply(color = 'yellow', note) {
     const index = this.editing;
+    let delta;
     if (index === null) {
       const range = this.range ?? selectionRange(this.article.body);
       if (!range) return false;
@@ -273,22 +275,32 @@ export class Highlighter {
       const quote = range.toString().trim().slice(0, 1000).trimEnd();
       const chapter = this.article.meta.chapterId;
       this.items.push({ id, at: Date.now(), color, parts, ...(chapter && { chapter, ...(quote && { quote }) }), ...(note && { note }) });
+      delta = { action: 'upsert', item: this.items.at(-1) };
     } else if (color) {
-      const item = this.items[index];
+      const item = { ...this.items[index], id: markID(this.items[index]) };
+      this.items[index] = item;
+      delta = { action: 'upsert', item };
       Object.assign(item, { color, at: Math.max(Date.now(), (item.at ?? 0) + 1) });
       if (note) item.note = note;
       else if (note === '') delete item.note;
-    } else this.items.splice(index, 1);
+    } else {
+      delta = { action: 'remove', id: markID(this.items[index]) };
+      this.items.splice(index, 1);
+    }
     this.hide();
     document.getSelection().removeAllRanges();
     this.draw();
-    this.save(this.items);
+    this.save(this.items, delta);
     return true;
   }
 
   replace(items) {
     if (JSON.stringify(this.items) === JSON.stringify(items)) return;
-    this.dismiss();
+    // A mark in another chapter can shift the index under an open editor.
+    const editing = this.items[this.editing];
+    const index = editing ? items.findIndex(item => markID(item) === markID(editing)) : -1;
+    if (index >= 0) this.editing = index;
+    else if (editing) this.dismiss();
     this.items = items;
     this.draw();
   }

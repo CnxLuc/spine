@@ -1,3 +1,4 @@
+import { sampleMap } from './book-map-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync, crc32 } from 'node:zlib';
@@ -156,7 +157,7 @@ test('web series extracts articles, resolves relative links and strips navigatio
 
 const sample = { title: 'Lanterns', chapters: [{ title: 'First', markdown: 'A bright **lamp**.' },
   { title: 'Second', blocks: ['<p>The last light.</p>'] }] };
-const bookMap = { v: 1, synthesis: { thesis: 'A light.' }, chapters: { 'ch-001': { summary: 'Light' } } };
+const bookMap = sampleMap(10, 'A light.');
 async function library(t) {
   const server = await startShareServer();
   t.after(() => server.close());
@@ -252,6 +253,11 @@ test('MCP tool pagination and local-only file import interoperate with HTTP book
   const rpc = async body => (await mcpRequest(new Request('https://example.org/api/mcp', {
     method: 'POST', headers: { authorization: 'Bearer ' + code }, body,
   }), { key, store: syncStore })).json();
+  const invalid = await rpc(request('tools/call', {
+    name: 'spine_add_book', arguments: { ...sample, bookMap: { v: 1, synthesis: {}, chapters: {} } },
+  }));
+  assert.equal(invalid.result.isError, true);
+  assert.match(invalid.result.content[0].text, /book map/);
   const cursor = (await rpc(request('tools/list', {}))).result.nextCursor;
   const list = request('tools/list', { cursor });
   assert.deepEqual((await rpc(list)).result.tools.map(t => t.name), ['spine_add_book', 'spine_get_book']);
@@ -278,4 +284,73 @@ test('a very long text block splits safely and keeps each word in order', () => 
   assert.equal(book.manifest.meta.words, words.length);
   assert.equal(book.chapters.flatMap(c => c.blocks).map(p => p.slice(3, -4)).join(' '), words.join(' '));
   assert.ok(inspectBook(book).largestChapterBytes < 1500000);
+});
+
+test('CLI remapping follows the paired mode and discards a result when it changes mid-run', async t => {
+  const { remote, files } = await library(t);
+  const { url } = await callTool(remote, 'spine_add_book', { ...sample, bookMode: 'nonfiction' });
+  async function changeMode(mode) {
+    const { value, version } = await remote.read();
+    const item = value.items[url];
+    item.bookMode = { value: mode, at: item.bookMode.at + 1 };
+    await remote.write('index', value, version);
+  }
+  await changeMode('fiction');
+  const fiction = { ...bookMap, synthesis: { ...bookMap.synthesis, bookMode: 'fiction' } };
+  await refreshBookMap(remote, url, ({ manifest }) => {
+    assert.equal(manifest.meta.bookMode, 'fiction');
+    return fiction;
+  });
+  const before = (await remote.read()).value.items[url];
+  const keys = [...files.keys()];
+  await assert.rejects(refreshBookMap(remote, url, async ({ manifest }) => {
+    assert.equal(manifest.meta.bookMode, 'fiction');
+    await changeMode('nonfiction');
+    return fiction;
+  }), /changed/);
+  const after = (await remote.read()).value.items[url];
+  assert.equal(after.bookMode.value, 'nonfiction');
+  assert.deepEqual(after.bookMap, before.bookMap);
+  assert.deepEqual([...files.keys()], keys);
+});
+
+test('intake rejects incomplete or mistyped persisted maps before uploading any content', async t => {
+  const { remote, files } = await library(t);
+  for (const invalidate of [
+    m => delete m.model, m => { m.model = ' '; }, m => delete m.createdAt, m => { m.createdAt = Infinity; },
+    m => delete m.synthesis, m => delete m.synthesis.arc, m => { m.synthesis.thesis = ''; },
+    m => { m.synthesis.bookMode = 'unknown'; }, m => delete m.synthesis.readingPaths.deepPath.note,
+    m => { m.synthesis.readingPaths.fastPath.minutes = 1.5; }, m => { m.synthesis.readingPaths.fastPath.chapters = [2]; },
+    m => delete m.synthesis.coreConcepts[0].summary, m => { m.synthesis.tensionsAndLimits = [null]; },
+    m => delete m.synthesis.parts[0].chapters, m => { m.chapters['ch-001'].chapterId = 'ch-002'; },
+    m => delete m.chapters['ch-001'].recommendedWhy, m => delete m.chapters['ch-001'].keyTerms[0].definition,
+    m => { m.chapters['ch-001'].callbacks = [{ chapterId: 'ch-001' }]; },
+  ]) {
+    const invalid = structuredClone(bookMap);
+    invalidate(invalid);
+    await assert.rejects(callTool(remote, 'spine_add_book', { ...sample, bookMap: invalid }), /book map/);
+  }
+  assert.equal(files.size, 0);
+});
+
+test('CLI preserves both citations when joining a short part introduction to the next chapter', async () => {
+  const bytes = archive({
+    'META-INF/container.xml': '<container><rootfile full-path="book.opf"/></container>',
+    'book.opf': '<package><metadata><title>Voyage</title></metadata><manifest>' +
+      '<item id="p" href="part1.xhtml"/><item id="c" href="ch.xhtml"/><item id="n" href="notes.xhtml"/>' +
+      '</manifest><spine><itemref idref="p"/><itemref idref="c"/><itemref idref="n"/></spine></package>',
+    'part1.xhtml': '<body><h1>Part I</h1><p>We begin in the city where people have been arriving by river for hundreds of years.<a href="notes.xhtml#a">1</a></p></body>',
+    'ch.xhtml': '<body><h1>The crossing</h1><p>The river was cold.<a href="notes.xhtml#b">2</a></p></body>',
+    'notes.xhtml': '<body><p id="a">City archives.</p><p id="b">Observations.</p></body>',
+  });
+  const { chapters } = await convertToBook(bytes);
+  assert.equal(chapters.length, 1);
+  const [chapter] = chapters;
+  assert.equal(chapter.part, 'Part I');
+  assert.equal(chapter.title, 'The crossing');
+  assert.match(chapter.blocks[0], /We begin.*href="#fn-1"[^>]*data-jump="fn-1">1/);
+  assert.match(chapter.blocks[1], /river was cold.*href="#fn-2"[^>]*data-jump="fn-2">2/);
+  assert.deepEqual(chapter.footnotes, {
+    'fn-1': { label: '1', text: 'City archives.' }, 'fn-2': { label: '2', text: 'Observations.' },
+  });
 });

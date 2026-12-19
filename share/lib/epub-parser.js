@@ -201,8 +201,8 @@ function noteMarkup(note, ids, footnotes) {
   return '<sup class="fn"><a href="#' + key + '" class="jump" data-jump="' + key + '">' + escape(note.label) + '</a></sup>';
 }
 
-async function render(doc, images, initialPart) {
-  const footnotes = {}, ids = new Map(), urls = new Map();
+async function render(doc, images, initialPart, ids) {
+  const footnotes = {}, urls = new Map();
   let budget = 1100000;
   const pictures = [...elements(doc.body)].filter(n => /^(img|image)$/.test(n.tag));
   for (const n of pictures) {
@@ -293,7 +293,10 @@ export async function parseEpub(bytes, options = {}) {
   const images = { get, decorative };
   for (const doc of docs.values()) doc.links = doc.notes ? new Map() : resolveNotes(doc, docs);
   const chapters = [];
-  let part = '', introduction = [];
+  // Allocate IDs across the introduction and chapter before generating
+  // href, data-jump and dictionary keys, including repeated citations.
+  const noteIDs = new Map();
+  let part = '', introduction = [], introNotes = {};
   for (const item of order) {
     const doc = docs.get(item.path);
     if (!doc || doc.standalone || skipFile.test(doc.path) || boilerplate.test(doc.title)) continue;
@@ -305,12 +308,15 @@ export async function parseEpub(bytes, options = {}) {
     if (/\b(?:cover|copyright-page|halftitlepage|titlepage|toc)\b/.test(types)) continue;
     if (wordCount(text) < (rows[0]?.divider ? 150 : 80) && (rows[0]?.divider || partTitle.test(title) || partTitle.test(text) ||
         /\bpart\b/.test(types) || /(?:^|[_/.-])(?:part|section|p)[-_]?\d+/i.test(doc.path))) {
-      part = rows[0]?.label || text || title;
+      part = rows[0]?.label || (wordCount(text) <= 15 ? text : title) || title;
       // Keep substantive introductory paragraphs on the first page of
       // the next chapter, without a separate short entry in the TOC.
       if (wordCount(text) > 15) {
-        const groups = await render(doc, images, part);
-        for (const group of groups) introduction.push(...group.blocks);
+        const groups = await render(doc, images, part, noteIDs);
+        for (const group of groups) {
+          introduction.push(...group.blocks);
+          Object.assign(introNotes, group.footnotes);
+        }
       }
       continue;
     }
@@ -321,12 +327,15 @@ export async function parseEpub(bytes, options = {}) {
     }
     const matter = /\bbackmatter\b/.test(types) ? 'back' : /\bfrontmatter\b/.test(types) ? 'front' : matterFor(title);
     if ((matter !== 'body' && !rows[0]?.parent) || /^conclusion/i.test(title)) part = '';
-    const groups = await render(doc, images, part || rows[0]?.parent || '');
+    const groups = await render(doc, images, part || rows[0]?.parent || '', noteIDs);
+    if (groups.length) noteIDs.clear();
     for (const group of groups) {
       const category = matter === 'body' ? matterFor(group.part || '') : matter;
       if (introduction.length) {
         group.blocks.unshift(...introduction);
+        group.footnotes = { ...introNotes, ...group.footnotes };
         introduction = [];
+        introNotes = {};
       }
       if (!text && group.blocks.some(b => b.includes('<img')) && !chapters.length) {
         group.blocks.unshift('<h2>' + escape(title) + '</h2>');

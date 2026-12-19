@@ -1,6 +1,8 @@
 // One owner for sync per browser profile (the worker) or installed web app.
 // The normal reader still saves locally first, including while offline.
 import { syncLibrary, syncURL } from './shared/library-sync.js';
+import { withHighlightLock } from './shared/highlight-storage.js';
+import { UPDATE_REQUIRED } from '../share/lib/encrypted-library.js';
 import { connect, createCode } from './shared/sync-transport.js';
 import { SHARE_SERVER } from './shares.js';
 import { isBookEntry, validateBookChapter, validateBookMap } from '../share/lib/book-schema.js';
@@ -8,6 +10,7 @@ import { isBookEntry, validateBookChapter, validateBookMap } from '../share/lib/
 const savedKey = url => 'shelf:' + url;
 const bodyKey = url => 'piece:' + url;
 const baseKey = url => 'libraryBase:' + url;
+const clocksKey = url => 'libraryClocks:' + url;
 const removedKey = url => 'removed:' + url;
 
 const bookKey = url => 'book:' + url;
@@ -15,7 +18,16 @@ const manifestKey = url => 'bookManifest:' + url;
 const chapterKey = (url, id) => 'bookChapter:' + url + ':' + id;
 const chapterNotesKey = (url, id) => 'bookChapterNotes:' + url + ':' + id;
 const timestamp = data => data?.savedAt ?? data?.at ?? data?.createdAt;
-const notesMeta = data => data && { fingerprint: data.fingerprint, at: timestamp(data) };
+// A blob's creation time can predate publication. Use the committed clock
+// from base only while the same local version still exists on disk.
+function committedAt(data, saved, ref) {
+  const at = timestamp(data) ?? null;
+  return ref && saved === at ? ref.at : at;
+}
+const notesMeta = (data, saved, ref) => data && {
+  fingerprint: data.fingerprint, at: committedAt(data, saved, ref),
+  ...(data.chapterFingerprint && { chapterFingerprint: data.chapterFingerprint }),
+};
 
 function bookInfo(manifest, addedAt) {
   const { url, title, byline, siteName, cover, words, chapterCount } = manifest.meta;
@@ -33,7 +45,7 @@ export function browserSync(local, library = null, changed = () => {}) {
   };
   const get = async key => (await local.get(key))[key];
   const fields = url => [
-    baseKey(url), 'pos:' + url, 'highlights:' + url, 'marksAt:' + url, removedKey(url), 'notes:' + url,
+    baseKey(url), clocksKey(url), 'pos:' + url, 'highlights:' + url, 'marksAt:' + url, removedKey(url), 'notes:' + url,
     bookKey(url), manifestKey(url), 'bookProgress:' + url, 'bookMode:' + url, 'bookMap:' + url,
   ];
   const chapterKeys = (url, manifest) => (manifest?.chapters ?? []).flatMap(({ id }) =>
@@ -52,29 +64,31 @@ export function browserSync(local, library = null, changed = () => {}) {
     const article = data[bookKey(url)] ?? saved;
     if (!article) return removed ? { url, removed, revision: String(removed) } : null;
     const base = data[baseKey(url)];
+    const clocks = data[clocksKey(url)] ?? {};
     const position = data['pos:' + url] ?? null;
     const marksAt = data['marksAt:' + url] || 0;
     const added = article.addedAt ?? article.added ?? base?.added;
     const row = { url, position, marksAt, added, base, highlights: data['highlights:' + url] ?? [] };
-    const revision = [added, position?.at, marksAt, removed];
+    const revision = [added, position?.at, marksAt, removed, base?.marks, base?.manifest, base?.resetAt];
     if (data[bookKey(url)] || isBookEntry(article)) {
       const manifest = data[manifestKey(url)] ?? article.manifest;
       const map = data['bookMap:' + url];
       const chapterNotesMeta = {};
       for (const { id } of manifest?.chapters ?? []) {
         const note = data[chapterNotesKey(url, id)];
-        if (note) chapterNotesMeta[id] = notesMeta(note);
+        if (note) chapterNotesMeta[id] = notesMeta(note, clocks.chapterNotes?.[id], base?.chapterNotes?.[id]);
       }
       Object.assign(row, {
-        kind: 'book', manifest, manifestDirty: article.manifestDirty,
+        kind: 'book', manifest, resetAt: base?.resetAt, manifestDirty: article.manifestDirty,
         chapterProgress: data['bookProgress:' + url] ?? {},
         bookMode: data['bookMode:' + url],
-        bookMapMeta: map && { v: map.v, at: timestamp(map) }, chapterNotesMeta,
+        bookMapMeta: map && { v: map.v, at: committedAt(map, clocks.bookMap, base?.bookMap),
+          manifestFingerprint: map.manifestFingerprint }, chapterNotesMeta,
       });
       revision.push(article.modifiedAt, row.chapterProgress, row.bookMode, row.bookMapMeta, chapterNotesMeta);
     } else {
       row.preview = Boolean(article.snapshot?.meta.preview ?? article.preview);
-      row.notesMeta = notesMeta(data['notes:' + url]);
+      row.notesMeta = notesMeta(data['notes:' + url], clocks.notes, base?.notes);
       revision.push(row.preview, row.notesMeta);
     }
     row.revision = JSON.stringify(revision);
@@ -110,56 +124,66 @@ export function browserSync(local, library = null, changed = () => {}) {
     readBookChapter: ({ url }, id) => get(chapterKey(url, id)),
     readBookMap: ({ url }) => get('bookMap:' + url),
     readChapterNotes: ({ url }, id) => get(chapterNotesKey(url, id)),
-    async apply({ url, item, snapshot, highlights, expected, notes, manifest, chapters, bookMap, chapterNotes }) {
-      const article = library ? await library.get(url) : await get(savedKey(url));
-      const data = await metadata([url]);
-      if ((entry(url, article, data)?.revision ?? null) !== expected) return false;
-      const previous = data[manifestKey(url)];
-      if (item.removed) {
-        await erase(url, previous);
-        return true;
-      }
-      const updates = { [baseKey(url)]: item, ['highlights:' + url]: highlights, ['pos:' + url]: item.position ?? null };
-      const stale = new Set([removedKey(url)]);
-      if (isBookEntry(item)) {
-        if (manifest) {
-          const info = { ...bookInfo(manifest, item.added), manifestDirty: false };
-          updates[bookKey(url)] = info;
-          updates[manifestKey(url)] = manifest;
-          for (const [id, chapter] of Object.entries(chapters)) updates[chapterKey(url, id)] = chapter;
-          const active = new Set(chapterKeys(url, manifest));
-          for (const key of chapterKeys(url, previous)) if (!active.has(key)) stale.add(key);
-          if (library) await library.put({ ...info, manifest });
-          stale.add(savedKey(url)).add(bodyKey(url)).add('notes:' + url);
-        }
-        updates['bookProgress:' + url] = item.chapterProgress ?? {};
-        if (item.bookMode) updates['bookMode:' + url] = item.bookMode;
-        else stale.add('bookMode:' + url);
-        if (bookMap) updates['bookMap:' + url] = bookMap;
-        if (!item.bookMap) stale.add('bookMap:' + url);
-        for (const [id, note] of Object.entries(chapterNotes ?? {})) updates[chapterNotesKey(url, id)] = note;
-        for (const id of Object.keys(data[baseKey(url)]?.chapterNotes ?? {})) {
-          if (!item.chapterNotes?.[id]) stale.add(chapterNotesKey(url, id));
-        }
-      } else {
-        if (notes) updates['notes:' + url] = notes;
-        if (!item.notes && data[baseKey(url)]?.notes) stale.add('notes:' + url);
-        if (snapshot) {
-          const { meta, words } = snapshot;
-          const info = { id: url, url, title: meta.title, site: meta.siteName, favicon: meta.favicon, words, addedAt: item.added, preview: !!meta.preview };
-          if (library) await library.put({ ...info, snapshot });
-          else Object.assign(updates, { [savedKey(url)]: info, [bodyKey(url)]: snapshot });
-          if (previous) {
-            stale.add(bookKey(url)).add(manifestKey(url)).add('bookMode:' + url).add('bookMap:' + url).add('bookProgress:' + url);
-            for (const key of chapterKeys(url, previous)) stale.add(key);
-          }
-        }
-      }
-      await local.set(updates);
-      await local.remove([...stale]);
-      return true;
-    },
+    apply: change => withHighlightLock(change.url, () => apply(change)),
   };
+
+  async function apply({ url, item, snapshot, highlights, expected, notes, manifest, chapters, bookMap, chapterNotes }) {
+    const article = library ? await library.get(url) : await get(savedKey(url));
+    const data = await metadata([url]);
+    if ((entry(url, article, data)?.revision ?? null) !== expected) return false;
+    const previous = data[manifestKey(url)];
+    if (item.removed) {
+      await erase(url, previous);
+      return true;
+    }
+    const updates = { [baseKey(url)]: item, ['highlights:' + url]: highlights, ['pos:' + url]: item.position ?? null };
+    const clocks = {};
+    updates[clocksKey(url)] = clocks;
+    const stale = new Set([removedKey(url)]);
+    if (isBookEntry(item)) {
+      if (manifest) {
+        const info = { ...bookInfo(manifest, item.added), manifestDirty: false };
+        updates[bookKey(url)] = info;
+        updates[manifestKey(url)] = manifest;
+        for (const [id, chapter] of Object.entries(chapters)) updates[chapterKey(url, id)] = chapter;
+        const active = new Set(chapterKeys(url, manifest));
+        for (const key of chapterKeys(url, previous)) if (!active.has(key)) stale.add(key);
+        if (library) await library.put({ ...info, manifest });
+        stale.add(savedKey(url)).add(bodyKey(url)).add('notes:' + url);
+      }
+      updates['bookProgress:' + url] = item.chapterProgress ?? {};
+      if (item.bookMode) updates['bookMode:' + url] = item.bookMode;
+      else stale.add('bookMode:' + url);
+      if (bookMap) updates['bookMap:' + url] = bookMap;
+      if (!item.bookMap) stale.add('bookMap:' + url);
+      else clocks.bookMap = timestamp(bookMap ?? data['bookMap:' + url]) ?? null;
+      clocks.chapterNotes = {};
+      for (const id of Object.keys(item.chapterNotes ?? {})) {
+        clocks.chapterNotes[id] = timestamp(chapterNotes?.[id] ?? data[chapterNotesKey(url, id)]) ?? null;
+      }
+      for (const [id, note] of Object.entries(chapterNotes ?? {})) updates[chapterNotesKey(url, id)] = note;
+      for (const { id } of previous?.chapters ?? []) {
+        if (!item.chapterNotes?.[id]) stale.add(chapterNotesKey(url, id));
+      }
+    } else {
+      if (notes) updates['notes:' + url] = notes;
+      if (item.notes) clocks.notes = timestamp(notes ?? data['notes:' + url]) ?? null;
+      if (!item.notes && data[baseKey(url)]?.notes) stale.add('notes:' + url);
+      if (snapshot) {
+        const { meta, words } = snapshot;
+        const info = { id: url, url, title: meta.title, site: meta.siteName, favicon: meta.favicon, words, addedAt: item.added, preview: !!meta.preview };
+        if (library) await library.put({ ...info, snapshot });
+        else Object.assign(updates, { [savedKey(url)]: info, [bodyKey(url)]: snapshot });
+        if (previous) {
+          stale.add(bookKey(url)).add(manifestKey(url)).add('bookMode:' + url).add('bookMap:' + url).add('bookProgress:' + url);
+          for (const key of chapterKeys(url, previous)) stale.add(key);
+        }
+      }
+    }
+    await local.set(updates);
+    await local.remove([...stale]);
+    return true;
+  }
 
   async function run() {
     const epoch = generation;
@@ -180,7 +204,7 @@ export function browserSync(local, library = null, changed = () => {}) {
       if (applied) changed();
     } catch (error) {
       if (epoch === generation && error.changed) changed();
-      if (epoch === generation) await local.set({ syncStatus: { error: error.status ? error.message : 'Sync paused. Spine will try again automatically.' } });
+      if (epoch === generation) await local.set({ syncStatus: { error: error.status || error.message === UPDATE_REQUIRED ? error.message : 'Sync paused. Spine will try again automatically.' } });
     }
   }
 
@@ -215,7 +239,7 @@ export function browserSync(local, library = null, changed = () => {}) {
     clearTimeout(timer);
     await local.remove(['librarySync', 'syncEnabled', 'syncStatus']);
     const keys = local.getKeys ? await local.getKeys() : Object.keys(await local.get(null));
-    await local.remove(keys.filter(key => key.startsWith('libraryBase:') || key.startsWith('removed:')));
+    await local.remove(keys.filter(key => key.startsWith('libraryBase:') || key.startsWith('libraryClocks:') || key.startsWith('removed:')));
   }
   async function capture(snapshot) {
     const url = syncURL(snapshot?.meta?.url);
@@ -250,6 +274,18 @@ export function browserSync(local, library = null, changed = () => {}) {
     await local.set(updates);
     const active = new Set(chapterKeys(url, manifest));
     const stale = chapterKeys(url, previous).filter(key => !active.has(key));
+    if (previous) {
+      const old = new Map(previous.chapters.map(ch => [ch.id, ch.fingerprint]));
+      let changed = previous.chapters.length !== manifest.chapters.length;
+      for (const [i, ch] of manifest.chapters.entries()) {
+        if (previous.chapters[i]?.id !== ch.id) changed = true;
+        if (!ch.fingerprint || old.get(ch.id) !== ch.fingerprint) {
+          changed = true;
+          stale.push(chapterNotesKey(url, ch.id));
+        }
+      }
+      if (changed && !book.bookMap) stale.push('bookMap:' + url);
+    }
     await local.remove([removedKey(url), ...stale]);
     return sync();
   }

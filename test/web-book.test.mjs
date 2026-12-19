@@ -1,3 +1,10 @@
+import { build } from 'esbuild';
+import { chromium } from 'playwright';
+import { existsSync } from 'node:fs';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { convertToBook } from '../share/lib/book-convert.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32, deflateRawSync } from 'node:zlib';
@@ -155,4 +162,67 @@ test('A part introduction joins the next chapter without colliding footnotes', a
   assert.match(chapters[0].blocks[0], /We begin/);
   assert.equal(chapters[0].footnotes['fn-1'].text, 'City archives.');
   assert.equal(chapters[0].footnotes['fn-2'].text, 'Observations.');
+});
+
+test('CLI and browser derive identical text titles, URLs and 6,000-word chapter boundaries', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'spine-parity-'));
+  const paragraphs = Array.from({ length: 120 }, (_, i) => ('word' + i + ' ').repeat(100).trim());
+  for (const [name, text, title, counts] of [
+    ['Wrong.txt', '\r\n  \r\n# Heading\r\nFirst paragraph.', 'Heading', [2]],
+    ['Wrong.md', '# Heading\nStart.\n# Another chapter\nEnd.', 'Heading', [1, 1]],
+    ['Long   draft.md', paragraphs.join('\n\n'), 'Long draft', [6000, 6000]],
+    ['Long.txt', paragraphs.join(' '), 'Long', [6000, 6000]],
+    ['Short.md', paragraphs.slice(0, 61).join('\n\n'), 'Short', [6000, 100]],
+  ]) {
+    const file = join(dir, name);
+    await writeFile(file, text);
+    const cli = await convertToBook(file);
+    const browser = await importBookFile(new File([text], name));
+    for (const { manifest, chapters } of [cli, browser]) {
+      assert.equal(manifest.meta.title, title);
+      assert.equal(manifest.meta.url, await bookURL(title, '', 'markdown'));
+      assert.deepEqual(chapters.map(chapter => chapter.words), counts);
+    }
+    assert.deepEqual(cli.chapters.map(chapter => chapter.blocks), browser.chapters.map(chapter => chapter.blocks));
+  }
+});
+
+test('two live reader tabs share IndexedDB edits and receive highlight refreshes', async t => {
+  const browser = await chromium.launch(existsSync(chromium.executablePath()) ? { channel: 'chromium' } : { channel: 'chrome' });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await context.route('**/*', route => route.fulfill({ contentType: 'text/html', body: '<main></main>' }));
+  const bundle = await build({ bundle: true, write: false, stdin: {
+    resolveDir: process.cwd(),
+    contents: `
+      import { area, watchHighlights } from './src/app/storage.js';
+      import { saveHighlights, loadHighlights } from './src/content/settings.js';
+      globalThis.chrome.storage = { local: area('local') };
+      const url = location.origin + '/book';
+      const chapter = location.hash.slice(1);
+      const key = url + '#spine-chapter=' + chapter;
+      watchHighlights(async changed => {
+        if (changed === url) window.visible = await loadHighlights(key);
+      });
+      window.save = () => {
+        const item = { id: chapter, chapter, parts: [], color: 'mint', note: 'Note ' + chapter };
+        return saveHighlights(key, [item], { action: 'upsert', item });
+      };
+      window.remove = () => saveHighlights(key, [], { action: 'remove', id: chapter });
+    `,
+  } });
+  const tabs = await Promise.all(['one', 'two'].map(async chapter => {
+    const page = await context.newPage();
+    await page.goto('https://spine.test/#' + chapter);
+    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    return page;
+  }));
+  await Promise.all(tabs.map(tab => tab.evaluate(() => window.save())));
+  for (const tab of tabs) {
+    await tab.waitForFunction(() => window.visible?.length === 2, null, { timeout: 5000 });
+    assert.deepEqual(await tab.evaluate(() => window.visible.map(m => m.note).sort()), ['Note one', 'Note two']);
+  }
+  await tabs[1].evaluate(() => window.remove());
+  await tabs[0].waitForFunction(() => window.visible.length === 1, null, { timeout: 5000 });
+  assert.equal(await tabs[0].evaluate(() => window.visible[0].note), 'Note one');
 });

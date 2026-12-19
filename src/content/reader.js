@@ -5,6 +5,7 @@
 import { extractArticle } from './extract.js';
 import { cleanBlock } from './clean.js';
 import { buildArticle } from './article.js';
+import { highlightURL } from '../shared/highlight-storage.js';
 import { Highlighter } from './highlights.js';
 import { Layer } from './layer.js';
 import {
@@ -133,7 +134,7 @@ export class Reader {
       }
       if (area !== 'local' || !this.article || this.shared) return;
       const key = this.article.key;
-      const marks = changes['highlights:' + key];
+      const marks = changes['highlights:' + highlightURL(key)];
       if (marks && this.highlighter) this.highlighter.replace(marks.newValue ?? []);
       if (changes['pos:' + key] && this.layer.isOpen && !this.moved && !this.layer.scrolling) void this.restorePosition();
     };
@@ -360,8 +361,8 @@ export class Reader {
 
     loadHighlights(article.key).then(items => {
       if (this.article !== article) return;
-      this.highlighter = new Highlighter(this, items, updated => {
-        saveHighlights(article.key, updated).catch(() => this.toast('Couldn’t save highlights on this device.'));
+      this.highlighter = new Highlighter(this, items, (updated, delta) => {
+        saveHighlights(article.key, updated, delta).catch(() => this.toast('Couldn’t save highlights on this device.'));
       });
     }).catch(() => {
       if (this.article === article) this.toast('Couldn’t load highlights on this device.');

@@ -2,6 +2,8 @@
 // the reader between machines. The API key and saved notes live in local
 // storage instead, and only the background worker reads the key.
 
+import { highlightURL, persistHighlights } from '../shared/highlight-storage.js';
+
 // A shared page has no extension behind it, so there everything stays in the
 // browser's storage for that page's site.
 const PAGE = 'spine:';
@@ -119,15 +121,22 @@ const incognito = () => globalThis.chrome?.extension?.inIncognitoContext;
 
 // Personal highlights belong to the article, independent of the notes cache.
 export async function loadHighlights(url) {
-  const key = 'highlights:' + url;
+  const key = 'highlights:' + highlightURL(url);
   if (incognito()) return privateEdits.get(key) ?? [];
   return (await storage('local').get(key))[key] ?? [];
 }
 
-export async function saveHighlights(url, items) {
-  const key = 'highlights:' + url;
+export async function saveHighlights(url, items, delta) {
+  const key = 'highlights:' + highlightURL(url);
   if (incognito()) return void privateEdits.set(key, items);
-  await storage('local').set({ [key]: items, ['marksAt:' + url]: Date.now() });
+  const local = storage('local');
+  if (local === pageStorage || !globalThis.chrome?.runtime?.id || local.updateHighlights) {
+    await persistHighlights(local, url, items, delta);
+  } else {
+    // Content scripts on different sites cannot share a Web Lock.
+    const result = await chrome.runtime.sendMessage({ type: 'spine:save-highlights', url, delta, items: delta ? undefined : items });
+    if (!result?.ok) throw new Error('Could not save highlights.');
+  }
   requestSync(url);
 }
 

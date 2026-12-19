@@ -4,7 +4,7 @@ import { bookURL } from '../../share/lib/book-schema.js';
 import { squash, wordCount } from '../../share/lib/article-text.js';
 import { allowedTag, cleanAttribute, DROP } from '../../share/lib/clean-policy.js';
 import { cleanBlocks, escape } from '../../share/lib/intake-blocks.js';
-import { markdownBlocks } from '../../share/lib/intake-markdown.js';
+import { textSections } from '../../share/lib/book-text.js';
 
 const decoder = new TextDecoder();
 const encode = value => new TextEncoder().encode(JSON.stringify(value));
@@ -434,20 +434,9 @@ export async function importBookFile(file) {
   if (!/\.(epub|md|markdown|txt)$/i.test(file?.name)) throw new Error('Choose a DRM-free EPUB, Markdown or plain text book.');
   const fallback = squash(file.name.replace(/\.[^.]+$/, '')) || 'Book';
   if (/\.epub$/i.test(file.name)) return parseEpub(await file.arrayBuffer(), fallback);
-  // The shared parser keeps headings inside fences and quotations in the prose.
-  const blocks = markdownBlocks(await file.text());
-  const h1 = blocks.filter(block => block.startsWith('<h1>')).length;
-  const split = h1 > 1 ? '<h1>' : '<h2>';
-  const heading = block => squash(cleanBlocks(block)[0]?.text);
-  const title = h1 === 1 && blocks[0]?.startsWith('<h1>') && heading(blocks.shift()) || fallback;
-  const sources = [];
-  let group = { title, blocks: [] };
-  for (const block of blocks) {
-    if (block.startsWith(split)) {
-      if (group.blocks.length) sources.push(group);
-      group = { title: heading(block) || title, blocks: [] };
-    } else group.blocks.push(...cleanBlocks(block));
-  }
-  if (group.blocks.length) sources.push(group);
+  const { title, sections } = textSections(await file.text(), fallback);
+  const sources = sections.map(section => ({
+    title: section.title, blocks: section.blocks.flatMap(block => cleanBlocks(block, section.title)),
+  }));
   return assemble({ title, byline: '', siteName: 'Book', lang: 'en', sourceFormat: 'markdown' }, sources);
 }

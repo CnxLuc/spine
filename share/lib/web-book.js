@@ -1,26 +1,12 @@
 import { squash, syncURL } from './article-text.js';
 import { buildBook } from './book-convert.js';
 import { escape, IntakeError } from './intake-blocks.js';
-import { markdownBlocks } from './intake-markdown.js';
+import { textSections } from './book-text.js';
 import { DROP } from './clean-policy.js';
 
 export function markdownToBook(markdown, meta = {}) {
-  // The Markdown parser already handles fenced code, quoted headings and tables.
-  const blocks = markdownBlocks(markdown);
-  const h1 = blocks.filter(b => b.startsWith('<h1>')).length;
-  const level = h1 > 1 ? '<h1>' : '<h2>';
-  const heading = b => plain(parseMarkup(b));
-  const title = h1 === 1 && blocks[0]?.startsWith('<h1>') ? heading(blocks.shift()) : null;
-  const chapters = [];
-  let current = { title: title || meta.title || 'Introduction', blocks: [] };
-  for (const block of blocks) {
-    if (block.startsWith(level)) {
-      if (current.blocks.length) chapters.push(current);
-      current = { title: heading(block), blocks: [] };
-    } else current.blocks.push(block);
-  }
-  if (current.blocks.length) chapters.push(current);
-  return buildBook({ ...meta, title: meta.title || title || meta.fallback || chapters[0]?.title, sourceFormat: 'markdown' }, chapters);
+  const { title, sections } = textSections(markdown, meta.fallback, meta.title);
+  return buildBook({ ...meta, title, sourceFormat: 'markdown' }, sections);
 }
 
 // Small non-executing tree for XHTML, EPUB metadata and HTML extraction. No

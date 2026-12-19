@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { squash, syncURL, wordCount } from './article-text.js';
 import { cleanBlocks, IntakeError, readableText, redact } from './intake-blocks.js';
+import { checkIndexVersion, indexForWrite } from './encrypted-library.js';
+import { manifestFingerprint, validateBookMap } from './book-schema.js';
 import { buildBook, chapterBody } from './book-convert.js';
 import { markdownBlocks } from './intake-markdown.js';
 
@@ -144,8 +146,9 @@ const missing = () => new IntakeError('No saved article at this URL.');
 const blobID = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
 async function index(remote) {
   const { value, version } = await remote.read();
-  const items = value?.items;
-  if (value?.v !== 1 || !items || typeof items !== 'object' || Array.isArray(items) ||
+  checkIndexVersion(value);
+  const items = value.items;
+  if (!items || typeof items !== 'object' || Array.isArray(items) ||
       (version === null && Object.keys(items).length) || (version !== null && !version)) {
     throw new IntakeError('Invalid library index. No changes made.');
   }
@@ -285,8 +288,8 @@ async function retire(remote, current, items, oldManifest) {
 }
 
 function validateMap(map) {
-  if (map?.v !== 1 || !object(map.synthesis) || !object(map.chapters) || !Object.values(map.chapters).every(object)) {
-    throw new IntakeError('Supply a v1 book map with synthesis and chapter digests.');
+  try { validateBookMap(map); } catch {
+    throw new IntakeError('Supply a complete v1 book map with model, createdAt, synthesis and chapter digests.');
   }
 }
 
@@ -302,7 +305,7 @@ async function upload(remote, snapshot, map, uploaded) {
     return { ...snapshot.manifest.chapters[chapter.index], body: await put(chapterBody(chapter)) };
   });
   const manifest = await put({ ...snapshot.manifest, chapters: rows });
-  const bookMap = map ? { blob: await put(map), v: 1, at: Date.now() } : null;
+  const bookMap = map ? { blob: await put(map), v: 1, manifestFingerprint: await manifestFingerprint(snapshot.manifest) } : null;
   return { kind: 'book', manifest, ...(bookMap && { bookMap }) };
 }
 
@@ -324,7 +327,7 @@ async function mutate(remote, url, snapshot, args) {
         value.items[url] = { removed: Math.max(now, current.added + 1) };
       } else {
         refs ??= await upload(remote, snapshot, args.bookMap, uploaded);
-        const reset = current && args.resetReadingState;
+        const reset = args.resetReadingState && Boolean(book || current);
         const zero = { ratio: 0, at: Math.max(now, (current?.position?.at ?? 0) + 1) };
         if (book) Object.assign(zero, { chapter: book.chapters[0].id, chapterIndex: 0, bookRatio: 0, n: 0, letter: 0 });
         const item = {
@@ -332,17 +335,21 @@ async function mutate(remote, url, snapshot, args) {
           marks: reset ? {} : current?.marks ?? {}, position: reset ? zero : current?.position ?? null,
         };
         if (book) {
+          if (reset || previous?.removed) {
+            item.resetAt = Math.max(zero.at, item.added, (current?.resetAt ?? 0) + 1);
+            zero.at = item.resetAt;
+          } else if (current?.resetAt) item.resetAt = current.resetAt;
           item.chapterProgress = reset ? {} : current?.chapterProgress ?? {};
           item.chapterNotes = {};
           item.bookMode = { value: book.meta.bookMode, at: Math.max(now, (current?.bookMode?.at ?? 0) + 1) };
-          if (item.bookMap) item.bookMap.at = Math.max(now, (current?.bookMap?.at ?? 0) + 1);
+          if (item.bookMap) item.bookMap.at = Math.max(now, item.resetAt ?? 0, (current?.bookMap?.at ?? 0) + 1);
         }
         value.items[url] = item;
       }
       try {
         // After an ambiguous timeout, any newly written blob might be live.
         uncertain = true;
-        await remote.write('index', value, version);
+        await remote.write('index', indexForWrite(value), version);
       } catch (error) {
         if (error.status !== 409) throw error;
         uncertain = false;
@@ -374,6 +381,9 @@ export async function refreshBookMap(remote, source, analyze) {
   const url = syncURL(source);
   const item = (await index(remote)).value.items[url];
   const manifest = await readManifest(remote, url, item);
+  const mode = item.bookMode?.value;
+  if (mode) manifest.meta.bookMode = mode;
+  const binding = await manifestFingerprint(manifest);
   const chapters = await batches(manifest.chapters, row => readChapter(remote, url, row));
   const map = await analyze({ manifest, chapters });
   validateMap(map);
@@ -382,9 +392,11 @@ export async function refreshBookMap(remote, source, analyze) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const { value, version } = await index(remote);
     const current = value.items[url];
-    if (current?.manifest !== item.manifest || current.bookMap?.blob !== item.bookMap?.blob) break;
-    current.bookMap = { blob, v: 1, at: Math.max(Date.now(), (item.bookMap?.at ?? 0) + 1) };
-    try { await remote.write('index', value, version); }
+    if (current?.manifest !== item.manifest || current.bookMap?.blob !== item.bookMap?.blob ||
+        current.bookMode?.value !== mode) break;
+    current.bookMap = { blob, v: 1, manifestFingerprint: binding,
+      at: Math.max(Date.now(), current.resetAt ?? 0, (item.bookMap?.at ?? 0) + 1) };
+    try { await remote.write('index', indexForWrite(value), version); }
     catch (error) {
       if (error.status === 409) continue;
       throw error;

@@ -3,6 +3,32 @@
 // the reader keeps through the same calls the extension makes to
 // chrome.storage. A database rather than localStorage, which Safari caps at a
 // few megabytes.
+let highlights, onHighlights;
+export function watchHighlights(update) {
+  onHighlights = update;
+  if (typeof BroadcastChannel === 'function') {
+    highlights = new BroadcastChannel('spine-highlights');
+    highlights.onmessage = event => update(event.data);
+    return;
+  }
+  window.addEventListener('storage', event => {
+    if (event.key === 'spine-highlights') update();
+  });
+}
+
+function notifyHighlights(keys) {
+  for (const key of keys) {
+    if (!key.startsWith('highlights:')) continue;
+    const url = address(key).key.slice('highlights:'.length);
+    onHighlights?.(url);
+    if (highlights) highlights.postMessage(url);
+    else {
+      try { localStorage.setItem('spine-highlights', crypto.randomUUID()); }
+      catch { /* Storage may be disabled. The edit is already durable. */ }
+    }
+  }
+}
+
 const NAME = 'spine-app';
 const stores = ['kv', 'books', 'bookChapters', 'bookMaps', 'bookNotes'];
 
@@ -85,6 +111,20 @@ export function area(name) {
   }
   return {
     getKeys,
+    async updateHighlights(marks, clock, update) {
+      // One transaction keeps the read and write atomic even in browsers
+      // without Web Locks. Queue the writes in the final read callback.
+      await inStore('kv', 'readwrite', store => {
+        const items = store.get(prefix + marks);
+        const time = store.get(prefix + clock);
+        time.onsuccess = () => {
+          const next = update(items.result, time.result);
+          store.put(next[marks], prefix + marks);
+          store.put(next[clock], prefix + clock);
+        };
+      });
+      notifyHighlights([marks]);
+    },
     async get(keys = null) {
       const defaults = keys && typeof keys === 'object' && !Array.isArray(keys) ? keys : {};
       const names = keys == null ? await getKeys() : typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(keys);
@@ -98,9 +138,11 @@ export function area(name) {
     async set(items) {
       const keys = Object.keys(items).filter(key => items[key] !== undefined);
       await entries(keys, 'readwrite', (store, key, original) => store.put(items[original], key));
+      notifyHighlights(keys);
     },
     async remove(keys) {
       await entries([keys].flat(), 'readwrite', (store, key) => store.delete(key));
+      notifyHighlights([keys].flat());
     },
     async clear() {
       await Promise.all(stores.map(store => inStore(store, 'readwrite', table => table.delete(range()))));

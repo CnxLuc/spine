@@ -1,3 +1,6 @@
+import { sampleMap as map } from './book-map-fixture.mjs';
+import { callTool } from '../share/lib/intake.js';
+import { saveHighlights } from '../src/content/settings.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -21,9 +24,6 @@ const progressKey = 'bookProgress:' + url;
 const modeKey = 'bookMode:' + url;
 const markKey = 'highlights:' + url;
 const notes = savedAt => ({ v: 1, fingerprint: 'text', savedAt, notes: { summary: 'Version ' + savedAt } });
-const map = createdAt => ({ v: 1, createdAt, model: 'model', synthesis: { thesis: 'Version ' + createdAt },
-  chapters: { [one]: { chapterId: one, summary: 'An opening' } } });
-
 function book(bookUrl = url) {
   const meta = { url: bookUrl, title: 'The Bay', byline: 'Ada', sourceFormat: 'epub', bookMode: 'nonfiction',
     cover: 'data:image/jpeg;base64,QUJD', words: 40, chapterCount: 2 };
@@ -60,9 +60,9 @@ async function setup(t) {
       await client.sync();
       assert.equal(data.syncStatus.error, undefined);
     };
-    return { data, saved, client, sync };
+    return { data, saved, client, sync, local };
   }
-  return { remote, files: server.files, has, device };
+  return { remote, files: server.files, has, device, store: server.syncStore };
 }
 
 test('canonical URLs, strict book boundaries, bounded mark text and word-weighted progress', () => {
@@ -100,7 +100,7 @@ test('extension uploads separate encrypted chapters and a web device gets the co
   await a.client.captureBook(source);
   assert.equal(a.data.syncStatus.error, undefined);
   const { value, version } = await remote.read();
-  assert.equal(value.v, 1);
+  assert.equal(value.v, 2);
   const item = value.items[url];
   assert.equal(item.kind, 'book');
   assert.equal(files.size, 4);
@@ -157,6 +157,29 @@ test('newer maps and chapter notes win independently and retire only after commi
   }
 });
 
+// Reproduce the guard and fixed-field merge from 23ecd0d. The old reader
+// publishes the article before applying the rest of the index, including books.
+async function legacySync(remote) {
+  const { value, version } = await remote.read();
+  if (value.v !== 1 || !value.items || Array.isArray(value.items)) throw new Error('Update Spine before syncing this library.');
+  const { added, body, preview, marks } = value.items[article];
+  const next = { ...value.items, [article]: { added, body, preview, marks, position: { at: 20, n: 1 } } };
+  await remote.write('index', { v: 1, items: next }, version);
+  for (const item of Object.values(next)) if (!item.body) throw new Error('Missing article.');
+}
+
+test('the legacy reader can still edit pure articles but stops before writing a mixed library', async t => {
+  const { remote, device } = await setup(t);
+  const a = device();
+  await a.client.capture(snapshot);
+  await legacySync(remote);
+  assert.equal((await remote.read()).value.items[article].position.n, 1);
+  await a.client.captureBook(book());
+  const before = await remote.read();
+  await assert.rejects(legacySync(remote), /Update Spine before syncing this library/);
+  assert.deepEqual(await remote.read(), before);
+});
+
 test('article AI notes round-trip through notes:<url>, survive legacy clients and retire on replacement and deletion', async t => {
   const { device, remote, has, files } = await setup(t);
   const a = device(), b = device(true);
@@ -165,9 +188,11 @@ test('article AI notes round-trip through notes:<url>, survive legacy clients an
   await a.client.capture(snapshot);
   await b.sync();
   assert.deepEqual(b.data[key], notes(10));
-  const old = (await remote.read()).value.items[article];
-  await syncLibrary(remote, { scan: () => [{ url: article, base: old, highlights: [], position: { at: 20, n: 1 } }], apply: () => true });
-  assert.deepEqual((await remote.read()).value.items[article].notes, old.notes);
+  const before = await remote.read();
+  const old = before.value.items[article];
+  assert.equal(before.value.v, 2);
+  await assert.rejects(legacySync(remote), /Update Spine before syncing this library/);
+  assert.deepEqual(await remote.read(), before);
   b.data[key] = notes(40);
   await b.sync();
   a.data[key] = notes(30);
@@ -369,4 +394,145 @@ test('an oversized replacement attachment preserves all old pointers and lets un
   assert.deepEqual((await remote.read()).value.items[url], base);
   assert.ok(local.applied.has(article));
   assert.equal(files.size, 7);
+});
+
+test('simultaneous edits from stale chapter tabs never tombstone unseen marks or notes', async t => {
+  const { device, remote } = await setup(t);
+  const a = device(true);
+  await a.client.captureBook(book());
+  const previous = globalThis.chrome;
+  globalThis.chrome = { storage: { local: a.local } };
+  t.after(() => { globalThis.chrome = previous; });
+  const first = { id: 'first', color: 'mint', chapter: one, note: 'One', at: 1, parts: [] };
+  const second = { ...first, id: 'second', chapter: two, note: 'Two' };
+  const add = item => saveHighlights(url + '#spine-chapter=' + item.chapter, [item], { action: 'upsert', item });
+  const check = async () => {
+    await a.sync();
+    const { marks } = (await remote.read()).value.items[url];
+    assert.deepEqual(Object.keys(marks).sort(), ['first', 'second']);
+    assert.ok(Object.values(marks).every(mark => !mark.removed));
+    return marks;
+  };
+  await Promise.all([add(first), add(second)]);
+  assert.equal((await check()).first.note, 'One');
+  await Promise.all([add({ ...first, note: 'Updated', at: 2 }), add({ ...second, color: 'blue', at: 3 })]);
+  const marks = await check();
+  assert.equal(marks.first.note, 'Updated');
+  assert.equal(marks.second.color, 'blue');
+  await saveHighlights(url + '#spine-chapter=' + one, [{ ...first, at: 4 }, second]);
+  assert.equal((await check()).second.color, 'blue');
+  await saveHighlights(url + '#spine-chapter=' + two, [], { action: 'remove', id: second.id });
+  await a.sync();
+  const final = (await remote.read()).value.items[url].marks;
+  assert.equal(final.second.removed, true);
+  assert.equal(final.first.note, 'One');
+});
+
+test('same-article tabs upsert and remove just the selected ID', async t => {
+  const { device } = await setup(t);
+  const { local, data } = device();
+  const previous = globalThis.chrome;
+  globalThis.chrome = { storage: { local } };
+  t.after(() => { globalThis.chrome = previous; });
+  const items = ['a', 'b', 'c'].map(id => ({ id, parts: [], color: 'mint' }));
+  await Promise.all(items.map(item => saveHighlights(article, [item], { action: 'upsert', item })));
+  await saveHighlights(article, [], { action: 'remove', id: 'b' });
+  assert.deepEqual(data['highlights:' + article], [items[0], items[2]]);
+});
+
+const intakeBook = { url, title: 'The Bay', chapters: [{ title: 'Part 1', markdown: 'Old text.' }] };
+
+test('a clean replacement blocks offline progress and unpublished analysis across repeated syncs', async t => {
+  const { device, remote } = await setup(t);
+  const offline = device(true);
+  await callTool(remote, 'spine_add_book', intakeBook);
+  await offline.sync();
+  offline.data[progressKey] = { [one]: { finished: true, ratio: 1, at: 100 } };
+  offline.data['pos:' + url] = { chapter: one, ratio: 1, at: 100 };
+  offline.data[noteKey(one)] = notes(100);
+  offline.data[mapKey] = map(100);
+  await callTool(remote, 'spine_add_book', { ...intakeBook, overwrite: true, resetReadingState: true });
+  const reset = await remote.read();
+  assert.ok(reset.value.items[url].resetAt > 100);
+  await offline.sync();
+  await offline.sync();
+  assert.deepEqual(await remote.read(), reset);
+  assert.deepEqual(offline.data[progressKey], {});
+  assert.equal(offline.data['pos:' + url].ratio, 0);
+  assert.equal(offline.data[mapKey], undefined);
+  assert.equal(offline.data[noteKey(one)], undefined);
+  // A restored local cache may have the new base alongside older data.
+  offline.data[progressKey] = { [one]: { finished: true, ratio: 1, at: 100 } };
+  offline.data[noteKey(one)] = notes(100);
+  offline.data[mapKey] = map(100);
+  await offline.sync();
+  assert.deepEqual(await remote.read(), reset);
+  assert.deepEqual(offline.data[progressKey], {});
+  assert.equal(offline.data[mapKey], undefined);
+  assert.equal(offline.data[noteKey(one)], undefined);
+  const at = reset.value.items[url].resetAt + 1;
+  offline.data[progressKey] = { [one]: { ratio: 0.2, at } };
+  offline.data[noteKey(one)] = notes(at);
+  await offline.sync();
+  const updated = (await remote.read()).value.items[url];
+  assert.equal(updated.chapterProgress[one].ratio, 0.2);
+  assert.equal(updated.chapterNotes[one].at, at);
+});
+
+test('changed text with the same chapter IDs rejects offline synthesis and chapter notes even without a reset', async t => {
+  const { device, remote } = await setup(t);
+  const offline = device();
+  await callTool(remote, 'spine_add_book', intakeBook);
+  await offline.sync();
+  offline.data[noteKey(one)] = notes(100);
+  offline.data[mapKey] = map(100);
+  await callTool(remote, 'spine_add_book', { ...intakeBook, overwrite: true, chapters: [{ title: 'Part 1', markdown: 'New text.' }] });
+  await offline.sync();
+  await offline.sync();
+  const item = (await remote.read()).value.items[url];
+  assert.equal(item.bookMap, undefined);
+  assert.deepEqual(item.chapterNotes, {});
+  assert.equal(offline.data[mapKey], undefined);
+  assert.equal(offline.data[noteKey(one)], undefined);
+});
+
+test('committed clocks stop repeat downloads and eviction restores all three analysis caches', async t => {
+  const { device, remote, store } = await setup(t);
+  const a = device(), b = device(true);
+  a.data['notes:' + article] = notes(3);
+  await a.client.capture(snapshot);
+  await callTool(remote, 'spine_add_book', { ...intakeBook, bookMap: map(4) });
+  await a.sync();
+  a.data[noteKey(one)] = notes(5);
+  await a.sync();
+  const { value, version } = await remote.read();
+  const item = value.items[url];
+  assert.ok(item.bookMap.at > 4);
+  assert.ok(item.bookMap.manifestFingerprint);
+  assert.equal(item.chapterNotes[one].chapterFingerprint, a.data['bookManifest:' + url].chapters[0].fingerprint);
+  item.chapterNotes[one].at = 25;
+  value.items[article].notes.at = 23;
+  await remote.write('index', value, version);
+  const blobs = [item.bookMap.blob, item.chapterNotes[one].blob, value.items[article].notes.blob];
+  const reads = [];
+  const read = store.read;
+  store.read = path => {
+    const name = path.split('/').at(-1);
+    if (blobs.includes(name)) reads.push(name);
+    return read(path);
+  };
+  await b.sync();
+  assert.deepEqual(reads.sort(), [...blobs].sort());
+  reads.length = 0;
+  for (let i = 0; i < 3; i++) await b.sync();
+  assert.deepEqual(reads, []);
+  delete b.data[mapKey];
+  delete b.data[noteKey(one)];
+  delete b.data['notes:' + article];
+  assert.deepEqual(b.data[baseKey], item);
+  await b.sync();
+  assert.deepEqual(reads.sort(), [...blobs].sort());
+  assert.deepEqual(b.data[mapKey], map(4));
+  assert.deepEqual(b.data[noteKey(one)], notes(5));
+  assert.deepEqual(b.data['notes:' + article], notes(3));
 });

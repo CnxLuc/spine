@@ -179,6 +179,7 @@ export class Analysis {
       this.saved.billing = this.billing;
       this.saved.engine = settings.engine;
       this.saved.cost = (fresh?.cost ?? 0) + this.spend;
+      if (article.meta.chapterFingerprint) this.saved.chapterFingerprint = article.meta.chapterFingerprint;
       await saveNotes(article.key, this.saved);
       reader.setAI('ready', {
         model: this.saved.model,

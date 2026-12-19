@@ -301,3 +301,31 @@ test('a simultaneous create leaves only the winning body and never removes a pos
   await assert.rejects(callTool(uncertain, 'spine_add', { ...input, overwrite: true, markdown: 'Committed.' }), /interrupted/);
   assert.equal((await call('get', { url })).text, 'Committed.');
 });
+
+test('intake and sync upgrade extended marks and never downgrade or write an unknown index', async t => {
+  const { remote, call } = await setup(t);
+  await call('add', input);
+  const initial = await remote.read();
+  assert.equal(initial.value.v, 1);
+  for (const field of ['note', 'chapter', 'quote']) {
+    const value = structuredClone(initial.value);
+    value.items[url].marks.one = { ...mark, [field]: 'extra' };
+    const writes = [];
+    await syncLibrary({ write: (key, data) => writes.push(data) },
+      { scan: () => [{ url, base: value.items[url], highlights: [{ id: 'one', ...value.items[url].marks.one }] }] },
+      { value, version: initial.version });
+    assert.equal(writes[0].v, 2);
+  }
+  initial.value.items[url].marks.one = { ...mark, note: 'Keep me' };
+  await remote.write('index', initial.value, initial.version);
+  await call('add', { ...input, overwrite: true });
+  assert.equal((await remote.read()).value.v, 2);
+  await call('remove', { url });
+  assert.equal((await remote.read()).value.v, 2);
+  for (const v of [0, 3, '2', null]) {
+    const unsupported = { read: () => ({ value: { v, items: {} }, version: 'unknown' }), write: () => assert.fail() };
+    const error = { message: 'Update Spine before syncing this library.' };
+    await assert.rejects(callTool(unsupported, 'spine_add', input), error);
+    await assert.rejects(syncLibrary(unsupported, { scan: () => [] }), error);
+  }
+});

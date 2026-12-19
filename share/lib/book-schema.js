@@ -21,6 +21,15 @@ export function bookURL(title, byline, sourceFormat) {
     prefix + Array.from(new Uint8Array(bytes, 0, 8), b => b.toString(16).padStart(2, '0')).join(''));
 }
 
+// Only ordered chapter identities and text determine whether a synthesis
+// can travel to a new manifest. Blob IDs change even on identical reimports.
+export async function manifestFingerprint(manifest) {
+  if (!manifest.chapters.every(ch => text(ch.fingerprint))) return undefined;
+  const input = JSON.stringify(manifest.chapters.map(ch => [ch.id, ch.fingerprint]));
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(hash, 0, 8), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function validateBookManifest(manifest, expectedUrl) {
   if (!isBookEntry(manifest) || manifest.v !== 1 || !expectedUrl || syncURL(expectedUrl) !== expectedUrl ||
       manifest.meta?.url !== expectedUrl || !Array.isArray(manifest.chapters) || !manifest.chapters.length) {
@@ -48,9 +57,30 @@ export function validateBookChapter(chapter, expectedUrl, expectedChapterId) {
   return chapter;
 }
 
+const string = value => typeof value === 'string';
+const list = (value, valid) => Array.isArray(value) && value.every(valid);
+const strings = value => list(value, string);
+const readingPath = path => object(path) && Number.isSafeInteger(path.minutes) && string(path.note) &&
+  (path.chapters === undefined || strings(path.chapters));
+const section = (value, heading) => object(value) && string(value[heading]) && string(value.summary) && strings(value.chapters);
+
+function validDigest([id, digest]) {
+  return chapterID(id) && object(digest) && digest.chapterId === id &&
+    ['summary', 'role', 'recommendedLens', 'recommendedWhy'].every(key => string(digest[key])) &&
+    strings(digest.keyClaims) &&
+    list(digest.keyTerms, entry => object(entry) && string(entry.term) && string(entry.definition)) &&
+    list(digest.callbacks, entry => object(entry) && chapterID(entry.chapterId) && string(entry.note));
+}
+
 export function validateBookMap(bookMap) {
-  if (bookMap?.v !== 1 || !object(bookMap.synthesis) || !object(bookMap.chapters) ||
-      !Object.entries(bookMap.chapters).every(([id, digest]) => chapterID(id) && object(digest))) {
+  const synthesis = bookMap?.synthesis;
+  if (bookMap?.v !== 1 || !text(bookMap.model) || !Number.isFinite(bookMap.createdAt) ||
+      !object(synthesis) || !['nonfiction', 'fiction'].includes(synthesis.bookMode) ||
+      !text(synthesis.thesis) || !text(synthesis.arc) ||
+      !readingPath(synthesis.readingPaths?.fastPath) || !readingPath(synthesis.readingPaths?.deepPath) ||
+      !list(synthesis.coreConcepts, value => section(value, 'name')) || !strings(synthesis.tensionsAndLimits) ||
+      !list(synthesis.parts, value => section(value, 'title')) ||
+      !object(bookMap.chapters) || !Object.entries(bookMap.chapters).every(validDigest)) {
     throw new Error('Invalid book map.');
   }
   return bookMap;

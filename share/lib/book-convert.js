@@ -172,10 +172,6 @@ export async function convertToBook(input, options = {}) {
   }
   if (['.md', '.markdown', '.txt'].includes(ext)) {
     const text = await readFile(path, 'utf8');
-    if (ext === '.txt') {
-      const title = options.title || fallback;
-      return buildBook({ ...options, title, sourceFormat: 'markdown' }, [{ title, blocks: text.split(/\r?\n\s*\r?\n/).map(p => '<p>' + escape(squash(p)) + '</p>') }]);
-    }
     return markdownToBook(text, { fallback, ...options });
   }
   throw new IntakeError('Choose an EPUB, PDF, Markdown file or folder, text file, or HTTP(S) links.');
