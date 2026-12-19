@@ -80,6 +80,10 @@ export class Analysis {
       reader.setAI('ready', { model: fresh.model, at: fresh.createdAt, cached: true });
       return;
     }
+    if (reader.book && !fresh?.notes && !force && !approved && article.words < 500) {
+      reader.setAI('short');
+      return;
+    }
     if (!access.ready) {
       reader.setAI('no-key', { force });
       return;
@@ -163,7 +167,9 @@ export class Analysis {
         }
       }, 120);
     };
-    const reply = await this.ask('notes', describe(this.article), onText);
+    const description = describe(this.article);
+    if (this.article.bookContext) description.bookContext = this.article.bookContext;
+    const reply = await this.ask('notes', description, onText);
     clearTimeout(frame);
     if (this.cancelled) return;
     const notes = checkNotes(reply.json, this.shape);
@@ -205,6 +211,7 @@ export class Analysis {
         };
         try {
           const reply = await this.ask('bridges', payload, null);
+          if (this.cancelled) return;
           const found = checkBridges(reply.json, chunk, this.shape);
           Object.assign(this.saved.bridges, found);
           for (const request of chunk) asked.add(request.key);
@@ -232,6 +239,7 @@ export class Analysis {
     };
     try {
       const reply = await this.ask('lists', payload, null);
+      if (this.cancelled) return;
       const lists = checkLists(reply.json, this.shape, new Set(Object.keys(ICONS)));
       this.saved.lists = lists;
       this.reader.applyLists(lists);
