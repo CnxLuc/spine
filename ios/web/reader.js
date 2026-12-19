@@ -283,7 +283,7 @@ export class MobileReader {
     this.book = book;
     this.explicitBookLens = book && LENSES.includes(settings.lens);
     Object.assign(this.settings, settings);
-    Object.assign(this.access, access);
+    this.access = { ready: false, consent: false, ...access };
     if (insets) this.setInsets(insets);
     if (layout) this.applyLayoutConfig(layout);
     else this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
@@ -1841,7 +1841,7 @@ export class MobileReader {
   // until a new read can start: signed in, with the reader's agreement. If
   // that read fails or is stopped before any new notes arrive, as when OpenAI
   // turns the plan down, the notes it cleared come back.
-  read(force = true) {
+  read(force = true, approved = true) {
     if (!this.article) return;
     // Trying again after a read failed tries that read again: afresh, if
     // that's what the reader asked for.
@@ -1877,7 +1877,7 @@ export class MobileReader {
     }
     const analysis = (this.analysis = new Analysis(this));
     analysis.cleared = shown && { ...shown, line, moves: this.moves };
-    analysis.start({ force, approved: true }).then(() => {
+    analysis.start({ force, approved }).then(() => {
       if (this.analysis === analysis && this.ai.state === 'error') this.putBack(analysis);
     });
   }
@@ -1923,7 +1923,11 @@ export class MobileReader {
   setAccess(access) {
     Object.assign(this.access, access);
     if (!this.article) return;
-    if (['no-key', 'consent'].includes(this.ai.state) && this.access.ready && this.access.consent) this.read(Boolean(this.ai.force));
+    const approved = Boolean(this.analysis?.approved);
+    if (this.book && !approved && (!this.access.bookMapConsent || !this.access.autoRead)) return;
+    if (['no-key', 'consent'].includes(this.ai.state) && this.access.ready && this.access.consent) {
+      this.read(Boolean(this.ai.force), approved);
+    }
   }
 
   toast(message, options = {}) {
@@ -2505,6 +2509,7 @@ export class MobileReader {
       if (note) {
         native.post('footnote', {
           anchor: '',
+          canJump: true,
           number,
           label: String(number),
           text: squash(note.textContent.replace(/↩︎?|↑/g, '')),
@@ -2594,7 +2599,7 @@ export class MobileReader {
     const target = this.article.root.querySelector(`[data-anchor="${escaped}"], #${escaped}`);
     if (!target) {
       const entry = this.book?.footnotes?.[anchor];
-      if (entry?.text) native.post('footnote', { anchor, label: entry.label || squash(link.textContent), text: entry.text });
+      if (entry?.text) native.post('footnote', { anchor, canJump: false, label: entry.label || squash(link.textContent), text: entry.text });
       return;
     }
     const note = target.closest('li') ?? target.closest('p');
@@ -2602,6 +2607,7 @@ export class MobileReader {
     if (note && inBack && squash(note.textContent).length > 0) {
       native.post('footnote', {
         anchor,
+        canJump: true,
         label: squash(link.textContent).replace(/^\[|\]$/g, ''),
         text: squash(note.textContent.replace(/↩︎?|↑/g, '')),
       });
@@ -2709,8 +2715,8 @@ export class MobileReader {
         // Until the next chapter is analysed, use the notes engine's expected share.
         card.append(chapterLine('time', `Full ${minutes(next.words)} min · Supercut ~${minutes(next.words * 0.34)} min`));
       }
-      if (next.role) card.append(chapterLine('role', next.role));
-      if (next.summary) card.append(chapterLine('summary', next.summary));
+      if (this.book?.bookMode !== 'fiction' && next.role) card.append(chapterLine('role', next.role));
+      if (this.book?.bookMode !== 'fiction' && next.summary) card.append(chapterLine('summary', next.summary));
       card.append(chapterLine('action', `Continue to Chapter ${number} →`));
     }
     if (prevChapter) action('prev', -1).textContent = '← Previous chapter';
@@ -2727,7 +2733,7 @@ export class MobileReader {
       this.wantedLens = null;
       if (this.lens !== 'read') this.setLens('read', { remember: false });
     }
-    if ('nextChapter' in changes) {
+    if ('nextChapter' in changes || 'bookMode' in changes) {
       this.renderChapterNav();
       if (this.isSpread()) this.updateSpreadMetrics();
       if (this.book.startAtEnd && !this.moves && this.placed) this.placeAtChapterEnd();

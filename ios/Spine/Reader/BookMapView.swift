@@ -121,8 +121,7 @@ struct BookMapView: View {
     }
 }
 
-/// Shared by the map and reading notes. Consent is the same one used by
-/// the chapter reader. A cancellation leaves any previously saved map intact.
+/// Shared by the map and reading notes. Mapping requires separate book consent.
 struct BookMapControls: View {
     let bookID: String
     let controller: ReaderController
@@ -142,7 +141,7 @@ struct BookMapControls: View {
                 if restart { runner.cancel(bookID: bookID) }
                 library.setBookMode(bookID, mode)
                 controller.updateBookContext()
-                if restart && canRun { runner.start(bookID: bookID, force: true) }
+                if restart { runner.startAutomatically(bookID: bookID) }
             })) {
                 Text("Non-fiction").tag(BookMode.nonfiction)
                 Text("Fiction").tag(BookMode.fiction)
@@ -161,6 +160,10 @@ struct BookMapControls: View {
             if mapping {
                 Button("Cancel") { runner.cancel(bookID: bookID) }
             } else {
+                if canRun {
+                    Text("Mapping sends excerpts from each chapter to ChatGPT on your plan to build the Book Spine and chapter digests. With automatic reading on, Spine will also map future books and send chapters as you open them.")
+                        .font(.footnote).foregroundStyle(palette.ink2)
+                }
                 HStack {
                     if controller.bookMap != nil {
                         Label("Ready", systemImage: "sparkle").foregroundStyle(palette.ink2)
@@ -168,6 +171,7 @@ struct BookMapControls: View {
                     }
                     if canRun {
                         Button(controller.bookMap == nil ? "Map this book" : "Run again") {
+                            AppGroup.defaults.set(true, forKey: "bookMapConsent")
                             runner.start(bookID: bookID, force: true)
                         }
                     } else if let showNotes {
@@ -231,7 +235,7 @@ private struct CatchUpCard: View {
                     }
                 }
             } else {
-                Text("Catch up to your last sentence, with no spoilers ahead.").font(.footnote).foregroundStyle(palette.ink2)
+                Text("ChatGPT uses earlier chapter summaries and text up to your last sentence.").font(.footnote).foregroundStyle(palette.ink2)
             }
         }
         .font(.serif(17)).lineSpacing(3)

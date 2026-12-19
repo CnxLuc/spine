@@ -2,6 +2,24 @@ import Foundation
 import Observation
 import UIKit
 
+struct BookAnalysisAccess {
+    let signedIn: Bool
+    let planRefused: Bool
+    let consent: Bool
+    let bookMapConsent: Bool
+    let autoRead: Bool
+
+    static var current: Self {
+        Self(signedIn: ChatGPTAccount.shared.signedIn, planRefused: ChatGPTAccount.shared.planRefused,
+             consent: AppGroup.defaults.bool(forKey: "consent"),
+             bookMapConsent: AppGroup.defaults.bool(forKey: "bookMapConsent"), autoRead: ReaderSettings.shared.autoRead)
+    }
+
+    var canRead: Bool { signedIn && !planRefused && consent }
+    var canMap: Bool { canRead && bookMapConsent }
+    var canStartAutomatically: Bool { canMap && autoRead }
+}
+
 @Observable
 final class BookMapRunner {
     static let shared = BookMapRunner()
@@ -17,7 +35,8 @@ final class BookMapRunner {
     private let ask: (String, String) async throws -> ChatGPTClient.Reply
 
     init(library: Library = .shared, ask: @escaping (String, String) async throws -> ChatGPTClient.Reply = { kind, user in
-        guard AppGroup.defaults.bool(forKey: "consent") else {
+        let access = BookAnalysisAccess.current
+        guard kind == "book-recap" ? access.canRead : access.canMap else {
             throw ReadError(code: "consent", message: "Allow Spine to send text to ChatGPT in Settings first.")
         }
         return try await ChatGPTClient.read(kind: kind, user: user, onDelta: { _ in })
@@ -28,6 +47,11 @@ final class BookMapRunner {
 
     func state(for bookID: String) -> State {
         states[bookID] ?? (library.record(bookID)?.hasBookMap == true ? .ready : .idle)
+    }
+
+    func startAutomatically(bookID: String) {
+        guard BookAnalysisAccess.current.canStartAutomatically, state(for: bookID) == .idle else { return }
+        start(bookID: bookID)
     }
 
     func start(bookID: String, force: Bool = false) {
@@ -49,7 +73,7 @@ final class BookMapRunner {
         tasks[bookID] = Task {
             guard !Task.isCancelled else { return }
             do {
-                let map = try await build(bookID: bookID, manifest: manifest, mode: mode)
+                let map = try await build(bookID: bookID, manifest: manifest, mode: mode, automatic: !force)
                 try Task.checkCancellation()
                 guard library.record(bookID)?.isBook == true, library.bookMode(bookID) == mode,
                       library.bookManifest(bookID)?.sameText(as: manifest) == true else {
@@ -85,7 +109,14 @@ final class BookMapRunner {
         var entities: [BookRecapEntity]
     }
 
-    private func build(bookID: String, manifest: BookManifest, mode: BookMode) async throws -> BookMapData {
+    private func build(bookID: String, manifest: BookManifest, mode: BookMode, automatic: Bool) async throws -> BookMapData {
+        func request(_ kind: String, _ lines: [String]) async throws -> ChatGPTClient.Reply {
+            try Task.checkCancellation()
+            if automatic && !ReaderSettings.shared.autoRead {
+                throw ReadError(code: "paused", message: "Automatic reading is off.")
+            }
+            return try await ask(kind, lines.joined(separator: "\n\n"))
+        }
         let batches = BookPrompt.batches(manifest.chapters, mode: mode)
         let targets = batches.flatMap { $0 }
         guard !targets.isEmpty else { throw ReadError(code: "book", message: "No chapters to map.") }
@@ -105,7 +136,7 @@ final class BookMapRunner {
                 lines.append(sample)
             }
             try Task.checkCancellation()
-            let reply = try await ask("book-digest", lines.joined(separator: "\n\n"))
+            let reply = try await request("book-digest", lines)
             try Task.checkCancellation()
             return try JSONDecoder().decode(Batch.self, from: Data(reply.text.utf8)).digests.filter { $0.usable }
         }
@@ -130,7 +161,7 @@ final class BookMapRunner {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes, .sortedKeys]
         for digest in digests { lines.append(String(decoding: try encoder.encode(digest), as: UTF8.self)) }
-        let reply = try await ask("book-map", lines.joined(separator: "\n\n"))
+        let reply = try await request("book-map", lines)
         try Task.checkCancellation()
         var synthesis = try JSONDecoder().decode(BookSynthesis.self, from: Data(reply.text.utf8))
         try synthesis.checkReferences(ids)

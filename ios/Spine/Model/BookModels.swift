@@ -164,7 +164,7 @@ nonisolated struct BookSearchHit: Codable, Sendable, Hashable, Identifiable {
 }
 
 nonisolated enum BookCanonical {
-    static func url(title: String, byline: String?, sourceFormat: String) -> String {
+    static func url(title: String, byline: String?, sourceFormat: String, disambiguator: String? = nil) -> String {
         // ECMAScript \s includes BOM and excludes U+0085. Squash before NFKC.
         func normalize(_ value: String) -> String {
             value.replacingOccurrences(of: #"[\p{Z}\x09-\x0D\uFEFF]+"#, with: " ", options: .regularExpression)
@@ -176,7 +176,9 @@ nonisolated enum BookCanonical {
             .prefix(64)).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
         let encoder = JSONEncoder()
         encoder.outputFormatting = .withoutEscapingSlashes
-        let bytes = try! encoder.encode([name, normalize(byline ?? ""), sourceFormat])
+        var identity = [name, normalize(byline ?? ""), sourceFormat]
+        if let disambiguator { identity.append(disambiguator) }
+        let bytes = try! encoder.encode(identity)
         let hash = SHA256.hash(data: bytes).prefix(8).map { String(format: "%02x", $0) }.joined()
         return "https://read-with-spine.vercel.app/books/\(slug.isEmpty ? "book" : slug)-\(hash)"
     }
@@ -185,6 +187,20 @@ nonisolated enum BookCanonical {
 /// Plain text for search and mapping, without loading a web view or fetching
 /// anything referenced by the allowlisted chapter HTML.
 nonisolated enum BookText {
+    // The web reader numbers paragraphs and list items individually. Match
+    // excluded containers first so their descendants cannot consume numbers.
+    private static let searchBlocks = try! NSRegularExpression(
+        pattern: #"(?is)<(figure|table|pre|figcaption)(?:\s[^>]*)?>.*?</\1>|<(p|li)(?:\s[^>]*)?>(.*?)</\2>"#)
+
+    static func searchableParagraphs(_ block: String) -> [String] {
+        let matches = searchBlocks.matches(in: block, range: NSRange(block.startIndex..., in: block))
+        return matches.compactMap { match in
+            guard let range = Range(match.range(at: 3), in: block) else { return nil }
+            let text = plain(String(block[range]))
+            return text.isEmpty ? nil : text
+        }
+    }
+
     private static let tags = try! NSRegularExpression(pattern: #"<[^>]*>"#)
     private static let spaces = try! NSRegularExpression(pattern: #"\s+"#)
     private static let entities = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ",
@@ -193,7 +209,7 @@ nonisolated enum BookText {
     static func plain(_ html: String) -> String {
         var source = html
         if source.contains("<sup") {
-            source = source.replacingOccurrences(of: #"<sup\b[^>]*class="fn"[^>]*>.*?</sup>"#, with: "", options: .regularExpression)
+            source = source.replacingOccurrences(of: #"(?is)<sup\b[^>]*\bclass=["']fn["'][^>]*>.*?</sup>"#, with: "", options: .regularExpression)
         }
         if source.contains("<br") || source.contains("<li") || source.contains("</p><") {
             source = source.replacingOccurrences(of: #"<(?:br\b[^>]*|/li|/p)>"#, with: " ", options: .regularExpression)

@@ -192,16 +192,20 @@ struct ReadingSettingsSection: View {
     @Environment(ChatGPTAccount.self) private var account
     @Environment(\.palette) private var palette
     @Binding var consent: Bool
+    @AppStorage("bookMapConsent", store: AppGroup.defaults) private var bookMapConsent = false
 
     var body: some View {
         @Bindable var settings = settings
         Section {
-            // Sending comes first: reading when you open an article
-            // needs it. On a plan OpenAI turned down, both are off.
             let refused = account.planRefused
-            Toggle("Send articles to ChatGPT", isOn: refused ? .constant(false) : $consent)
+            Toggle("Allow reading with ChatGPT", isOn: refused ? .constant(false) : $consent)
+                .accessibilityIdentifier("Send articles to ChatGPT")
+                .onChange(of: consent) { if !consent { bookMapConsent = false } }
                 .disabled(refused)
-            Toggle("Read with ChatGPT when I open an article", isOn: refused ? .constant(false) : $settings.autoRead)
+            Toggle("Allow automatic book mapping and chapter reading", isOn: refused || !consent ? .constant(false) : $bookMapConsent)
+                .disabled(!consent || refused)
+            Toggle("Automatically read articles and books", isOn: refused ? .constant(false) : $settings.autoRead)
+                .accessibilityIdentifier("Read with ChatGPT when I open an article")
                 .disabled(!consent || refused)
             Picker("Start in", selection: $settings.lens) {
                 ForEach(Lens.allCases) { lens in Text(lens.label).tag(lens) }
@@ -222,15 +226,14 @@ struct ReadingSettingsSection: View {
         }
     }
 
-    /// Whether the articles you open go to ChatGPT, in one sentence. Signed
-    /// out, the sign-in card already says what will go once you sign in.
     private var sending: String? {
         if !account.signedIn { return nil }
         if account.planRefused { return "Spine sends nothing to ChatGPT while your plan can’t be used." }
-        if !consent { return "Spine sends nothing to ChatGPT. It asks before it reads an article." }
-        return settings.autoRead
-            ? "Spine sends ChatGPT the text of each article you open."
-            : "Spine sends ChatGPT an article only when you ask it to read."
+        if !consent { return "Spine sends nothing to ChatGPT until you give permission." }
+        if !settings.autoRead { return "Spine sends articles or book text to ChatGPT only when you ask." }
+        return bookMapConsent
+            ? "Spine sends ChatGPT the articles and chapters you open, plus excerpts from each chapter to map books you import or open."
+            : "Spine sends ChatGPT articles you open. Allow book mapping to send chapter excerpts on import and chapter text as you read."
     }
 }
 

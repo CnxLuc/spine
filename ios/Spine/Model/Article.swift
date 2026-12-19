@@ -51,6 +51,7 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     /// signed in.
     var preview: Bool?
 
+    var inboxBookID: UUID?
     var kind: ItemKind?
     var subtitle: String?
     var publisher: String?

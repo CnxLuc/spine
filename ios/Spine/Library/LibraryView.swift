@@ -202,7 +202,8 @@ struct LibraryView: View {
 
     private var summary: String {
         if shelf == .books {
-            let count = library.reading.filter(\.isBook).count
+            let count = library.reading.filter { $0.isBook && $0.state == .ready }.count
+            if count == 0, library.books.contains(where: { $0.state == .failed }) { return "A book couldn’t be imported." }
             return count == 0 ? "All books read" : count == 1 ? "1 book to read" : "\(count) books to read"
         }
         if shelf == .articles, library.articleItems.isEmpty { return "Add a link to read your first article." }
@@ -238,7 +239,17 @@ struct LibraryView: View {
             .listRowBackground(Color.clear)
     }
 
+    @ViewBuilder
     private func row(_ record: ArticleRecord, selected: Bool) -> some View {
+        if record.inboxBookID != nil {
+            FailedBookRow(record: record)
+                .listRowBackground(palette.bg)
+        } else {
+            readableRow(record, selected: selected)
+        }
+    }
+
+    private func readableRow(_ record: ArticleRecord, selected: Bool) -> some View {
         Button { open(record.id) } label: {
             if record.isBook { BookRow(record: record, selected: selected) }
             else { ArticleRow(record: record, selected: selected) }

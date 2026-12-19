@@ -42,13 +42,20 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     if (process.env.DUO_SHOTS) await page.screenshot({ path: `${process.env.DUO_SHOTS}/book-${canvas}.png` });
     await doc.locator('sup.fn').click();
-    assert.deepEqual(await last('footnote'), { type: 'footnote', anchor: 'fn-1', ...book.footnotes['fn-1'] });
+    assert.deepEqual(await last('footnote'), { type: 'footnote', anchor: 'fn-1', canJump: false, ...book.footnotes['fn-1'] });
     const bookContext = { bookTitle: book.bookTitle, bookThesis: 'Changes at sea' };
     await command('updateBookContext', { bookContext, nextChapter, bookMode: 'fiction' });
     assert.deepEqual(await page.evaluate(() => window.spine.reader.article.bookContext), bookContext);
-    for (const value of [nextChapter.title, nextChapter.role, nextChapter.summary, 'Full', 'Supercut', 'Continue to Chapter 3']) {
+    for (const value of [nextChapter.title, 'Full', 'Supercut', 'Continue to Chapter 3']) {
       assert.ok((await doc.locator('.chapter-next').textContent()).includes(value));
     }
+    for (const value of [nextChapter.role, nextChapter.summary]) {
+      assert.ok(!(await doc.locator('.chapter-next').textContent()).includes(value));
+    }
+    await command('updateBookContext', { bookMode: 'nonfiction' });
+    assert.ok((await doc.locator('.chapter-next').textContent()).includes(nextChapter.summary));
+    await command('updateBookContext', { bookMode: 'fiction' });
+    assert.ok(!(await doc.locator('.chapter-next').textContent()).includes(nextChapter.summary));
     await doc.locator('.s').first().evaluate(span => {
       const range = document.createRange();
       range.selectNodeContents(span);
@@ -136,6 +143,12 @@ try {
         assert.equal(await boundaryCount(), before + 1);
       }
 
+      for (const autoRead of [true, false]) {
+        await open({ access: { ready: true, consent: true, bookMapConsent: !autoRead }, settings: { autoRead } });
+        assert.equal((await last('ai')).state, 'paused');
+        assert.equal(await last('ask'), undefined);
+      }
+
       // Let the bridge answer all three kinds of requests without a live account.
       await page.evaluate(() => {
         const handler = window.webkit.messageHandlers.spine;
@@ -152,9 +165,10 @@ try {
         };
       });
       await open({ content: { ...content, html: content.html + '<ul><li>One</li><li>Two</li><li>Three</li></ul>' },
-        book: { ...book, bookContext }, access: { ready: true, consent: true }, settings: { lens: 'supercut' } });
+        book: { ...book, bookContext }, access: { ready: true, consent: true, bookMapConsent: true }, settings: { autoRead: true, lens: 'supercut' } });
       await page.waitForFunction(() => window.spine.reader.ai.state === 'ready');
       assert.equal((await last('notes')).chapterId, book.chapterId);
+      assert.ok(await page.evaluate(() => window.__posts.filter(m => m.type === 'notes').every(m => m.notes.savedAt > 0)));
       assert.deepEqual(await page.evaluate(() => [...new Set(window.__posts.filter(m => m.type === 'ask').map(m => m.kind))].sort()),
         ['bridges', 'lists', 'notes']);
       assert.equal(await page.evaluate(() => window.spine.reader.lens), 'supercut');
