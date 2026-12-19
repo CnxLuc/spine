@@ -3,7 +3,7 @@
 // over a port, and the worker streams the reply back. Keys and sign-ins stay
 // here, in the extension's storage, and never reach a page.
 import Anthropic from '@anthropic-ai/sdk';
-import { DEFAULT_MODEL, INPUTS, SCHEMAS, SYSTEMS } from './shared/prompts.js';
+import { BOOK_REQUESTS, DEFAULT_MODEL, INPUTS, SCHEMAS, SYSTEMS } from './shared/prompts.js';
 import { ICONS } from './shared/lucide-icons.js';
 import * as chatgpt from './chatgpt.js';
 import { browserSync } from './browser-sync.js';
@@ -262,9 +262,9 @@ function notReady({ kind, local: here }) {
   return `${name} isn’t signed in.`;
 }
 
-// Codex and ChatGPT answer in one go or stream quickly; they read the notes
-// carefully and the rest quickly.
-const effortFor = request => (request === 'notes' ? 'medium' : 'low');
+// Keep the existing article settings for each engine.
+const effortFor = (request, fallback = 'low') =>
+  BOOK_REQUESTS[request]?.effort ?? (request === 'notes' ? 'medium' : fallback);
 
 function client({ apiKey, baseURL }) {
   return new Anthropic({
@@ -277,7 +277,10 @@ function client({ apiKey, baseURL }) {
 }
 
 // What each kind of request costs in output, at most.
-const MAX_TOKENS = { notes: 32000, lists: 16000, bridges: 16000 };
+const MAX_TOKENS = {
+  notes: 32000, lists: 16000, bridges: 16000,
+  ...Object.fromEntries(Object.entries(BOOK_REQUESTS).map(([kind, config]) => [kind, config.maxTokens])),
+};
 
 const inputFor = (kind, payload) =>
   kind === 'lists' ? INPUTS.lists(payload, Object.keys(ICONS)) : INPUTS[kind](payload);
@@ -345,7 +348,7 @@ function readLocally(port, signal, kind, request, payload, model) {
     runRequest({
       engine: kind,
       model,
-      effort: kind === 'codex' ? effortFor(request) : 'medium',
+      effort: effortFor(request, kind === 'codex' ? 'low' : 'medium'),
       system: SYSTEMS[request],
       user: inputFor(request, payload),
       schema: SCHEMAS[request],
@@ -353,7 +356,7 @@ function readLocally(port, signal, kind, request, payload, model) {
   );
 }
 
-// Opus 5.5 and Sonnet 5.5 think adaptively, at medium effort, and fall back to
+// Opus 5.5 and Sonnet 5.5 think adaptively and fall back to
 // another model if their safeguards decline a request; Haiku 4.5 does neither.
 function request(kind, payload, model) {
   const input = inputFor(kind, payload);
@@ -366,7 +369,7 @@ function request(kind, payload, model) {
   };
   if (/^claude-(opus|sonnet)-5/.test(model)) {
     body.thinking = { type: 'adaptive' };
-    body.output_config.effort = 'medium';
+    body.output_config.effort = effortFor(kind, 'medium');
     body.betas = ['server-side-fallback-2026-07-01'];
     body.fallbacks = 'default';
   }

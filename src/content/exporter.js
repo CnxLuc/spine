@@ -214,3 +214,91 @@ export function openInObsidian(markdown, title, { vault, folder }) {
   link.click();
   link.remove();
 }
+
+// A book note can be exported while only some chapters have sentence notes.
+// Keep the reader's own words distinct from both the source and the map.
+export function bookObsidianNote({ manifest, bookMap, chapterNotesById = {}, highlights = [] }) {
+  const { meta, chapters } = manifest;
+  const yaml = value => JSON.stringify(String(value ?? ''));
+  const md = value => escape(squash(value)).replaceAll('<', '&lt;');
+  const heading = ch => md(ch.title || `Chapter ${ch.index + 1}`);
+  const titles = new Map(chapters.map(ch => [ch.id, heading(ch)]));
+  const out = [
+    [
+      '---',
+      `title: ${yaml(meta.title)}`,
+      `author: ${yaml(meta.byline)}`,
+      'type: book',
+      `source: ${yaml(meta.url)}`,
+      `words: ${Number(meta.words) || chapters.reduce((n, ch) => n + (Number(ch.words) || 0), 0)}`,
+      `chapters: ${chapters.length}`,
+      'tags: [books, spine]',
+      '---',
+    ].join('\n'),
+    `# ${md(meta.title)}`,
+  ];
+  if (meta.byline) out.push(`*${md(meta.byline)}*`);
+  const bullets = values => values.map(value => '- ' + value).join('\n');
+  const synthesis = bookMap?.synthesis;
+  if (synthesis) {
+    out.push('## The Book Spine', md(synthesis.thesis), '### Structural arc');
+    for (const paragraph of synthesis.arc.split(/\n\s*\n/)) out.push(md(paragraph));
+    if (synthesis.parts?.length) {
+      out.push(bullets(synthesis.parts.map(part => `**${md(part.title)}** — ${md(part.summary)}`)));
+    }
+    if (synthesis.coreConcepts?.length) {
+      out.push('### Core concepts', bullets(synthesis.coreConcepts.map(concept => {
+        const refs = concept.chapters.map(id => titles.get(id)).filter(Boolean);
+        const where = refs.length ? ` *(${refs.join(' → ')})*` : '';
+        return `**${md(concept.name)}** — ${md(concept.summary)}${where}`;
+      })));
+    }
+    if (synthesis.tensionsAndLimits?.length) {
+      out.push('### Tensions and limits', bullets(synthesis.tensionsAndLimits.map(md)));
+    }
+    if (synthesis.readingPaths) {
+      const { fastPath, deepPath } = synthesis.readingPaths;
+      out.push('### Reading paths', bullets([['Fast', fastPath], ['Deep', deepPath]]
+        .map(([name, path]) => `**${name} · ${path.minutes} min** — ${md(path.note)}`)));
+    }
+  }
+
+  out.push('## Chapter Map');
+  for (const ch of chapters) {
+    const digest = bookMap?.chapters?.[ch.id];
+    const saved = chapterNotesById instanceof Map ? chapterNotesById.get(ch.id) : chapterNotesById[ch.id];
+    const notes = saved?.notes ?? saved;
+    if (!digest && !notes && ch.matter === 'back') continue;
+    out.push('### ' + heading(ch));
+    if (digest) {
+      out.push(`*${md(digest.role).replaceAll('-', ' ')} · ${md(digest.recommendedLens)}* — ${md(digest.recommendedWhy)}`,
+        md(digest.summary));
+      if (digest.keyClaims?.length) out.push(bullets(digest.keyClaims.map(md)));
+    }
+    const sections = Object.values(notes?.sections ?? {}).map(item => md(item?.summary ?? item)).filter(Boolean);
+    for (const part of notes?.chapters ?? []) sections.push(`**${md(part.title)}** — ${md(part.summary)}`);
+    if (sections.length) out.push('#### Section notes', bullets(sections));
+  }
+
+  const grouped = new Map();
+  for (const mark of Object.values(highlights)) {
+    if (!mark || mark.removed || !titles.has(mark.chapter) || !(mark.note?.trim() || mark.quote?.trim())) continue;
+    if (!grouped.has(mark.chapter)) grouped.set(mark.chapter, []);
+    grouped.get(mark.chapter).push(mark);
+  }
+  const quoted = value => value.trim().split(/\r?\n/).map(line => '> ' + escape(line).replaceAll('<', '&lt;')).join('\n');
+  if (grouped.size) out.push('## Highlights & Margin Notes');
+  for (const ch of chapters) {
+    const marks = grouped.get(ch.id);
+    if (!marks) continue;
+    out.push('### ' + heading(ch));
+    const position = mark => mark.parts?.[0]?.n ?? Infinity;
+    for (const mark of marks.sort((a, b) => position(a) - position(b))) {
+      const lines = [`> **${md(mark.color || 'Highlight')}**`];
+      if (mark.quote?.trim()) lines.push('>', quoted(mark.quote));
+      if (mark.note?.trim()) lines.push('>', '> **Margin note**', quoted(mark.note));
+      out.push(lines.join('\n'));
+    }
+  }
+  return out.join('\n\n');
+}

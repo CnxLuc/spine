@@ -1,6 +1,7 @@
 // Checks Claude's notes against the article and keeps only what fits, so a slip
 // in a reply loses one summary or grouping instead of breaking the page.
 // Adapted from Reading Long Form's article-notes.js (MIT).
+import { SCHEMAS } from '../shared/prompts.js';
 import { squash, wordCount } from './text.js';
 
 const words = text => wordCount(text);
@@ -166,4 +167,89 @@ export function shapeOf(article) {
     },
     lists: article.lists.map(list => ({ index: list.index, items: list.texts })),
   };
+}
+
+// Keep model-written prose and references separate. Never stringify objects,
+// retain extra fields, or let a broken list discard an otherwise useful note.
+const itemsOf = value => Array.isArray(value) ? value : [];
+const prose = value => typeof value === 'string' ? squash(value) : '';
+const phrases = value => [...new Set(itemsOf(value).map(prose).filter(Boolean))];
+
+function pairs(value, key, detail) {
+  const seen = new Set();
+  const result = [];
+  for (const item of itemsOf(value)) {
+    const name = prose(item?.[key]);
+    const note = prose(item?.[detail]);
+    if (!name || !note || seen.has(name)) continue;
+    seen.add(name);
+    result.push({ [key]: name, [detail]: note });
+  }
+  return result;
+}
+
+// validChapterIds is in reading order and includes prior batches so that
+// callbacks can point backwards across batches.
+export function checkBookDigests(raw, validChapterIds) {
+  const digestSchema = SCHEMAS['book-digest'].properties.digests.items.properties;
+  const order = new Map([...validChapterIds].map((id, i) => [id, i]));
+  const checked = new Map();
+  for (const digest of itemsOf(raw?.digests)) {
+    const id = digest?.chapterId;
+    if (!order.has(id) || checked.has(id)) continue;
+    const summary = prose(digest.summary);
+    const recommendedWhy = prose(digest.recommendedWhy);
+    if (!summary || !recommendedWhy || !digestSchema.role.enum.includes(digest.role)
+      || !digestSchema.recommendedLens.enum.includes(digest.recommendedLens)) continue;
+    checked.set(id, {
+      chapterId: id, summary, role: digest.role, recommendedLens: digest.recommendedLens, recommendedWhy,
+      keyClaims: phrases(digest.keyClaims),
+      keyTerms: pairs(digest.keyTerms, 'term', 'definition'),
+      callbacks: pairs(digest.callbacks, 'chapterId', 'note')
+        .filter(item => order.get(item.chapterId) < order.get(id)),
+    });
+  }
+  return [...order.keys()].filter(id => checked.has(id)).map(id => checked.get(id));
+}
+
+export function checkBookMap(raw, validChapterIds) {
+  const valid = new Set(validChapterIds);
+  const refs = value => [...new Set(itemsOf(value).filter(id => valid.has(id)))];
+  const thesis = prose(raw?.thesis);
+  const arc = typeof raw?.arc === 'string' ? raw.arc.split(/\n\s*\n/).map(prose).filter(Boolean).join('\n\n') : '';
+  const fast = raw?.readingPaths?.fastPath;
+  const deep = raw?.readingPaths?.deepPath;
+  const chapters = refs(fast?.chapters);
+  const usable = path => Number.isSafeInteger(path?.minutes) && path.minutes > 0 && prose(path.note);
+  if (!['fiction', 'nonfiction'].includes(raw?.bookMode) || !thesis || !arc
+    || !usable(fast) || !usable(deep) || !chapters.length) return null;
+
+  function linked(items, key) {
+    const result = [];
+    for (const item of itemsOf(items)) {
+      const name = prose(item?.[key]);
+      const summary = prose(item?.summary);
+      const chapters = refs(item?.chapters);
+      if (name && summary && chapters.length) result.push({ [key]: name, summary, chapters });
+    }
+    return result;
+  }
+  return {
+    bookMode: raw.bookMode, thesis, arc,
+    readingPaths: {
+      fastPath: { minutes: fast.minutes, chapters, note: prose(fast.note) },
+      deepPath: { minutes: deep.minutes, note: prose(deep.note) },
+    },
+    coreConcepts: linked(raw.coreConcepts, 'name'),
+    tensionsAndLimits: phrases(raw.tensionsAndLimits),
+    parts: linked(raw.parts, 'title'),
+  };
+}
+
+export function checkBookRecap(raw) {
+  const headline = prose(raw?.headline);
+  const recap = prose(raw?.recap);
+  const lastThread = prose(raw?.lastThread);
+  if (!headline || !recap || !lastThread) return null;
+  return { headline, recap, lastThread, entities: pairs(raw.entities, 'name', 'note') };
 }
