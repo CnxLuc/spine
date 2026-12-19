@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 /// Adding an article by its link: paste it, or type it.
 struct AddLinkSheet: View {
     let onAdd: (URL) -> Void
+    let onImport: () -> Void
 
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
@@ -104,6 +105,11 @@ struct AddLinkSheet: View {
             .navigationTitle("Add a link")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(action: onImport) { Label("Import a book", systemImage: "book.closed") }
+                        .labelStyle(.titleAndIcon)
+                        .accessibilityHint("Choose an EPUB, PDF or Markdown file")
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) { dismiss() }
                 }

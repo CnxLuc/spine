@@ -9,13 +9,15 @@ enum ReaderSheet: String, Identifiable {
 /// promote seamlessly into the Left Companion Split Pane across the physical
 /// fold on unfolded iPhone Duo.
 enum ReaderPanel: Equatable, Identifiable {
-    case contents
-    case notes
+    case bookMap, contents, highlights, search, notes
     case footnote(Footnote)
     case regroup(RegroupChoice)
 
     var id: String {
         switch self {
+        case .bookMap: "bookMap"
+        case .highlights: "highlights"
+        case .search: "search"
         case .contents: "contents"
         case .notes: "notes"
         case .footnote(let note): "footnote-\(note.id.uuidString)"
@@ -24,14 +26,26 @@ enum ReaderPanel: Equatable, Identifiable {
     }
 }
 
-private enum CompanionTab: String, CaseIterable, Identifiable {
-    case contents, notes
+enum CompanionTab: String, Identifiable {
+    case bookMap = "Map", contents = "Contents", highlights = "Marks", search = "Search", notes = "Notes"
     var id: String { rawValue }
-    var label: String {
+
+    static func options(isBook: Bool) -> [Self] {
+        isBook ? [.bookMap, .contents, .highlights, .search] : [.contents, .notes]
+    }
+
+    var panel: ReaderPanel {
         switch self {
-        case .contents: "Contents"
-        case .notes: "Notes"
+        case .bookMap: .bookMap
+        case .contents: .contents
+        case .highlights: .highlights
+        case .search: .search
+        case .notes: .notes
         }
+    }
+
+    static func selected(_ panel: ReaderPanel, isBook: Bool) -> Self? {
+        options(isBook: isBook).first { $0.panel == panel }
     }
 }
 
@@ -86,6 +100,8 @@ struct ReaderView: View {
         verticalSizeClass: .regular
     )
     @State private var latestWebLayout: ReaderWebLayout?
+    @State private var bookOpenFailed = false
+    @AppStorage("consent", store: AppGroup.defaults) private var consent = false
     @State private var retrying = false
     @AppStorage("onboardLater", store: AppGroup.defaults) private var onboardLater = false
 
@@ -212,6 +228,8 @@ struct ReaderView: View {
         .task(id: retrying) { await holdWhileTrying() }
         .onChange(of: id) {
             retrying = false
+            bookOpenFailed = false
+            if record?.isBook != true && panel != .contents && panel != .notes { panel = nil }
             if case .footnote = panel { panel = nil }
             if case .regroup = panel { panel = nil }
         }
@@ -238,6 +256,28 @@ struct ReaderView: View {
             if !latestGeometry.isBookCanvas || isSidebarVisible { showingAppearance = false }
             withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = .regroup(choice) }
             controller.regroup = nil
+        }
+        .onChange(of: controller.chapterBoundaryEvent?.token) {
+            guard let event = controller.chapterBoundaryEvent else { return }
+            if event.trigger == "link" { navigate(.chapter(event.direction)) }
+            else { navigate(.turn(event.direction == "next" ? 1 : -1, boundary: true)) }
+        }
+        .onChange(of: BookMapRunner.shared.state(for: id)) { _, state in
+            if state == .ready, controller.articleID == id { controller.updateBookContext() }
+        }
+        .onChange(of: record?.bookMode) {
+            if controller.articleID == id, record?.bookMode != controller.bookMode { controller.updateBookContext() }
+        }
+        .onChange(of: consent) {
+            if controller.isBook {
+                controller.send("access", access)
+                startMapIfNeeded()
+            }
+        }
+        .task(id: controller.currentChapterID) {
+            guard controller.isBook else { return }
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            if controller.articleID == id { controller.prepareNextChapter() }
         }
         .onChange(of: controller.requestedPanel) { _, requested in
             guard let requested else { return }
@@ -267,6 +307,7 @@ struct ReaderView: View {
             // ChatGPT signed Spine out: ask with the card, once, even if the
             // reader said not now before.
             if account.lapsed { onboardLater = false }
+            startMapIfNeeded()
             controller.send("access", access)
         }
         .onChange(of: phase) {
@@ -298,6 +339,8 @@ struct ReaderView: View {
                     return .appearance
                 }
                 if let panel, !showsCompanionPane(latestGeometry) {
+                    // Keep the same sheet alive when moving between book tabs.
+                    if controller.isBook, CompanionTab.selected(panel, isBook: true) != nil { return .panel(.bookMap) }
                     return .panel(panel)
                 }
                 return nil
@@ -426,10 +469,31 @@ struct ReaderView: View {
         let articleID = id
         session.requestOpen(articleID) { stillCurrent in
             guard stillCurrent() else { return }
-            guard let record = library.record(articleID), record.state == .ready, !controller.isOpen,
-                  let content = library.content(record.id) else { return }
-
+            guard let record = library.record(articleID), record.state == .ready, !controller.isOpen else { return }
             library.opened(record.id)
+            if record.isBook {
+                bookOpenFailed = false
+                let saved = library.position(id)
+                guard let manifest = library.bookManifest(id), !manifest.chapters.isEmpty else {
+                    bookOpenFailed = true
+                    return
+                }
+                let index = manifest.chapters.firstIndex { $0.id == saved?["chapter"] as? String } ?? 0
+                let opened = await controller.openBookChapter(record, manifest: manifest, index: index,
+                    position: saved, settings: settings.web(scheme), access: access, insets: insets, layout: latestWebLayout)
+                guard stillCurrent() else { return }
+                guard opened else { bookOpenFailed = true; return }
+                withAnimation(.easeOut(duration: 0.3)) { session.shown = true }
+                startMapIfNeeded()
+                #if DEBUG
+                if let name = UserDefaults.standard.string(forKey: "SpineSheet"),
+                   let tab = CompanionTab.options(isBook: true).first(where: { $0.panel.id == name }) {
+                    panel = tab.panel
+                }
+                #endif
+                return
+            }
+            guard let content = library.content(record.id) else { return }
             let words = await controller.open(
                 record,
                 content: content,
@@ -474,11 +538,76 @@ struct ReaderView: View {
         }
     }
 
+    private func startMapIfNeeded() {
+        guard controller.isBook, controller.articleID == id, account.signedIn, !account.planRefused, consent,
+              record?.hasBookMap != true, BookMapRunner.shared.state(for: id) == .idle else { return }
+        BookMapRunner.shared.start(bookID: id)
+    }
+
+    private func navigate(_ destination: BookDestination) {
+        guard let manifest = controller.manifest, let record, controller.articleID == id else { return }
+        if !showsCompanionPane(latestGeometry) { panel = nil }
+        session.requestChapter(id) {
+            // Flush the reader’s debounced position before capturing the bookmark.
+            await controller.command("save")
+            guard !Task.isCancelled, let origin = controller.currentPlace else { return }
+            var restore: BookPlace?
+            var sentence: Int?
+            var end = false
+            var remember = false
+            let index: Int
+            switch destination {
+            case .turn(let step, let boundary):
+                index = origin.chapterIndex + step
+                end = step < 0
+                // A single spread has no scroll distance. Crossing its far
+                // edge is still a completion, unlike skipping via the menu.
+                if boundary && step > 0 && origin.ratio <= ArticleRecord.end {
+                    library.saveChapterProgress(id, chapterId: origin.chapterId, ratio: 1, finished: true, lens: nil)
+                }
+            case .back:
+                guard let target = controller.jumpBackStack.last else { return }
+                restore = target
+                index = target.chapterIndex
+            case .section(let section):
+                controller.remember(origin)
+                controller.send("jump", ["index": section])
+                return
+            case .chapter(let chapter, let n):
+                guard let offset = manifest.chapters.firstIndex(where: { $0.id == chapter }) else { return }
+                index = offset
+                sentence = n
+                remember = true
+                if origin.chapterId == chapter {
+                    controller.remember(origin)
+                    if let n { controller.jumpToSentence(n) }
+                    else { controller.send("top") }
+                    return
+                }
+            }
+            guard manifest.chapters.indices.contains(index) else { return }
+            let opened = await controller.openBookChapter(record, manifest: manifest, index: index,
+                position: restore?.position, startAtEnd: end, settings: settings.web(scheme), access: access,
+                insets: insets, layout: latestWebLayout)
+            guard !Task.isCancelled else { return }
+            guard opened else {
+                controller.showToast(Toast(message: "Couldn’t open this chapter."))
+                return
+            }
+            if restore != nil { _ = controller.jumpBackStack.popLast() }
+            if remember { controller.remember(origin) }
+            if let sentence { controller.jumpToSentence(sentence) }
+            Haptics.tap("light")
+        }
+    }
+
     // MARK: Toolbar & Chrome
+
+    private var compactBook: Bool { controller.isBook && !latestGeometry.isWideCanvas }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if !isSidebarVisible {
+        if !isSidebarVisible && !compactBook {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
                     showingAppearance = false
@@ -495,14 +624,21 @@ struct ReaderView: View {
             // How long is left once past the title. Hidden on the full unfolded book canvas
             // (where the center nav bar sits over the vertical hinge and SpineUtilityPill
             // holds the live folio/time + Contents toggle in the bottom-left thumb zone).
-            if (!latestGeometry.isBookCanvas || isSidebarVisible) && (controller.pastTitle || controller.spread.active) {
+            if (!latestGeometry.isBookCanvas || isSidebarVisible) && (controller.isBook || controller.pastTitle || controller.spread.active) {
                 let status = principalStatus
                 Button { togglePanel(.contents) } label: {
-                    Text(status.shown)
+                    ViewThatFits(in: .horizontal) {
+                        Text(status.shown).fixedSize()
+                        if controller.isBook {
+                            Text("Ch. \(controller.currentChapterIndex + 1) · \(Int((controller.bookRatio * 100).rounded()))%").fixedSize()
+                            Text("Ch. \(controller.currentChapterIndex + 1)").minimumScaleFactor(0.75)
+                        }
+                    }
+                        .lineLimit(1)
                         .font(.footnote.weight(.semibold).monospacedDigit())
                         .foregroundStyle(palette.ink2)
                         .contentTransition(.numericText())
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, compactBook ? 0 : 10)
                         .frame(minHeight: 32)
                 }
                 .buttonStyle(.plain)
@@ -540,13 +676,30 @@ struct ReaderView: View {
     }
 
     private var principalStatus: (shown: String, spoken: String) {
+        if controller.isBook {
+            return Self.bookStatus(index: controller.currentChapterIndex, ratio: controller.bookRatio,
+                                   meter: controller.meter, spread: controller.spread)
+        }
         if controller.spread.active, !controller.spread.folioLabel.isEmpty {
             return (controller.spread.folioLabel, controller.spread.spokenFolio)
         }
         return Self.timeLeft(controller.meter, preview: record?.isPreview == true)
     }
 
+    static func bookStatus(index: Int, ratio: Double, meter: Meter, spread: SpreadState) -> (shown: String, spoken: String) {
+        let chapter = index + 1
+        if !spread.folioLabel.isEmpty {
+            return ("Ch. \(chapter) · \(spread.folioLabel)", "Chapter \(chapter). \(spread.spokenFolio)")
+        }
+        let percent = Int((min(1, max(0, ratio)) * 100).rounded())
+        let detail = meter.finished ? "End of chapter" : meter.left > 0 ? "\(meter.left) min left" : ""
+        let spoken = meter.finished ? "End of chapter" : meter.left > 0 ? "\(Minutes.spoken(meter.left)) left" : ""
+        return (["Ch. \(chapter)", detail, "\(percent)%"].filter { !$0.isEmpty }.joined(separator: " · "),
+                ["Chapter \(chapter)", spoken, "\(percent) percent of book"].filter { !$0.isEmpty }.joined(separator: ". "))
+    }
+
     private var utilityStatus: (shown: String, spoken: String) {
+        if controller.isBook { return principalStatus }
         if controller.spread.active, !controller.spread.folioLabel.isEmpty {
             return (controller.spread.folioLabel, controller.spread.spokenFolio)
         }
@@ -570,6 +723,19 @@ struct ReaderView: View {
 
     private var moreMenu: some View {
         Menu {
+            if controller.isBook {
+                Button { togglePanel(.bookMap) } label: { Label("Book Map", systemImage: "map") }
+                    .keyboardShortcut("m", modifiers: [])
+                Button { togglePanel(.search) } label: { Label("Search book", systemImage: "magnifyingglass") }
+                    .keyboardShortcut("f", modifiers: .command)
+                Button { togglePanel(.highlights) } label: { Label("Highlights & notes", systemImage: "highlighter") }
+                Button { navigate(.turn(-1)) } label: { Label("Previous chapter", systemImage: "chevron.left") }
+                    .keyboardShortcut("[", modifiers: .shift)
+                    .disabled(controller.currentChapterIndex == 0)
+                Button { navigate(.turn(1)) } label: { Label("Next chapter", systemImage: "chevron.right") }
+                    .keyboardShortcut("]", modifiers: .shift)
+                    .disabled(controller.currentChapterIndex + 1 >= controller.chapterCount)
+            }
             Button { togglePanel(.contents) } label: { Label("Contents", systemImage: "list.bullet") }
             if latestGeometry.isBookCanvas, !isSidebarVisible {
                 Button { toggleDuoLayout() } label: {
@@ -579,7 +745,7 @@ struct ReaderView: View {
                     )
                 }
             }
-            if let url = record?.url {
+            if !controller.isBook, let url = record?.url {
                 ShareLink(item: url, subject: Text(record?.title ?? ""), message: Text(record?.title ?? "")) {
                     Label("Share link", systemImage: "square.and.arrow.up")
                 }
@@ -589,10 +755,18 @@ struct ReaderView: View {
                     .disabled(controller.lenses[.supercut]?.minutes == nil)
                 Button { copy("outline", "Outline copied") } label: { Label("Copy the outline", systemImage: "list.bullet.indent") }
                     .disabled(controller.lenses[.outline]?.minutes == nil)
-                Button { copy("article", "Article copied") } label: { Label("Copy as Markdown", systemImage: "doc.text") }
+                if controller.isBook {
+                    Button { copy("book", "Book note copied") } label: { Label("Copy book note", systemImage: "doc.text") }
+                } else {
+                    Button { copy("article", "Article copied") } label: { Label("Copy as Markdown", systemImage: "doc.text") }
+                }
             }
             Button { saveToObsidian() } label: { Label("Save to Obsidian", systemImage: "diamond") }
-            if let url = record?.url {
+            if compactBook {
+                Button { showingSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+                    .keyboardShortcut(",", modifiers: .command)
+            }
+            if !controller.isBook, let url = record?.url {
                 Button { controller.link = url } label: { Label("Open the original", systemImage: "safari") }
             }
         } label: {
@@ -793,6 +967,21 @@ struct ReaderView: View {
 
     @ViewBuilder
     private var toastOverlay: some View {
+        if let place = controller.jumpBackStack.last, !controller.chromeHidden {
+            HStack(spacing: 0) {
+                Button { navigate(.back) } label: {
+                    Label("Return to Ch. \(place.chapterIndex + 1)", systemImage: "arrow.uturn.backward")
+                        .padding(.leading, 14).frame(minHeight: 44)
+                }
+                .accessibilityHint(place.chapterTitle)
+                Button { controller.jumpBackStack.removeAll() } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                }.accessibilityLabel("Dismiss return history")
+            }
+            .font(.footnote.weight(.medium)).foregroundStyle(palette.ink)
+            .buttonStyle(PressStyle()).glassEffect(.regular, in: .capsule)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
         if let toast = controller.toast {
             ToastView(toast: toast) { action in
                 if action == "top" { controller.send("top") }
@@ -856,6 +1045,10 @@ struct ReaderView: View {
 
             Group {
                 switch activePanel {
+                case .bookMap, .highlights, .search:
+                    bookPanel(activePanel)
+                case .contents where controller.isBook:
+                    bookPanel(activePanel)
                 case .contents:
                     ContentsLoader(controller: controller, title: record?.title ?? "", embedded: true) { index in
                         controller.send("jump", ["index": index])
@@ -868,6 +1061,7 @@ struct ReaderView: View {
                         lens: controller.lens,
                         failure: record?.state == .failed ? record?.failureKind ?? .temporary : nil,
                         embedded: true,
+                        bookController: controller.isBook ? controller : nil,
                         onSignIn: { signIn() },
                         onRead: { force in controller.send("read", ["force": force]) },
                         onConsent: { agree() },
@@ -891,22 +1085,43 @@ struct ReaderView: View {
         .background(palette.surface.ignoresSafeArea())
     }
 
+    @ViewBuilder
+    private func bookPanel(_ target: ReaderPanel) -> some View {
+        if let manifest = controller.manifest, let record {
+            switch target {
+            case .bookMap:
+                BookMapView(record: record, controller: controller, manifest: manifest, navigate: navigate) {
+                    togglePanel(.notes)
+                }
+            case .contents:
+                BookContentsView(bookID: id, manifest: manifest, controller: controller, navigate: navigate)
+            case .highlights:
+                BookHighlightsView(bookID: id, manifest: manifest, controller: controller, navigate: navigate)
+            case .search:
+                BookSearchView(bookID: id, manifest: manifest, navigate: navigate)
+            default:
+                EmptyView()
+            }
+        }
+    }
+
     private func companionHeader(_ activePanel: ReaderPanel) -> some View {
         HStack(spacing: 12) {
             switch activePanel {
-            case .contents, .notes:
+            case .bookMap, .contents, .highlights, .search, .notes:
+                let book = controller.isBook
                 let tabBinding = Binding<CompanionTab>(
-                    get: { activePanel == .notes ? .notes : .contents },
+                    get: { CompanionTab.selected(activePanel, isBook: book) ?? .notes },
                     set: { next in
-                        withAnimation(.spring(duration: 0.3, bounce: 0.12)) {
-                            panel = next == .notes ? .notes : .contents
-                        }
+                        withAnimation(.spring(duration: 0.3, bounce: 0.12)) { panel = next.panel }
                     }
                 )
-                SegmentRow(options: CompanionTab.allCases, selection: tabBinding) { tab in
-                    Text(tab.label).font(.footnote.weight(.semibold))
+                SegmentRow(options: CompanionTab.options(isBook: book), selection: tabBinding) { tab in
+                    Text(tab.rawValue).font(.footnote.weight(.semibold))
+                        .lineLimit(1).minimumScaleFactor(0.75)
                 }
-                .frame(maxWidth: 220)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(maxWidth: book ? .infinity : 220)
             case .footnote(let note):
                 Text(note.label.isEmpty ? "Footnote" : "Footnote \(note.label)").kicker()
             case .regroup:
@@ -933,11 +1148,17 @@ struct ReaderView: View {
     @ViewBuilder
     private func modalPanelSheet(_ activePanel: ReaderPanel) -> some View {
         switch activePanel {
+        case .bookMap, .highlights, .search:
+            companionPane(panel ?? activePanel, geometry: latestGeometry)
+                .padding(.top, 12)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         case .notes:
             NotesSheet(
                 ai: controller.ai,
                 lens: controller.lens,
                 failure: record?.state == .failed ? record?.failureKind ?? .temporary : nil,
+                bookController: controller.isBook ? controller : nil,
                 onSignIn: { self.panel = nil; signIn() },
                 onRead: { force in self.panel = nil; controller.send("read", ["force": force]) },
                 onConsent: { self.panel = nil; agree() },
@@ -989,12 +1210,20 @@ struct ReaderView: View {
 
     /// What to read after this: the newest piece not read yet.
     private var upNext: ArticleRecord? {
-        library.reading.first { $0.id != id && $0.state == .ready && !$0.previewRead }
+        library.reading.first { !$0.isBook && $0.id != id && $0.state == .ready && !$0.previewRead }
     }
 
     @ViewBuilder
     private var placeholder: some View {
-        if let record, record.state == .failed, !retrying {
+        if bookOpenFailed {
+            ContentUnavailableView {
+                Label("Couldn’t open this book", systemImage: "book.closed")
+            } description: {
+                Text("The chapter is unavailable. Try again after syncing or import the book again.")
+            } actions: {
+                Button("Try again") { open() }
+            }
+        } else if let record, record.state == .failed, !retrying {
             let kind = record.failureKind ?? .temporary
             VStack(spacing: 14) {
                 Text(kind == .noArticle ? "No article here" : "Couldn’t open this page")
@@ -1076,7 +1305,7 @@ struct ReaderView: View {
 
     private func copy(_ kind: String, _ message: String) {
         Task {
-            let text = await controller.exportText(kind)
+            let text = kind == "book" ? library.exportBookObsidianMarkdown(id) : await controller.exportText(kind)
             guard !text.isEmpty else { return }
             UIPasteboard.general.string = text
             Haptics.tap("success")
@@ -1086,19 +1315,16 @@ struct ReaderView: View {
 
     private func saveToObsidian() {
         Task {
-            let note = await controller.exportText("obsidian")
+            let note = record?.isBook == true ? library.exportBookObsidianMarkdown(id) : await controller.exportText("obsidian")
             guard !note.isEmpty else { return }
             let name = (record?.title ?? "Spine")
                 .replacingOccurrences(of: "[\\\\/:*?\"<>|#^\\[\\]]", with: " ", options: .regularExpression)
                 .trimmingCharacters(in: .whitespaces)
             var parts = URLComponents(string: "obsidian://new")!
             parts.queryItems = [URLQueryItem(name: "name", value: name), URLQueryItem(name: "content", value: note)]
-            if let url = parts.url, UIApplication.shared.canOpenURL(url) {
-                await UIApplication.shared.open(url)
-            } else {
-                UIPasteboard.general.string = note
-                controller.showToast(Toast(message: "Obsidian isn’t on this \(DeviceCopy.noun). The note is copied instead."))
-            }
+            if let url = parts.url, UIApplication.shared.canOpenURL(url), await UIApplication.shared.open(url) { return }
+            UIPasteboard.general.string = note
+            controller.showToast(Toast(message: "Couldn’t open Obsidian. The note is copied instead."))
         }
     }
 }
@@ -1139,7 +1365,7 @@ private struct SpineUtilityPill: View {
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel("\(spokenStatus). Contents")
-            .accessibilityHint("Opens contents beside the article")
+            .accessibilityHint("Opens contents beside the text")
 
             Rectangle()
                 .fill(palette.line.opacity(0.75))

@@ -9,6 +9,7 @@ struct NotesSheet: View {
     var failure: ArticleRecord.Failure?
     /// True when rendered inside the unfolded Companion Split pane beside the text.
     var embedded = false
+    var bookController: ReaderController? = nil
     let onSignIn: () -> Void
     let onRead: (_ force: Bool) -> Void
     /// The reader agreed to send articles to ChatGPT.
@@ -25,6 +26,9 @@ struct NotesSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 state
+                if let bookController, let id = bookController.articleID {
+                    BookMapControls(bookID: id, controller: bookController)
+                }
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Reading ideas").kicker().padding(.bottom, 8)
                     IdeaToggle(title: "Accent the key sentences", detail: "While you skim, they turn the accent colour", isOn: $settings.emphasis)
