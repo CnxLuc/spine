@@ -51,6 +51,59 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     /// signed in.
     var preview: Bool?
 
+    var inboxBookID: UUID?
+    var kind: ItemKind?
+    var subtitle: String?
+    var publisher: String?
+    var sourceFormat: String?
+    var bookMode: BookMode?
+    var chapterCount: Int?
+    var currentChapterIndex: Int?
+    var currentChapterTitle: String?
+    var hasBookMap: Bool?
+    var hasCover: Bool?
+
+    var isBook: Bool { kind == .book }
+
+    var estimatedHoursText: String? {
+        guard let minutes else { return nil }
+        if minutes < 60 { return "\(minutes) min" }
+        return "\(minutes / 60)h" + (minutes % 60 == 0 ? "" : " \(minutes % 60)m")
+    }
+
+    var bookProgressLabel: String? {
+        guard isBook else { return nil }
+        if isFinished { return "Finished" }
+        guard let count = chapterCount else { return estimatedHoursText }
+        if inProgress {
+            return "Ch. \((currentChapterIndex ?? 0) + 1) of \(count) · \(Int((progress * 100).rounded()))%"
+        }
+        let chapters = count == 1 ? "1 chapter" : "\(count) chapters"
+        return [chapters, estimatedHoursText].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    static func bookPlaceholder(from manifest: BookManifest) -> ArticleRecord {
+        let meta = manifest.meta
+        // Library validates the address before accepting a manifest.
+        let url = URL(string: meta.url) ?? URL(fileURLWithPath: "/")
+        var book = placeholder(for: url, title: meta.title)
+        book.kind = .book
+        book.site = meta.siteName
+        book.byline = meta.byline
+        book.published = meta.published
+        book.excerpt = meta.description
+        book.words = meta.words
+        book.subtitle = meta.subtitle
+        book.publisher = meta.publisher
+        book.sourceFormat = meta.sourceFormat
+        book.bookMode = meta.bookMode
+        book.chapterCount = manifest.chapters.count
+        book.hasCover = meta.cover?.isEmpty == false
+        book.hasBookMap = false
+        book.state = .ready
+        return book
+    }
+
     /// About how long the whole piece takes, at an unhurried pace.
     var minutes: Int? { words.map { max(1, Int((Double($0) / 238).rounded())) } }
 
@@ -77,7 +130,9 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     static let end = 0.985
 
     var isFinished: Bool { finishedAt != nil }
-    var inProgress: Bool { !isFinished && progress > 0.03 && progress <= Self.end }
+    var inProgress: Bool {
+        !isFinished && (isBook ? progress > 0 : progress > 0.03 && progress <= Self.end)
+    }
     /// A preview read as far as Spine has it: nothing more to read until the
     /// whole piece comes from Safari, but not finished either.
     var previewRead: Bool { isPreview && progress > Self.end }
@@ -90,6 +145,7 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     /// How long it takes, or how long is left of a piece already begun, as
     /// the library's cards say it.
     var readingTime: String? {
+        if isBook { return bookProgressLabel }
         if inProgress, let left = minutesLeft { return "\(left) min left" }
         return minutes.map { "\($0) min" }
     }

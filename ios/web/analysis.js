@@ -54,6 +54,7 @@ export class Analysis {
   // force reads the article again from scratch; approved means the reader
   // asked for this read, so Spine doesn't check with them again.
   async start({ force = false, approved = false } = {}) {
+    this.approved = approved;
     const reader = this.reader;
     const article = this.article;
     const saved = force ? null : reader.savedNotes;
@@ -76,8 +77,17 @@ export class Analysis {
 
     // Saved notes still read well without the parts that are missing; they
     // wait for ChatGPT until the reader is signed in and has agreed.
-    if (fresh?.notes && (!access.ready || !access.consent)) {
+    const paused = !approved && (!reader.settings.autoRead || (reader.book && !access.bookMapConsent));
+    if (fresh?.notes && (paused || !access.ready || !access.consent)) {
       reader.setAI('ready', { model: fresh.model, at: fresh.createdAt, cached: true });
+      return;
+    }
+    if (reader.book && !fresh?.notes && !force && !approved && article.words < 500) {
+      reader.setAI('short');
+      return;
+    }
+    if (paused) {
+      reader.setAI('paused');
       return;
     }
     if (!access.ready) {
@@ -105,7 +115,8 @@ export class Analysis {
       if (!fresh?.lists && article.lists.length) jobs.push(this.lists());
       await Promise.all(jobs);
       if (this.cancelled) return;
-      this.saved.createdAt = Date.now();
+      this.saved.savedAt = Date.now();
+      this.saved.createdAt = this.saved.savedAt;
       this.saved.billing = 'plan';
       this.saved.engine = 'chatgpt';
       this.saved.cost = 0;
@@ -120,11 +131,12 @@ export class Analysis {
 
   saveSoFar() {
     if (this.cancelled || !this.saved.notes) return;
-    this.reader.saveNotes({ ...this.saved, createdAt: Date.now(), billing: 'plan', engine: 'chatgpt', cost: 0 });
+    this.saved.savedAt = Date.now();
+    this.reader.saveNotes({ ...this.saved, createdAt: this.saved.savedAt, billing: 'plan', engine: 'chatgpt', cost: 0 });
   }
 
   ask(kind, payload, onText) {
-    return native.ask(kind, userFor(kind, payload), onText, this.controller.signal);
+    return native.ask(kind, userFor(kind, payload), onText, this.controller.signal, this.approved);
   }
 
   async notes() {
@@ -163,7 +175,9 @@ export class Analysis {
         }
       }, 120);
     };
-    const reply = await this.ask('notes', describe(this.article), onText);
+    const description = describe(this.article);
+    if (this.article.bookContext) description.bookContext = this.article.bookContext;
+    const reply = await this.ask('notes', description, onText);
     clearTimeout(frame);
     if (this.cancelled) return;
     const notes = checkNotes(reply.json, this.shape);
@@ -205,6 +219,7 @@ export class Analysis {
         };
         try {
           const reply = await this.ask('bridges', payload, null);
+          if (this.cancelled) return;
           const found = checkBridges(reply.json, chunk, this.shape);
           Object.assign(this.saved.bridges, found);
           for (const request of chunk) asked.add(request.key);
@@ -232,6 +247,7 @@ export class Analysis {
     };
     try {
       const reply = await this.ask('lists', payload, null);
+      if (this.cancelled) return;
       const lists = checkLists(reply.json, this.shape, new Set(Object.keys(ICONS)));
       this.saved.lists = lists;
       this.reader.applyLists(lists);

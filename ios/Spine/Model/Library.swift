@@ -1,8 +1,17 @@
+import CryptoKit
 import Foundation
 import Observation
 import OSLog
 
 let log = Logger(subsystem: "com.cnxluc.spine", category: "app")
+
+enum BookImportConflictPolicy { case ask, replace, keepBoth }
+
+struct BookImportConflictError: LocalizedError {
+    let existingTitle: String
+    let imported: ImportedBook
+    var errorDescription: String? { "“\(existingTitle)” has different contents." }
+}
 
 /// Every article the reader has saved, newest activity first. Each one has a
 /// folder in the app group:
@@ -23,11 +32,15 @@ final class Library {
     /// Articles shared again while Spine was looking for their article: it
     /// looks once more, on the page that came, when that look ends.
     private var again: Set<String> = []
+    @ObservationIgnored private var inboxBookImports: [UUID: Task<String?, Never>] = [:]
+    @ObservationIgnored private var importedInboxArticles: [String: String] = [:]
+    @ObservationIgnored private var importedInboxBooks: [UUID: String] = [:]
 
-    private let folder = AppGroup.library
+    private let folder: URL
     private var saveTask: Task<Void, Never>?
 
-    private init() {
+    init(folder: URL = AppGroup.library) {
+        self.folder = folder
         load()
     }
 
@@ -40,9 +53,15 @@ final class Library {
     var finished: [ArticleRecord] { sorted.filter(\.isFinished).sorted { ($0.finishedAt ?? .distantPast) > ($1.finishedAt ?? .distantPast) } }
 
     /// The piece to pick up again: the one opened most recently that's partly read.
-    var current: ArticleRecord? {
-        articles
-            .filter { $0.inProgress && $0.state == .ready }
+    var current: ArticleRecord? { continuing(articles) }
+
+    var books: [ArticleRecord] { sorted.filter(\.isBook) }
+    var articleItems: [ArticleRecord] { sorted.filter { !$0.isBook } }
+    var currentBook: ArticleRecord? { continuing(books) }
+    var currentArticle: ArticleRecord? { continuing(articleItems) }
+
+    private func continuing(_ items: [ArticleRecord]) -> ArticleRecord? {
+        items.filter { $0.inProgress && $0.state == .ready }
             .max { ($0.openedAt ?? .distantPast) < ($1.openedAt ?? .distantPast) }
     }
 
@@ -80,6 +99,7 @@ final class Library {
         let id = ArticleRecord.id(for: url)
         reclaim(id)
         clearSyncRemoval(url)
+        if let existing = record(id), existing.isBook { return existing }
         if let page { try? write(Data(page.utf8), id, "page.html") }
         if let index = articles.firstIndex(where: { $0.id == id }) {
             articles[index].addedAt = Date()
@@ -116,11 +136,180 @@ final class Library {
         return record
     }
 
-    /// Picks up what the share extension saved.
+    /// Picks up what the share extension saved (web articles and book files).
     func importInbox() {
         for item in Inbox.waiting() {
-            add(url: item.url, title: item.title, page: Inbox.page(for: item))
+            let record = add(url: item.url, title: item.title, page: Inbox.page(for: item))
+            importedInboxArticles[item.id] = record.id
             Inbox.remove(item)
+        }
+        for book in Inbox.waitingBooks() where !articles.contains(where: { $0.inboxBookID == book.id }) {
+            importSharedBook(book)
+        }
+    }
+
+    /// Resolves a `spine://open` article link (from the share sheet's "Read now",
+    /// Shortcuts, or external links), draining the inbox first so Safari's captured
+    /// page is preserved instead of re-fetching the URL without cookies.
+    func openLinkedArticle(inboxID: String?, url: URL) -> ArticleRecord {
+        importInbox()
+        if let inboxID, let importedID = importedInboxArticles[inboxID], let existing = record(importedID) {
+            return existing
+        }
+        let id = ArticleRecord.id(for: url)
+        if inboxID != nil, let existing = record(id) {
+            return existing
+        }
+        return add(url: url)
+    }
+
+    /// Resolves a `spine://open?book=…` link from the share sheet's "Read now",
+    /// awaiting the in-flight book import (or starting one) and returning its
+    /// library record ID once ready.
+    func openLinkedBook(inboxID: UUID) async -> String? {
+        importInbox()
+        if let importedID = importedInboxBooks[inboxID], record(importedID) != nil {
+            return importedID
+        }
+        if let task = inboxBookImports[inboxID] {
+            return await task.value
+        }
+        if let book = Inbox.waitingBooks().first(where: { $0.id == inboxID }) {
+            return await importSharedBook(book).value
+        }
+        return nil
+    }
+
+    func retrySharedBook(_ record: ArticleRecord) {
+        guard let id = record.inboxBookID else { return }
+        guard let book = Inbox.waitingBooks().first(where: { $0.id == id }) else {
+            update(record.id) { $0.failure = "The shared file is missing. Share it again to import it." }
+            return
+        }
+        importSharedBook(book)
+    }
+
+    @discardableResult
+    func importSharedBook(_ book: InboxBook) -> Task<String?, Never> {
+        if let existing = inboxBookImports[book.id] { return existing }
+        let fileURL = Inbox.bookFileURL(for: book)
+        let id = ArticleRecord.id(for: fileURL)
+        working.insert(id)
+        let task = Task<String?, Never> {
+            defer {
+                inboxBookImports.removeValue(forKey: book.id)
+                working.remove(id)
+                saveNow()
+            }
+            do {
+                let record = try await importBook(from: fileURL, conflictPolicy: .keepBoth)
+                importedInboxBooks[book.id] = record.id
+                articles.removeAll { $0.inboxBookID == book.id }
+                Inbox.removeBook(book)
+                return record.id
+            } catch {
+                var failure = ArticleRecord.placeholder(for: fileURL, title: book.filename)
+                failure.kind = .book
+                failure.inboxBookID = book.id
+                failure.state = .failed
+                failure.failure = error.localizedDescription
+                articles.removeAll { $0.inboxBookID == book.id }
+                articles.append(failure)
+                return nil
+            }
+        }
+        inboxBookImports[book.id] = task
+        return task
+    }
+
+    /// Converts a local EPUB, PDF, or Markdown file into a Spine book, saves it
+    /// (scheduling encrypted sync), and kicks off the Deep Book Map when ChatGPT is ready.
+    @discardableResult
+    func importBook(from fileURL: URL, autoMap: Bool = true, conflictPolicy: BookImportConflictPolicy = .ask) async throws -> ArticleRecord {
+        let imported = try await Task.detached(priority: .userInitiated) {
+            try BookImporter.importFile(at: fileURL)
+        }.value
+        return try importBook(imported, autoMap: autoMap, conflictPolicy: conflictPolicy)
+    }
+
+    // Resolve the already parsed file. The file provider may revoke access
+    // before the reader has chosen what to do with the conflicting import.
+    @discardableResult
+    func importBook(_ imported: ImportedBook, autoMap: Bool = true, conflictPolicy: BookImportConflictPolicy) throws -> ArticleRecord {
+        var manifest = BookManifest(
+            meta: BookMeta(
+                url: imported.url.absoluteString,
+                title: imported.title,
+                subtitle: imported.subtitle,
+                byline: imported.byline,
+                siteName: "Book",
+                publisher: imported.publisher,
+                published: imported.published,
+                lang: imported.lang,
+                dir: imported.dir,
+                sourceFormat: imported.sourceFormat,
+                bookMode: BookMode(rawValue: imported.bookMode) ?? .nonfiction,
+                cover: imported.coverDataURL,
+                description: imported.description,
+                words: imported.words,
+                chapterCount: imported.chapters.count
+            ),
+            chapters: imported.chapters.map { ch in
+                BookChapterEntry(
+                    id: ch.id,
+                    index: ch.index,
+                    title: ch.title,
+                    part: ch.part,
+                    matter: ChapterMatter(rawValue: ch.matter) ?? .body,
+                    words: ch.words,
+                    body: nil,
+                    fingerprint: ch.fingerprint
+                )
+            }
+        )
+        let id = ArticleRecord.id(for: imported.url)
+        var replacing = false
+        if let prior = record(id), prior.isBook {
+            if bookManifest(id)?.matchesContents(of: manifest) == true { return prior }
+            switch conflictPolicy {
+            case .ask: throw BookImportConflictError(existingTitle: prior.title, imported: imported)
+            case .replace: replacing = true
+            case .keepBoth:
+                let url = try alternativeURL(for: manifest, reuseMatching: true)
+                if let copy = record(ArticleRecord.id(for: url)) { return copy }
+                manifest.meta.url = url.absoluteString
+            }
+        }
+        let chapters = imported.chapters.map { ch in
+            BookChapterContent(
+                bookUrl: manifest.meta.url,
+                chapterId: ch.id,
+                index: ch.index,
+                title: ch.title,
+                part: ch.part,
+                matter: ChapterMatter(rawValue: ch.matter) ?? .body,
+                words: ch.words,
+                blocks: ch.blocks,
+                footnotes: ch.footnotes.mapValues { BookFootnote(label: $0.label, text: $0.text) }
+            )
+        }
+        let record = try saveBook(manifest: manifest, chapters: chapters, replacing: replacing)
+        if autoMap, self === Library.shared { BookMapRunner.shared.startAutomatically(bookID: record.id) }
+        return record
+    }
+
+    private func alternativeURL(for manifest: BookManifest, reuseMatching: Bool) throws -> URL {
+        let fingerprint = manifest.chapters.map { $0.fingerprint ?? $0.body ?? $0.id }.joined(separator: ",")
+        let hash = SHA256.hash(data: Data(fingerprint.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let meta = manifest.meta
+        var suffix = hash
+        while true {
+            guard let url = URL(string: BookCanonical.url(title: meta.title, byline: meta.byline,
+                    sourceFormat: meta.sourceFormat, disambiguator: suffix)) else { throw BookImportError.document }
+            let id = ArticleRecord.id(for: url)
+            if reuseMatching, record(id)?.isBook == true, bookManifest(id)?.matchesContents(of: manifest) == true { return url }
+            if record(id) == nil, !FileManager.default.fileExists(atPath: folder.appendingPathComponent(id).path) { return url }
+            suffix = UUID().uuidString
         }
     }
 
@@ -134,7 +323,7 @@ final class Library {
     /// failed or came back with no article (app review of the second fixes
     /// to f730103). A preview still fails, and says why.
     func find(_ id: String) {
-        guard let record = record(id) else { return }
+        guard let record = record(id), !record.isBook else { return }
         guard !working.contains(id) else {
             again.insert(id)
             return
@@ -282,7 +471,15 @@ final class Library {
 
     func remove(_ id: String) {
         guard let record = record(id) else { return }
+        if let inboxID = record.inboxBookID {
+            guard inboxBookImports[inboxID] == nil else { return }
+            if let book = Inbox.waitingBooks().first(where: { $0.id == inboxID }) { Inbox.removeBook(book) }
+            articles.removeAll { $0.id == id }
+            saveNow()
+            return
+        }
         finishRemoving()
+        if record.isBook { BookMapRunner.shared.cancel(bookID: id) }
         articles.removeAll { $0.id == id }
         removed = record
         if LibrarySync.shared.connected {
@@ -324,6 +521,11 @@ final class Library {
     }
 
     func setFinished(_ id: String, _ finished: Bool) {
+        if record(id)?.isBook == true, let manifest = bookManifest(id), let chapter = finished ? manifest.chapters.last : manifest.chapters.first {
+            saveBookPosition(id, chapterId: chapter.id, chapterIndex: chapter.index, n: nil, letter: nil, ratio: finished ? 1 : 0)
+            update(id) { $0.finish(finished) }
+            return
+        }
         update(id) { $0.finish(finished) }
         if LibrarySync.shared.connected, let record = record(id) {
             let ratio = finished ? 1 : record.progress
@@ -349,14 +551,14 @@ final class Library {
     }
 
     func saveNotes(_ id: String, _ notes: Any, supercut: Int?, outline: Int?) {
-        guard JSONSerialization.isValidJSONObject(notes),
-              let data = try? JSONSerialization.data(withJSONObject: notes) else { return }
-        try? write(data, id, "notes.json")
+        guard let data = try? localNoteData(notes, id, "notes.json") else { return }
+        guard (try? write(data, id, "notes.json")) != nil else { return }
         update(id) {
             $0.hasNotes = true
             $0.supercutMinutes = supercut
             $0.outlineMinutes = outline
         }
+        LibrarySync.shared.schedule()
     }
 
     func highlights(_ id: String) -> [[String: Any]] {
@@ -366,6 +568,15 @@ final class Library {
     func saveHighlights(_ id: String, _ items: [[String: Any]]) throws {
         try write(JSONSerialization.data(withJSONObject: items), id, "highlights.json")
         LibrarySync.shared.schedule()
+    }
+
+    /// A reader event replaces just the open chapter, even when its final
+    /// highlight was deleted and the event contains no items.
+    func saveHighlights(_ id: String, chapterId: String, items: [[String: Any]]) throws {
+        guard Self.safeChapter(chapterId), record(id)?.isBook == true else { throw CocoaError(.fileWriteUnknown) }
+        let other = highlights(id).filter { $0["chapter"] as? String != chapterId }
+        let current = items.map { $0.merging(["chapter": chapterId]) { _, new in new } }
+        try saveHighlights(id, other + current)
     }
 
     func position(_ id: String) -> [String: Any]? {
@@ -428,9 +639,9 @@ final class Library {
     }
 
     private func write(_ data: Data, _ id: String, _ name: String) throws {
-        let directory = folder.appendingPathComponent(id, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try data.write(to: directory.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        let file = folder.appendingPathComponent(id, isDirectory: true).appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     // MARK: The index
@@ -510,6 +721,10 @@ final class Library {
     /// Clears everything, for a fresh start in tests.
     func erase() {
         articles = []
+        for task in inboxBookImports.values { task.cancel() }
+        inboxBookImports.removeAll()
+        importedInboxArticles.removeAll()
+        importedInboxBooks.removeAll()
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
@@ -536,25 +751,95 @@ extension Library {
         return session
     }
 
+    private func modified(_ id: String, _ name: String) -> Double {
+        let file = folder.appendingPathComponent(id).appendingPathComponent(name)
+        let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        return (date?.timeIntervalSince1970 ?? 0) * 1000
+    }
+
+    // An edit of a downloaded note may inherit all its original timestamps.
+    // Advance past both the file clock and any earlier edit in the same ms.
+    private func localNoteData(_ value: Any, _ id: String, _ name: String) throws -> Data {
+        guard var note = value as? [String: Any], JSONSerialization.isValidJSONObject(note) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let previous = max(modified(id, name), notesMeta(id, name)?["at"] as? Double ?? 0)
+        if previous > 0, (note["savedAt"] as? Double ?? 0) <= previous {
+            note["savedAt"] = max(Date().timeIntervalSince1970 * 1000, previous + 1)
+        }
+        return try JSONSerialization.data(withJSONObject: note)
+    }
+
+    private func notesMeta(_ id: String, _ name: String) -> [String: Any]? {
+        guard let note = json(id, name) else { return nil }
+        let at = ["savedAt", "createdAt", "at"].compactMap { note[$0] as? Double }.max() ?? modified(id, name)
+        return ["fingerprint": note["fingerprint"] as? String ?? "", "at": at]
+    }
+
     private func syncRow(_ record: ArticleRecord) -> [String: Any] {
         let id = record.id
         let added = record.addedAt.timeIntervalSince1970 * 1000
-        let file = folder.appendingPathComponent(id).appendingPathComponent("highlights.json")
-        let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        let marksAt = (modified?.timeIntervalSince1970 ?? 0) * 1000
+        let saved = json(id, "sync.json")
+        let base = saved?["session"] as? String == syncSession ? saved?["item"] as? [String: Any] : nil
         var place = position(id)
-        let at = ((place?["at"] as? Double) ?? record.openedAt?.timeIntervalSince1970 ?? 0) * 1000
-        if place != nil { place?["at"] = at }
+        // Existing article files keep seconds. Books use wire milliseconds throughout.
+        if !record.isBook, let local = place {
+            place?["at"] = ((local["at"] as? Double) ?? record.openedAt?.timeIntervalSince1970 ?? 0) * 1000
+        }
         if place == nil, record.isFinished { place = ["ratio": 1, "at": (record.finishedAt ?? record.addedAt).timeIntervalSince1970 * 1000] }
-        var row: [String: Any] = [
-            "url": record.url.absoluteString, "added": added, "preview": record.isPreview,
-            "highlights": highlights(id), "marksAt": marksAt, "revision": "\(added)/\(marksAt)/\(at)/\(record.isPreview)"
-        ]
-        if let place { row["position"] = place }
-        if let data = read(id, "sync.json"),
-           let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           saved["session"] as? String == syncSession { row["base"] = saved["item"] }
+        var row: [String: Any] = ["url": record.url.absoluteString, "added": added,
+            "marksAt": modified(id, "highlights.json")]
+        row["position"] = place
+        var manifest: [String: Any]?
+        if record.isBook {
+            manifest = json(id, "manifest.json")
+            row["kind"] = "book"
+            row["resetAt"] = saved?["resetAt"] ?? base?["resetAt"]
+            row["manifestDirty"] = base?["manifest"] == nil || saved?["manifestDirty"] as? Bool == true
+            row["chapterProgress"] = json(id, "chapter-progress.json") ?? [:]
+            row["bookMode"] = json(id, "book-mode.json")
+            if let map = json(id, "book-map.json"), let created = map["createdAt"] as? Double {
+                // Intake can publish a map well after it was generated. Keep
+                // the committed clock until this device generates a new map.
+                let committed = (base?["bookMap"] as? [String: Any])?["at"] as? Double
+                let sameMap = saved?["mapCreatedAt"] as? Double == created
+                row["bookMapMeta"] = ["v": map["v"] as? Int ?? 1, "at": sameMap ? committed ?? created : created]
+            }
+            var meta: [String: Any] = [:]
+            for entry in manifest?["chapters"] as? [[String: Any]] ?? [] {
+                guard let key = entry["id"] as? String, Self.safeChapter(key) else { continue }
+                meta[key] = notesMeta(id, "notes/\(key).json")
+            }
+            row["chapterNotesMeta"] = meta
+        } else {
+            row["preview"] = record.isPreview
+            row["notesMeta"] = notesMeta(id, "notes.json")
+        }
+        // Include every locally editable timestamp, but keep covers, chapter
+        // bodies and the previous sync index out of the revision.
+        let revision = try? JSONSerialization.data(withJSONObject: row, options: .sortedKeys)
+        row["revision"] = "\(modified(id, "manifest.json"))/" + (revision.map { Data(SHA256.hash(data: $0)).base64EncodedString() } ?? "")
+        row["highlights"] = highlights(id)
+        row["manifest"] = manifest
+        row["base"] = base
         return row
+    }
+
+    private func syncID(_ url: String) -> String? { URL(string: url).map { ArticleRecord.id(for: $0) } }
+
+    func syncReadNotes(url: String) -> Any? { syncID(url).flatMap { notes($0) } }
+
+    func syncReadBookManifest(url: String) -> Any? { syncID(url).flatMap { json($0, "manifest.json") } }
+
+    func syncReadBookChapter(url: String, chapterId: String) -> Any? {
+        guard Self.safeChapter(chapterId) else { return nil }
+        return syncID(url).flatMap { json($0, "chapters/\(chapterId).json") }
+    }
+
+    func syncReadBookMap(url: String) -> Any? { syncID(url).flatMap { json($0, "book-map.json") } }
+
+    func syncReadChapterNotes(url: String, chapterId: String) -> Any? {
+        syncID(url).flatMap { chapterNotes($0, chapterId: chapterId) }
     }
 
     func syncRows() -> [[String: Any]] {
@@ -578,8 +863,11 @@ extension Library {
             LibrarySync.shared.schedule()
             return false
         }
+        let unpairedBook = existing?.isBook == true && existingRow?["base"] == nil
         if item["removed"] != nil {
+            if unpairedBook { try preserveLocalBook(id) }
             if existing != nil {
+                if existing?.isBook == true { BookMapRunner.shared.cancel(bookID: id) }
                 articles.removeAll { $0.id == id }
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true))
                 saveNow()
@@ -588,7 +876,11 @@ extension Library {
             return true
         }
 
-        var record = existing ?? ArticleRecord.placeholder(for: url, title: nil)
+        if item["kind"] as? String == "book" {
+            return try applyBookSync(change, item: item, url: url, id: id, unpairedBook: unpairedBook)
+        }
+        var record = existing?.isBook == true ? ArticleRecord.placeholder(for: url, title: nil)
+            : existing ?? ArticleRecord.placeholder(for: url, title: nil)
         var readded = false
         if let snapshot = change["snapshot"] as? [String: Any], let blocks = snapshot["blocks"] as? [String],
            let meta = snapshot["meta"] as? [String: Any], let words = snapshot["words"] as? Int {
@@ -604,6 +896,21 @@ extension Library {
         }
         guard record.state == .ready, let highlights = change["highlights"] as? [[String: Any]] else {
             throw CocoaError(.fileReadCorruptFile)
+        }
+        if existing?.isBook == true {
+            if unpairedBook { try preserveLocalBook(id) }
+            BookMapRunner.shared.cancel(bookID: id)
+            for name in ["manifest.json", "chapters", "cover.jpg", "cover.png", "book-map.json", "chapter-progress.json",
+                         "book-mode.json", "notes", "position.json"] { try discard(id, name) }
+        }
+        if let notes = change["notes"] as? [String: Any] {
+            try write(JSONSerialization.data(withJSONObject: notes), id, "notes.json")
+            record.hasNotes = true
+        } else if item["notes"] as? [String: Any] == nil, (existingRow?["base"] as? [String: Any])?["notes"] != nil {
+            try discard(id, "notes.json")
+            record.hasNotes = false
+            record.supercutMinutes = nil
+            record.outlineMinutes = nil
         }
         var command: [String: Any] = ["articleID": id, "highlights": highlights]
         if var place = item["position"] as? [String: Any], let at = place["at"] as? Double,
@@ -629,7 +936,488 @@ extension Library {
         else { articles.append(record) }
         clearSyncRemoval(url)
         saveNow()
-        if let reader = LibrarySync.shared.reader, reader.articleID == id { reader.send("synced", command) }
+        if let reader = LibrarySync.shared.reader, reader.articleID == id {
+            if existing?.isBook == true { reader.invalidateEdition() }
+            else { reader.send("synced", command) }
+        }
         return true
+    }
+}
+
+// MARK: Books
+
+extension Library {
+    private func decode<T: Decodable>(_ id: String, _ name: String) -> T? {
+        read(id, name).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    }
+
+    private func json(_ id: String, _ name: String) -> [String: Any]? {
+        read(id, name).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+
+    private func discard(_ id: String, _ name: String) throws {
+        let file = folder.appendingPathComponent(id).appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+    }
+
+    // Chapter IDs also arrive from other devices. Never interpret them as paths.
+    private static func safeChapter(_ key: String) -> Bool {
+        !key.isEmpty && key != "." && key != ".." &&
+            key.rangeOfCharacter(from: .whitespacesAndNewlines.union(.controlCharacters)
+                .union(CharacterSet(charactersIn: "/\\:"))) == nil
+    }
+
+    func bookManifest(_ id: String) -> BookManifest? { decode(id, "manifest.json") }
+
+    func bookChapter(_ id: String, chapterId: String) -> BookChapterContent? {
+        guard Self.safeChapter(chapterId) else { return nil }
+        return decode(id, "chapters/\(chapterId).json")
+    }
+
+    func bookCoverImageData(_ id: String) -> Data? { read(id, "cover.jpg") ?? read(id, "cover.png") }
+    func bookMap(_ id: String) -> BookMapData? { decode(id, "book-map.json") }
+
+    // Stage a complete replacement beside the original. A failed download or
+    // low disk space must leave a readable book and its sync base together.
+    private func replaceBook(_ id: String, writeFiles: (String) throws -> Void) throws {
+        let fm = FileManager.default
+        let temporary = UUID().uuidString
+        let staging = folder.appendingPathComponent(temporary, isDirectory: true)
+        let original = folder.appendingPathComponent(id, isDirectory: true)
+        let exists = fm.fileExists(atPath: original.path)
+        defer { try? fm.removeItem(at: staging) }
+        if exists { try fm.copyItem(at: original, to: staging) }
+        try writeFiles(temporary)
+        if exists { _ = try fm.replaceItemAt(original, withItemAt: staging) }
+        else { try fm.moveItem(at: staging, to: original) }
+    }
+
+    private func storeManifest(_ manifest: BookManifest, chapters: [String: BookChapterContent], in id: String) throws {
+        guard manifest.v == 1, manifest.kind == .book, !manifest.chapters.isEmpty,
+              manifest.meta.chapterCount == manifest.chapters.count else { throw CocoaError(.fileReadCorruptFile) }
+        var active = Set<String>()
+        for (index, entry) in manifest.chapters.enumerated() {
+            guard entry.index == index, entry.words >= 0, Self.safeChapter(entry.id),
+                  active.insert(entry.id.lowercased()).inserted,
+                  let chapter = chapters[entry.id] ?? bookChapter(id, chapterId: entry.id),
+                  chapter.v == 1, chapter.chapterId == entry.id, chapter.index == index,
+                  chapter.bookUrl == manifest.meta.url, !chapter.blocks.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+            if chapters[entry.id] != nil {
+                try write(JSONEncoder().encode(chapter), id, "chapters/\(entry.id).json")
+            }
+        }
+        for old in bookManifest(id)?.chapters ?? [] where !active.contains(old.id.lowercased()) && Self.safeChapter(old.id) {
+            try discard(id, "chapters/\(old.id).json")
+            try discard(id, "notes/\(old.id).json")
+        }
+        try discard(id, "cover.jpg")
+        try discard(id, "cover.png")
+        if let cover = manifest.meta.cover, let comma = cover.firstIndex(of: ","),
+           let bytes = Data(base64Encoded: String(cover[cover.index(after: comma)...])), !bytes.isEmpty {
+            let name = cover.lowercased().hasPrefix("data:image/png") ? "cover.png" : "cover.jpg"
+            try write(bytes, id, name)
+        }
+        try write(JSONEncoder().encode(manifest), id, "manifest.json")
+    }
+
+    @discardableResult
+    func saveBook(manifest: BookManifest, chapters: [BookChapterContent], bookMap: BookMapData? = nil, replacing: Bool = false) throws -> ArticleRecord {
+        guard let url = URL(string: manifest.meta.url), ["https", "http"].contains(url.scheme?.lowercased()),
+              url.host != nil, url.user == nil, url.password == nil,
+              chapters.count == manifest.chapters.count,
+              Set(manifest.chapters.map(\.id)) == Set(chapters.map(\.chapterId)) else { throw CocoaError(.fileReadCorruptFile) }
+        var book = ArticleRecord.bookPlaceholder(from: manifest)
+        let id = book.id
+        guard !working.contains(id), record(id)?.isBook != false else { throw CocoaError(.fileWriteFileExists) }
+        let previous = bookManifest(id)
+        let bodies = Dictionary(chapters.map { ($0.chapterId, $0) }, uniquingKeysWith: { a, _ in a })
+        try replaceBook(id) { stage in
+            if replacing {
+                for path in ["notes", "book-map.json", "position.json", "chapter-progress.json", "highlights.json", "book-mode.json"] {
+                    try discard(stage, path)
+                }
+            }
+            try storeManifest(manifest, chapters: bodies, in: stage)
+            var changed = previous?.chapters.map(\.id) != manifest.chapters.map(\.id)
+            for chapter in chapters where bookChapter(id, chapterId: chapter.chapterId) != chapter {
+                try discard(stage, "notes/\(chapter.chapterId).json")
+                changed = true
+            }
+            if let bookMap { try write(JSONEncoder().encode(bookMap), stage, "book-map.json") }
+            else if changed { try discard(stage, "book-map.json") }
+            var sync = json(id, "sync.json") ?? [:]
+            sync["manifestDirty"] = true
+            if replacing { sync["resetAt"] = book.addedAt.timeIntervalSince1970 * 1000 }
+            try write(JSONSerialization.data(withJSONObject: sync), stage, "sync.json")
+            if replacing || json(id, "book-mode.json") == nil {
+                let mode: [String: Any] = ["value": manifest.meta.bookMode.rawValue, "at": book.addedAt.timeIntervalSince1970 * 1000]
+                try write(JSONSerialization.data(withJSONObject: mode), stage, "book-mode.json")
+            }
+        }
+        reclaim(id)
+        clearSyncRemoval(url)
+        if replacing { BookMapRunner.shared.cancel(bookID: id) }
+        else if let prior = record(id) { book.addedAt = prior.addedAt }
+        book.hasCover = bookCoverImageData(id) != nil
+        book.hasBookMap = self.bookMap(id) != nil
+        book.bookMode = bookMode(id)
+        if let place = position(id) { restoreBookPosition(&book, manifest: manifest, place: place) }
+        articles.removeAll { $0.id == id }
+        articles.append(book)
+        saveNow()
+        LibrarySync.shared.schedule()
+        return book
+    }
+
+    func saveBookMap(_ id: String, _ map: BookMapData) {
+        guard record(id)?.isBook == true else { return }
+        do {
+            try write(JSONEncoder().encode(map), id, "book-map.json")
+            update(id) { $0.hasBookMap = true }
+            LibrarySync.shared.schedule()
+        } catch { log.error("Couldn’t save book map: \(error.localizedDescription)") }
+    }
+
+    func chapterNotes(_ id: String, chapterId: String) -> Any? {
+        guard Self.safeChapter(chapterId) else { return nil }
+        return json(id, "notes/\(chapterId).json")
+    }
+
+    func saveChapterNotes(_ id: String, chapterId: String, notes: Any) {
+        guard Self.safeChapter(chapterId), record(id)?.isBook == true, JSONSerialization.isValidJSONObject(notes) else { return }
+        do {
+            let path = "notes/\(chapterId).json"
+            try write(localNoteData(notes, id, path), id, path)
+            LibrarySync.shared.schedule()
+        } catch { log.error("Couldn’t save chapter notes: \(error.localizedDescription)") }
+    }
+
+    func chapterProgress(_ id: String) -> [String: ChapterProgressState] { decode(id, "chapter-progress.json") ?? [:] }
+
+    func saveChapterProgress(_ id: String, chapterId: String, ratio: Double, finished: Bool, lens: String?) {
+        guard record(id)?.isBook == true, Self.safeChapter(chapterId), ratio.isFinite else { return }
+        var progress = chapterProgress(id)
+        progress[chapterId] = ChapterProgressState(ratio: min(1, max(0, ratio)), finished: finished,
+            lens: lens ?? progress[chapterId]?.lens, at: Date().timeIntervalSince1970 * 1000)
+        do {
+            try write(JSONEncoder().encode(progress), id, "chapter-progress.json")
+            LibrarySync.shared.schedule()
+        } catch { log.error("Couldn’t save chapter progress: \(error.localizedDescription)") }
+    }
+
+    private func restoreBookPosition(_ book: inout ArticleRecord, manifest: BookManifest, place: [String: Any]) {
+        guard let chapter = manifest.chapters.first(where: { $0.id == place["chapter"] as? String }),
+              let ratio = place["ratio"] as? Double else { return }
+        book.currentChapterIndex = chapter.index
+        book.currentChapterTitle = chapter.title
+        let progress = place["bookRatio"] as? Double ?? manifest.ratio(index: chapter.index, through: ratio)
+        book.progress = min(1, max(0, progress))
+        if let at = place["at"] as? Double { book.openedAt = Date(timeIntervalSince1970: at / 1000) }
+        book.finishedAt = chapter.index == manifest.chapters.count - 1 && ratio > ArticleRecord.end ? book.openedAt : nil
+    }
+
+    func saveBookPosition(_ id: String, chapterId: String, chapterIndex: Int, n: Int?, letter: Int?, ratio: Double) {
+        guard record(id)?.isBook == true, let manifest = bookManifest(id), ratio.isFinite,
+              manifest.chapters.indices.contains(chapterIndex), manifest.chapters[chapterIndex].id == chapterId else { return }
+        let ratio = min(1, max(0, ratio))
+        var place: [String: Any] = ["chapter": chapterId, "chapterIndex": chapterIndex, "ratio": ratio,
+            "bookRatio": manifest.ratio(index: chapterIndex, through: ratio), "at": Date().timeIntervalSince1970 * 1000]
+        if let n { place["n"] = n }
+        if let letter { place["letter"] = letter }
+        do {
+            try write(JSONSerialization.data(withJSONObject: place), id, "position.json")
+            update(id) { restoreBookPosition(&$0, manifest: manifest, place: place) }
+            saveChapterProgress(id, chapterId: chapterId, ratio: ratio, finished: ratio > ArticleRecord.end, lens: nil)
+        } catch { log.error("Couldn’t save book position: \(error.localizedDescription)") }
+    }
+
+    func bookMode(_ id: String) -> BookMode {
+        if let mode = json(id, "book-mode.json")?["value"] as? String, let value = BookMode(rawValue: mode) { return value }
+        return bookMap(id)?.synthesis.bookMode ?? bookManifest(id)?.meta.bookMode ?? .nonfiction
+    }
+
+    func setBookMode(_ id: String, _ mode: BookMode) {
+        guard record(id)?.isBook == true else { return }
+        let data: [String: Any] = ["value": mode.rawValue, "at": Date().timeIntervalSince1970 * 1000]
+        do {
+            try write(JSONSerialization.data(withJSONObject: data), id, "book-mode.json")
+            update(id) { $0.bookMode = mode }
+            LibrarySync.shared.schedule()
+        } catch { log.error("Couldn’t save book mode: \(error.localizedDescription)") }
+    }
+}
+
+private extension BookManifest {
+    func matchesContents(of other: BookManifest) -> Bool {
+        chapters.count == other.chapters.count && zip(chapters, other.chapters).allSatisfy { a, b in
+            if let fingerprint = a.fingerprint, !fingerprint.isEmpty { return fingerprint == b.fingerprint }
+            return a.body != nil && a.body == b.body
+        }
+    }
+
+    func ratio(index: Int, through fraction: Double) -> Double {
+        let total = chapters.reduce(0.0) { $0 + Double($1.words) }
+        guard total > 0 else { return 0 }
+        let before = chapters.prefix(index).reduce(0.0) { $0 + Double($1.words) }
+        return (before + fraction * Double(chapters[index].words)) / total
+    }
+}
+
+extension Library {
+    // On first pairing the shared URL belongs to the remote book. Save an
+    // independent local edition, including private annotations, before swapping.
+    private func preserveLocalBook(_ id: String) throws {
+        guard var manifest = bookManifest(id), var copy = record(id) else { throw CocoaError(.fileReadCorruptFile) }
+        copy.url = try alternativeURL(for: manifest, reuseMatching: false)
+        copy.id = ArticleRecord.id(for: copy.url)
+        manifest.meta.url = copy.url.absoluteString
+        try replaceBook(copy.id) { stage in
+            try FileManager.default.copyItem(at: folder.appendingPathComponent(id), to: folder.appendingPathComponent(stage))
+            try discard(stage, "sync.json")
+            for i in manifest.chapters.indices {
+                let key = manifest.chapters[i].id
+                guard var body = bookChapter(id, chapterId: key) else { throw CocoaError(.fileReadCorruptFile) }
+                body.bookUrl = manifest.meta.url
+                manifest.chapters[i].body = nil
+                try write(JSONEncoder().encode(body), stage, "chapters/\(key).json")
+            }
+            try write(JSONEncoder().encode(manifest), stage, "manifest.json")
+        }
+        articles.append(copy)
+        clearSyncRemoval(copy.url)
+        saveNow()
+        LibrarySync.shared.schedule()
+    }
+
+    private func applyBookSync(_ change: [String: Any], item: [String: Any], url: URL, id: String, unpairedBook: Bool) throws -> Bool {
+        func decoded<T: Decodable>(_ value: Any) throws -> T {
+            guard JSONSerialization.isValidJSONObject(value) else { throw CocoaError(.fileReadCorruptFile) }
+            return try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: value))
+        }
+        var replacement = change["manifest"] as? [String: Any]
+        // The shared validator permits older blobs without display defaults,
+        // chapter matter or a footnotes dictionary.
+        if var meta = replacement?["meta"] as? [String: Any], let toc = replacement?["chapters"] as? [[String: Any]] {
+            meta["siteName"] = meta["siteName"] ?? "Book"
+            meta["lang"] = meta["lang"] ?? "en"
+            meta["dir"] = meta["dir"] ?? "ltr"
+            replacement?["meta"] = meta
+            replacement?["chapters"] = toc.map { $0.merging(["matter": "body"]) { old, _ in old } }
+        }
+        guard let manifest: BookManifest = try replacement.map({ try decoded($0) }) ?? bookManifest(id),
+              manifest.meta.url == (change["url"] as? String ?? url.absoluteString),
+              let highlights = change["highlights"] as? [[String: Any]] else { throw CocoaError(.fileReadCorruptFile) }
+        let downloaded = change["chapters"] as? [String: [String: Any]] ?? [:]
+        let chapters: [String: BookChapterContent] = try downloaded.mapValues { chapter in
+            try decoded(chapter.merging(["matter": "body", "footnotes": [String: Any]()]) { old, _ in old })
+        }
+        let saved = json(id, "sync.json")
+        let localDirty = saved?["manifestDirty"] as? Bool == true
+        let collision = (unpairedBook || localDirty) && replacement != nil && bookManifest(id)?.matchesContents(of: manifest) != true
+        let previousReset = saved?["resetAt"] as? Double ?? (saved?["item"] as? [String: Any])?["resetAt"] as? Double ?? 0
+        let reset = max(collision ? 0 : previousReset, item["resetAt"] as? Double ?? 0)
+        let resetting = collision || reset > previousReset
+        func fresh(_ value: Any?) -> Bool {
+            guard let fields = value as? [String: Any] else { return false }
+            return reset == 0 || (fields["at"] as? Double ?? 0) >= reset
+        }
+        var item = item
+        if reset > 0 { item["resetAt"] = reset }
+        if reset > 0, item["position"] != nil, !fresh(item["position"]) { item["position"] = NSNull() }
+        if !fresh(item["bookMap"]) { item["bookMap"] = nil }
+        if reset > 0 {
+            for key in ["chapterProgress", "chapterNotes"] {
+                if let entries = item[key] as? [String: Any] {
+                    item[key] = entries.filter { fresh($0.value) }
+                }
+            }
+        }
+        let progress: [String: ChapterProgressState] = try decoded(item["chapterProgress"] ?? [:])
+        let pointers = item["chapterNotes"] as? [String: Any] ?? [:]
+        let notes = change["chapterNotes"] as? [String: Any] ?? [:]
+        let place = item["position"] as? [String: Any]
+        let previousAt = position(id)?["at"] as? Double
+        var book = ArticleRecord.bookPlaceholder(from: manifest)
+        book.url = url
+        book.id = id
+        if let added = item["added"] as? Double { book.addedAt = Date(timeIntervalSince1970: added / 1000) }
+
+        func apply(to target: String) throws {
+            if replacement != nil || !chapters.isEmpty {
+                try storeManifest(manifest, chapters: chapters, in: target)
+                try discard(target, "article.json")
+                try discard(target, "notes.json")
+            }
+            // On an upload the server returns pointers without repeating
+            // the bytes. Check the local clocks before retaining those files.
+            let cached = resetting && !collision ? record(id).map(syncRow) : nil
+            let cachedNotes = cached?["chapterNotesMeta"] as? [String: Any]
+            if fresh(item["bookMap"]), let raw = change["bookMap"] as? [String: Any] {
+                // The shared adapter has validated the envelope. Retain any
+                // extra analysis fields from a newer reader when re-pairing.
+                try write(JSONSerialization.data(withJSONObject: raw), target, "book-map.json")
+            } else if item["bookMap"] == nil || resetting && !fresh(cached?["bookMapMeta"]) {
+                try discard(target, "book-map.json")
+            }
+            for chapter in manifest.chapters where Self.safeChapter(chapter.id) {
+                let path = "notes/\(chapter.id).json"
+                if pointers[chapter.id] != nil, let note = notes[chapter.id] as? [String: Any] {
+                    try write(JSONSerialization.data(withJSONObject: note), target, path)
+                } else if pointers[chapter.id] == nil || resetting && !fresh(cachedNotes?[chapter.id]) {
+                    try discard(target, path)
+                }
+            }
+            try write(JSONEncoder().encode(progress), target, "chapter-progress.json")
+            if let mode = item["bookMode"] as? [String: Any] {
+                try write(JSONSerialization.data(withJSONObject: mode), target, "book-mode.json")
+            } else { try discard(target, "book-mode.json") }
+            if let place {
+                try write(JSONSerialization.data(withJSONObject: place), target, "position.json")
+                restoreBookPosition(&book, manifest: manifest, place: place)
+            } else { try discard(target, "position.json") }
+            try write(JSONSerialization.data(withJSONObject: highlights), target, "highlights.json")
+            var sync: [String: Any] = ["session": syncSession, "item": item]
+            sync["resetAt"] = item["resetAt"]
+            sync["mapCreatedAt"] = json(target, "book-map.json")?["createdAt"]
+            try write(JSONSerialization.data(withJSONObject: sync), target, "sync.json")
+            if collision { try preserveLocalBook(id) }
+        }
+        if resetting || replacement != nil || !chapters.isEmpty { try replaceBook(id, writeFiles: apply) }
+        else { try apply(to: id) }
+        if resetting { BookMapRunner.shared.cancel(bookID: id) }
+        book.hasBookMap = bookMap(id) != nil
+        book.hasCover = bookCoverImageData(id) != nil
+        book.bookMode = bookMode(id)
+        if let index = articles.firstIndex(where: { $0.id == id }) { articles[index] = book }
+        else { articles.append(book) }
+        clearSyncRemoval(url)
+        saveNow()
+        if let reader = LibrarySync.shared.reader, reader.articleID == id {
+            if resetting {
+                reader.invalidateEdition()
+                return true
+            }
+            var command: [String: Any] = ["articleID": id, "highlights": highlights]
+            if previousAt != place?["at"] as? Double { command["position"] = place }
+            reader.send("synced", command)
+        }
+        return true
+    }
+}
+
+// MARK: Book search and export
+
+extension Library {
+    func bookHighlights(_ id: String) -> [BookHighlightRecord] {
+        guard let manifest = bookManifest(id) else { return [] }
+        let indices = Dictionary(manifest.chapters.map { ($0.id, $0.index) }, uniquingKeysWith: { first, _ in first })
+        let marks: [BookHighlightRecord] = highlights(id).enumerated().compactMap { offset, mark in
+            guard let chapter = mark["chapter"] as? String, indices[chapter] != nil, mark["removed"] as? Bool != true else { return nil }
+            let sentence = (mark["parts"] as? [[String: Any]])?.first?["n"] as? Int
+            return BookHighlightRecord(id: mark["id"] as? String ?? "\(chapter)-\(offset)", chapter: chapter,
+                color: mark["color"] as? String ?? "yellow", quote: mark["quote"] as? String, note: mark["note"] as? String,
+                sentenceN: sentence, at: mark["at"] as? Double ?? 0)
+        }
+        return marks.sorted {
+            (indices[$0.chapter] ?? 0, $0.sentenceN ?? 0, $0.at) < (indices[$1.chapter] ?? 0, $1.sentenceN ?? 0, $1.at)
+        }
+    }
+
+    func searchBook(_ id: String, query: String) -> [BookSearchHit] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty, let manifest = bookManifest(id) else { return [] }
+        var hits: [BookSearchHit] = []
+        for entry in manifest.chapters {
+            guard let chapter = bookChapter(id, chapterId: entry.id) else { continue }
+            var number = 0
+            for (index, block) in chapter.blocks.enumerated() {
+                for (part, text) in BookText.searchableParagraphs(block).enumerated() {
+                    let match = text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive])
+                    var sentence = number + 1
+                    text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences, .substringNotRequired]) { _, range, _, _ in
+                        number += 1
+                        if let match, range.contains(match.lowerBound) { sentence = number }
+                    }
+                    guard let match else { continue }
+                    let start = text.index(match.lowerBound, offsetBy: -65, limitedBy: text.startIndex) ?? text.startIndex
+                    let end = text.index(match.upperBound, offsetBy: 95, limitedBy: text.endIndex) ?? text.endIndex
+                    let snippet = (start == text.startIndex ? "" : "…") + text[start..<end] + (end == text.endIndex ? "" : "…")
+                    hits.append(BookSearchHit(id: "\(entry.id):\(index):\(part)", chapterId: entry.id, chapterIndex: entry.index,
+                        chapterTitle: entry.title, sentenceN: sentence, snippet: String(snippet)))
+                }
+            }
+        }
+        return hits
+    }
+
+    private func sectionNotes(_ id: String, chapterId: String) -> [String] {
+        guard let saved = chapterNotes(id, chapterId: chapterId) as? [String: Any] else { return [] }
+        let notes = saved["notes"] as? [String: Any] ?? saved
+        func line(_ value: Any?) -> String {
+            (value as? String ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+        let sections = notes["sections"] as? [String: Any] ?? [:]
+        let values = notes["sections"] as? [Any] ?? sections.keys.sorted {
+            $0.localizedStandardCompare($1) == .orderedAscending
+        }.compactMap { sections[$0] }
+        var bullets = values.compactMap { value -> String? in
+            let summary = line((value as? [String: Any])?["summary"] ?? value)
+            return summary.isEmpty ? nil : "- \(summary)"
+        }
+        for part in notes["chapters"] as? [[String: Any]] ?? [] {
+            let title = line(part["title"])
+            let summary = line(part["summary"])
+            if !summary.isEmpty { bullets.append(title.isEmpty ? "- \(summary)" : "- **\(title)** — \(summary)") }
+        }
+        return bullets
+    }
+
+    func exportBookObsidianMarkdown(_ id: String) -> String {
+        guard let manifest = bookManifest(id) else { return "" }
+        let meta = manifest.meta
+        func quoted(_ value: String) -> String {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .withoutEscapingSlashes
+            return String(decoding: (try? encoder.encode(value)) ?? Data(), as: UTF8.self)
+        }
+        var lines = ["---", "kind: book", "title: \(quoted(meta.title))", "author: \(quoted(meta.byline ?? ""))",
+            "source: \(quoted(meta.url))", "publisher: \(quoted(meta.publisher ?? ""))",
+            "published: \(quoted(meta.published ?? ""))", "bookMode: \(bookMode(id).rawValue)",
+            "chapters: \(manifest.chapters.count)", "words: \(meta.words)", "tags: [spine, book]", "---", "", "# \(meta.title)"]
+        let map = bookMap(id)
+        if let synthesis = map?.synthesis {
+            lines += ["", "## Book Spine", "", "### Thesis", "", synthesis.thesis, "", "### Arc", "", synthesis.arc]
+            if !synthesis.coreConcepts.isEmpty {
+                lines += ["", "### Core concepts", ""]
+                for concept in synthesis.coreConcepts { lines.append("- **\(concept.name)** — \(concept.summary)") }
+            }
+            if !synthesis.tensionsAndLimits.isEmpty {
+                lines += ["", "### Tensions and limits", ""] + synthesis.tensionsAndLimits.map { "- \($0)" }
+            }
+            lines += ["", "### Reading paths", ""]
+            for path in [synthesis.readingPaths.fastPath, synthesis.readingPaths.deepPath] {
+                lines.append("- **\(path.minutes) min** — \(path.note)")
+            }
+        }
+        let marks = Dictionary(grouping: bookHighlights(id), by: \.chapter)
+        lines += ["", "## Chapters"]
+        for entry in manifest.chapters {
+            lines += ["", "### \(entry.title)", ""]
+            if let digest = map?.chapters[entry.id] {
+                lines += [digest.summary, "", "**\(digest.recommendedLens.capitalized)** — \(digest.recommendedWhy)", ""]
+                lines += digest.keyClaims.map { "- \($0)" }
+                lines += digest.keyTerms.map { "- **\($0.term)** — \($0.definition)" }
+            }
+            let sections = sectionNotes(id, chapterId: entry.id)
+            if !sections.isEmpty { lines += ["", "#### Section notes", ""] + sections }
+            if let highlights = marks[entry.id] {
+                lines += ["", "#### Highlights and margin notes"]
+                for mark in highlights {
+                    if let quote = mark.quote { lines += ["", "> " + quote.replacingOccurrences(of: "\n", with: "\n> ")] }
+                    if let note = mark.note { lines += ["", note] }
+                }
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
     }
 }

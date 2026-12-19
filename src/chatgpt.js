@@ -7,6 +7,8 @@
 // there. The tokens stay in the extension's own database, which pages and the
 // script Spine adds to them can't open, and only ever go to OpenAI.
 
+import { BOOK_REQUESTS } from './shared/prompts.js';
+
 const SCOPE = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct';
 const PLAN_SCOPE = 'chatgpt.tokens.use.direct';
 const RESOURCE = 'https://api.openai.com/v1';
@@ -396,7 +398,8 @@ export async function read(port, signal, { request, system, user, schema, effort
       instructions: system,
       input: [{ role: 'user', content: user }],
       text: { format: { type: 'json_schema', name: request, schema, strict: true } },
-      reasoning: { effort },
+      reasoning: { effort: BOOK_REQUESTS[request]?.effort ?? effort },
+      ...(BOOK_REQUESTS[request] && { max_output_tokens: BOOK_REQUESTS[request].maxTokens }),
       store: false,
       stream: true,
     });

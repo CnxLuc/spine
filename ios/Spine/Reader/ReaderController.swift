@@ -108,6 +108,13 @@ struct Footnote: Identifiable, Equatable {
     var number: Int?
     let label: String
     let text: String
+    var canJump: Bool = true
+
+    static func message(_ body: [String: Any]) -> Footnote {
+        Footnote(anchor: body["anchor"] as? String ?? "", number: (body["number"] as? NSNumber)?.intValue,
+                 label: body["label"] as? String ?? "", text: body["text"] as? String ?? "",
+                 canJump: body["canJump"] as? Bool ?? true)
+    }
 }
 
 /// The reader's web view and everything it reports, for the SwiftUI chrome
@@ -120,6 +127,33 @@ final class ReaderController: NSObject {
     private(set) var isReady = false
     private(set) var isOpen = false
     private(set) var articleID: String?
+
+    private(set) var manifest: BookManifest?
+    private(set) var bookMap: BookMapData?
+    private(set) var bookMode: BookMode = .nonfiction
+    var isBook: Bool { manifest != nil }
+    private(set) var currentChapterID: String?
+    private(set) var currentChapterIndex = 0
+    var chapterCount: Int { manifest?.chapters.count ?? 0 }
+    var currentChapterTitle: String { manifest?.chapters[currentChapterIndex].title ?? "" }
+    var currentBookPart: String? { manifest?.chapters[currentChapterIndex].part }
+    private(set) var bookRatio: Double = 0
+    private(set) var currentSentenceN: Int?
+    private var currentLetter: Int?
+    private var chapterRatio = 0.0
+    var chapterBoundaryEvent: (direction: String, trigger: String, token: UUID)?
+    var jumpBackStack: [BookPlace] = []
+    private(set) var marksRevision = 0
+    private(set) var editionRevision = 0
+
+    // Stop the outgoing page's final writes from undoing a synced reset.
+    func invalidateEdition() {
+        articleID = nil
+        editionRevision += 1
+    }
+
+    @ObservationIgnored private var openingChapter = false
+    @ObservationIgnored private var upcomingChapter: BookChapterContent?
 
     var lens: Lens = .read
     var lenses: [Lens: LensInfo] = [:]
@@ -202,7 +236,7 @@ final class ReaderController: NSObject {
     @discardableResult
     func open(_ record: ArticleRecord, content: ArticleContent, notes: Any?, position: [String: Any]?,
               settings: [String: Any], access: [String: Any], insets: EdgeInsets,
-              layout: ReaderWebLayout? = nil) async -> Int? {
+              layout: ReaderWebLayout? = nil, book: [String: Any]? = nil) async -> Int? {
         guard WebBundle.folder != nil else {
             showToast(Toast(message: ExtractError.noReader.localizedDescription), for: 8)
             return nil
@@ -231,12 +265,17 @@ final class ReaderController: NSObject {
                 "right": insets.trailing,
             ],
         ]
+        if let book, let chapter = currentChapterID {
+            payload["book"] = book
+            let marks = payload["highlights"] as? [[String: Any]] ?? []
+            payload["highlights"] = marks.filter { $0["chapter"] as? String == chapter }
+        }
         if let layout {
             payload["layout"] = layout.payload
             lastSentLayout = layout
         }
         let opened = await command("open", payload) as? [String: Any]
-        isOpen = true
+        isOpen = opened != nil
         if Task.isCancelled {
             await close()
             resetTransientUI()
@@ -267,6 +306,18 @@ final class ReaderController: NSObject {
         reflowWatchdog?.cancel()
         reflowWatchdog = nil
         articleID = nil
+        manifest = nil
+        bookMap = nil
+        bookMode = .nonfiction
+        currentChapterID = nil
+        currentChapterIndex = 0
+        currentSentenceN = nil
+        currentLetter = nil
+        chapterRatio = 0
+        bookRatio = 0
+        chapterBoundaryEvent = nil
+        jumpBackStack = []
+        upcomingChapter = nil
         shownPreview = nil
         onNext = nil
         lens = ReaderSettings.shared.lens
@@ -307,6 +358,11 @@ final class ReaderController: NSObject {
     }
 
     func send(_ name: String, _ args: [String: Any] = [:]) {
+        if name == "synced", isBook {
+            marksRevision += 1
+            upcomingChapter = nil
+            updateBookContext()
+        }
         Task { _ = await command(name, args) }
     }
 
@@ -329,7 +385,7 @@ final class ReaderController: NSObject {
         guard force || layout != lastSentLayout else { return }
         lastSentLayout = layout
         updateScrollBehavior(spreadActive: layout.mode == "spread")
-        send("layout", layout.payload)
+        if isReady { send("layout", layout.payload) }
     }
 
     private func updateScrollBehavior(spreadActive: Bool) {
@@ -484,7 +540,19 @@ final class ReaderController: NSObject {
             sections = (body["sections"] as? [[String: Any]] ?? []).compactMap(Self.section)
         case "section":
             currentSection = (body["index"] as? NSNumber)?.intValue
+        case "chapterBoundary":
+            guard isBook, let direction = body["direction"] as? String, ["prev", "next"].contains(direction),
+                  let trigger = body["trigger"] as? String else { return }
+            chapterBoundaryEvent = (direction, trigger, UUID())
         case "position":
+            if isBook {
+                guard !openingChapter, let chapter = currentChapterID, chapter == body["chapterId"] as? String,
+                      let ratio = body["ratio"] as? Double else { return }
+                if body["moved"] as? Bool == false { return }
+                saveBookPlace(n: body["n"] as? Int, letter: body["letter"] as? Int, ratio: ratio)
+                return
+            }
+            guard body["chapterId"] == nil else { return }
             if body["moved"] as? Bool == false && LibrarySync.shared.connected { return }
             // Skip saving if the article was just deleted from the library.
             guard let id = articleID, Library.shared.record(id) != nil else { return }
@@ -494,17 +562,35 @@ final class ReaderController: NSObject {
             guard let id = articleID, body["articleID"] as? String == id,
                   Library.shared.record(id) != nil, let items = body["items"] as? [[String: Any]] else { return }
             do {
-                try Library.shared.saveHighlights(id, items)
+                if isBook {
+                    guard let chapter = body["chapterId"] as? String else { return }
+                    try Library.shared.saveHighlights(id, chapterId: chapter, items: items)
+                    marksRevision += 1
+                } else if body["chapterId"] == nil {
+                    try Library.shared.saveHighlights(id, items)
+                }
                 Haptics.tap("soft")
             } catch {
                 showToast(Toast(message: "Couldn’t save highlights on this device."), for: 4)
             }
         case "notes":
             guard let id = articleID, let notes = body["notes"] else { return }
+            if isBook {
+                guard let chapter = body["chapterId"] as? String else { return }
+                Library.shared.saveChapterNotes(id, chapterId: chapter, notes: notes)
+                return
+            }
+            guard body["chapterId"] == nil else { return }
             Library.shared.saveNotes(id, notes, supercut: (body["supercut"] as? NSNumber)?.intValue, outline: (body["outline"] as? NSNumber)?.intValue)
         case "setting":
             if body["name"] as? String == "lens", let value = body["value"] as? String, let lens = Lens(rawValue: value) {
-                ReaderSettings.shared.lens = lens
+                if isBook, let id = articleID, let chapter = body["chapterId"] as? String {
+                    let saved = Library.shared.chapterProgress(id)[chapter]
+                    Library.shared.saveChapterProgress(id, chapterId: chapter, ratio: saved?.ratio ?? 0,
+                        finished: saved?.finished ?? false, lens: value)
+                } else if !isBook, body["chapterId"] == nil {
+                    ReaderSettings.shared.lens = lens
+                }
             }
         case "toast":
             guard let message = body["message"] as? String else { return }
@@ -516,7 +602,13 @@ final class ReaderController: NSObject {
                 if let href = body["href"] as? String, let url = URL(string: href), url.scheme == "mailto" { UIApplication.shared.open(url) }
                 return
             }
-            link = url
+            if let manifest, let target = url.fragment, let base = URL(string: manifest.meta.url),
+               url.absoluteString.split(separator: "#").first.map(String.init) == base.absoluteString,
+               manifest.chapters.contains(where: { $0.id == target }) {
+                chapterBoundaryEvent = (target, "link", UUID())
+            } else {
+                link = url
+            }
         case "image":
             guard let src = (body["src"] as? String).flatMap(URL.init(string:)) else { return }
             let rect = body["rect"] as? [String: Any] ?? [:]
@@ -534,12 +626,7 @@ final class ReaderController: NSObject {
             }
             regroup = RegroupChoice(list: (body["list"] as? NSNumber)?.intValue ?? 0, sentence: body["sentence"] as? String ?? "", options: options)
         case "footnote":
-            footnote = Footnote(
-                anchor: body["anchor"] as? String ?? "",
-                number: (body["number"] as? NSNumber)?.intValue,
-                label: body["label"] as? String ?? "",
-                text: body["text"] as? String ?? ""
-            )
+            footnote = Footnote.message(body)
             Haptics.tap("light")
         case "tap":
             setChrome(hidden: !chromeHidden)
@@ -552,6 +639,14 @@ final class ReaderController: NSObject {
             onNext?()
         case "ask":
             guard let id = (body["id"] as? NSNumber)?.intValue, let kind = body["kind"] as? String, let user = body["user"] as? String else { return }
+            if isBook {
+                guard articleID != nil else { return }
+                let access = BookAnalysisAccess.current
+                guard access.canRead && (body["approved"] as? Bool == true || access.canStartAutomatically) else {
+                    deliver(id, ["type": "error", "code": "consent", "message": "Book reading is paused."])
+                    return
+                }
+            }
             ask(id: id, kind: kind, user: user)
         case "cancel":
             if let id = (body["id"] as? NSNumber)?.intValue {
@@ -687,5 +782,210 @@ enum ReaderPool {
             prewarm()
         }
         return controller
+    }
+}
+
+// MARK: - Books
+
+struct BookPlace: Equatable {
+    let chapterId: String
+    let chapterIndex: Int
+    let chapterTitle: String
+    let n: Int?
+    var letter: Int?
+    let ratio: Double
+
+    var position: [String: Any] {
+        var value: [String: Any] = ["chapter": chapterId, "ratio": ratio]
+        if let n { value["n"] = n }
+        if let letter { value["letter"] = letter }
+        return value
+    }
+}
+
+extension ReaderController {
+    var currentPlace: BookPlace? {
+        guard let chapter = currentChapterID else { return nil }
+        return BookPlace(chapterId: chapter, chapterIndex: currentChapterIndex, chapterTitle: currentChapterTitle,
+                         n: currentSentenceN, letter: currentLetter, ratio: chapterRatio)
+    }
+
+    func remember(_ place: BookPlace) {
+        if jumpBackStack.last != place { jumpBackStack.append(place) }
+    }
+
+    private func saveBookPlace(n: Int?, letter: Int?, ratio: Double) {
+        guard let id = articleID, let chapter = currentChapterID else { return }
+        currentSentenceN = n
+        currentLetter = letter
+        chapterRatio = ratio
+        Library.shared.saveBookPosition(id, chapterId: chapter, chapterIndex: currentChapterIndex,
+                                        n: n, letter: letter, ratio: ratio)
+        bookRatio = Library.shared.record(id)?.progress ?? 0
+    }
+
+    func openBookChapter(_ record: ArticleRecord, manifest: BookManifest, index: Int,
+                         position: [String: Any]? = nil, startAtEnd: Bool = false,
+                         settings: [String: Any], access: [String: Any], insets: EdgeInsets,
+                         layout: ReaderWebLayout?) async -> Bool {
+        guard manifest.chapters.indices.contains(index) else { return false }
+        let entry = manifest.chapters[index]
+        let id = record.id
+        let library = Library.shared
+        let cached = upcomingChapter?.chapterId == entry.id && articleID == id ? upcomingChapter : nil
+        guard let chapter = cached ?? library.bookChapter(id, chapterId: entry.id) else { return false }
+        let saved = position?["chapter"] as? String == entry.id && !startAtEnd ? position : nil
+        let atEnd = startAtEnd || (saved?["ratio"] as? Double ?? 0) > ArticleRecord.end
+        let switching = isBook && isOpen
+        self.manifest = manifest
+        bookMap = library.bookMap(id)
+        bookMode = library.bookMode(id)
+        currentChapterID = entry.id
+        currentChapterIndex = index
+        currentSentenceN = saved?["n"] as? Int
+        currentLetter = saved?["letter"] as? Int
+        chapterRatio = atEnd ? 1 : saved?["ratio"] as? Double ?? 0
+        bookRatio = record.progress
+        meter = Meter()
+        sections = []
+        currentSection = nil
+        pastTitle = false
+        lenses = [:]
+        ai = AIStatus()
+        toast = nil
+        let meta = manifest.meta
+        let header: [String: Any] = [
+            "isBook": true, "chapterId": entry.id, "title": chapter.title, "url": meta.url,
+            "byline": meta.byline ?? "", "siteName": meta.title, "lang": meta.lang, "dir": meta.dir
+        ]
+        let content = ArticleContent(json: ["html": chapter.blocks.joined(), "meta": header,
+                                            "words": chapter.words, "synced": true])
+        var book: [String: Any] = [
+            "bookID": id, "bookTitle": meta.title, "bookByline": meta.byline ?? "",
+            "chapterId": entry.id, "chapterIndex": index, "chapterCount": chapterCount,
+            "chapterTitle": chapter.title, "part": chapter.part ?? entry.part ?? "",
+            "footnotes": chapter.footnotes.mapValues { ["label": $0.label, "text": $0.text] },
+            "startAtEnd": atEnd
+        ]
+        if index > 0 {
+            let previous = manifest.chapters[index - 1]
+            book["prevChapter"] = ["id": previous.id, "title": previous.title, "words": previous.words]
+        }
+        book.merge(contextPayload(manifest)) { _, new in new }
+        var preferences = settings
+        if let lens = library.chapterProgress(id)[entry.id]?.lens {
+            preferences["lens"] = lens
+        } else if bookMode == .fiction {
+            preferences["lens"] = Lens.read.rawValue
+        }
+        // JS open closes the old page first, flushing its position again.
+        // That save can even have the same chapter ID when returning within a chapter.
+        openingChapter = true
+        defer { openingChapter = false }
+        let words = await open(record, content: content, notes: library.chapterNotes(id, chapterId: entry.id),
+                               position: atEnd ? nil : saved, settings: preferences, access: access,
+                               insets: insets, layout: layout, book: book)
+        guard words != nil, !Task.isCancelled else { return false }
+        // Restored pages don't emit a movement event. Save intentional turns
+        // immediately, including a turn to the beginning of a fresh chapter.
+        if switching { saveBookPlace(n: currentSentenceN, letter: currentLetter, ratio: chapterRatio) }
+        if !atEnd, chapterRatio > 0, chapterRatio < 0.03, let n = currentSentenceN {
+            jumpToSentence(n, highlight: false)
+        }
+        upcomingChapter = nil
+        return true
+    }
+
+    func prepareNextChapter() {
+        guard let id = articleID, let manifest, currentChapterIndex + 1 < chapterCount else { return }
+        upcomingChapter = Library.shared.bookChapter(id, chapterId: manifest.chapters[currentChapterIndex + 1].id)
+    }
+
+    func jumpToSentence(_ n: Int, highlight: Bool = true) {
+        send("jumpSentence", ["n": n, "highlight": highlight])
+    }
+
+    func currentChapterSentences() async -> [String] {
+        guard let chapter = currentChapterID else { return [] }
+        // The actual numbered text, including sentences split across inline
+        // formatting. Never fall back to approximating boundaries from HTML.
+        let result = try? await webView.callAsyncJavaScript("""
+            const r = window.spine.reader;
+            if (r.book?.chapterId !== chapter) return [];
+            const items = r.article.sentences;
+            if (!items.every((s, i) => s.n === i + 1 && typeof s.text === 'string')) return [];
+            return items.map(s => s.text);
+            """, arguments: ["chapter": chapter], contentWorld: .page)
+        return result as? [String] ?? []
+    }
+
+    func updateBookContext() {
+        guard let id = articleID, let manifest else { return }
+        bookMap = Library.shared.bookMap(id)
+        bookMode = Library.shared.bookMode(id)
+        send("updateBookContext", contextPayload(manifest))
+        if bookMode == .fiction, let chapter = currentChapterID,
+           Library.shared.chapterProgress(id)[chapter]?.lens == nil, lens != .read {
+            setLens(.read)
+        }
+    }
+
+    private func contextPayload(_ manifest: BookManifest) -> [String: Any] {
+        let index = currentChapterIndex
+        var payload: [String: Any] = [
+            "bookMode": bookMode.rawValue,
+            "bookContext": Self.bookContext(manifest, map: bookMap, mode: bookMode, index: index)
+        ]
+        if index + 1 < chapterCount {
+            let entry = manifest.chapters[index + 1]
+            payload["nextChapter"] = Self.nextChapter(entry, digest: bookMap?.chapters[entry.id], mode: bookMode)
+        }
+        return payload
+    }
+
+    static func nextChapter(_ entry: BookChapterEntry, digest: BookChapterDigest?, mode: BookMode) -> [String: Any] {
+        var next: [String: Any] = ["id": entry.id, "title": entry.title, "words": entry.words, "index": entry.index]
+        if mode != .fiction, let digest {
+            next["summary"] = digest.summary
+            next["role"] = digest.role
+            next["recommendedLens"] = digest.recommendedLens
+        }
+        return next
+    }
+
+    /// Mirrors buildBookContext in src/shared/book-analysis.js. Prioritize
+    /// callbacks, use recent definitions and omit the thesis for fiction.
+    static func bookContext(_ manifest: BookManifest, map: BookMapData?, mode: BookMode, index: Int) -> [String: Any] {
+        func shorten(_ text: String, _ count: Int) -> String {
+            let words = text.split(whereSeparator: \.isWhitespace)
+            let prefix = words.prefix(count).joined(separator: " ")
+            if prefix.count > count * 10 {
+                return String(prefix.prefix(count * 10)).replacingOccurrences(of: #"\s+\S*$"#, with: "", options: .regularExpression) + "…"
+            }
+            return prefix + (words.count > count ? "…" : "")
+        }
+        let current = manifest.chapters[index]
+        let digests = map?.chapters ?? [:]
+        let callbacks = Set(digests[current.id]?.callbacks.map(\.chapterId) ?? [])
+        let prior = manifest.chapters.prefix(index).reversed().filter { digests[$0.id]?.summary.isEmpty == false }
+        let selected = prior.filter { callbacks.contains($0.id) } + prior.filter { !callbacks.contains($0.id) }
+        let summaries = selected.prefix(4).sorted { $0.index < $1.index }.map { entry in
+            ["title": shorten(entry.title, 8), "summary": shorten(BookPrompt.shortSummary(digests[entry.id]?.summary ?? ""), 32)]
+        }
+        var terms: [[String: String]] = []
+        var seen = Set<String>()
+        for entry in prior {
+            for term in digests[entry.id]?.keyTerms ?? [] where seen.insert(term.term).inserted {
+                terms.append(["term": shorten(term.term, 6), "definition": shorten(term.definition, 17)])
+                if terms.count == 4 { break }
+            }
+            if terms.count == 4 { break }
+        }
+        return [
+            "bookTitle": manifest.meta.title, "bookByline": manifest.meta.byline ?? "", "bookMode": mode.rawValue,
+            "bookThesis": mode == .fiction ? "" : shorten(map?.synthesis.thesis ?? "", 65),
+            "chapterIndex": index, "chapterCount": manifest.chapters.count, "chapterTitle": current.title,
+            "priorSummaries": summaries, "keyTerms": terms
+        ]
     }
 }

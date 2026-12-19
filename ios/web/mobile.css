@@ -662,3 +662,18 @@ body.demo .kicker {
   font-size: 13px;
   color: var(--ink-3);
 }
+
+/* Chapter furniture stays on one leaf, including on the narrow Duo panels. */
+.spine[data-layout='spread'] .chapter-opener,
+.spine[data-layout='spread'] .chapter-nav {
+  -webkit-column-break-inside: avoid;
+  break-inside: avoid;
+}
+.spine[data-layout='spread'] .chapter-nav { display: block; }
+.spine[data-layout='spread'] .chapter-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.spine .scroller .doc.book-chapter { transition: none; transform: none; }

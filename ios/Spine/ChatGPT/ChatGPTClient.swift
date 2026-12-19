@@ -80,8 +80,13 @@ enum ChatGPTClient {
         return URLSession(configuration: configuration)
     }()
 
-    /// Notes are read carefully; lists and bridges quickly.
-    static func effort(for kind: String) -> String { kind == "notes" ? "medium" : "low" }
+    static func effort(for kind: String) -> String {
+        switch kind {
+        case "book-map": "high"
+        case "notes", "book-digest": "medium"
+        default: "low"
+        }
+    }
 
     struct Reply {
         let text: String

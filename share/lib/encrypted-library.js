@@ -1,5 +1,21 @@
 // The /api/sync client authenticates with a digest and a server-issued
 // signature. Binding each ciphertext to its name prevents file substitution.
+import { IntakeError } from './intake-blocks.js';
+
+export const UPDATE_REQUIRED = 'Update Spine before syncing this library.';
+export function checkIndexVersion(index) {
+  if (index?.v !== 1 && index?.v !== 2) throw new IntakeError(UPDATE_REQUIRED);
+}
+
+// A v1 writer reconstructs articles from a fixed list of fields. Upgrade
+// before exposing any data it would discard, and never downgrade on deletion.
+export function indexForWrite(index, items = index.items) {
+  const needsV2 = item => item.kind === 'book' || item.notes || item.bookMap || item.chapterNotes ||
+    item.chapterProgress || item.bookMode || Object.values(item.marks ?? {}).some(mark =>
+      mark.note != null || mark.chapter != null || mark.quote != null);
+  return { ...index, items, v: index.v === 2 || Object.values(items).some(needsV2) ? 2 : 1 };
+}
+
 const utf8 = new TextEncoder();
 export function encode(bytes) {
   let binary = '';
@@ -26,7 +42,9 @@ export async function encryptedLibrary(code, transport) {
       const bytes = decode(response.data);
       const opened = await crypto.subtle.decrypt(params(name, bytes.slice(0, 12)), key, bytes.slice(12));
       const json = await zip(opened, new DecompressionStream('gzip'));
-      return { version: response.version, value: JSON.parse(new TextDecoder().decode(json)) };
+      const value = JSON.parse(new TextDecoder().decode(json));
+      if (name === 'index') checkIndexVersion(value);
+      return { version: response.version, value };
     },
     async write(name, value, version = null) {
       const iv = crypto.getRandomValues(new Uint8Array(12));

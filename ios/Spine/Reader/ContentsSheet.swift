@@ -124,12 +124,14 @@ struct FootnoteSheet: View {
                     .foregroundStyle(palette.ink)
                     .lineSpacing(4)
                     .textSelection(.enabled)
-                Button(action: onGo) {
-                    Label("Go to the note", systemImage: "arrow.down.to.line")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(palette.ink2)
+                if note.canJump {
+                    Button(action: onGo) {
+                        Label("Go to the note", systemImage: "arrow.down.to.line")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(palette.ink2)
+                    }
+                    .buttonStyle(PressStyle())
                 }
-                .buttonStyle(PressStyle())
             }
             .padding(.leading, 24)
             .padding(.trailing, embedded ? 28 : 24)

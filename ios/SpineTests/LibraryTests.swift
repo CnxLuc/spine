@@ -810,4 +810,81 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Library.readIndex(at: index).map(\.id), [record.id])
         XCTAssertTrue(FileManager.default.fileExists(atPath: index.path(percentEncoded: false)))
     }
+
+    func testSpineDeepLinkRoundTripsArticlesBooksAndSpecialCharacters() throws {
+        let tricky = try XCTUnwrap(URL(string: "https://example.com/essay?a=1&b=two+three&c=4%25#section"))
+        let articleLink = SpineDeepLink.article(inboxID: "inbox-123", url: tricky)
+        XCTAssertEqual(SpineDeepLink.parse(articleLink.url, resolveURL: Links.first(in:)), articleLink)
+
+        let shortcutLink = SpineDeepLink.article(inboxID: nil, url: tricky)
+        XCTAssertEqual(SpineDeepLink.parse(shortcutLink.url, resolveURL: Links.first(in:)), shortcutLink)
+
+        let bookID = UUID()
+        let bookLink = SpineDeepLink.book(inboxID: bookID)
+        XCTAssertEqual(SpineDeepLink.parse(bookLink.url, resolveURL: Links.first(in:)), bookLink)
+
+        XCTAssertEqual(SpineDeepLink.parse(try XCTUnwrap(URL(string: "spine://open")), resolveURL: Links.first(in:)), .inbox)
+        let bareHost = try XCTUnwrap(URL(string: "spine://open?url=paulgraham.com/greatwork.html"))
+        XCTAssertEqual(
+            SpineDeepLink.parse(bareHost, resolveURL: Links.first(in:)),
+            .article(inboxID: nil, url: try XCTUnwrap(URL(string: "https://paulgraham.com/greatwork.html")))
+        )
+        XCTAssertNil(SpineDeepLink.parse(try XCTUnwrap(URL(string: "https://example.com/essay")), resolveURL: Links.first(in:)))
+    }
+
+    /// Tapping "Read now" in the share sheet must keep Safari's captured page
+    /// instead of re-fetching the naked URL, whether `onOpenURL` arrives before
+    /// or after `scenePhase == .active` drains the inbox.
+    func testReadNowPreservesSafariPageWhetherInboxImportsBeforeOrDuringOpen() async throws {
+        let paragraphs = (1...12).map { i in
+            "<p>Signed-in paragraph \(i): this essay came straight from Safari with names, dates and numbers, so that the extractor treats it as a real piece of writing without fetching the unreachable address, ending with \(i).</p>"
+        }
+        let html = "<html><head><title>Signed-in Essay</title></head><body><main><article><h1>Signed-in Essay</h1>\(paragraphs.joined())</article></main></body></html>"
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+
+        for activeFirst in [false, true] {
+            Fetcher.session = Stub.session([.init(status: 403, json: [:])])
+            let url = URL(string: "http://127.0.0.1:9/read-now-\(activeFirst ? "after" : "before")-\(UUID().uuidString)")!
+            let item = try Inbox.put(url: url, title: "Signed-in Essay", page: html)
+            defer { Inbox.remove(item) }
+
+            if activeFirst { library.importInbox() }
+            let record = library.openLinkedArticle(inboxID: item.id, url: url)
+            defer { library.remove(record.id) }
+
+            let finished = try await found(record.id)
+            XCTAssertEqual(finished.state, .ready, "activeFirst=\(activeFirst)")
+            XCTAssertEqual(finished.title, "Signed-in Essay", "activeFirst=\(activeFirst)")
+            XCTAssertEqual(Stub.tokens().count, 0, "Safari's captured page should satisfy extraction without a network fetch (activeFirst=\(activeFirst))")
+            XCTAssertFalse(Inbox.waiting().contains { $0.id == item.id })
+        }
+    }
+
+    /// Tapping "Read now" on a queued shared book imports it and returns its
+    /// ready record ID, whether `importInbox()` already started the import or not.
+    func testReadNowImportsAndOpensQueuedBook() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = Library(folder: folder)
+
+        for activeFirst in [false, true] {
+            let file = folder.appendingPathComponent("book-\(activeFirst ? "after" : "before").md")
+            try Data("# Queued Book \(activeFirst ? "B" : "A")\n\nA complete chapter ready to read now.\n".utf8).write(to: file)
+            let inbox = try Inbox.putBook(fileURL: file)
+            defer { Inbox.removeBook(inbox) }
+
+            if activeFirst { library.importInbox() }
+            let openedID = await library.openLinkedBook(inboxID: inbox.id)
+            let record = try XCTUnwrap(openedID.flatMap { library.record($0) }, "activeFirst=\(activeFirst)")
+            XCTAssertTrue(record.isBook)
+            XCTAssertEqual(record.state, .ready)
+            XCTAssertFalse(Inbox.waitingBooks().contains { $0.id == inbox.id })
+        }
+    }
 }
