@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { squash, syncURL, wordCount } from './article-text.js';
 import { cleanBlocks, IntakeError, readableText, redact } from './intake-blocks.js';
+import { buildBook, chapterBody } from './book-convert.js';
 import { markdownBlocks } from './intake-markdown.js';
 
 const string = { type: 'string' };
@@ -19,7 +20,7 @@ export const tools = [
   },
   {
     name: 'spine_list',
-    description: 'Newest saved articles, optionally filtered by title, URL, site or author.',
+    description: 'Newest saved articles and books, optionally filtered by title, URL, site or author.',
     inputSchema: schema({
       query: string, limit: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
       format: { type: 'string', enum: ['compact', 'json'], default: 'compact' },
@@ -35,10 +36,60 @@ export const tools = [
   },
   {
     name: 'spine_remove',
-    description: 'Remove the article and its highlights on all paired devices. Requires an explicit removal request.',
+    description: 'Remove the article or book and its highlights on all paired devices. Requires an explicit removal request.',
     inputSchema: schema({ url }, ['url']),
   },
+  {
+    name: 'spine_add_book',
+    description: 'Save a book with ordered chapters. Use either markdown or blocks per chapter. Overwrite preserves reading state unless resetReadingState is true.',
+    inputSchema: schema({
+      title: string, url, byline: string, subtitle: string, publisher: string, published: string, cover: string,
+      lang: string, dir: { type: 'string', enum: ['ltr', 'rtl'] }, description: string,
+      bookMode: { type: 'string', enum: ['nonfiction', 'fiction'] },
+      sourceFormat: { type: 'string', enum: ['epub', 'pdf', 'markdown', 'web'] },
+      chapters: { type: 'array', minItems: 1, items: schema({
+        title: string, part: string, matter: { type: 'string', enum: ['front', 'body', 'back'] },
+        markdown: string, blocks: { type: 'array', items: string, minItems: 1 },
+        footnotes: { type: 'object', additionalProperties: schema({ label: string, text: string }, ['label', 'text']) },
+      }, ['title']) },
+      bookMap: { type: 'object' }, overwrite: flag, resetReadingState: flag,
+    }, ['title', 'chapters']),
+  },
+  {
+    name: 'spine_get_book',
+    description: 'Read a book TOC, progress, marks and map summary. Supply chapter ID or one-based chapter number for paginated text.',
+    inputSchema: schema({
+      url, chapter: { oneOf: [string, { type: 'integer', minimum: 1 }] }, include_map: flag,
+      offset: { type: 'integer', minimum: 0 }, max_chars: { type: 'integer', minimum: 1, maximum: 100000 },
+    }, ['url']),
+  },
 ];
+
+// Keep the original article tools on the first MCP page for older clients.
+export function pageTools(reply, text) {
+  const all = reply?.result?.tools;
+  if (!all) return reply;
+  const cursor = JSON.parse(text).params?.cursor;
+  if (cursor != null && cursor !== 'books') return { jsonrpc: '2.0', id: reply.id, error: { code: -32602, message: 'Invalid cursor.' } };
+  reply.result = cursor ? { tools: all.slice(4) } : { tools: all.slice(0, 4), nextCursor: 'books' };
+  return reply;
+}
+
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+function conforms(value, field) {
+  if (field.oneOf) return field.oneOf.some(choice => conforms(value, choice));
+  if (field.type === 'array') return Array.isArray(value) && value.length >= field.minItems && value.every(v => conforms(v, field.items));
+  if (field.type === 'integer') return Number.isSafeInteger(value) && value >= field.minimum && value <= (field.maximum ?? Infinity);
+  if (field.type === 'object') {
+    if (!object(value) || field.required?.some(key => !Object.hasOwn(value, key))) return false;
+    if (!field.properties && !field.additionalProperties) return true;
+    return Object.entries(value).every(([key, v]) => {
+      const spec = Object.hasOwn(field.properties ?? {}, key) ? field.properties[key] : field.additionalProperties;
+      return spec && conforms(v, spec);
+    });
+  }
+  return typeof value === field.type && (!field.enum || field.enum.includes(value));
+}
 
 function validate(name, args) {
   const spec = tools.find(tool => tool.name === name)?.inputSchema;
@@ -47,9 +98,7 @@ function validate(name, args) {
   for (const [key, value] of Object.entries(args)) {
     if (!Object.hasOwn(spec.properties, key)) throw new IntakeError('Unexpected argument. Check tools/list.');
     const field = spec.properties[key];
-    const valid = field.type === 'array' ? Array.isArray(value) && value.length && value.every(v => typeof v === 'string')
-      : field.type === 'integer' ? Number.isSafeInteger(value) && value >= field.minimum && value <= (field.maximum ?? Infinity)
-      : typeof value === field.type && (!field.enum || field.enum.includes(value));
+    const valid = conforms(value, field);
     if (!valid) throw new IntakeError('Invalid ' + key + '. Check tools/list.');
   }
   if (args.url !== undefined && !syncURL(args.url)) throw new IntakeError('Supply an HTTP(S) URL without credentials.');
@@ -92,6 +141,7 @@ export function snapshotOf(args) {
 const summary = ({ meta: { url, title, byline, siteName }, words }) => ({ url, title, byline, siteName, words });
 const alive = item => item && !item.removed;
 const missing = () => new IntakeError('No saved article at this URL.');
+const blobID = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
 async function index(remote) {
   const { value, version } = await remote.read();
   const items = value?.items;
@@ -102,7 +152,8 @@ async function index(remote) {
   for (const [url, item] of Object.entries(items)) {
     const valid = item?.removed
       ? Number.isFinite(item.removed) && item.removed > 0
-      : Number.isFinite(item?.added) && typeof item.body === 'string' && /^[a-f0-9]{32}$/.test(item.body)
+      : Number.isFinite(item?.added) && (item.kind === 'book' ? blobID(item.manifest) :
+        (!item.kind || item.kind === 'article') && blobID(item.body))
         && item.marks && typeof item.marks === 'object' && !Array.isArray(item.marks);
     if (syncURL(url) !== url || !valid) {
       throw new IntakeError('Invalid library entry. No changes made.');
@@ -113,6 +164,7 @@ async function index(remote) {
 
 async function readArticle(remote, url, item) {
   if (!alive(item)) throw missing();
+  if (item.kind === 'book') throw new IntakeError('Use spine_get_book for a book.');
   const { value } = await remote.read(item.body);
   if (value?.meta?.url !== url || !Array.isArray(value.blocks) || !value.blocks.every(b => typeof b === 'string')) {
     throw new IntakeError('Invalid saved article.');
@@ -129,9 +181,15 @@ async function list(remote, { query = '', limit = 20, format = 'compact' }) {
   // Only the bodies contain titles. Stop fetching once the page is full.
   while (i < rows.length && items.length < limit) {
     const batch = rows.slice(i, i + Math.min(6, limit - items.length));
-    const summaries = await Promise.all(batch.map(async ([url, item]) => ({
-      ...summary(await readArticle(remote, url, item)), added: item.added, preview: item.preview,
-    })));
+    const summaries = await Promise.all(batch.map(async ([url, item]) => {
+      const progress = item.position?.bookRatio ?? item.position?.ratio ?? 0;
+      if (item.kind === 'book') {
+        const { meta, chapters } = await readManifest(remote, url, item);
+        return { ...summary({ meta, words: meta.words }), kind: 'book', added: item.added, progress,
+          chapterCount: chapters.length, hasBookMap: !!item.bookMap?.blob, bookMode: item.bookMode?.value ?? meta.bookMode };
+      }
+      return { ...summary(await readArticle(remote, url, item)), kind: 'article', progress, added: item.added, preview: item.preview };
+    }));
     for (const article of summaries) {
       const { title, byline, url, siteName } = article;
       if ([title, byline, url, siteName].some(s => String(s ?? '').toLowerCase().includes(needle))) items.push(article);
@@ -141,7 +199,9 @@ async function list(remote, { query = '', limit = 20, format = 'compact' }) {
   const page = { total: rows.length, count: items.length, truncated: i < rows.length, items };
   if (format === 'json') return page;
   return ['Spine (total=' + page.total + ', count=' + page.count + ', truncated=' + page.truncated + ')',
-    ...items.map(a => [a.title, a.byline, a.siteName, a.words + ' words', a.url].filter(Boolean).map(squash).join(' | '))].join('\n');
+    ...items.map(a => [a.title, a.byline, a.siteName, a.words + ' words',
+      a.kind === 'book' && a.chapterCount + ' chapters',
+      a.kind === 'book' && (a.hasBookMap ? 'Book Map' : 'No Book Map'), a.url].filter(Boolean).map(squash).join(' | '))].join('\n');
 }
 
 async function get(remote, { url, offset = 0, max_chars = 12000 }) {
@@ -157,56 +217,183 @@ async function get(remote, { url, offset = 0, max_chars = 12000 }) {
   };
 }
 
+async function readManifest(remote, url, item) {
+  if (!alive(item) || item.kind !== 'book') throw new IntakeError('No saved book at this URL.');
+  const { value } = await remote.read(item.manifest);
+  if (value?.v !== 1 || value.kind !== 'book' || value.meta?.url !== url || !value.chapters?.length ||
+      !Array.isArray(value.chapters) || !value.chapters.every((c, i) => c?.index === i && typeof c.id === 'string' && blobID(c.body))) {
+    throw new IntakeError('Invalid saved book manifest.');
+  }
+  return value;
+}
+
+async function readChapter(remote, url, row) {
+  const { value } = await remote.read(row.body);
+  if (value?.bookUrl !== url || value.chapterId !== row.id || !Array.isArray(value.blocks) ||
+      !value.blocks.every(b => typeof b === 'string')) throw new IntakeError('Invalid saved chapter.');
+  return value;
+}
+
+async function getBook(remote, { url, chapter, include_map, offset = 0, max_chars = 12000 }) {
+  const item = (await index(remote)).value.items[url];
+  const { meta, chapters } = await readManifest(remote, url, item);
+  const map = item.bookMap?.blob ? (await remote.read(item.bookMap.blob)).value : null;
+  const result = {
+    meta, chapters, added: item.added, bookMode: item.bookMode?.value ?? meta.bookMode,
+    position: item.position, progress: item.position?.bookRatio ?? 0, chapterProgress: item.chapterProgress ?? {},
+    marks: item.marks, hasBookMap: !!map, bookMap: include_map ? map : map?.synthesis ?? null,
+  };
+  if (chapter != null) {
+    const row = chapters.find(c => c.id === chapter) ?? chapters[Number(chapter) - 1];
+    if (!row) throw new IntakeError('Unknown chapter. Use a chapter ID or number from the TOC.');
+    const body = await readChapter(remote, url, row);
+    const text = redact(readableText(body.blocks));
+    const end = offset + max_chars;
+    Object.assign(result, { chapter: row, footnotes: body.footnotes, text: text.slice(offset, end),
+      offset, total_chars: text.length, next_offset: end < text.length ? end : null });
+  }
+  return result;
+}
+
+async function batches(values, fn) {
+  const results = [];
+  for (let i = 0; i < values.length; i += 6) {
+    const settled = await Promise.allSettled(values.slice(i, i + 6).map(fn));
+    const error = settled.find(r => r.status === 'rejected');
+    if (error) throw error.reason;
+    results.push(...settled.map(r => r.value));
+  }
+  return results;
+}
+
+function references(item) {
+  return [item.body, item.manifest, item.notes?.blob, item.bookMap?.blob,
+    ...Object.values(item.chapterNotes ?? {}).map(n => n?.blob)].filter(blobID);
+}
+async function discard(remote, names) {
+  await batches([...new Set(names)], name => remote.remove(name).catch(() => {}));
+}
+async function retire(remote, current, items, oldManifest) {
+  if (!current) return;
+  const unused = new Set(references(current));
+  for (const row of oldManifest?.chapters ?? []) unused.add(row.body);
+  for (const item of Object.values(items)) {
+    for (const name of references(item)) unused.delete(name);
+    if (oldManifest && item.manifest === current.manifest) for (const c of oldManifest.chapters) unused.delete(c.body);
+  }
+  await discard(remote, unused);
+}
+
+function validateMap(map) {
+  if (map?.v !== 1 || !object(map.synthesis) || !object(map.chapters) || !Object.values(map.chapters).every(object)) {
+    throw new IntakeError('Supply a v1 book map with synthesis and chapter digests.');
+  }
+}
+
+async function upload(remote, snapshot, map, uploaded) {
+  async function put(data) {
+    const id = randomUUID().replaceAll('-', '');
+    await remote.write(id, data);
+    uploaded.push(id);
+    return id;
+  }
+  if (!snapshot.manifest) return { body: await put(snapshot), preview: false };
+  const rows = await batches(snapshot.chapters, async chapter => {
+    return { ...snapshot.manifest.chapters[chapter.index], body: await put(chapterBody(chapter)) };
+  });
+  const manifest = await put({ ...snapshot.manifest, chapters: rows });
+  const bookMap = map ? { blob: await put(map), v: 1, at: Date.now() } : null;
+  return { kind: 'book', manifest, ...(bookMap && { bookMap }) };
+}
+
 async function mutate(remote, url, snapshot, args) {
-  let body;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const { value, version } = await index(remote);
-    const previous = value.items[url];
-    const current = alive(previous) ? previous : null;
-    const now = Date.now();
-    if (!snapshot) {
-      if (!current) throw missing();
-      value.items[url] = { removed: Math.max(now, current.added + 1) };
-    } else {
-      if (current && !args.overwrite) {
-        // Lost a simultaneous create. Only discard our own unpublished
-        // upload after a definite 409, never after an ambiguous timeout.
-        if (body && body !== current.body) await remote.remove(body).catch(() => {});
-        throw new IntakeError('Already saved. Pass overwrite: true to replace this article.');
+  const uploaded = [];
+  let refs, uncertain = false;
+  const book = snapshot?.manifest;
+  try {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const { value, version } = await index(remote);
+      const previous = value.items[url];
+      const current = alive(previous) ? previous : null;
+      const now = Date.now();
+      if (!snapshot && !current) throw missing();
+      if (snapshot && current && !args.overwrite) throw new IntakeError('Already saved. Pass overwrite: true to replace this item.');
+      if (snapshot && current && !!book !== (current.kind === 'book')) throw new IntakeError('A different kind of item uses this URL.');
+      const old = current?.kind === 'book' ? await readManifest(remote, url, current) : null;
+      if (!snapshot) {
+        value.items[url] = { removed: Math.max(now, current.added + 1) };
+      } else {
+        refs ??= await upload(remote, snapshot, args.bookMap, uploaded);
+        const reset = current && args.resetReadingState;
+        const zero = { ratio: 0, at: Math.max(now, (current?.position?.at ?? 0) + 1) };
+        if (book) Object.assign(zero, { chapter: book.chapters[0].id, chapterIndex: 0, bookRatio: 0, n: 0, letter: 0 });
+        const item = {
+          added: current?.added ?? Math.max(now, (previous?.removed ?? 0) + 1), ...refs,
+          marks: reset ? {} : current?.marks ?? {}, position: reset ? zero : current?.position ?? null,
+        };
+        if (book) {
+          item.chapterProgress = reset ? {} : current?.chapterProgress ?? {};
+          item.chapterNotes = {};
+          item.bookMode = { value: book.meta.bookMode, at: Math.max(now, (current?.bookMode?.at ?? 0) + 1) };
+          if (item.bookMap) item.bookMap.at = Math.max(now, (current?.bookMap?.at ?? 0) + 1);
+        }
+        value.items[url] = item;
       }
-      if (!body) {
-        body = randomUUID().replaceAll('-', '');
-        await remote.write(body, snapshot);
+      try {
+        // After an ambiguous timeout, any newly written blob might be live.
+        uncertain = true;
+        await remote.write('index', value, version);
+      } catch (error) {
+        if (error.status !== 409) throw error;
+        uncertain = false;
+        continue;
       }
-      // Null means no known position. A dated zero defeats stale positions
-      // even on older clients that never learned about explicit resets.
-      const reset = current && args.resetReadingState;
-      value.items[url] = {
-        added: current?.added ?? Math.max(now, (previous?.removed ?? 0) + 1),
-        body, preview: false, marks: reset ? {} : current?.marks ?? {},
-        position: reset ? { ratio: 0, at: Math.max(now, (current.position?.at ?? 0) + 1) } : current?.position ?? null,
+      await retire(remote, current, value.items, old);
+      const syncedAt = new Date().toISOString();
+      if (!snapshot) return { status: 'removed', url, syncedAt };
+      const status = current ? 'updated' : 'created';
+      if (book) return { status, syncedAt, kind: 'book', url, title: book.meta.title, words: book.meta.words,
+        chapterCount: book.chapters.length, hasBookMap: !!refs.bookMap };
+      const html = snapshot.blocks.join('');
+      return {
+        ...summary(snapshot), blockCount: snapshot.blocks.length,
+        headingCount: html.match(/<h[1-6]\b/g)?.length ?? 0, imageCount: html.match(/<img\b/g)?.length ?? 0,
+        status, syncedAt,
       };
     }
-    try {
-      await remote.write('index', value, version);
-    } catch (error) {
+    throw new IntakeError('Library changed during four attempts. Try again.');
+  } catch (error) {
+    if (!uncertain) await discard(remote, uploaded);
+    throw error;
+  }
+}
+
+// A refresh replaces only the map. Abort if another device replaced the text
+// during analysis. Progress and annotations may safely change under us.
+export async function refreshBookMap(remote, source, analyze) {
+  const url = syncURL(source);
+  const item = (await index(remote)).value.items[url];
+  const manifest = await readManifest(remote, url, item);
+  const chapters = await batches(manifest.chapters, row => readChapter(remote, url, row));
+  const map = await analyze({ manifest, chapters });
+  validateMap(map);
+  const blob = randomUUID().replaceAll('-', '');
+  await remote.write(blob, map);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { value, version } = await index(remote);
+    const current = value.items[url];
+    if (current?.manifest !== item.manifest || current.bookMap?.blob !== item.bookMap?.blob) break;
+    current.bookMap = { blob, v: 1, at: Math.max(Date.now(), (item.bookMap?.at ?? 0) + 1) };
+    try { await remote.write('index', value, version); }
+    catch (error) {
       if (error.status === 409) continue;
       throw error;
     }
-    if (current && !Object.values(value.items).some(item => item.body === current.body)) {
-      await remote.remove(current.body).catch(() => {});
-    }
-    const syncedAt = new Date().toISOString();
-    if (!snapshot) return { status: 'removed', url, syncedAt };
-    const html = snapshot.blocks.join('');
-    return {
-      ...summary(snapshot), blockCount: snapshot.blocks.length,
-      headingCount: html.match(/<h[1-6]\b/g)?.length ?? 0, imageCount: html.match(/<img\b/g)?.length ?? 0,
-      status: current ? 'updated' : 'created', syncedAt,
-    };
+    await retire(remote, { bookMap: item.bookMap }, value.items);
+    return { status: 'updated', url, hasBookMap: true };
   }
-  if (body) await remote.remove(body).catch(() => {});
-  throw new IntakeError('Library changed during four attempts. Try again.');
+  await discard(remote, [blob]);
+  throw new IntakeError('The book or library changed. Try mapping again.');
 }
 
 export async function callTool(remote, name, args = {}) {
@@ -216,7 +403,16 @@ export async function callTool(remote, name, args = {}) {
   }
   validate(name, args);
   if (name === 'spine_list') return list(remote, args);
+  if (name === 'spine_import_file' && remote.importFile) return remote.importFile(args);
+  if (name === 'spine_add_book') {
+    if (args.resetReadingState && !args.overwrite) throw new IntakeError('Reset requires overwrite: true.');
+    if (/spine1\.[\w-]{43}\.[\w-]{43}/i.test(JSON.stringify(args))) throw new IntakeError('Remove pairing credentials before saving.');
+    if (args.bookMap) validateMap(args.bookMap);
+    const book = buildBook(args, args.chapters, { split: false });
+    return mutate(remote, book.manifest.meta.url, book, args);
+  }
   const url = syncURL(args.url);
+  if (name === 'spine_get_book') return getBook(remote, { ...args, url });
   if (name === 'spine_get') return get(remote, { ...args, url });
   if (name === 'spine_remove') return mutate(remote, url, null, args);
   throw new IntakeError('Unknown tool.');
