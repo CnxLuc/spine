@@ -24,6 +24,7 @@ final class Library {
     /// Articles shared again while Spine was looking for their article: it
     /// looks once more, on the page that came, when that look ends.
     private var again: Set<String> = []
+    @ObservationIgnored private var importingInboxBooks: Set<UUID> = []
 
     private let folder: URL
     private var saveTask: Task<Void, Never>?
@@ -125,12 +126,86 @@ final class Library {
         return record
     }
 
-    /// Picks up what the share extension saved.
+    /// Picks up what the share extension saved (web articles and book files).
     func importInbox() {
         for item in Inbox.waiting() {
             add(url: item.url, title: item.title, page: Inbox.page(for: item))
             Inbox.remove(item)
         }
+        for book in Inbox.waitingBooks() where !importingInboxBooks.contains(book.id) {
+            importingInboxBooks.insert(book.id)
+            let fileURL = Inbox.bookFileURL(for: book)
+            Task {
+                defer {
+                    importingInboxBooks.remove(book.id)
+                    Inbox.removeBook(book)
+                }
+                do {
+                    _ = try await importBook(from: fileURL)
+                } catch {
+                    log.error("Importing shared book \(book.filename, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+        }
+    }
+
+    /// Converts a local EPUB, PDF, or Markdown file into a Spine book, saves it
+    /// (scheduling encrypted sync), and kicks off the Deep Book Map when ChatGPT is ready.
+    @discardableResult
+    func importBook(from fileURL: URL, autoMap: Bool = true) async throws -> ArticleRecord {
+        let imported = try await Task.detached(priority: .userInitiated) {
+            try BookImporter.importFile(at: fileURL)
+        }.value
+        let manifest = BookManifest(
+            meta: BookMeta(
+                url: imported.url.absoluteString,
+                title: imported.title,
+                subtitle: imported.subtitle,
+                byline: imported.byline,
+                siteName: "Book",
+                publisher: imported.publisher,
+                published: imported.published,
+                lang: imported.lang,
+                dir: imported.dir,
+                sourceFormat: imported.sourceFormat,
+                bookMode: BookMode(rawValue: imported.bookMode) ?? .nonfiction,
+                cover: imported.coverDataURL,
+                description: imported.description,
+                words: imported.words,
+                chapterCount: imported.chapters.count
+            ),
+            chapters: imported.chapters.map { ch in
+                BookChapterEntry(
+                    id: ch.id,
+                    index: ch.index,
+                    title: ch.title,
+                    part: ch.part,
+                    matter: ChapterMatter(rawValue: ch.matter) ?? .body,
+                    words: ch.words,
+                    body: nil,
+                    fingerprint: ch.fingerprint
+                )
+            }
+        )
+        let chapters = imported.chapters.map { ch in
+            BookChapterContent(
+                bookUrl: imported.url.absoluteString,
+                chapterId: ch.id,
+                index: ch.index,
+                title: ch.title,
+                part: ch.part,
+                matter: ChapterMatter(rawValue: ch.matter) ?? .body,
+                words: ch.words,
+                blocks: ch.blocks,
+                footnotes: ch.footnotes.mapValues { BookFootnote(label: $0.label, text: $0.text) }
+            )
+        }
+        let record = try saveBook(manifest: manifest, chapters: chapters)
+        if autoMap, ChatGPTAccount.shared.signedIn, !ChatGPTAccount.shared.planRefused,
+           AppGroup.defaults.bool(forKey: "consent"), bookMap(record.id) == nil {
+            BookMapRunner.shared.start(bookID: record.id)
+        }
+        return record
     }
 
     /// Fetches the page (unless Safari sent it), finds the article in it, and
