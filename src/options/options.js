@@ -1,12 +1,13 @@
 // Spine's settings page. The key, model and API address live in local storage,
 // which only this extension can read; reading preferences sync with the browser.
-import { DEFAULTS, giveConsent, hasConsent, withdrawConsent } from '../content/settings.js';
+import { DEFAULTS, giveConsent, hasConsent, loadSettings, withdrawConsent } from '../content/settings.js';
 import { DEFAULT_MODEL, MODELS } from '../shared/prompts.js';
 import { money } from '../shared/pricing.js';
 import { CHATGPT_LOGO } from '../shared/brands.js';
 import { WINDOWS_COMMAND } from '../shared/commands.js';
 import { encodeHandoff } from '../shared/handoff.js';
 import { syncControls, showSyncTime } from '../shared/sync-controls.js';
+import { computeBookRatio } from '../../share/lib/book-schema.js';
 import { Reader } from '../content/reader.js';
 import { cleanBlock } from '../content/clean.js';
 import { loadFonts } from '../content/fonts.js';
@@ -337,43 +338,179 @@ $('shortcuts').addEventListener('click', event => {
 
 if (location.hash === '#claude') key.focus();
 
-// Synced articles can be opened here from their saved copy, even offline.
+// Keep the saved copy usable offline. Books share one highlight list, while
+// each chapter has its own sentence notes, lens and reading progress.
+class ShelfReader extends Reader {
+  async openBook(url, requested) {
+    if (this.opening) return;
+    this.opening = true;
+    try {
+      if (this.layer.isOpen) await this.savePositionNow();
+      const local = chrome.storage.local;
+      const data = await local.get(['bookManifest:', 'bookProgress:', 'pos:', 'bookMode:'].map(prefix => prefix + url));
+      const manifest = data['bookManifest:' + url];
+      const position = data['pos:' + url];
+      const ch = manifest?.chapters.find(c => c.id === (requested ?? position?.chapter)) ?? manifest?.chapters[0];
+      if (!ch) throw new Error('This book hasn’t downloaded yet.');
+      const key = 'bookChapter:' + url + ':' + ch.id;
+      const notesKey = 'bookChapterNotes:' + url + ':' + ch.id;
+      const saved = await local.get([key, notesKey]);
+      const chapter = saved[key];
+      if (!chapter) throw new Error('This chapter hasn’t downloaded yet.');
+      const mode = data['bookMode:' + url]?.value ?? manifest.meta.bookMode;
+      this.settings = await loadSettings();
+      this.settings.lens = data['bookProgress:' + url]?.[ch.id]?.lens ?? (mode === 'fiction' ? 'read' : this.settings.lens);
+      // Opening an offline copy should never trigger a paid reread.
+      this.settings.autoRead = false;
+      const meta = { ...manifest.meta, url, title: ch.title, siteName: manifest.meta.title, favicon: 'data:,', isBook: true, chapterId: ch.id };
+      await this.openFound({ meta, words: ch.words, blocks: chapter.blocks.flatMap(cleanBlock),
+        book: { url, manifest, ch, chapter } });
+      const cached = saved[notesKey];
+      if (cached?.v === 1 && cached.notes && cached.fingerprint === this.article.fingerprint) {
+        this.applyNotes(cached.notes, { settled: true });
+        if (cached.lists) this.applyLists(cached.lists);
+        if (cached.bridges) this.applyBridges(cached.bridges);
+        this.setAI('ready', { cached: true, model: cached.model, at: cached.createdAt });
+      }
+      if (position?.chapter !== ch.id) await this.savePositionNow(true);
+    } catch (error) {
+      if (this.layer.isOpen) this.toast(error.message);
+      else alert(error.message);
+    } finally { this.opening = false; }
+  }
+
+  mount(extracted) {
+    this.root.querySelector('.bar-left .chapter-map')?.remove();
+    this.book = extracted.book;
+    this.root.classList.toggle('reading-book', Boolean(this.book));
+    if (!this.book) return super.mount(extracted);
+    const { url, manifest, ch, chapter } = this.book;
+    super.mount(extracted, url);
+    const choose = document.createElement('select');
+    choose.setAttribute('aria-label', 'Choose chapter');
+    choose.className = 'chapter-map';
+    choose.style.cssText = 'max-width:min(28vw,16em);background:var(--surface);border:none';
+    for (const c of manifest.chapters) choose.append(new Option((c.index + 1) + '. ' + c.title, c.id));
+    choose.value = ch.id;
+    choose.onchange = () => this.openBook(url, choose.value);
+    this.root.querySelector('.bar-left').prepend(choose);
+    const nav = document.createElement('nav');
+    nav.className = 'chapter-nav';
+    for (const [step, label] of [[1, 'Next'], [-1, 'Previous']]) {
+      const target = manifest.chapters[ch.index + step];
+      if (!target) continue;
+      const link = document.createElement('button');
+      link.textContent = label + ' · ' + target.title;
+      link.onclick = () => this.openBook(url, target.id);
+      nav.append(link);
+    }
+    this.article.root.querySelector('.doc-foot').replaceChildren(nav);
+    this.article.root.addEventListener('click', event => {
+      const link = event.target.closest('a[data-jump]');
+      if (!link || this.layer.find(link.dataset.jump)) return;
+      const note = chapter.footnotes?.[link.dataset.jump];
+      if (!note?.text) return;
+      event.preventDefault();
+      event.stopPropagation();
+      alert(note.label + ' · ' + note.text);
+    });
+  }
+
+  async restorePosition() {
+    const book = this.book;
+    if (book) {
+      const key = 'pos:' + book.url;
+      const place = (await chrome.storage.local.get(key))[key];
+      if (this.book !== book || place?.chapter !== book.ch.id) return;
+    }
+    await super.restorePosition();
+  }
+
+  setLens(lens, options = {}) {
+    if (!this.book || options.remember === false) return super.setLens(lens, options);
+    super.setLens(lens, { ...options, remember: false });
+    this.settings.lens = lens;
+    void this.savePositionNow(true);
+  }
+
+  async savePositionNow(force = false) {
+    if (!this.book) return super.savePositionNow();
+    if (!this.layer.isOpen || !this.article) return;
+    const { url, manifest, ch } = this.book;
+    const { scrollTop, scrollHeight, clientHeight } = this.scroller;
+    if (!force && Math.abs(scrollTop - this.lastTop) < 1) return;
+    this.moved = true;
+    this.lastTop = scrollTop;
+    const ratio = Math.max(0, Math.min(1, scrollTop / Math.max(1, scrollHeight - clientHeight)));
+    const bookRatio = computeBookRatio(manifest.chapters, ch.index, ratio);
+    const at = Date.now(), lens = this.settings.lens;
+    const position = { chapter: ch.id, chapterIndex: ch.index, n: this.topSentence(), letter: 0, ratio, bookRatio, at };
+    const progress = 'bookProgress:' + url;
+    try {
+      const data = await chrome.storage.local.get([progress, 'book:' + url]);
+      if (!data['book:' + url]) return;
+      await chrome.storage.local.set({
+        ['pos:' + url]: position,
+        [progress]: { ...data[progress], [ch.id]: { ratio, finished: ratio > 0.985, at, lens } },
+      });
+      await chrome.runtime.sendMessage({ type: 'spine:sync-edit' });
+    } catch { this.toast('Couldn’t save your place on this device.'); }
+  }
+}
+
 let savedReader;
 async function libraryAction(action, code, url) {
   const result = await chrome.runtime.sendMessage({ type: 'spine:library', action, code, url });
   if (result.error) throw new Error(result.error);
 }
+
+let libraryRevision = 0;
 async function drawLibrary() {
   if (inPane) return;
+  const revision = ++libraryRevision;
   const local = chrome.storage.local;
   const keys = local.getKeys ? await local.getKeys() : Object.keys(await local.get(null));
-  const shelf = Object.values(await local.get(keys.filter(k => k.startsWith('shelf:'))));
+  const shelf = Object.values(await local.get(keys.filter(k => k.startsWith('shelf:') || k.startsWith('book:'))));
+  const positions = await local.get(shelf.filter(a => a.kind === 'book').map(a => 'pos:' + a.url));
+  if (revision !== libraryRevision) return;
   const list = $('synced-articles');
   list.replaceChildren();
   for (const article of shelf.sort((a, b) => b.addedAt - a.addedAt)) {
+    const book = article.kind === 'book';
     const row = document.createElement('div');
     const open = document.createElement('button');
     const remove = document.createElement('button');
     open.textContent = article.title || article.url;
+    if (book) {
+      const place = positions['pos:' + article.url];
+      const percent = Math.round(Math.max(0, Math.min(1, place?.bookRatio ?? 0)) * 100);
+      const badge = document.createElement('small');
+      badge.style.cssText = 'display:block;color:var(--ink-2);font-weight:400;margin-top:3px';
+      badge.textContent = `Book · ${article.chapterCount} ${article.chapterCount === 1 ? 'chapter' : 'chapters'} · ${percent}% read`;
+      open.append(badge);
+    }
     open.onclick = async () => {
-      const key = 'piece:' + article.url;
-      const saved = (await local.get(key))[key];
-      if (!saved) return;
       await loadFonts(file => chrome.runtime.getURL(file));
-      savedReader ??= new Reader({
+      savedReader ??= new ShelfReader({
         onClose: () => void drawLibrary(),
         onSettings() {
           savedReader.close();
           window.scrollTo(0, 0);
         },
       });
+      if (book) return savedReader.openBook(article.url);
+      const key = 'piece:' + article.url;
+      const saved = (await local.get(key))[key];
+      if (!saved) return;
+      savedReader.settings = await loadSettings();
       await savedReader.openFound({ meta: saved.meta, blocks: saved.blocks.flatMap(cleanBlock), words: saved.words });
     };
     remove.textContent = 'Remove';
-    remove.onclick = () => {
-      if (confirm('Remove this article and its highlights from your library on all paired devices?')) {
-        void libraryAction('remove', null, article.url);
-      }
+    remove.onclick = async () => {
+      if (!confirm(`Remove this ${book ? 'book' : 'article'} and its highlights from your library on all paired devices?`)) return;
+      remove.disabled = true;
+      try { await libraryAction('remove', null, article.url); }
+      catch (error) { remove.disabled = false; alert(error.message); }
     };
     row.append(open, remove);
     list.append(row);
@@ -392,6 +529,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
     const status = $('sync-controls').querySelector('.sync-time');
     if (status) showSyncTime(status, changes.syncStatus.newValue);
   }
-  if (Object.keys(changes).some(key => key.startsWith('shelf:'))) void drawLibrary();
+  if (Object.keys(changes).some(key => /^(shelf|book|bookManifest|pos):/.test(key))) void drawLibrary();
 });
 await Promise.all([drawSync(), drawLibrary()]);
