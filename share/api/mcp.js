@@ -1,5 +1,6 @@
 import { encryptedLibrary } from '../lib/encrypted-library.js';
 import { blobSyncStore, libraryFiles } from '../lib/sync.js';
+import { pageTools } from '../lib/intake.js';
 import { failure, rpc, serialize } from '../lib/mcp.js';
 
 const headers = {
@@ -26,7 +27,7 @@ export async function mcpRequest(request, { key, store }) {
   try {
     const text = await request.text();
     if (Buffer.byteLength(text) > limit) return response(failure(null, -32600, 'Too large.'), 413);
-    const result = await rpc(text, () => remote);
+    const result = pageTools(await rpc(text, () => remote), text);
     if (!result) return response(null, 202);
     return response(result, [-32700, -32600].includes(result.error?.code) ? 400 : 200);
   } catch {
