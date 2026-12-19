@@ -171,6 +171,7 @@ test('CLI and browser derive identical text titles, URLs and 6,000-word chapter 
     ['Wrong.txt', '\r\n  \r\n# Heading\r\nFirst paragraph.', 'Heading', [2]],
     ['Wrong.md', '# Heading\nStart.\n# Another chapter\nEnd.', 'Heading', [1, 1]],
     ['Long   draft.md', paragraphs.join('\n\n'), 'Long draft', [6000, 6000]],
+    ['Headed long.md', '# Headed long\n\n## Big Chapter\n\n' + paragraphs.join('\n\n'), 'Headed long', [6000, 6000]],
     ['Long.txt', paragraphs.join(' '), 'Long', [6000, 6000]],
     ['Short.md', paragraphs.slice(0, 61).join('\n\n'), 'Short', [6000, 100]],
   ]) {

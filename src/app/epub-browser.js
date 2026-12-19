@@ -334,7 +334,9 @@ async function assemble(meta, sources, subjects = '') {
       footnotes = {};
       words = bytes = 0;
     }
-    for (const block of paragraphs(source.blocks)) {
+    const parts = [...paragraphs(source.blocks)];
+    let remaining = parts.reduce((sum, block) => sum + wordCount(block.text), 0);
+    for (const block of parts) {
       const count = wordCount(block.text);
       const size = encode(block.html).length + 1;
       const notes = {};
@@ -342,11 +344,15 @@ async function assemble(meta, sources, subjects = '') {
         if (source.footnotes?.[key]) notes[key] = source.footnotes[key];
       }
       const cost = size + encode(notes).length;
-      if (bytes + cost > 1450000 || words + count > 10000) await flush();
+      const halfway = words + remaining > 10000 && words >= remaining;
+      const section = remaining >= 2000 && /^h[12]$/.test(block.tag);
+      const split = words >= 6000 && (words + count > 10000 || halfway || section);
+      if (blocks.length && (bytes + cost > 1350000 || split)) await flush();
       blocks.push(block.html);
       Object.assign(footnotes, notes);
       bytes += cost;
       words += count;
+      remaining -= count;
     }
     await flush();
   }

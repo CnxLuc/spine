@@ -132,8 +132,9 @@ function pruneBookState(item, active, binding) {
 
 async function mergeBook(url, row, current, item, local, blobs) {
   item.kind = 'book';
+  const competingManifest = Boolean(current && row.manifestDirty && row.base?.manifest !== current.manifest);
   item.manifest = await mergeManifest(url, row, current, local, blobs);
-  const resetAt = Math.max(current?.resetAt ?? 0, row.resetAt ?? 0, row.base?.resetAt ?? 0);
+  const resetAt = Math.max(current?.resetAt ?? 0, competingManifest ? 0 : (row.resetAt ?? 0), row.base?.resetAt ?? 0);
   if (resetAt) item.resetAt = resetAt;
   item.chapterProgress = { ...current?.chapterProgress };
   item.chapterNotes = { ...current?.chapterNotes };

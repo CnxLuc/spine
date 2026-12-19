@@ -975,13 +975,13 @@ class AppReader extends Reader {
 }
 
 let openingBook = false;
-async function openBook(book, requested, finished = false) {
+async function openBook(book, requested, finished = false, { skipSave = false } = {}) {
   if (openingBook) return;
   openingBook = true;
   try {
-    if (reader?.layer.isOpen) await reader.savePositionNow(true, finished);
+    if (reader?.layer.isOpen && !skipSave) await reader.savePositionNow(true, finished);
     const { id } = book;
-    const data = await local.get(['bookManifest:', 'bookProgress:', 'bookMap:', 'bookMode:', 'pos:'].map(key => key + id));
+    const data = await local.get(['bookManifest:', 'bookProgress:', 'bookMap:', 'bookMode:', 'pos:', 'libraryBase:'].map(key => key + id));
     const manifest = data['bookManifest:' + id];
     if (!manifest) throw new Error('This book is no longer available on this device.');
     const position = data['pos:' + id];
@@ -993,6 +993,8 @@ async function openBook(book, requested, finished = false) {
     const progress = data['bookProgress:' + id] ?? {};
     const map = data['bookMap:' + id];
     const mode = data['bookMode:' + id]?.value ?? map?.synthesis?.bookMode ?? manifest.meta.bookMode;
+    const base = data['libraryBase:' + id];
+    const edition = { manifest: base?.manifest ?? null, resetAt: base?.resetAt ?? 0, chapterFp: manifest.chapters[index].fingerprint ?? null };
     await Promise.race([fonts, wait(1200)]);
     reader ??= new AppReader({ onClose: render, onSettings: showSettings });
     reader.settings = await loadSettings();
@@ -1002,14 +1004,14 @@ async function openBook(book, requested, finished = false) {
     const meta = { ...manifest.meta, title: chapter.title, siteName: manifest.meta.title, isBook: true,
       chapterId: key, chapterFingerprint: manifest.chapters[index].fingerprint, favicon: 'data:,' };
     await reader.openFound({ meta, blocks: chapter.blocks.flatMap(cleanBlock), words: chapter.words,
-      book: { id, index, chapter, manifest, map, mode, position } });
+      book: { id, index, chapter, manifest, map, mode, position, edition } });
     if (cached?.notes && cached.v === 1 && cached.fingerprint === reader.article.fingerprint) {
       reader.applyNotes(cached.notes, { settled: true });
       if (cached.lists) reader.applyLists(cached.lists);
       if (cached.bridges) reader.applyBridges(cached.bridges);
       reader.setAI('ready', { cached: true, model: cached.model, at: cached.createdAt });
     }
-    if (position?.chapter !== key) await reader.savePositionNow(true);
+    if (!skipSave && position?.chapter !== key) await reader.savePositionNow(true);
     if (SPINE_TEST) globalThis.__spineTest = reader;
   } catch (error) {
     if (reader?.layer.isOpen) reader.toast(error.message);
@@ -1099,7 +1101,27 @@ const sync = browserSync(local, library, async () => {
   if (reader?.layer.isOpen && article) {
     const book = reader.book;
     if (book) {
-      const data = await local.get(['bookMap:' + book.id, 'bookMode:' + book.id, 'pos:' + book.id]);
+      const data = await local.get(['bookManifest:', 'bookMap:', 'bookMode:', 'pos:', 'libraryBase:'].map(key => key + book.id));
+      const latestManifest = data['bookManifest:' + book.id];
+      if (!latestManifest) {
+        reader.book = null;
+        reader.moved = false;
+        reader.close();
+        return;
+      }
+      const nextBase = data['libraryBase:' + book.id];
+      const nextReset = nextBase?.resetAt ?? 0;
+      const nextManifestBlob = nextBase?.manifest ?? null;
+      const nextChapterFp = latestManifest.chapters.find(ch => ch.id === book.chapter.chapterId)?.fingerprint ?? null;
+      const editionChanged = nextReset > (book.edition?.resetAt ?? 0)
+        || (nextManifestBlob && book.edition?.manifest && nextManifestBlob !== book.edition.manifest)
+        || nextChapterFp !== (book.edition?.chapterFp ?? null);
+      if (editionChanged) {
+        reader.moved = false;
+        await openBook({ id: book.id }, undefined, false, { skipSave: true });
+        return;
+      }
+      book.edition = { manifest: nextManifestBlob, resetAt: nextReset, chapterFp: nextChapterFp };
       book.map = data['bookMap:' + book.id];
       book.mode = data['bookMode:' + book.id]?.value ?? book.map?.synthesis?.bookMode ?? book.manifest.meta.bookMode;
       book.position = data['pos:' + book.id];

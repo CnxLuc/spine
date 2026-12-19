@@ -1166,8 +1166,9 @@ extension Library {
         let chapters: [String: BookChapterContent] = try downloaded.mapValues { chapter in
             try decoded(chapter.merging(["matter": "body", "footnotes": [String: Any]()]) { old, _ in old })
         }
-        let collision = unpairedBook && replacement != nil && bookManifest(id)?.matchesContents(of: manifest) != true
         let saved = json(id, "sync.json")
+        let localDirty = saved?["manifestDirty"] as? Bool == true
+        let collision = (unpairedBook || localDirty) && replacement != nil && bookManifest(id)?.matchesContents(of: manifest) != true
         let previousReset = saved?["resetAt"] as? Double ?? (saved?["item"] as? [String: Any])?["resetAt"] as? Double ?? 0
         let reset = max(collision ? 0 : previousReset, item["resetAt"] as? Double ?? 0)
         let resetting = collision || reset > previousReset

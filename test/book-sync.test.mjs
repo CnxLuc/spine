@@ -536,3 +536,32 @@ test('committed clocks stop repeat downloads and eviction restores all three ana
   assert.deepEqual(b.data[noteKey(one)], notes(5));
   assert.deepEqual(b.data['notes:' + article], notes(3));
 });
+
+test('a losing offline replacement does not leak its resetAt onto the winning remote edition', async t => {
+  const { device, remote } = await setup(t);
+  const phone = device();
+  const v1 = book();
+  await phone.client.captureBook(v1.manifest, v1.chapters);
+  // CLI replaces the book remotely with a new edition and a fresh Book Map.
+  await callTool(remote, 'spine_add_book', {
+    ...intakeBook, overwrite: true,
+    chapters: [{ title: 'Opening', markdown: 'CLI winning edition.' }],
+    bookMap: map(5000),
+  });
+  const cliBefore = (await remote.read()).value.items[url];
+  assert.ok(cliBefore.bookMap);
+  // Meanwhile the already-paired phone replaced its local copy offline with a later local resetAt.
+  const phoneEdit = book();
+  phoneEdit.manifest.chapters[0].fingerprint = 'fp-phone-edit';
+  phoneEdit.chapters[0].blocks = ['<p>Phone draft text.</p>'];
+  phone.data['bookManifest:' + url] = phoneEdit.manifest;
+  phone.data['bookChapter:' + url + ':' + one] = phoneEdit.chapters[0];
+  phone.data['bookChapter:' + url + ':' + two] = phoneEdit.chapters[1];
+  phone.data['bookManifestDirty:' + url] = true;
+  phone.data['bookResetAt:' + url] = cliBefore.bookMap.at + 60_000;
+  await phone.sync();
+  const after = (await remote.read()).value.items[url];
+  assert.equal(after.manifest, cliBefore.manifest);
+  assert.equal(after.bookMap?.blob, cliBefore.bookMap.blob);
+  assert.equal(after.resetAt, cliBefore.resetAt);
+});
