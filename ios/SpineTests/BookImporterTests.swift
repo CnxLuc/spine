@@ -1,4 +1,3 @@
-import CoreText
 import PDFKit
 import XCTest
 import zlib
@@ -156,44 +155,51 @@ final class BookImporterTests: XCTestCase {
         }
     }
 
-    private func report() throws -> Data {
-        let bytes = NSMutableData()
-        let consumer = try XCTUnwrap(CGDataConsumer(data: bytes))
-        var box = CGRect(x: 0, y: 0, width: 500, height: 800)
-        let context = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &box, nil))
-        func line(_ text: String, _ y: CGFloat, _ size: CGFloat) {
-            let font = CTFontCreateWithName("Helvetica" as CFString, size, nil)
-            let content = NSAttributedString(string: text, attributes: [.font: font])
-            context.textPosition = CGPoint(x: 35, y: y)
-            CTLineDraw(CTLineCreateWithAttributedString(content), context)
+    private func report(bookmarks: Bool = false) -> Data {
+        func pageStream(_ heading: String, _ page: Int) -> String {
+            """
+            BT /F1 10 Tf 35 765 Td (Running header) Tj ET
+            BT /F1 22 Tf 35 660 Td (\(heading)) Tj ET
+            BT /F1 12 Tf 35 615 Td (An exam-) Tj ET
+            BT /F1 12 Tf 35 599 Td (ple of a well-) Tj ET
+            BT /F1 12 Tf 35 583 Td (known fact in a paragraph with enough words to establish the body font.) Tj ET
+            BT /F1 10 Tf 35 55 Td (Internal draft) Tj ET
+            BT /F1 10 Tf 35 25 Td (Page \(page) of 2) Tj ET
+            """
         }
-        for page in 1...2 {
-            context.beginPDFPage(nil)
-            line("Running header", 765, 10)
-            line(page == 1 ? "Arrival" : "Departure", 660, 22)
-            line("An exam-", 615, 12)
-            line("ple of a well-", 599, 12)
-            line("known fact in a paragraph with enough words to establish the body font.", 583, 12)
-            line("Internal draft", 55, 10)
-            line("Page \(page) of 2", 25, 10)
-            context.endPDFPage()
+        let s1 = pageStream("Arrival", 1), s2 = pageStream("Departure", 2)
+        var objects = [
+            bookmarks ? "<< /Type /Catalog /Pages 2 0 R /Outlines 8 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Length \(s1.utf8.count) >>\nstream\n\(s1)\nendstream",
+            "<< /Length \(s2.utf8.count) >>\nstream\n\(s2)\nendstream"
+        ]
+        if bookmarks {
+            objects += [
+                "<< /Type /Outlines /First 9 0 R /Last 10 0 R /Count 2 >>",
+                "<< /Title (Bookmark 1) /Parent 8 0 R /Next 10 0 R /Dest [3 0 R /XYZ 0 660 null] >>",
+                "<< /Title (Bookmark 2) /Parent 8 0 R /Prev 9 0 R /A << /S /GoTo /D [4 0 R /XYZ 0 660 null] >> >>"
+            ]
         }
-        context.closePDF()
-        return bytes as Data
+        var out = "%PDF-1.4\n"
+        var offsets = [0]
+        for (index, body) in objects.enumerated() {
+            offsets.append(out.utf8.count)
+            out += "\(index + 1) 0 obj\n\(body)\nendobj\n"
+        }
+        let xref = out.utf8.count
+        out += "xref\n0 \(objects.count + 1)\n0000000000 65535 f \n"
+        for offset in offsets.dropFirst() { out += String(format: "%010d 00000 n \n", offset) }
+        out += "trailer\n<< /Size \(objects.count + 1) /Root 1 0 R >>\nstartxref\n\(xref)\n%%EOF\n"
+        return Data(out.utf8)
     }
 
     func testPDFWithAndWithoutBookmarks() throws {
-        let data = try report()
-        let pdf = try XCTUnwrap(PDFDocument(data: data))
-        let root = PDFOutline()
-        for index in 0..<2 {
-            let entry = PDFOutline()
-            entry.label = "Bookmark \(index + 1)"
-            entry.destination = PDFDestination(page: try XCTUnwrap(pdf.page(at: index)), at: CGPoint(x: 0, y: 660))
-            root.insertChild(entry, at: index)
-        }
-        pdf.outlineRoot = root
-        let annotated = try XCTUnwrap(pdf.dataRepresentation())
+        let data = report(bookmarks: false)
+        let annotated = report(bookmarks: true)
         for (bytes, expected) in [(data, ["Arrival", "Departure"]), (annotated, ["Bookmark 1", "Bookmark 2"])] {
             let book = try BookImporter.importFile(at: file(bytes, name: "Report.pdf"))
             XCTAssertEqual(book.chapters.map(\.title), expected)

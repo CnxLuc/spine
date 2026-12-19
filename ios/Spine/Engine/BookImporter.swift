@@ -904,11 +904,14 @@ private nonisolated extension BookImporter {
         var cuts: [Int: String] = [:]
         func visit(_ node: PDFOutline, depth: Int) {
             guard depth <= 32 else { return }
-            if let title = node.label?.squashed.nonempty, let page = node.destination?.page,
-               let indices = pages[document.index(for: page)], let start = indices.first {
-                if let match = indices.first(where: { lines[$0].text.lowercased() == title.lowercased() }) {
-                    cuts[match] = title
-                } else if cuts[start] == nil { cuts[start] = title }
+            let destination = node.destination ?? (node.action as? PDFActionGoTo)?.destination
+            if let title = node.label?.squashed.nonempty, let page = destination?.page {
+                let pageIndex = document.index(for: page)
+                if pageIndex != NSNotFound, let indices = pages[pageIndex], let start = indices.first {
+                    if let match = indices.first(where: { lines[$0].text.lowercased() == title.lowercased() }) {
+                        cuts[match] = title
+                    } else if cuts[start] == nil { cuts[start] = title }
+                }
             }
             for i in 0..<node.numberOfChildren {
                 if let child = node.child(at: i) { visit(child, depth: depth + 1) }

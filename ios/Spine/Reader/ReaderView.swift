@@ -128,7 +128,14 @@ struct ReaderView: View {
     }
 
     var body: some View {
-        @Bindable var controller = session.controller
+        withStateObservers(
+            withNavigationObservers(
+                withPresentations(readerCanvas)
+            )
+        )
+    }
+
+    private var readerCanvas: some View {
         GeometryReader { proxy in
             let geometry = DuoGeometry.from(
                 proxy: proxy,
@@ -200,124 +207,137 @@ struct ReaderView: View {
                 syncLayout(proxy: proxy, geometry: geometry, companionOpen: companionOpen)
             }
         }
-        .environment(\.palette, palette)
-        .toolbar { toolbar }
-        .toolbarRole(.editor)
-        .toolbar(controller.chromeHidden ? .hidden : .visible, for: .navigationBar)
-        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
-        .statusBarHidden(controller.chromeHidden)
-        .preferredColorScheme(palette.colorScheme)
-        .sheet(item: compactSheetBinding) { activeSheet in
-            compactSheetContent(activeSheet)
-                .environment(\.palette, palette)
-                .preferredColorScheme(palette.colorScheme)
-        }
-        .fullScreenCover(item: $controller.image) { item in
-            ImageViewer(item: item).environment(\.palette, palette)
-        }
-        .fullScreenCover(item: $controller.link) { url in
-            SafariView(url: url, tint: palette.accent).ignoresSafeArea()
-        }
-        .alert("Couldn’t sign in", isPresented: Binding(get: { signInError != nil }, set: { if !$0 { signInError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(signInError ?? "")
-        }
-        .onChange(of: openTaskID, initial: true) { open() }
-        .onAppear { open() }
-        .task(id: retrying) { await holdWhileTrying() }
-        .onChange(of: id) {
-            retrying = false
-            bookOpenFailed = false
-            if record?.isBook != true && panel != .contents && panel != .notes { panel = nil }
-            if case .footnote = panel { panel = nil }
-            if case .regroup = panel { panel = nil }
-        }
-        .onChange(of: isSidebarVisible) { _, visible in
-            // Opening the Library sidebar replaces the left pane cleanly instead of
-            // promoting an open companion pane into a surprise modal sheet.
-            if visible, panel != nil {
-                panel = nil
+    }
+
+    private func withPresentations<Content: View>(_ content: Content) -> some View {
+        @Bindable var controller = session.controller
+        return content
+            .environment(\.palette, palette)
+            .toolbar { toolbar }
+            .toolbarRole(.editor)
+            .toolbar(controller.chromeHidden ? .hidden : .visible, for: .navigationBar)
+            .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+            .statusBarHidden(controller.chromeHidden)
+            .preferredColorScheme(palette.colorScheme)
+            .sheet(item: compactSheetBinding) { activeSheet in
+                compactSheetContent(activeSheet)
+                    .environment(\.palette, palette)
+                    .preferredColorScheme(palette.colorScheme)
             }
-        }
-        .onChange(of: latestGeometry.isWideCanvas) {
-            // Dismiss Appearance cleanly when crossing compact ↔ wide so `.sheet` and `.popover`
-            // never collide in the same frame during a fold, unfold, or sidebar toggle.
-            if showingAppearance { showingAppearance = false }
-        }
-        .onChange(of: controller.editionRevision) {
-            session.close()
-            open()
-        }
-        .onChange(of: controller.footnote) { _, note in
-            guard let note else { return }
-            if !latestGeometry.isBookCanvas || isSidebarVisible { showingAppearance = false }
-            withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = .footnote(note) }
-            controller.footnote = nil
-        }
-        .onChange(of: controller.regroup) { _, choice in
-            guard let choice else { return }
-            if !latestGeometry.isBookCanvas || isSidebarVisible { showingAppearance = false }
-            withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = .regroup(choice) }
-            controller.regroup = nil
-        }
-        .onChange(of: controller.chapterBoundaryEvent?.token) {
-            guard let event = controller.chapterBoundaryEvent else { return }
-            if event.trigger == "link" { navigate(.chapter(event.direction)) }
-            else { navigate(.turn(event.direction == "next" ? 1 : -1, boundary: true)) }
-        }
-        .onChange(of: BookMapRunner.shared.state(for: id)) { _, state in
-            if state == .ready, controller.articleID == id { controller.updateBookContext() }
-        }
-        .onChange(of: record?.bookMode) {
-            if controller.articleID == id, record?.bookMode != controller.bookMode { controller.updateBookContext() }
-        }
-        .onChange(of: [consent, bookMapConsent, settings.autoRead, account.planRefused]) {
-            if controller.isBook {
-                controller.send("access", access)
-                startMapIfNeeded()
+            .fullScreenCover(item: $controller.image) { item in
+                ImageViewer(item: item).environment(\.palette, palette)
             }
-        }
-        .task(id: controller.currentChapterID) {
-            guard controller.isBook else { return }
-            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
-            if controller.articleID == id { controller.prepareNextChapter() }
-        }
-        .onChange(of: controller.requestedPanel) { _, requested in
-            guard let requested else { return }
-            controller.requestedPanel = nil
-            switch requested {
-            case "contents":
-                togglePanel(.contents)
-            case "notes":
-                togglePanel(.notes)
-            case "escape":
-                if showingAppearance {
-                    showingAppearance = false
-                } else if panel != nil {
-                    withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = nil }
+            .fullScreenCover(item: $controller.link) { url in
+                SafariView(url: url, tint: palette.accent).ignoresSafeArea()
+            }
+            .alert("Couldn’t sign in", isPresented: Binding(get: { signInError != nil }, set: { if !$0 { signInError = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(signInError ?? "")
+            }
+    }
+
+    private func withNavigationObservers<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: openTaskID, initial: true) { open() }
+            .onAppear { open() }
+            .task(id: retrying) { await holdWhileTrying() }
+            .onChange(of: id) {
+                retrying = false
+                bookOpenFailed = false
+                if record?.isBook != true && panel != .contents && panel != .notes { panel = nil }
+                if case .footnote = panel { panel = nil }
+                if case .regroup = panel { panel = nil }
+            }
+            .onChange(of: isSidebarVisible) { _, visible in
+                // Opening the Library sidebar replaces the left pane cleanly instead of
+                // promoting an open companion pane into a surprise modal sheet.
+                if visible, panel != nil {
+                    panel = nil
                 }
-            default:
-                break
             }
-        }
-        .onChange(of: settings.appearanceKey(scheme)) {
-            controller.send("appearance", settings.appearance(scheme))
-        }
-        .onChange(of: settings.ideasKey) {
-            controller.send("ideas", settings.ideas)
-        }
-        .onChange(of: account.signedIn) {
-            // ChatGPT signed Spine out: ask with the card, once, even if the
-            // reader said not now before.
-            if account.lapsed { onboardLater = false }
-            startMapIfNeeded()
-            controller.send("access", access)
-        }
-        .onChange(of: phase) {
-            if phase != .active { controller.send("save") }
-        }
+            .onChange(of: latestGeometry.isWideCanvas) {
+                // Dismiss Appearance cleanly when crossing compact ↔ wide so `.sheet` and `.popover`
+                // never collide in the same frame during a fold, unfold, or sidebar toggle.
+                if showingAppearance { showingAppearance = false }
+            }
+            .onChange(of: controller.editionRevision) {
+                session.close()
+                open()
+            }
+            .onChange(of: controller.footnote) { _, note in
+                guard let note else { return }
+                if !latestGeometry.isBookCanvas || isSidebarVisible { showingAppearance = false }
+                withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = .footnote(note) }
+                controller.footnote = nil
+            }
+            .onChange(of: controller.regroup) { _, choice in
+                guard let choice else { return }
+                if !latestGeometry.isBookCanvas || isSidebarVisible { showingAppearance = false }
+                withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = .regroup(choice) }
+                controller.regroup = nil
+            }
+            .onChange(of: controller.chapterBoundaryEvent?.token) {
+                guard let event = controller.chapterBoundaryEvent else { return }
+                if event.trigger == "link" { navigate(.chapter(event.direction)) }
+                else { navigate(.turn(event.direction == "next" ? 1 : -1, boundary: true)) }
+            }
+    }
+
+    private func withStateObservers<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: BookMapRunner.shared.state(for: id)) { _, state in
+                if state == .ready, controller.articleID == id { controller.updateBookContext() }
+            }
+            .onChange(of: record?.bookMode) {
+                if controller.articleID == id, record?.bookMode != controller.bookMode { controller.updateBookContext() }
+            }
+            .onChange(of: [consent, bookMapConsent, settings.autoRead, account.planRefused]) {
+                if controller.isBook {
+                    controller.send("access", access)
+                    startMapIfNeeded()
+                }
+            }
+            .task(id: controller.currentChapterID) {
+                guard controller.isBook else { return }
+                do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+                if controller.articleID == id { controller.prepareNextChapter() }
+            }
+            .onChange(of: controller.requestedPanel) { _, requested in
+                guard let requested else { return }
+                controller.requestedPanel = nil
+                switch requested {
+                case "contents":
+                    togglePanel(.contents)
+                case "notes":
+                    togglePanel(.notes)
+                case "escape":
+                    if showingAppearance {
+                        showingAppearance = false
+                    } else if panel != nil {
+                        withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = nil }
+                    }
+                default:
+                    break
+                }
+            }
+            .onChange(of: settings.appearanceKey(scheme)) {
+                controller.send("appearance", settings.appearance(scheme))
+            }
+            .onChange(of: settings.ideasKey) {
+                controller.send("ideas", settings.ideas)
+            }
+            .onChange(of: account.signedIn) {
+                // ChatGPT signed Spine out: ask with the card, once, even if the
+                // reader said not now before.
+                if account.lapsed { onboardLater = false }
+                startMapIfNeeded()
+                controller.send("access", access)
+            }
+            .onChange(of: phase) {
+                if phase != .active { controller.send("save") }
+            }
     }
 
     // MARK: Adaptive Bindings & Detents
