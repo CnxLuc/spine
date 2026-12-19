@@ -43,6 +43,19 @@ final class ShareViewController: UIViewController {
             title = (results["title"] as? String) ?? title
             page = results["html"] as? String
         }
+        if url == nil {
+            do {
+                for provider in providers {
+                    if let book = try await saveBook(from: provider) {
+                        await savedBook(book)
+                        return
+                    }
+                }
+            } catch {
+                model.state = .failed(error.localizedDescription)
+                return
+            }
+        }
         // From other apps: a link, or text with a link in it.
         if url == nil, let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) }),
            let item = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) {
@@ -54,6 +67,15 @@ final class ShareViewController: UIViewController {
             if title == nil { title = text }
         }
 
+        if let url, url.isFileURL {
+            do {
+                let book = try await Task.detached { try Inbox.putBook(fileURL: url) }.value
+                await savedBook(book)
+            } catch {
+                model.state = .failed(error.localizedDescription)
+            }
+            return
+        }
         guard let url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
             model.state = .failed("There’s no web link here for Spine to save.")
             return
@@ -67,6 +89,40 @@ final class ShareViewController: UIViewController {
         } catch {
             model.state = .failed("Spine couldn’t save this. Try again.")
         }
+    }
+
+    private func saveBook(from provider: NSItemProvider) async throws -> InboxBook? {
+        let name = provider.suggestedName
+        let types = [(UTType.epub.identifier, "epub"), (UTType.pdf.identifier, "pdf"), ("net.daringfireball.markdown", "md")]
+        if let (type, ext) = types.first(where: { provider.hasItemConformingToTypeIdentifier($0.0) }) {
+            // loadFileRepresentation deletes its copy when the callback returns.
+            do {
+                return try await withCheckedThrowingContinuation { continuation in
+                    provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
+                        guard let url else {
+                            continuation.resume(throwing: error ?? BookFileError.unreadable)
+                            return
+                        }
+                        continuation.resume(with: Result {
+                            try Inbox.copyBook(fileURL: url, title: name, providerExtension: ext)
+                        })
+                    }
+                }
+            } catch {
+                guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { throw error }
+            }
+        }
+        guard provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) else { return nil }
+        let item = try await provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier)
+        guard let file = (item as? URL) ?? (item as? Data).flatMap({ URL(dataRepresentation: $0, relativeTo: nil) }),
+              file.isFileURL else { return nil }
+        return try await Task.detached { try Inbox.putBook(fileURL: file, title: name) }.value
+    }
+
+    private func savedBook(_ book: InboxBook) async {
+        model.state = .saved(title: book.filename, site: "Book")
+        try? await Task.sleep(for: .seconds(1.6))
+        finish()
     }
 
     private func finish() {

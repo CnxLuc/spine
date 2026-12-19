@@ -1,0 +1,278 @@
+import CoreText
+import PDFKit
+import XCTest
+import zlib
+@testable import Spine
+
+final class BookImporterTests: XCTestCase {
+    private func file(_ data: Data, name: String) throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent(name)
+        try data.write(to: url)
+        return url
+    }
+
+    // Alternate stored and raw DEFLATE members. Defer sizes to the central
+    // directory, including ZIP64 extra fields in the EPUB 3 fixture.
+    private func zip(_ files: [(String, Data)], wide: Bool) throws -> Data {
+        func field(_ n: Int, _ width: Int = 4) -> Data {
+            Data((0..<width).map { UInt8(truncatingIfNeeded: n >> (8 * $0)) })
+        }
+        func short(_ n: Int) -> Data { field(n, 2) }
+        func long(_ n: Int) -> Data { field(n, 8) }
+        func size(_ n: Int) -> Data { field(wide ? 0xffff_ffff : n) }
+        var local = Data(), directory = Data()
+        let version = short(wide ? 45 : 20)
+        for (index, entry) in files.enumerated() {
+            let (path, data) = entry
+            let name = Data(path.utf8), offset = local.count
+            let crc = data.withUnsafeBytes { crc32(0, $0.bindMemory(to: Bytef.self).baseAddress, uInt($0.count)) }
+            let method = index % 2 == 0 ? 0 : 8
+            var packed = data
+            if method == 8 {
+                var count = compressBound(uLong(data.count))
+                var buffer = [UInt8](repeating: 0, count: Int(count))
+                let status = data.withUnsafeBytes {
+                    compress2(&buffer, &count, $0.bindMemory(to: Bytef.self).baseAddress, uLong($0.count), 6)
+                }
+                XCTAssertEqual(status, Z_OK)
+                packed = Data(buffer[2..<(Int(count) - 4)])
+            }
+            let header = version + short(8) + short(method) + field(0)
+            local += field(0x04034b50) + header + Data(count: 12)
+            local += short(name.count) + short(0) + name + packed
+            local += field(0x08074b50) + field(Int(crc))
+            local += field(packed.count, wide ? 8 : 4) + field(data.count, wide ? 8 : 4)
+            let extra = wide ? short(1) + short(24) + long(data.count) + long(packed.count) + long(offset) : Data()
+            directory += field(0x02014b50) + version + header + field(Int(crc))
+            directory += size(packed.count) + size(data.count) + short(name.count) + short(extra.count)
+            directory += Data(count: 10) + size(offset) + name + extra
+        }
+        let offset = local.count
+        local += directory
+        if wide {
+            let record = local.count
+            local += field(0x06064b50) + long(44) + version + version + long(0)
+            local += long(files.count) + long(files.count) + long(directory.count) + long(offset)
+            local += field(0x07064b50) + field(0) + long(record) + field(1)
+        }
+        let count = short(wide ? 0xffff : files.count)
+        local += field(0x06054b50) + field(0) + count + count
+        local += field(directory.count) + size(offset) + short(0)
+        return local
+    }
+
+    private func epub(nav: Bool) throws -> Data {
+        let cover = try XCTUnwrap(Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII="))
+        let contents = nav ? """
+            <nav xmlns:epub="http://www.idpf.org/2007/ops" epub:type="toc"><ol><li><a href="part.xhtml">Book One</a>
+            <ol><li><a href="text/ch.xhtml#one">Arrival</a></li></ol></li></ol></nav>
+            """ : """
+            <ncx><navMap><navPoint><navLabel><text>Book One</text></navLabel><content src="part.xhtml"/>
+            <navPoint><navLabel><text>Arrival</text></navLabel><content src="text/ch.xhtml#one"/></navPoint>
+            </navPoint></navMap></ncx>
+            """
+        let package = """
+            <package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata>
+            <dc:title>Lanterns</dc:title><dc:title>At Sea</dc:title><dc:creator>By Ada</dc:creator>
+            <dc:subject>Fiction</dc:subject><dc:publisher>House</dc:publisher><dc:date>2025</dc:date>
+            <dc:language>fr</dc:language><dc:description>&lt;b&gt;Story&lt;/b&gt;</dc:description>
+            \(nav ? "" : "<meta name=\"cover\" content=\"img\"/>")</metadata>
+            <manifest><item id="toc" href="toc" \(nav ? "properties=\"nav\"" : "media-type=\"application/x-dtbncx+xml\"")/>
+            <item id="img" href="art.png" media-type="image/png" \(nav ? "properties=\"cover-image\"" : "")/>
+            <item id="rights" href="copyright.xhtml"/><item id="part" href="part.xhtml"/>
+            <item id="ch" href="text/ch.xhtml"/><item id="n" href="Footnote_7.xhtml"/>
+            <item id="extra" href="other.xhtml"/><item id="end" href="end.xhtml"/></manifest>
+            <spine toc="toc" page-progression-direction="rtl"><itemref idref="rights"/><itemref idref="part"/>
+            <itemref idref="ch"/><itemref idref="n"/><itemref idref="end"/></spine></package>
+            """
+        let chapter = """
+            <html xmlns:epub="http://www.idpf.org/2007/ops"><body><h1 id="one">Arrival</h1>
+            <p onclick="evil()">A <i>light</i> <b>shone</b>.<sup><a href="../Footnote_7.xhtml#fn7">7</a></sup>
+            <a href="#local">2</a><a epub:type="noteref" href="../other.xhtml#x">3</a>
+            <a href="../Footnote_7.xhtml#fn7">7</a></p><aside id="local" epub:type="footnote">Local note.</aside>
+            <script>evil()</script><svg><text>evil()</text></svg><style>evil()</style><form>evil()</form>
+            <p><a href="javascript:evil()">Safe</a><a href="https://example.org/">Web</a></p>
+            <figure><img src="../art.png" onerror="evil()"/></figure><table><tr><td>Cell</td></tr></table></body></html>
+            """
+        return try zip([
+            ("META-INF/container.xml", Data("<container><rootfile full-path=\"OPS/book.opf\"/></container>".utf8)),
+            ("OPS/book.opf", Data(package.utf8)), ("OPS/toc", Data(contents.utf8)), ("OPS/art.png", cover),
+            ("OPS/copyright.xhtml", Data("<body>Rights</body>".utf8)), ("OPS/part.xhtml", Data("<body>Opening</body>".utf8)),
+            ("OPS/text/ch.xhtml", Data(chapter.utf8)),
+            ("OPS/Footnote_7.xhtml", Data("<body><p><a id=\"fn7\" href=\"text/ch.xhtml\">7</a>Remote note.</p></body>".utf8)),
+            ("OPS/other.xhtml", Data("<body><p id=\"x\">Extra note.</p></body>".utf8)),
+            ("OPS/end.xhtml", Data("<body><h1>Epilogue</h1><p>The end.</p></body>".utf8))
+        ], wide: nav)
+    }
+
+    func testEPUB2And3() throws {
+        for nav in [false, true] {
+            let book = try BookImporter.importFile(at: file(epub(nav: nav), name: "sample.epub"))
+            XCTAssertEqual(book.url.absoluteString, "https://read-with-spine.vercel.app/books/lanterns-64fdaa96270a51b6")
+            XCTAssertEqual(book.title, "Lanterns")
+            XCTAssertEqual(book.subtitle, "At Sea")
+            XCTAssertEqual(book.byline, "Ada")
+            XCTAssertEqual(book.publisher, "House")
+            XCTAssertEqual(book.published, "2025")
+            XCTAssertEqual(book.description, "Story")
+            XCTAssertEqual(book.lang, "fr")
+            XCTAssertEqual(book.dir, "rtl")
+            XCTAssertEqual(book.bookMode, "fiction")
+            XCTAssertEqual(book.chapters.map(\.title), ["Arrival", "Epilogue"])
+            XCTAssertEqual(book.chapters.map(\.matter), ["body", "back"])
+            XCTAssertNil(book.chapters.last?.part)
+            let first = try XCTUnwrap(book.chapters.first)
+            XCTAssertEqual(first.id, "ch-001")
+            XCTAssertEqual(first.part, "Book One")
+            XCTAssertEqual(first.footnotes.count, 3)
+            XCTAssertEqual(first.footnotes["fn-1"], ImportedFootnote(label: "7", text: "Remote note."))
+            XCTAssertEqual(first.footnotes["fn-2"]?.text, "Local note.")
+            XCTAssertEqual(first.footnotes["fn-3"]?.text, "Extra note.")
+            let html = first.blocks.joined()
+            XCTAssertTrue(html.contains(##"<sup class="fn"><a href="#fn-1" class="jump" data-jump="fn-1">7</a></sup>"##))
+            for unsafe in ["<sup><sup", "evil", "javascript", "onclick", "onerror", "note.", "<script", "<svg", "<form"] {
+                XCTAssertFalse(html.contains(unsafe), unsafe)
+            }
+            for tag in ["<em>", "<strong>", "<table>", "<figure>", "<img src=\"data:image/jpeg", "https://example.org/"] {
+                XCTAssertTrue(html.contains(tag), tag)
+            }
+            let cover = try XCTUnwrap(book.coverData)
+            XCTAssertLessThanOrEqual(cover.count, 100_000)
+            XCTAssertEqual(book.coverDataURL, "data:image/jpeg;base64," + cover.base64EncodedString())
+        }
+    }
+
+    func testMalformedArchiveAndTraversal() throws {
+        let bad = try zip([("../escaped", Data("invalid".utf8))], wide: false)
+        for data in [bad, Data(count: 10), Data(try epub(nav: true).dropLast())] {
+            let url = try file(data, name: "bad.epub")
+            XCTAssertThrowsError(try BookImporter.importFile(at: url)) { error in
+                XCTAssertEqual(error as? BookImportError, .archive)
+            }
+        }
+    }
+
+    private func report() throws -> Data {
+        let bytes = NSMutableData()
+        let consumer = try XCTUnwrap(CGDataConsumer(data: bytes))
+        var box = CGRect(x: 0, y: 0, width: 500, height: 800)
+        let context = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &box, nil))
+        func line(_ text: String, _ y: CGFloat, _ size: CGFloat) {
+            let font = CTFontCreateWithName("Helvetica" as CFString, size, nil)
+            let content = NSAttributedString(string: text, attributes: [.font: font])
+            context.textPosition = CGPoint(x: 35, y: y)
+            CTLineDraw(CTLineCreateWithAttributedString(content), context)
+        }
+        for page in 1...2 {
+            context.beginPDFPage(nil)
+            line("Running header", 765, 10)
+            line(page == 1 ? "Arrival" : "Departure", 660, 22)
+            line("An exam-", 615, 12)
+            line("ple of a well-", 599, 12)
+            line("known fact in a paragraph with enough words to establish the body font.", 583, 12)
+            line("Internal draft", 55, 10)
+            line("Page \(page) of 2", 25, 10)
+            context.endPDFPage()
+        }
+        context.closePDF()
+        return bytes as Data
+    }
+
+    func testPDFWithAndWithoutBookmarks() throws {
+        let data = try report()
+        let pdf = try XCTUnwrap(PDFDocument(data: data))
+        let root = PDFOutline()
+        for index in 0..<2 {
+            let entry = PDFOutline()
+            entry.label = "Bookmark \(index + 1)"
+            entry.destination = PDFDestination(page: try XCTUnwrap(pdf.page(at: index)), at: CGPoint(x: 0, y: 660))
+            root.insertChild(entry, at: index)
+        }
+        pdf.outlineRoot = root
+        let annotated = try XCTUnwrap(pdf.dataRepresentation())
+        for (bytes, expected) in [(data, ["Arrival", "Departure"]), (annotated, ["Bookmark 1", "Bookmark 2"])] {
+            let book = try BookImporter.importFile(at: file(bytes, name: "Report.pdf"))
+            XCTAssertEqual(book.chapters.map(\.title), expected)
+            XCTAssertNotNil(book.coverData)
+            for chapter in book.chapters {
+                let html = chapter.blocks.joined()
+                XCTAssertTrue(html.contains("<p>An example of a well-known fact"), html)
+                for margin in ["Running header", "Internal draft", "Page 1", "Page 2"] {
+                    XCTAssertFalse(html.contains(margin), html)
+                }
+            }
+        }
+    }
+
+    func testMarkdownAndText() throws {
+        let markdown = "# A Book\n## One\nAlpha\n~~~\n# Literal\n~~~\n## Two\n**Beta**"
+        let book = try BookImporter.importFile(at: file(Data(markdown.utf8), name: "sample.markdown"))
+        XCTAssertEqual(book.url.absoluteString, "https://read-with-spine.vercel.app/books/a-book-40439c3a6debe3e9")
+        XCTAssertEqual(book.chapters.map(\.title), ["One", "Two"])
+        XCTAssertEqual(book.chapters.first?.blocks.last, "<pre><code># Literal</code></pre>")
+        XCTAssertEqual(book.chapters.last?.blocks, ["<p><strong>Beta</strong></p>"])
+        XCTAssertEqual(book.chapters.last?.fingerprint, "fe6efdef185b5108")
+        let multi = "# One\nAlpha\n# Two\n[Bad](javascript:evil)"
+        let md = try BookImporter.importFile(at: file(Data(multi.utf8), name: "Book.md"))
+        XCTAssertEqual(md.chapters.map(\.title), ["One", "Two"])
+        XCTAssertFalse(try XCTUnwrap(md.chapters.last).blocks.joined().contains("javascript:"))
+        let text = try BookImporter.importFile(at: file(Data("# Text\n\n<b>Plain</b>".utf8), name: "Reader.txt"))
+        XCTAssertEqual(text.chapters.first?.blocks, ["<p># Text</p>", "<p>&lt;b&gt;Plain&lt;/b&gt;</p>"])
+    }
+
+    func testLargePlainParagraphPreservesWordsAcrossChapters() throws {
+        let text = String(repeating: "pages ", count: 20_000)
+        let book = try BookImporter.importFile(at: file(Data(text.utf8), name: "Long.txt"))
+        XCTAssertEqual(book.words, 20_000)
+        XCTAssertEqual(book.chapters.map(\.id), ["ch-001", "ch-002"])
+        XCTAssertEqual(book.chapters.map(\.words), [10_000, 10_000])
+    }
+
+    func testPDFRejectsEncryptedAndScannedDocuments() throws {
+        let pdf = try XCTUnwrap(PDFDocument(data: report()))
+        let url = try file(Data(), name: "Locked.pdf")
+        XCTAssertTrue(pdf.write(to: url, withOptions: [.ownerPasswordOption: "owner", .userPasswordOption: "reader"]))
+        XCTAssertThrowsError(try BookImporter.importFile(at: url)) { XCTAssertEqual($0 as? BookImportError, .locked) }
+        let blank = PDFDocument()
+        blank.insert(PDFPage(), at: 0)
+        let scanned = try file(XCTUnwrap(blank.dataRepresentation()), name: "Scan.pdf")
+        XCTAssertThrowsError(try BookImporter.importFile(at: scanned)) { XCTAssertEqual($0 as? BookImportError, .scanned) }
+    }
+
+    func testBookInbox() throws {
+        let data = Data("# A book\nText".utf8)
+        let path = try file(data, name: "Shared.md")
+        let item = try Inbox.putBook(fileURL: path)
+        defer { Inbox.removeBook(item) }
+        let copy = Inbox.bookFileURL(for: item)
+        XCTAssertEqual(copy.lastPathComponent, "Shared.md")
+        XCTAssertEqual(try Data(contentsOf: copy), data)
+        XCTAssertTrue(Inbox.waitingBooks().contains { $0.id == item.id })
+        XCTAssertFalse(Inbox.waiting().contains { $0.url == copy })
+        Inbox.removeBook(item)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+        XCTAssertFalse(Inbox.waitingBooks().contains { $0.id == item.id })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path.path))
+        let unsupported = try file(data, name: "bad.zip")
+        XCTAssertThrowsError(try Inbox.putBook(fileURL: unsupported))
+        let temp = try file(data, name: "provider-copy")
+        let typed = try Inbox.copyBook(fileURL: temp, title: "../Original", providerExtension: "md")
+        defer { Inbox.removeBook(typed) }
+        XCTAssertEqual(typed.filename, "Original.md")
+        XCTAssertEqual(try Data(contentsOf: Inbox.bookFileURL(for: typed)), data)
+        let symlink = path.deletingLastPathComponent().appendingPathComponent("link.md")
+        try FileManager.default.createSymbolicLink(at: symlink, withDestinationURL: path)
+        XCTAssertThrowsError(try Inbox.putBook(fileURL: symlink))
+        let big = try file(data, name: "big.pdf")
+        let handle = try FileHandle(forWritingTo: big)
+        try handle.truncate(atOffset: UInt64(Inbox.maxBookBytes + 1))
+        try handle.close()
+        XCTAssertThrowsError(try Inbox.putBook(fileURL: big)) {
+            XCTAssertEqual($0 as? BookFileError, .tooLarge)
+        }
+    }
+}

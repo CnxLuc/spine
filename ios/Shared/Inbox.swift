@@ -52,3 +52,109 @@ nonisolated enum Inbox {
         try? FileManager.default.removeItem(at: folder.appendingPathComponent("\(item.id).html"))
     }
 }
+
+/// The original filename is also the fallback title for files without metadata.
+/// A UUID directory lets two books have the same name and keeps article JSON separate.
+nonisolated struct InboxBook: Identifiable, Sendable {
+    let id: UUID
+    let filename: String
+    let sharedAt: Date
+}
+
+nonisolated enum BookFileError: LocalizedError {
+    case unsupported, tooLarge, unreadable
+
+    var errorDescription: String? {
+        switch self {
+        case .unsupported: "Choose an EPUB, PDF, Markdown or plain text file."
+        case .tooLarge: "Choose a book no larger than 150 MB."
+        case .unreadable: "Spine couldn’t read this file. Download it and try again."
+        }
+    }
+}
+
+nonisolated extension Inbox {
+    static let bookExtensions = ["epub", "pdf", "md", "markdown", "txt"]
+    static let maxBookBytes = 150 * 1024 * 1024
+
+    private static func bookDirectory(_ id: UUID) -> URL {
+        AppGroup.inbox.appendingPathComponent(id.uuidString + ".book", isDirectory: true)
+    }
+
+    static func bookFileURL(for book: InboxBook) -> URL {
+        bookDirectory(book.id).appendingPathComponent((book.filename as NSString).lastPathComponent)
+    }
+
+    /// Finish the copy inside the item provider's callback, before iOS reclaims
+    /// its temporary file. Only a complete directory is visible to the reader.
+    @discardableResult
+    static func putBook(fileURL: URL, title: String? = nil) throws -> InboxBook {
+        try copyBook(fileURL: fileURL, title: title, providerExtension: nil)
+    }
+
+    /// A typed NSItemProvider can supply an extensionless temporary URL.
+    static func copyBook(fileURL: URL, title: String?, providerExtension: String?) throws -> InboxBook {
+        guard fileURL.isFileURL else { throw BookFileError.unsupported }
+        let access = fileURL.startAccessingSecurityScopedResource()
+        defer { if access { fileURL.stopAccessingSecurityScopedResource() } }
+        let sourceExtension = fileURL.pathExtension.lowercased()
+        let ext = bookExtensions.contains(sourceExtension) ? sourceExtension : providerExtension ?? ""
+        guard bookExtensions.contains(ext) else { throw BookFileError.unsupported }
+        let suggested = ((title ?? "") as NSString).lastPathComponent
+        let filename: String
+        if (suggested as NSString).pathExtension.lowercased() == ext {
+            filename = suggested
+        } else if !suggested.isEmpty, suggested != ".", suggested != "..", (suggested as NSString).pathExtension.isEmpty {
+            filename = suggested + "." + ext
+        } else {
+            filename = sourceExtension == ext ? fileURL.lastPathComponent : fileURL.lastPathComponent + "." + ext
+        }
+        let item = InboxBook(id: UUID(), filename: filename, sharedAt: Date())
+        let staging = AppGroup.inbox.appendingPathComponent(item.id.uuidString + ".partial", isDirectory: true)
+        let manager = FileManager.default
+        let fd = open(fileURL.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw BookFileError.unreadable }
+        let input = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? input.close() }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0 else {
+            throw BookFileError.unreadable
+        }
+        guard info.st_size <= maxBookBytes else { throw BookFileError.tooLarge }
+        try manager.createDirectory(at: staging, withIntermediateDirectories: false)
+        do {
+            let target = staging.appendingPathComponent(filename)
+            guard manager.createFile(atPath: target.path, contents: nil) else { throw BookFileError.unreadable }
+            let output = try FileHandle(forWritingTo: target)
+            var total = 0
+            while let chunk = try input.read(upToCount: 512 * 1024), !chunk.isEmpty {
+                total += chunk.count
+                guard total <= maxBookBytes else { throw BookFileError.tooLarge }
+                try output.write(contentsOf: chunk)
+            }
+            try output.close()
+            guard total == info.st_size else { throw BookFileError.unreadable }
+            try manager.moveItem(at: staging, to: bookDirectory(item.id))
+            return item
+        } catch {
+            try? manager.removeItem(at: staging)
+            throw error
+        }
+    }
+
+    static func waitingBooks() -> [InboxBook] {
+        let manager = FileManager.default
+        let dirs = (try? manager.contentsOfDirectory(at: AppGroup.inbox, includingPropertiesForKeys: [.creationDateKey])) ?? []
+        return dirs.compactMap { dir -> InboxBook? in
+            guard dir.pathExtension == "book", let id = UUID(uuidString: dir.deletingPathExtension().lastPathComponent),
+                  let date = try? dir.resourceValues(forKeys: [.creationDateKey]).creationDate,
+                  let file = try? manager.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+                    .first(where: { bookExtensions.contains($0.pathExtension.lowercased()) }) else { return nil }
+            return InboxBook(id: id, filename: file.lastPathComponent, sharedAt: date)
+        }.sorted { $0.sharedAt < $1.sharedAt }
+    }
+
+    static func removeBook(_ item: InboxBook) {
+        try? FileManager.default.removeItem(at: bookDirectory(item.id))
+    }
+}
