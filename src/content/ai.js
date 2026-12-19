@@ -243,7 +243,9 @@ export class Analysis {
         }
       }, 120);
     };
-    const reply = await this.ask('notes', describe(this.article), onText);
+    const description = describe(this.article);
+    if (this.article.bookContext) description.bookContext = this.article.bookContext;
+    const reply = await this.ask('notes', description, onText);
     clearTimeout(frame);
     const notes = checkNotes(reply.json, this.shape);
     this.saved.notes = notes;

@@ -272,7 +272,7 @@ export class Highlighter {
       const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
       const quote = range.toString().trim().slice(0, 1000).trimEnd();
       const chapter = this.article.meta.chapterId;
-      this.items.push({ id, at: Date.now(), color, parts, quote, ...(note && { note }), ...(chapter && { chapter }) });
+      this.items.push({ id, at: Date.now(), color, parts, ...(chapter && { chapter, ...(quote && { quote }) }), ...(note && { note }) });
     } else if (color) {
       const item = this.items[index];
       Object.assign(item, { color, at: Math.max(Date.now(), (item.at ?? 0) + 1) });

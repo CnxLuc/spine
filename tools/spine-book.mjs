@@ -90,9 +90,16 @@ export async function analyzeBook(book, engine = 'codex') {
   const { runBookMap } = await import('../src/shared/book-analysis.js').catch(() => {
     throw new IntakeError('This checkout needs the Spine Book Analysis module to run --map.');
   });
-  const { INPUTS, SYSTEMS, SCHEMAS, BOOK_REQUESTS } = await import('../src/shared/prompts.js');
+  const { INPUTS, SYSTEMS, SCHEMAS, BOOK_REQUESTS, DEFAULT_MODEL } = await import('../src/shared/prompts.js');
   const ask = (kind, payload) => {
-    const request = { engine, system: SYSTEMS[kind], user: INPUTS[kind](payload), schema: SCHEMAS[kind], ...BOOK_REQUESTS[kind] };
+    const request = {
+      engine,
+      model: engine === 'claude-code' ? DEFAULT_MODEL : '',
+      system: SYSTEMS[kind],
+      user: INPUTS[kind](payload),
+      schema: SCHEMAS[kind],
+      ...BOOK_REQUESTS[kind],
+    };
     return engine === 'api' || engine === 'chatgpt' ? apiAsk(request) : localAsk(request);
   };
   try { return await runBookMap({ ...book, ask }); }
