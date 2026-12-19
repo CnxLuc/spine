@@ -468,6 +468,36 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.position(id)?["n"] as? Int, 10)
     }
 
+    func testSyncReplacesTheBodyAndClearsAPlaceAfterReAdding() throws {
+        let library = Library.shared
+        let url = try XCTUnwrap(URL(string: "https://example.com/\(UUID().uuidString)"))
+        let id = ArticleRecord.id(for: url)
+        defer { library.remove(id) }
+        let at = 1_780_000_000_000.0
+        let place = ["ratio": 0.42, "at": at]
+        func apply(_ title: String, added: Double, position: Any) throws {
+            let row = library.syncRows().first { $0["url"] as? String == url.absoluteString }
+            let meta: [String: Any] = ["url": url.absoluteString, "title": title, "siteName": "Test",
+                                       "byline": "Ada", "published": "December 18, 2026", "preview": false]
+            let item: [String: Any] = ["added": added, "position": position, "marks": [:], "preview": false,
+                                       "body": UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()]
+            XCTAssertTrue(try library.applySync([
+                "item": item, "localURL": url.absoluteString, "expected": row?["revision"] ?? NSNull(),
+                "snapshot": ["meta": meta, "blocks": ["<h2>Section</h2>", "<p>\(title)</p>"], "words": 1],
+                "highlights": []
+            ]))
+        }
+        try apply("Original", added: at, position: place)
+        try apply("Updated", added: at, position: place)
+        XCTAssertEqual(library.content(id)?.json["html"] as? String, "<h2>Section</h2><p>Updated</p>")
+        XCTAssertEqual(library.record(id)?.byline, "Ada")
+        XCTAssertEqual(library.record(id)?.progress, 0.42)
+        try apply("Fresh", added: at + 2, position: NSNull())
+        XCTAssertNil(library.position(id))
+        XCTAssertEqual(library.record(id)?.progress, 0)
+        XCTAssertNil(library.record(id)?.finishedAt)
+    }
+
     func testHighlightsStayWithTheirArticleAndCanBeCleared() throws {
         let id = "highlights-\(UUID().uuidString)"
         let library = Library.shared

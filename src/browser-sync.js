@@ -56,7 +56,7 @@ export function browserSync(local, library = null, changed = () => {}) {
         return true;
       }
       const updates = { [baseKey(url)]: item, ['highlights:' + url]: highlights };
-      if (item.position) updates['pos:' + url] = item.position;
+      if (item.position || snapshot) updates['pos:' + url] = item.position ?? null;
       if (snapshot) {
         const { meta, words } = snapshot;
         const info = { id: url, url, title: meta.title, site: meta.siteName, favicon: meta.favicon, words, addedAt: item.added, preview: !!meta.preview };

@@ -1,6 +1,6 @@
 // A share key can issue access to a private library. Paired devices get a
 // signed, library-specific credential, never the share key. The credential
-// contains a digest of a random secret. The secret stays on the devices.
+// contains a digest of a random secret. Only the opt-in MCP endpoint receives the secret.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { authorized } from './key.js';
 
@@ -16,6 +16,35 @@ const sign = (id, key) => createHmac('sha256', key).update('spine-sync-v1/' + id
 const validID = /^[A-Za-z0-9_-]{43}$/;
 const fileID = /^[0-9a-f]{32}$/;
 const limit = 4 * 1024 * 1024;
+
+function signed(id, signature, key) {
+  return key?.length >= 16 && validID.test(id) && validID.test(signature) &&
+    timingSafeEqual(Buffer.from(sign(id, key)), Buffer.from(signature));
+}
+
+// The encryptedLibrary transport for a single authenticated MCP request.
+// Never accept storage paths or conditional body overwrites from a client.
+export function libraryFiles(id, signature, key, store) {
+  if (!signed(id, signature, key)) throw new Error('Invalid pairing code.');
+  const path = name => {
+    if (name !== 'index' && !fileID.test(name)) throw new Error('Invalid library file.');
+    return 'sync/v1/' + id + '/' + name;
+  };
+  return {
+    read: name => store.read(path(name)),
+    async write(name, payload) {
+      if (JSON.stringify(payload).length > limit) throw Object.assign(new Error('Too large.'), { status: 413 });
+      if (name !== 'index' && payload.version !== null) throw new Error('Invalid body write.');
+      if (!await store.write(path(name), payload.data, payload.version)) {
+        throw Object.assign(new Error('Conflict.'), { status: 409 });
+      }
+    },
+    async remove(name) {
+      if (name === 'index') throw new Error('Cannot delete index.');
+      await store.remove(path(name));
+    },
+  };
+}
 
 export function blobSyncStore({ get, put, del, BlobPreconditionFailedError }) {
   return {
@@ -68,7 +97,7 @@ export async function syncRequest(request, { key, setupKey, store }) {
     return json({ signature: sign(id, key) });
   }
   const auth = /^Bearer ([\w-]{43})\.([\w-]{43})$/.exec(request.headers.get('authorization') ?? '');
-  if (!auth || !key || key.length < 16 || !timingSafeEqual(Buffer.from(sign(auth[1], key)), Buffer.from(auth[2]))) return json({}, 401);
+  if (!auth || !signed(auth[1], auth[2], key)) return json({}, 401);
   const name = query.get('file') ?? 'index';
   if (name !== 'index' && !fileID.test(name)) return json({}, 400);
   const path = 'sync/v1/' + auth[1] + '/' + name;

@@ -3,6 +3,9 @@
 // article's exact text. The splitting rules come from Tareq Ismail's Reading
 // Long Form (MIT), extended for articles in the wild.
 
+import { squash } from '../../share/lib/article-text.js';
+export { squash, canonicalUrl, wordCount } from '../../share/lib/article-text.js';
+
 const segmenters = new Map();
 function segmenterFor(lang) {
   const key = lang || 'en';
@@ -90,19 +93,6 @@ export function breakAt(sentences, text, at) {
   return sentences.length;
 }
 
-export const squash = text =>
-  String(text ?? '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-export const wordCount = text => {
-  const words = squash(text);
-  if (!words) return 0;
-  // Scripts without spaces (Chinese, Japanese) count about two characters a word.
-  const cjk = count(words, /[぀-ヿ㐀-鿿가-힯]/g);
-  return words.split(' ').length + Math.round(cjk / 2);
-};
-
 // About how long a stretch takes to read, in minutes, at an unhurried pace for
 // nonfiction.
 export const WORDS_PER_MINUTE = 238;
@@ -116,21 +106,4 @@ export function fingerprint(text) {
     hash = Math.imul(hash, 0x01000193);
   }
   return (hash >>> 0).toString(16).padStart(8, '0');
-}
-
-// A page's address without its fragment and tracking parameters, so the same
-// article shared from different places finds the same notes.
-const TRACKING = /^(utm_\w+|fbclid|gclid|dclid|mc_cid|mc_eid|ref|ref_src|ref_url|s|igshid|si|smid|cmpid|_hsenc|_hsmi|mkt_tok|source)$/i;
-export function canonicalUrl(href) {
-  try {
-    const url = new URL(href);
-    url.hash = '';
-    for (const key of [...url.searchParams.keys()]) {
-      if (TRACKING.test(key)) url.searchParams.delete(key);
-    }
-    url.searchParams.sort();
-    return url.toString().replace(/\?$/, '');
-  } catch {
-    return String(href);
-  }
 }

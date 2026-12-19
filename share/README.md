@@ -39,6 +39,16 @@ The server stores a compressed, AES-GCM encrypted index and encrypted article fi
 
 Run `node --test test/sync.test.mjs` from the repository root. For the three clients, run `node build.mjs --test && node share/build.mjs --test && node ios/web/build.mjs && node test/sync-check.mjs`. The tests use an in-memory store and a stand-in for the native file bridge.
 
+## Remote agent access
+
+After deployment, configure a trusted Streamable HTTP MCP client such as Grok Bot with `https://read-with-spine.vercel.app/api/mcp`. Set its bearer token to the library pairing code through the client’s secret settings. The share key and setup key cannot be used as MCP tokens. The endpoint accepts JSON-RPC POST requests (2025-03-26 and 2024-11-05) and OPTIONS preflight. It needs no session, Mac or public article link.
+
+**Anyone with the pairing code can read, replace or remove any article.** Unlike [local intake](../README.md#save-articles-from-an-agent), this route sends the pairing secret over HTTPS to the function. The function verifies the signature with `SHARE_KEY`, decrypts in request memory, and writes only encrypted files to private Blob storage. Do not enable header or payload logging in clients, proxies or tracing. Keep using local intake if the secret must stay on the device.
+
+The same four tools run on both routes. `spine_add` accepts a title and either Markdown or an array of clean HTML blocks. `spine_get` defaults to 12,000 characters and supplies a continuation offset. `spine_list` defaults to 20 items, at most 100. Search may need to decrypt every article because titles live in the bodies. `spine_remove` records a deletion before retiring the old file. An explicit overwrite preserves progress unless reset is requested, which writes a timestamped position at the start.
+
+All function imports are inside `share/` or provided by Node and the existing Blob package. The eight-character share rewrite does not match `/api/mcp`. Run `node --test test/intake*.test.mjs` from the repository root with Chrome or Playwright Chromium installed. These tests use isolated stores. Rebuild with `node share/build.mjs` before deployment.
+
 ## Run your own
 
 From the repository’s root:

@@ -1,7 +1,9 @@
 // All three readers speak the same protocol. Each keeps the last index entry
 // it applied alongside its local article. Comparing against that entry tells
 // an offline deletion apart from a highlight this device has never seen.
-import { canonicalUrl, fingerprint } from '../content/text.js';
+import { fingerprint } from '../content/text.js';
+import { syncURL } from '../../share/lib/article-text.js';
+export { syncURL };
 
 // Swift dictionaries may come back in a different key order.
 function same(a, b) {
@@ -42,6 +44,9 @@ function merge(row, other, upload) {
   }
   if (other?.removed && (row.added <= other.removed || row.base?.body)) return other;
   const current = alive(other) ? other : null;
+  // Missed both a deletion and a re-add while offline. The old copy's
+  // progress and offline highlights belong to a different save.
+  if (current && row.base?.body && current.body !== row.base.body && current.added > row.base.added) return current;
   // A short preview must never replace a subscriber's complete copy.
   const replace = !current || (current.preview && !row.preview);
   const item = {
@@ -52,16 +57,6 @@ function merge(row, other, upload) {
     position: latest(current?.position, row.position) ?? null,
   };
   return item;
-}
-
-export function syncURL(text) {
-  try {
-    const url = new URL(text);
-    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
-    return canonicalUrl(url.href);
-  } catch {
-    return null;
-  }
 }
 
 // scan gives metadata only. Body reads and writes happen once per new piece.

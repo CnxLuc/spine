@@ -81,5 +81,5 @@ export async function startShareServer({ key = 'a-test-key-long-enough', setupKe
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  return { origin, key, shares, files, close: () => new Promise(done => server.close(done)) };
+  return { origin, key, shares, files, syncStore, close: () => new Promise(done => server.close(done)) };
 }

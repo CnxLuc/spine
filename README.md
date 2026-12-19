@@ -76,6 +76,31 @@ On iPhone and iPad, open **Settings** from the library or tap the gear beside th
 
 Sync covers saved articles, including subscriber text, highlights and reading progress. It includes existing phone articles and browser articles opened in Spine after pairing. Reopen an older browser article to include it. It leaves out AI notes, sign-ins, original page HTML, public share pages and the bundled sample. Devices encrypt the library before sending it to the server. You can read and highlight offline. Spine checks for changes when active and retries after reconnecting. Changes to different highlights merge. The latest saved position wins, even when you scroll back. Removing an article removes it from paired libraries too.
 
+## Save articles from an agent
+
+Use Node 22.1 or newer. The local CLI and stdio MCP server encrypt articles on this computer. The sync server receives encrypted files, a library identifier and a signature. The optional [remote MCP endpoint](share/README.md#remote-agent-access) lets a cloud agent work while your computer is off. That route gives the agent and the remote function access to the whole library in plain text.
+
+From the repository root, pair using the existing Aside extension and check the library.
+
+```sh
+tools/spine-intake.mjs setup --from-aside
+tools/spine-intake.mjs list --limit 5
+```
+
+If Aside has compacted its storage, pipe a pairing code privately to `tools/spine-intake.mjs setup --code-stdin`. Both methods save only the server and code in `~/.config/spine/sync.json` with mode `0600`. Alternatively, set `SPINE_SYNC_CODE` through your secret manager and optionally `SPINE_SYNC_SERVER` for a custom server. Keep codes out of command arguments, source files, logs and chats.
+
+For local MCP, use command `node` with the absolute path to [mcp/spine-mcp.mjs](mcp/spine-mcp.mjs) as its only argument. The four tools are `spine_add`, `spine_list`, `spine_get` and `spine_remove`. The CLI offers the same operations.
+
+```sh
+tools/spine-intake.mjs add --title "The harbour" --byline "Ada" --site "Field notes" --url https://example.org/harbour --file article.md
+tools/spine-intake.mjs list --query harbour --json
+tools/spine-intake.mjs get https://example.org/harbour --max-chars 12000 --offset 0
+```
+
+Pass complete Markdown via a file or stdin. Use `##` for sections, lists for grouped items and `![caption](url)` for images. MCP also accepts an array of Spine HTML `blocks`. Without a source URL, the title and byline determine a stable library address. This address does not publish a web page.
+
+Check the returned URL with `get`. Reusing a URL requires `--overwrite`, which keeps progress and highlights. Highlights may no longer fit changed sentences. Add `--reset-reading-state` to start over. The `remove URL` command deletes the saved copy and highlights across paired devices. Reopen an already open reader to see a replacement.
+
 ## Read on your iPhone and iPad
 
 To add an article directly, paste its link in the iPhone and iPad app or choose Share → Spine in Safari. On iPad, landscape opens articles as a two-page book spread or a continuous column, and works with Split View, Slide Over and keyboard shortcuts (`1`–`4`, `[` and `]`, `⌥`, `E`, `J` and `K`, `O`, `H`, and space or arrows to turn pages).

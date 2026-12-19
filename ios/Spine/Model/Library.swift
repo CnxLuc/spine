@@ -572,7 +572,8 @@ extension Library {
         guard removed?.id != id, !working.contains(id), id != Sample.record?.id else { return false }
         let existing = record(id)
         if existing?.state == .failed, item["removed"] != nil { return false }
-        let revision = existing.flatMap { $0.state == .ready ? syncRow($0)["revision"] as? String : nil } ?? syncRemovals[url.absoluteString].map { String($0) }
+        let existingRow = existing.flatMap { $0.state == .ready ? syncRow($0) : nil }
+        let revision = existingRow?["revision"] as? String ?? syncRemovals[url.absoluteString].map { String($0) }
         guard revision == change["expected"] as? String else {
             LibrarySync.shared.schedule()
             return false
@@ -588,12 +589,18 @@ extension Library {
         }
 
         var record = existing ?? ArticleRecord.placeholder(for: url, title: nil)
+        var readded = false
         if let snapshot = change["snapshot"] as? [String: Any], let blocks = snapshot["blocks"] as? [String],
            let meta = snapshot["meta"] as? [String: Any], let words = snapshot["words"] as? Int {
             let content = ArticleContent(json: ["html": blocks.joined(), "meta": meta, "words": words, "synced": true])
             try write(JSONSerialization.data(withJSONObject: content.json), id, "article.json")
             record.fill(from: content)
-            if let added = item["added"] as? Double { record.addedAt = Date(timeIntervalSince1970: added / 1000) }
+            if let added = item["added"] as? Double {
+                record.addedAt = Date(timeIntervalSince1970: added / 1000)
+                if let base = existingRow?["base"] as? [String: Any], let before = base["added"] as? Double {
+                    readded = added > before
+                }
+            }
         }
         guard record.state == .ready, let highlights = change["highlights"] as? [[String: Any]] else {
             throw CocoaError(.fileReadCorruptFile)
@@ -602,13 +609,19 @@ extension Library {
         if var place = item["position"] as? [String: Any], let at = place["at"] as? Double,
            let ratio = place["ratio"] as? Double, (0...1).contains(ratio) {
             place["at"] = at / 1000
-            if at / 1000 > (position(id)?["at"] as? Double ?? 0) {
+            if readded || at / 1000 > (position(id)?["at"] as? Double ?? 0) {
                 try write(JSONSerialization.data(withJSONObject: place), id, "position.json")
                 record.openedAt = Date(timeIntervalSince1970: at / 1000)
                 record.read(to: ratio)
                 record.finishedAt = ratio > ArticleRecord.end && !record.isPreview ? record.openedAt : nil
                 command["position"] = place
             }
+        } else if readded, item["position"] is NSNull {
+            // This device may have missed a deletion followed by a fresh save.
+            removePosition(id)
+            record.progress = 0
+            record.finishedAt = nil
+            record.openedAt = nil
         }
         try write(JSONSerialization.data(withJSONObject: highlights), id, "highlights.json")
         try write(JSONSerialization.data(withJSONObject: ["session": syncSession, "item": item]), id, "sync.json")
