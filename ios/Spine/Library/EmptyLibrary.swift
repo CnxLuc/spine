@@ -6,6 +6,7 @@ struct EmptyLibrary: View {
     let onAdd: () -> Void
     let onPaste: (URL) -> Void
     let onSample: () -> Void
+    var onImport: (() -> Void)?
 
     @Environment(\.palette) private var palette
     @State private var clipboard = Clipboard()
@@ -90,6 +91,11 @@ struct EmptyLibrary: View {
                             .background(palette.chip2, in: Capsule())
                     }
                     .buttonStyle(PressStyle())
+                }
+                if let onImport {
+                    Button(action: onImport) { Label("Import a book", systemImage: "book.closed") }
+                        .font(.callout.weight(.medium)).foregroundStyle(palette.accent)
+                        .frame(minHeight: 48).padding(.top, 6)
                 }
             }
             .padding(.horizontal, 26)

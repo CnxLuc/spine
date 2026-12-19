@@ -1,14 +1,26 @@
 import SwiftUI
 
+private enum Shelf: String, CaseIterable, Identifiable {
+    case all = "All", articles = "Articles", books = "Books"
+    var id: Self { self }
+
+    func includes(_ record: ArticleRecord) -> Bool {
+        self == .all || record.isBook == (self == .books)
+    }
+}
+
 /// The articles you've saved, on the same paper as the page: the one you're in
 /// the middle of first, then everything waiting, then what you've finished.
 struct LibraryView: View {
     var selectedID: String? = nil
+    let onImport: () -> Void
     let onSelect: (String) -> Void
 
     @Environment(Library.self) private var library
     @Environment(\.palette) private var palette
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var shelf = Shelf.all
+    @State private var importAfterDismissal = false
     @State private var adding = false
     @State private var settingsShown = false
     @State private var showFinished = false
@@ -21,7 +33,7 @@ struct LibraryView: View {
 
             Group {
                 if library.articles.isEmpty {
-                    EmptyLibrary(onAdd: { adding = true }, onPaste: add, onSample: addSample)
+                    EmptyLibrary(onAdd: { adding = true }, onPaste: add, onSample: addSample, onImport: onImport)
                 } else {
                     list(compactHeight: compactHeight, wideCard: wideCard)
                 }
@@ -65,8 +77,19 @@ struct LibraryView: View {
             }
         }
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-        .sheet(isPresented: $adding) {
-            AddLinkSheet { url in add(url) }
+        .onChange(of: library.books.isEmpty) { _, empty in
+            if empty { shelf = .all }
+        }
+        .sheet(isPresented: $adding, onDismiss: {
+            if importAfterDismissal {
+                importAfterDismissal = false
+                onImport()
+            }
+        }) {
+            AddLinkSheet(onAdd: add) {
+                importAfterDismissal = true
+                adding = false
+            }
                 .environment(\.palette, palette)
                 .preferredColorScheme(palette.colorScheme)
         }
@@ -78,9 +101,12 @@ struct LibraryView: View {
     }
 
     private func list(compactHeight: Bool, wideCard: Bool) -> some View {
-        let current = library.current
-        let waiting = library.reading.filter { $0.id != current?.id }
-        let finished = library.finished
+        let current = shelf == .books ? nil : library.currentArticle
+        let book = shelf == .articles ? nil : library.currentBook
+        let remaining = library.reading.filter { shelf.includes($0) && $0.id != current?.id && $0.id != book?.id }
+        let active = shelf == .books ? remaining.filter(\.inProgress) : []
+        let waiting = shelf == .books ? remaining.filter { !$0.inProgress } : remaining
+        let finished = library.finished.filter(shelf.includes)
         let highlightSelection = horizontalSizeClass == .regular
         return List {
             header(compactHeight: compactHeight)
@@ -88,6 +114,24 @@ struct LibraryView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
 
+            if !library.books.isEmpty {
+                SegmentRow(options: Shelf.allCases, selection: $shelf) { item in
+                    Text(item.rawValue).font(.footnote.weight(.semibold))
+                }
+                .listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 10, trailing: 18))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            }
+            if let book {
+                Button { open(book.id) } label: {
+                    ContinueBookCard(record: book, selected: highlightSelection && selectedID == book.id)
+                }
+                .buttonStyle(CardPress())
+                .contextMenu { menu(book) }
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 10, trailing: 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            }
             if let current {
                 Button { open(current.id) } label: {
                     ContinueCard(
@@ -104,8 +148,12 @@ struct LibraryView: View {
                 .listRowBackground(Color.clear)
             }
 
+            if !active.isEmpty {
+                sectionTitle("Also reading")
+                ForEach(active) { record in row(record, selected: highlightSelection && selectedID == record.id) }
+            }
             if !waiting.isEmpty {
-                sectionTitle(current == nil ? "To read" : "Up next")
+                sectionTitle(shelf == .books ? "Unread" : current == nil && book == nil ? "To read" : "Up next")
                 ForEach(waiting) { record in row(record, selected: highlightSelection && selectedID == record.id) }
             }
 
@@ -152,7 +200,14 @@ struct LibraryView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private var summary: String { Self.summary(library.reading) }
+    private var summary: String {
+        if shelf == .books {
+            let count = library.reading.filter(\.isBook).count
+            return count == 0 ? "All books read" : count == 1 ? "1 book to read" : "\(count) books to read"
+        }
+        if shelf == .articles, library.articleItems.isEmpty { return "Add a link to read your first article." }
+        return Self.summary(library.reading.filter(shelf.includes))
+    }
 
     /// The line under the title. A link Spine couldn't open isn't a piece to
     /// read: its row says what went wrong. Nor is a preview read as far as
@@ -184,7 +239,10 @@ struct LibraryView: View {
     }
 
     private func row(_ record: ArticleRecord, selected: Bool) -> some View {
-        Button { open(record.id) } label: { ArticleRow(record: record, selected: selected) }
+        Button { open(record.id) } label: {
+            if record.isBook { BookRow(record: record, selected: selected) }
+            else { ArticleRow(record: record, selected: selected) }
+        }
             .buttonStyle(RowPress())
             .contextMenu { menu(record) }
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -204,8 +262,10 @@ struct LibraryView: View {
     @ViewBuilder
     private func menu(_ record: ArticleRecord) -> some View {
         Button { open(record.id) } label: { Label("Read", systemImage: "book") }
-        ShareLink(item: record.url) { Label("Share link", systemImage: "square.and.arrow.up") }
-        Button { UIPasteboard.general.url = record.url } label: { Label("Copy link", systemImage: "link") }
+        if !record.isBook {
+            ShareLink(item: record.url) { Label("Share link", systemImage: "square.and.arrow.up") }
+            Button { UIPasteboard.general.url = record.url } label: { Label("Copy link", systemImage: "link") }
+        }
         Button { library.setFinished(record.id, !record.isFinished) } label: {
             Label(record.isFinished ? "Mark as not finished" : "Mark as finished", systemImage: record.isFinished ? "arrow.uturn.backward" : "checkmark")
         }
@@ -222,6 +282,7 @@ struct LibraryView: View {
     }
 
     private func add(_ url: URL) {
+        if shelf == .books { shelf = .all }
         let record = library.add(url: url)
         adding = false
         Task {

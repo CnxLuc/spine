@@ -411,3 +411,86 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertTrue(controller.webView.scrollView.bounces)
     }
 }
+
+extension DuoLayoutTests {
+    func testBookStatusUsesChapterMinutesAndBookPercentage() {
+        let spread = SpreadState(active: true, spread: 1, spreads: 8, leftPage: 3, rightPage: 4, totalPages: 16)
+        let meter = Meter(fraction: 0.6, left: 12)
+        let pages = ReaderView.bookStatus(index: 3, ratio: 0.31, meter: meter, spread: spread)
+        XCTAssertEqual(pages.shown, "Ch. 4 · p. 3–4 / 16")
+        XCTAssertEqual(pages.spoken, "Chapter 4. Pages 3 to 4 of 16")
+        let scroll = ReaderView.bookStatus(index: 3, ratio: 0.314, meter: meter, spread: SpreadState())
+        XCTAssertEqual(scroll.shown, "Ch. 4 · 12 min left · 31%")
+        XCTAssertEqual(scroll.spoken, "Chapter 4. 12 minutes left. 31 percent of book")
+        XCTAssertEqual(ReaderView.bookStatus(index: 0, ratio: 0, meter: Meter(), spread: SpreadState()).shown, "Ch. 1 · 0%")
+        XCTAssertEqual(ReaderView.bookStatus(index: 1, ratio: 0.5, meter: Meter(finished: true),
+                                             spread: SpreadState()).shown, "Ch. 2 · End of chapter · 50%")
+    }
+
+    func testCompanionTabsFollowDocumentKind() {
+        XCTAssertEqual(CompanionTab.options(isBook: false), [.contents, .notes])
+        XCTAssertEqual(CompanionTab.options(isBook: true), [.bookMap, .contents, .highlights, .search])
+        for book in [true, false] {
+            let tabs = CompanionTab.options(isBook: book)
+            XCTAssertEqual(Set(tabs.map { $0.panel.id }).count, tabs.count)
+            for tab in tabs {
+                XCTAssertEqual(CompanionTab.selected(tab.panel, isBook: book), tab)
+            }
+        }
+        XCTAssertNil(CompanionTab.selected(.notes, isBook: true))
+        XCTAssertNil(CompanionTab.selected(.bookMap, isBook: false))
+        XCTAssertNil(CompanionTab.selected(.footnote(Footnote(anchor: "fn1", label: "1", text: "Source")), isBook: true))
+    }
+
+    func testJumpHistoryKeepsSeparatePlacesWithinOneChapterAndResetsOnClose() {
+        let controller = ReaderController()
+        let first = BookPlace(chapterId: "a", chapterIndex: 0, chapterTitle: "One", n: 19, letter: 7, ratio: 0.2)
+        let second = BookPlace(chapterId: "a", chapterIndex: 0, chapterTitle: "One", n: 42, ratio: 0.5)
+        let third = BookPlace(chapterId: "b", chapterIndex: 1, chapterTitle: "Two", n: nil, ratio: 0)
+        for place in [first, first, second, third] { controller.remember(place) }
+        XCTAssertEqual(controller.jumpBackStack.popLast(), third)
+        XCTAssertEqual(controller.jumpBackStack.popLast(), second)
+        XCTAssertEqual(controller.jumpBackStack, [first])
+        XCTAssertEqual(first.position["letter"] as? Int, 7)
+        XCTAssertNil(third.position["n"])
+        controller.resetTransientUI()
+        XCTAssertTrue(controller.jumpBackStack.isEmpty)
+    }
+
+    func testBookReaderOpensNumberedSentencesAndRestoresChapterLens() async throws {
+        let url = "https://example.org/books/\(UUID().uuidString)"
+        let entries = ["Spring", "Sea"].enumerated().map { index, title in
+            BookChapterEntry(id: "ch-\(index)", index: index, title: title, part: "Water", words: 20)
+        }
+        let meta = BookMeta(url: url, title: "A River", sourceFormat: "markdown", bookMode: .fiction,
+                            words: 40, chapterCount: 2)
+        let manifest = BookManifest(meta: meta, chapters: entries)
+        let chapters = entries.map {
+            BookChapterContent(bookUrl: url, chapterId: $0.id, index: $0.index, title: $0.title,
+                words: 20, blocks: ["<p>The \($0.title) turned <em>blue</em>.</p>", "<p>Rain followed.</p>"])
+        }
+        let library = Library.shared
+        let record = try library.saveBook(manifest: manifest, chapters: chapters)
+        defer { library.remove(record.id) }
+        library.saveChapterProgress(record.id, chapterId: "ch-1", ratio: 0, finished: false, lens: "skim")
+        let controller = ReaderController()
+        var settings = ReaderSettings.shared.web(.light)
+        settings["lens"] = "outline"
+        settings["autoRead"] = false
+        for index in 0...1 {
+            let opened = await controller.openBookChapter(record, manifest: manifest, index: index,
+                settings: settings, access: ["ready": false, "consent": false], insets: EdgeInsets(), layout: nil)
+            XCTAssertTrue(opened)
+            XCTAssertEqual(controller.currentChapterID, entries[index].id)
+            XCTAssertEqual(controller.currentBookPart, "Water")
+            XCTAssertEqual(controller.lens, index == 0 ? .read : .skim)
+            let sentences = await controller.currentChapterSentences()
+            XCTAssertEqual(sentences, ["The \(entries[index].title) turned blue.", "Rain followed."])
+        }
+        XCTAssertEqual(library.position(record.id)?["chapter"] as? String, "ch-1")
+        XCTAssertEqual(controller.bookRatio, 0.5, accuracy: 0.001)
+        await controller.close()
+        controller.resetTransientUI()
+        XCTAssertFalse(controller.isBook)
+    }
+}

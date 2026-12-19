@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 @main
 struct SpineApp: App {
@@ -110,6 +111,21 @@ final class ReaderSession {
         inFlightTask = task
     }
 
+    /// A chapter uses the same web view and the same queue as opening a book.
+    /// Ignore repeat turns until the new chapter has replaced the old page.
+    func requestChapter(_ id: String, work: @escaping () async -> Void) {
+        guard activeID == id, shown, controller.isBook, openingID == nil else { return }
+        openingID = id
+        let token = generation
+        let previous = inFlightTask
+        inFlightTask = Task { [weak self] in
+            await previous?.value
+            guard let self, generation == token else { return }
+            await work()
+            if generation == token { openingID = nil }
+        }
+    }
+
     /// Waits for any serialized open/close work currently in flight (useful for tests).
     func settle() async {
         await inFlightTask?.value
@@ -151,6 +167,9 @@ struct RootView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
+    @State private var choosingBook = false
+    @State private var importingBooks = 0
+    @State private var importError: String?
     @State private var session = ReaderSession()
     @State private var selectedID: String?
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -165,7 +184,7 @@ struct RootView: View {
     var body: some View {
         let palette = settings.palette(scheme)
         NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
-            LibraryView(selectedID: selectedID) { id in
+            LibraryView(selectedID: selectedID, onImport: { choosingBook = true }) { id in
                 selectFromLibrary(id)
             }
             // Keep the sidebar cleanly left of the 475.5 pt vertical hinge on unfolded Duo
@@ -191,6 +210,21 @@ struct RootView: View {
                 .environment(\.palette, palette)
         }
         .chatGPTWelcome(over: .app, palette: palette)
+        .overlay(alignment: .bottom) {
+            if importingBooks > 0 {
+                ProgressView("Importing book…").font(.footnote)
+                    .padding().glassEffect().padding(.bottom, 12)
+            }
+        }
+        .fileImporter(isPresented: $choosingBook, allowedContentTypes: [
+            .epub, .pdf, .plainText, UTType(filenameExtension: "md") ?? .plainText
+        ]) { result in
+            do { handle(try result.get()) }
+            catch { importError = error.localizedDescription }
+        }
+        .alert("Couldn’t import book", isPresented: Binding(
+            get: { importError != nil }, set: { if !$0 { importError = nil } }
+        )) { Button("OK", role: .cancel) {} } message: { Text(importError ?? "") }
         .onOpenURL { url in handle(url) }
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
@@ -309,6 +343,17 @@ struct RootView: View {
 
     /// spine://open?url=… adds an article and opens it, for Shortcuts and links.
     private func handle(_ url: URL) {
+        if url.isFileURL {
+            importingBooks += 1
+            Task {
+                defer { importingBooks -= 1 }
+                do {
+                    let record = try await library.importBook(from: url)
+                    openDirectly(record.id)
+                } catch { importError = error.localizedDescription }
+            }
+            return
+        }
         guard url.scheme == "spine" else { return }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         if let address = items.first(where: { $0.name == "url" })?.value, let target = Links.first(in: address) {
