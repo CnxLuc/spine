@@ -59,7 +59,7 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
         page = view
         view.loadFileURL(folder.appendingPathComponent("sync.html"), allowingReadAccessTo: folder)
         watchdog = Task {
-            try? await Task.sleep(for: .seconds(120))
+            try? await Task.sleep(for: .seconds(300))
             if !Task.isCancelled, page === view { finish(false) }
         }
     }
@@ -145,11 +145,24 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
                 guard let url = (body["url"] as? String).flatMap(URL.init(string:)),
                       let content = library.content(ArticleRecord.id(for: url)) else { throw CocoaError(.fileReadUnknown) }
                 replyHandler(content.json, nil)
+            case "readNotes", "readBookManifest", "readBookChapter", "readBookMap", "readChapterNotes":
+                guard let url = body["url"] as? String else { throw CocoaError(.fileReadUnknown) }
+                let value: Any?
+                switch type {
+                case "readNotes": value = library.syncReadNotes(url: url)
+                case "readBookManifest": value = library.syncReadBookManifest(url: url)
+                case "readBookMap": value = library.syncReadBookMap(url: url)
+                default:
+                    guard let key = body["chapterId"] as? String else { throw CocoaError(.fileReadUnknown) }
+                    value = type == "readBookChapter" ? library.syncReadBookChapter(url: url, chapterId: key)
+                        : library.syncReadChapterNotes(url: url, chapterId: key)
+                }
+                replyHandler(value ?? NSNull(), nil)
             case "apply":
                 guard connected else { throw CocoaError(.fileWriteUnknown) }
                 replyHandler(try library.applySync(body), nil)
             default: replyHandler(nil, "Unknown request")
             }
-        } catch { replyHandler(nil, "Couldn’t sync this article.") }
+        } catch { replyHandler(nil, "Couldn’t sync this item.") }
     }
 }
