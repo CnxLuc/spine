@@ -7,7 +7,7 @@
 import { cleanBlock } from '../../src/content/clean.js';
 import { Highlighter } from '../../src/content/highlights.js';
 import { buildArticle } from '../../src/content/article.js';
-import { extractArticle } from '../../src/content/extract.js';
+import { extractArticle, inspectBarrier } from '../../src/content/extract.js';
 import { applyBridges, applyRuns, clearRuns, computeRuns, setBridge, supercutWords } from '../../src/content/supercut.js';
 import { Outline, applyChapters } from '../../src/content/outline.js';
 import { Cards, Regroup } from '../../src/content/lists.js';
@@ -2836,16 +2836,26 @@ export class MobileReader {
 }
 
 // Where a piece the site keeps for subscribers stops: Spine has only what the
-// site shows everyone, and Safari, signed in, can share the rest.
+// site shows everyone, and signing in once in Spine (or sharing from Safari)
+// brings the rest.
 function previewNote(meta) {
+  const site = meta.siteName || meta.host;
   const note = document.createElement('aside');
   note.className = 'preview-note';
   const label = document.createElement('span');
   label.className = 'preview-note-label';
   label.textContent = 'Only a preview';
   const text = document.createElement('p');
-  text.textContent = `Spine has only the part of this piece that ${meta.siteName || meta.host} shows everyone. To read all of it, open it in Safari, sign in, then share it to Spine.`;
-  note.append(label, text);
+  text.textContent = `Spine has only the part of this piece that ${site} shows everyone. Sign in once in Spine to read articles from ${site} in full, or share it from Safari.`;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'preview-note-action';
+  button.textContent = 'Sign in to read the rest';
+  button.addEventListener('click', event => {
+    event.stopPropagation();
+    native.post('signIn');
+  });
+  note.append(label, text, button);
   return note;
 }
 
@@ -2862,7 +2872,10 @@ export function extract({ html, url, force = false }) {
     doc.head.prepend(base);
   }
   const found = extractArticle(doc, { url, force });
-  if (!found) return null;
+  if (!found) {
+    const barrier = inspectBarrier(doc, { url });
+    return barrier ? { barrier: true, kind: barrier.kind, meta: barrier.meta } : null;
+  }
   // A site's own "not found" page isn't an article, whatever text it carries.
   if (/^(page not found|not found|404\b|error 404|page cannot be found|this page (doesn.t|does not) exist)/i.test(found.meta.title)) return null;
   const meta = found.meta;

@@ -22,6 +22,14 @@ on:
         description: Give the build to Friends and send it to Beta App Review
         type: boolean
         default: true
+      invite_email:
+        description: Optional email address to invite to the Friends TestFlight group
+        type: string
+        default: ""
+      invite_first_name:
+        description: Optional first name for the invited TestFlight tester
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -343,6 +351,19 @@ jobs:
           BETA_CONTACT_EMAIL: ${{ secrets.BETA_CONTACT_EMAIL }}
           BETA_CONTACT_PHONE: ${{ secrets.BETA_CONTACT_PHONE }}
         run: node ios/tools/asc.mjs testflight --build "$BUILD" ${{ inputs.friends && '--external --submit' || '' }}
+      - name: Invite friend to TestFlight
+        if: ${{ inputs.invite_email != '' }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          INVITE_EMAIL: ${{ inputs.invite_email }}
+          INVITE_FIRST_NAME: ${{ inputs.invite_first_name }}
+        run: |
+          if [ -n "$INVITE_FIRST_NAME" ]; then
+            node ios/tools/asc.mjs invite --email "$INVITE_EMAIL" --first-name "$INVITE_FIRST_NAME"
+          else
+            node ios/tools/asc.mjs invite --email "$INVITE_EMAIL"
+          fi
       - name: Forget the API key and the certificate
         if: always()
         env:

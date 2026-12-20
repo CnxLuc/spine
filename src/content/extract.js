@@ -28,7 +28,7 @@ const JUNK = /^(advertisement|sponsored|share( this( article| story| post)?)?|su
 // the rest to subscribers, as Stratechery, Substack and Le Monde do. Only a
 // block that is such a line and nothing else counts, so an article that
 // mentions a subscription, or says it unlocked a paid post, reads on.
-const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? for full access|(subscribe|sign up|sign in|log in)( or (subscribe|sign up|sign in|log in))?( now)? to (continue|keep) reading( this (post|article|story))?|keep reading with a (\d+-day )?free trial|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
+const PAYWALL = /^((subscribe( now)?( to [^.!?]+)? (for full access|to unlock this (post|article|story))|(subscribe|sign up|sign in|log in)( or (subscribe|sign up|sign in|log in))?( now)? to (continue|keep) reading( this (post|article|story))?|subscribe to unlock this (post|article|story)|keep reading (with a (\d+-day )?free trial|for [£$€]\d+)|this (post|article|story) is for (paid |paying )?subscribers( only)?|la suite est réservée (aux|à nos) abonnés|il vous reste \d+([.,]\d+)? ?% de cet article à lire)[.,:!…]*\s*)+$/i;
 // A site asking subscribers to sign in, and no more. Free pieces carry it too,
 // under the byline, in the middle or at the end, so it ends nothing: Spine
 // only drops the line, as a paragraph or a heading, in bold or not. Sites
@@ -269,9 +269,23 @@ function copyOf(element, into) {
 // conversation, with its cover, title and author outside the text; the text
 // comes clean, and Readability would drop its headings, whose class names say
 // "header", so Spine reads it as it is.
+const FT_HOST = /(^|\.)ft\.com$/i;
+const FT_BODY_SELECTOR = '.n-content-body, .article__content-body, .o-editorial-layout-body, article.js-article__content-body';
+const FT_CLUTTER =
+  '.n-content-related-box, .n-content-recommended, [data-trackable="related-story"], [data-component="newsletter-signup"], .n-syndication-button, [data-trackable="share"], .o-ads, .o-comments, .o-message, .n-content-copyright, .article__aside, [data-component="heroOffer"]';
+const BARRIER_TITLE = /^(subscribe to read|sign in|log in|subscription required|subscriber login|members only)\b/i;
+const CHALLENGE_TITLE = /^(just a moment|attention required|checking your browser|security check)\b/i;
+
 const SITE_RULES = [
   { hosts: /(^|\.)(lesswrong\.com|alignmentforum\.org|forum\.effectivealtruism\.org|progressforum\.org)$/, selector: '#postContent, .PostsPage-postContent' },
   { hosts: /(^|\.)arstechnica\.com$/, selector: '.post-content', all: true },
+  {
+    hosts: FT_HOST,
+    selector: FT_BODY_SELECTOR,
+    title: 'h1.o-topper__headline, .topper__headline, h1[data-trackable="headline"]',
+    byline: '.n-content-tag--author, [data-trackable="author"]',
+    drop: FT_CLUTTER,
+  },
   {
     hosts: /(^|\.)(x|twitter)\.com$/,
     selector: '[data-testid="twitterArticleRichTextView"]',
@@ -331,23 +345,53 @@ function dropPrompts(root) {
 }
 
 // How many words the page says the piece has, when it gives one count: in its
-// structured data, or in its scripts, as Substack does. A page that gives
-// several, like a forum with a count for each comment, says nothing reliable.
+// structured data, in FT article metadata, or in its scripts, as Substack does.
+// A page that gives several, like a forum with a count for each comment, says
+// nothing reliable.
 function declaredWords(doc) {
   const counts = new Set();
+  const ftWords = Number(doc.querySelector('meta[name="ft:article-word-count"]')?.getAttribute('content'));
+  if (Number.isFinite(ftWords) && ftWords > 0) counts.add(ftWords);
   for (const script of doc.querySelectorAll('script')) {
     for (const match of script.textContent.matchAll(/\\?"wordcount\\?"\s*:\s*\\?"?(\d+)/gi)) counts.add(Number(match[1]));
   }
   return counts.size === 1 ? [...counts][0] : null;
 }
 
+// Structured article metadata from JSON-LD, useful when the page's <title> is
+// replaced by a paywall banner such as FT's "Subscribe to read".
+function jsonLdArticle(doc) {
+  for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
+    let data;
+    try {
+      data = JSON.parse(script.textContent);
+    } catch {
+      continue;
+    }
+    const queue = Array.isArray(data) ? [...data] : [data];
+    while (queue.length) {
+      const node = queue.shift();
+      if (!node || typeof node !== 'object') continue;
+      if (Array.isArray(node['@graph'])) queue.push(...node['@graph']);
+      const types = Array.isArray(node['@type']) ? node['@type'] : [node['@type']];
+      if (types.some(type => /^(NewsArticle|Article|ReportageNewsArticle|OpinionNewsArticle|AnalysisNewsArticle|BlogPosting)$/i.test(String(type ?? '')))) {
+        return node;
+      }
+    }
+  }
+  return null;
+}
+
 // Readability on just one part of the page, with the page's head for its title
 // and metadata.
-function readPart(doc, element) {
+function readPart(doc, element, { drop = null } = {}) {
   const part = document.implementation.createHTMLDocument(doc.title);
   part.head.replaceWith(part.importNode(doc.head, true));
   const article = part.createElement('article');
   article.append(copyOf(element, part));
+  if (drop) {
+    for (const clutter of article.querySelectorAll(drop)) clutter.remove();
+  }
   part.body.append(article);
   prepare(part.body);
   wakeImages(part);
@@ -355,12 +399,74 @@ function readPart(doc, element) {
   dropPrompts(part);
   try {
     const parsed = new Readability(part, { charThreshold: 200, keepClasses: true, serializer: node => node }).parse();
-    if (parsed?.content && paragraphWords(parsed.content) >= paragraphWords(element) * 0.6) return parsed;
+    if (parsed?.content && paragraphWords(parsed.content) >= paragraphWords(article) * 0.6) return parsed;
   } catch {}
   // Readability cleaned away too much: keep the part as the page has it.
   const raw = copyOf(element, part);
+  if (drop) {
+    for (const clutter of raw.querySelectorAll(drop)) clutter.remove();
+  }
   dropPrompts(raw);
   return { content: raw, title: doc.title };
+}
+
+// Detects a full-page subscriber barrier or Cloudflare interstitial, so Spine
+// never saves subscription pricing copy as an article and can prompt the reader
+// to sign in to their subscription inside Spine instead.
+export function inspectBarrier(doc = document, { url = null } = {}) {
+  const page = new URL(url ?? location.href);
+  const base = url ? (absolute(doc.querySelector('base[href]')?.getAttribute('href'), page.href) ?? page.href) : doc.baseURI;
+  const rawTitle = squash(doc.title || '');
+  const bodyText = squash(doc.body?.textContent || '');
+  const totalWords = wordCount(bodyText);
+
+  const isChallenge =
+    Boolean(doc.querySelector('#challenge-running, #cf-wrapper, form#challenge-form')) ||
+    (CHALLENGE_TITLE.test(rawTitle) && totalWords < 160);
+  if (isChallenge) {
+    const meta = readMeta(doc, null, page, base);
+    if (CHALLENGE_TITLE.test(meta.title)) meta.title = meta.siteName || meta.host;
+    return { kind: 'challenge', meta };
+  }
+
+  let isPaywall = false;
+  if (FT_HOST.test(page.hostname)) {
+    const ftBody = doc.querySelector(FT_BODY_SELECTOR);
+    const hasFTArticle = Boolean(ftBody && paragraphWords(ftBody) >= 80);
+    if (!hasFTArticle) {
+      const ogImage = doc.querySelector('meta[property="og:image"]')?.getAttribute('content') ?? '';
+      const hasBarrierDom = Boolean(
+        doc.querySelector('[data-component="heroOffer"], .o-barrier, [class*="barrier"], [id*="barrier"]'),
+      );
+      const hasFTArticleMeta = Boolean(doc.querySelector('meta[name="ft:article-word-count"]'));
+      if (
+        BARRIER_TITLE.test(rawTitle) ||
+        hasBarrierDom ||
+        /next-barrier-page/i.test(ogImage) ||
+        /subscribe to unlock this article/i.test(bodyText) ||
+        (hasFTArticleMeta && paragraphWords(doc.body) < 120)
+      ) {
+        isPaywall = true;
+      }
+    }
+  } else if (BARRIER_TITLE.test(rawTitle)) {
+    const container = bestContainer(doc);
+    const hasLoginSignals = Boolean(
+      doc.querySelector('input[type="password"], form[action*="login" i], form[action*="signin" i]') ||
+        [...doc.querySelectorAll('a[href]')].some(link => SIGN_IN.test(link.getAttribute('href') ?? '')),
+    );
+    if (!container && hasLoginSignals) isPaywall = true;
+  }
+
+  if (!isPaywall) return null;
+  const meta = readMeta(doc, null, page, base);
+  const ld = jsonLdArticle(doc);
+  const ogTitle = squash(doc.querySelector('meta[property="og:title"]')?.getAttribute('content') || '');
+  const ldHeadline = squash(ld?.headline || '');
+  if (BARRIER_TITLE.test(meta.title)) {
+    meta.title = [ogTitle, ldHeadline].find(candidate => candidate && !BARRIER_TITLE.test(candidate)) || meta.siteName || meta.host;
+  }
+  return { kind: 'paywall', meta };
 }
 
 // Everything the header shows, read from the page at page (a URL).
@@ -380,27 +486,35 @@ function readMeta(doc, parsed, page, base) {
   const published =
     parsed?.publishedTime ||
     meta('article:published_time') ||
+    meta('ft:article-published-date') ||
     meta('datePublished') ||
     doc.querySelector('time[datetime]')?.getAttribute('datetime') ||
     '';
-  let byline = squash(parsed?.byline || meta('author') || '');
+  const ftAuthors = [...doc.querySelectorAll('meta[name="ft:article-author"]')]
+    .map(el => squash(el.getAttribute('content') || ''))
+    .filter(Boolean)
+    .join(', ');
+  let byline = squash(parsed?.byline || meta('author') || ftAuthors || '');
   byline = byline.replace(/^by\s+/i, '');
   if (byline.length > 80 || /^https?:/.test(byline) || /\[bot\]|^@?[\w-]+bot$/i.test(byline)) byline = '';
   const host = page.hostname.replace(/^www\./, '');
   // A publisher's legal name ("Wikimedia Foundation, Inc.") isn't what readers call the site.
-  let siteName = squash(parsed?.siteName || meta('og:site_name') || '');
+  let siteName = squash(parsed?.siteName || meta('og:site_name') || (FT_HOST.test(page.hostname) ? 'Financial Times' : ''));
   if (/\b(inc|llc|ltd|gmbh|corp|corporation|foundation|limited)\b\.?/i.test(siteName)) {
     const ogName = squash(meta('og:site_name'));
     const label = host.split('.').slice(-2, -1)[0] ?? host;
     siteName = ogName && !/\b(inc|llc|ltd)\b/i.test(ogName) ? ogName : label.charAt(0).toUpperCase() + label.slice(1);
   }
+  const rawParsedTitle = squash(parsed?.title || '');
+  const safeParsedTitle = BARRIER_TITLE.test(rawParsedTitle) ? '' : rawParsedTitle;
+  const safeDocTitle = BARRIER_TITLE.test(squash(doc.title || '')) ? '' : squash(doc.title || '');
   return {
     url,
     host,
-    title: squash(parsed?.title || meta('og:title') || doc.title || host),
+    title: squash(safeParsedTitle || meta('og:title') || safeDocTitle || doc.title || host),
     byline,
     siteName: siteName || host,
-    excerpt: unmark(squash(parsed?.excerpt || meta('description') || '')),
+    excerpt: unmark(squash(parsed?.excerpt || meta('og:description') || meta('description') || '')),
     published: formatDate(published, lang),
     lang,
     dir: parsed?.dir || doc.documentElement.dir || doc.body?.dir || 'ltr',
@@ -1029,6 +1143,7 @@ function hasContent(element) {
 // url is the page's address when doc came from somewhere else, such as a page
 // Spine's iPhone app fetched.
 export function extractArticle(doc = document, { force = false, url = null } = {}) {
+  if (!force && inspectBarrier(doc, { url })) return null;
   const page = new URL(url ?? location.href);
   // A page from somewhere else: its own base, if any, read against its address.
   const base = url ? (absolute(doc.querySelector('base[href]')?.getAttribute('href'), page.href) ?? page.href) : doc.baseURI;
@@ -1056,7 +1171,7 @@ export function extractArticle(doc = document, { force = false, url = null } = {
     for (const part of doc.querySelectorAll(rule.selector)) ruled.append(part.cloneNode(true));
   }
   if (ruled && wordCount(ruled.textContent) >= 150) {
-    const part = rule.asIs ? { content: copyOf(ruled, document) } : readPart(doc, ruled);
+    const part = rule.asIs ? { content: copyOf(ruled, document) } : readPart(doc, ruled, { drop: rule.drop });
     const cover = rule.cover && doc.querySelector(rule.cover);
     if (cover && !ruled.contains(cover)) part.content.prepend(copyOf(cover, document));
     const text = selector => selector && squash(doc.querySelector(selector)?.textContent ?? '');

@@ -14,6 +14,7 @@ struct SpineApp: App {
         if !defaults.bool(forKey: "installed") {
             if !defaults.bool(forKey: "onboarded") { ChatGPTAccount.forgetEarlierInstall() }
             Keychain.delete("librarySync")
+            SiteSession.shared.reset()
             defaults.set(true, forKey: "installed")
         }
         Debug.prepare()
@@ -457,6 +458,7 @@ enum Debug {
         if defaults.bool(forKey: "SpineReset") {
             Library.shared.erase()
             Keychain.delete("record")
+            SiteSession.shared.reset()
             for key in ["onboarded", "consent", "bookMapConsent", "chatgptWelcomed", "onboardLater"] { AppGroup.defaults.removeObject(forKey: key) }
             // The look too: a journey that left Night, size 21 and Supercut
             // behind gave every later one its look (final journeys, 54b1ee7).

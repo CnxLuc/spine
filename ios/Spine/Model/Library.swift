@@ -106,7 +106,7 @@ final class Library {
             if articles[index].state == .failed { articles[index].state = .finding }
             let record = articles[index]
             saveSoon()
-            if record.state != .ready || page != nil { find(id) }
+            if record.state != .ready || record.isPreview || page != nil { find(id) }
             return record
         }
         let record = ArticleRecord.placeholder(for: url, title: title)
@@ -313,6 +313,51 @@ final class Library {
         }
     }
 
+    /// Saves a page captured directly from Spine's in-app site browser into an
+    /// existing record, replacing a failed/barrier or preview copy immediately.
+    @discardableResult
+    func applyCaptured(id: String, html: String, url: URL, content: ArticleContent) -> ArticleRecord? {
+        guard let existing = record(id), !existing.isBook else { return nil }
+        reclaim(id)
+        clearSyncRemoval(existing.url)
+        try? write(Data(html.utf8), id, "page.html")
+        if content.isPreview, has(id), let whole = record(id)?.words, content.words < whole {
+            update(id) { $0.state = .ready }
+            return record(id)
+        }
+        do {
+            try write(JSONSerialization.data(withJSONObject: content.json), id, "article.json")
+        } catch {
+            log.error("Saving captured article \(id, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        var moved: Double?
+        update(id) {
+            $0.addedAt = Date()
+            moved = $0.fill(from: content)
+        }
+        if let moved { movePosition(id, by: moved) }
+        saveNow()
+        LibrarySync.shared.schedule()
+        return record(id)
+    }
+
+    /// Adds (or updates) an article captured directly from Spine's site browser
+    /// when browsing from Settings rather than from a specific library record.
+    @discardableResult
+    func addCaptured(url: URL, html: String, content: ArticleContent) -> ArticleRecord {
+        let canonical = content.string("url").flatMap(URL.init(string:)) ?? url
+        let id = ArticleRecord.id(for: canonical)
+        reclaim(id)
+        clearSyncRemoval(canonical)
+        if record(id) == nil {
+            articles.append(ArticleRecord.placeholder(for: canonical, title: content.string("title")))
+        }
+        return applyCaptured(id: id, html: html, url: canonical, content: content)
+            ?? record(id)
+            ?? ArticleRecord.placeholder(for: canonical, title: content.string("title"))
+    }
+
     /// Fetches the page (unless Safari sent it), finds the article in it, and
     /// fills in the record. A whole piece she has already stays as it was
     /// when the page has no article or can't be reached: shared again from a
@@ -337,12 +382,51 @@ final class Library {
             }
             do {
                 let shared = read(id, "page.html").map { String(decoding: $0, as: UTF8.self) }
+                let hasSiteSession = SiteSession.shared.hasSession(for: record.url)
                 var content: ArticleContent?
+                var barrier: BarrierInfo?
                 var refused = false
-                if let shared {
-                    content = try await Extractor.shared.extract(html: shared, url: record.url)
+                var challenged = false
+                var triedRenderer = false
+
+                @MainActor
+                func adopt(_ candidate: ArticleContent) {
+                    guard let current = content else { content = candidate; return }
+                    if current.isPreview, !candidate.isPreview || candidate.words > current.words {
+                        content = candidate
+                    }
                 }
-                if content == nil {
+
+                if let shared {
+                    switch try await Extractor.shared.extractOutcome(html: shared, url: record.url) {
+                    case .article(let found): adopt(found)
+                    case .barrier(let found): barrier = found
+                    case .none: break
+                    }
+                }
+
+                // When the reader already signed into this site inside Spine and
+                // no full page came from Safari, render directly with the shared
+                // WebKit session instead of hitting paywalls/Cloudflare with URLSession.
+                if hasSiteSession, content == nil || content?.isPreview == true {
+                    triedRenderer = true
+                    do {
+                        let rendered = try await Renderer.shared.renderPage(record.url)
+                        if rendered.challenged { challenged = true }
+                        switch try await Extractor.shared.extractOutcome(html: rendered.html, url: rendered.url) {
+                        case .article(let found): adopt(found)
+                        case .barrier(let found): barrier = found
+                        case .none: break
+                        }
+                    } catch let error as URLError where shared == nil && content == nil {
+                        throw error
+                    } catch {
+                        log.notice("Signed-in rendering failed: \(error.localizedDescription, privacy: .public)")
+                    }
+                }
+
+                let skipUnauthenticatedFetch = triedRenderer && (challenged || barrier != nil || content?.isPreview == false)
+                if !skipUnauthenticatedFetch, content == nil || (content?.isPreview == true && shared == nil) {
                     var address = record.url
                     var page: Fetcher.Page?
                     // What kept the fetch from the page, when nothing answered it.
@@ -360,7 +444,7 @@ final class Library {
                         log.notice("The site refused the fetch (\(code)), rendering instead")
                         // Safari got in already, and its page had no article.
                         refused = shared == nil
-                    } catch let error as FetchError where shared == nil {
+                    } catch let error as FetchError where shared == nil && content == nil {
                         throw error
                     } catch let error as FetchError {
                         // Any other answer: a 404 or 410, another error, a PDF
@@ -379,13 +463,28 @@ final class Library {
                     }
                     if let page {
                         address = page.url
-                        content = try await Extractor.shared.extract(html: page.html, url: page.url)
+                        switch try await Extractor.shared.extractOutcome(html: page.html, url: page.url) {
+                        case .article(let found): adopt(found)
+                        case .barrier(let found): barrier = barrier ?? found
+                        case .none: break
+                        }
                     }
-                    // Pages that build their article with scripts: let them run.
-                    if content == nil, !gone {
-                        if let rendered = try? await Renderer.shared.render(address) {
-                            content = try await Extractor.shared.extract(html: rendered, url: address)
-                        } else if let unreachable, shared == nil {
+                    // Pages that build their article with scripts, or previews
+                    // where the redirected host has a signed-in Spine session:
+                    // let WebKit render them.
+                    let shouldRender = !gone && !triedRenderer && (
+                        content == nil ||
+                        (content?.isPreview == true && SiteSession.shared.hasSession(for: address))
+                    )
+                    if shouldRender {
+                        if let rendered = try? await Renderer.shared.renderPage(address) {
+                            if rendered.challenged { challenged = true }
+                            switch try await Extractor.shared.extractOutcome(html: rendered.html, url: rendered.url) {
+                            case .article(let found): adopt(found)
+                            case .barrier(let found): barrier = found
+                            case .none: break
+                            }
+                        } else if let unreachable, shared == nil, content == nil {
                             // Nothing got the page, so nobody knows if it has an article.
                             throw unreachable
                         }
@@ -396,12 +495,30 @@ final class Library {
                         update(id) { $0.state = .ready }
                         return
                     }
+                    if barrier != nil || challenged || refused {
+                        let siteName = barrier?.string("siteName")
+                            ?? SiteSession.siteKey(for: record.url).map(SiteSession.displayName(for:))
+                            ?? record.site
+                        let message: String
+                        if barrier?.isChallenge == true || challenged {
+                            message = "\(siteName) asked to verify you’re human. Open it in Spine’s browser to continue."
+                        } else if barrier != nil {
+                            message = "\(siteName) keeps this article for subscribers. Sign in once in Spine to read articles from \(siteName) in full."
+                        } else {
+                            message = "This site didn’t let Spine in. Sign in to it in Spine, or share it from Safari."
+                        }
+                        update(id) {
+                            if let barrier { $0.applyBarrier(barrier) }
+                            $0.state = .failed
+                            $0.failure = message
+                            $0.failureKind = .signIn
+                        }
+                        return
+                    }
                     update(id) {
                         $0.state = .failed
-                        $0.failure = refused
-                            ? "This site didn’t let Spine in. Open the article in Safari, then share it to Spine."
-                            : "Spine couldn’t find an article on this page."
-                        $0.failureKind = refused ? .unreadable : .noArticle
+                        $0.failure = "Spine couldn’t find an article on this page."
+                        $0.failureKind = .noArticle
                     }
                     return
                 }

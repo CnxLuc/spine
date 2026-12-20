@@ -22,6 +22,9 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
         /// Spine can't read the link: a PDF, a page that's gone or a site that
         /// keeps Spine out. Safari can open it.
         case unreadable
+        /// The site requires a subscriber sign-in or interactive verification.
+        /// Signing in once inside Spine lets future articles open in full.
+        case signIn
     }
 
     var id: String
@@ -179,8 +182,26 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
         image = content.string("image").flatMap(URL.init(string:))
         words = content.words
         preview = content.isPreview ? true : nil
+        failure = nil
+        failureKind = nil
         state = .ready
         return moved
+    }
+
+    /// Keeps the real headline and publication metadata from a subscriber
+    /// barrier page so the library row shows the article's own title instead
+    /// of "Subscribe to read" or a raw hostname.
+    mutating func applyBarrier(_ barrier: BarrierInfo) {
+        if let headline = barrier.string("title"), headline.caseInsensitiveCompare(host) != .orderedSame {
+            title = headline
+        }
+        site = barrier.string("siteName") ?? site
+        host = barrier.string("host") ?? host
+        byline = barrier.string("byline") ?? byline
+        published = barrier.string("published") ?? published
+        excerpt = barrier.string("excerpt") ?? excerpt
+        favicon = barrier.string("favicon").flatMap(URL.init(string:)) ?? favicon
+        image = barrier.string("image").flatMap(URL.init(string:)) ?? image
     }
 
     /// The reader's place, as a share of the way down. Reaching the end
@@ -220,21 +241,29 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
 
 /// The address an article is known by: without its fragment or the tracking
 /// parameters that differ between shares, as the extension does
-/// (canonicalUrl in src/content/text.js).
+/// (canonicalUrl in share/lib/article-text.js).
 enum Canonical {
     private static let tracking = try! NSRegularExpression(
-        pattern: "^(utm_\\w+|fbclid|gclid|dclid|mc_cid|mc_eid|ref|ref_src|ref_url|s|igshid|si|smid|cmpid|_hsenc|_hsmi|mkt_tok|source)$",
+        pattern: "^(utm_\\w+|fbclid|gclid|dclid|mc_cid|mc_eid|ref|ref_src|ref_url|s|igshid|si|smid|cmpid|_hsenc|_hsmi|mkt_tok|source|sharetype)$",
+        options: [.caseInsensitive]
+    )
+    private static let ftShareParams = try! NSRegularExpression(
+        pattern: "^(accesstoken|segmentid|token)$",
         options: [.caseInsensitive]
     )
 
     static func url(_ url: URL) -> URL {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         parts.fragment = nil
+        let host = (parts.host ?? "").lowercased()
+        let isFT = host == "ft.com" || host.hasSuffix(".ft.com")
         if let items = parts.queryItems {
             let kept = items
                 .filter { item in
                     let range = NSRange(item.name.startIndex..., in: item.name)
-                    return tracking.firstMatch(in: item.name, range: range) == nil
+                    if tracking.firstMatch(in: item.name, range: range) != nil { return false }
+                    if isFT, ftShareParams.firstMatch(in: item.name, range: range) != nil { return false }
+                    return true
                 }
                 .sorted { $0.name < $1.name }
             parts.queryItems = kept.isEmpty ? nil : kept

@@ -86,6 +86,7 @@ struct ReaderView: View {
     @State private var panel: ReaderPanel?
     @State private var showingSettings = false
     @State private var showingAppearance = false
+    @State private var siteBrowser: SiteBrowserTarget?
     @State private var signInError: String?
     @State private var insets = EdgeInsets(top: 107, leading: 0, bottom: 108, trailing: 0)
     @State private var stableTopInset: CGFloat = 107
@@ -231,6 +232,13 @@ struct ReaderView: View {
             .fullScreenCover(item: $controller.link) { url in
                 SafariView(url: url, tint: palette.accent).ignoresSafeArea()
             }
+            .fullScreenCover(item: $siteBrowser) { target in
+                SiteBrowser(target: target) { _ in
+                    reloadAfterCapture()
+                }
+                .environment(\.palette, palette)
+                .preferredColorScheme(palette.colorScheme)
+            }
             .alert("Couldn’t sign in", isPresented: Binding(get: { signInError != nil }, set: { if !$0 { signInError = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -282,6 +290,11 @@ struct ReaderView: View {
                 guard let event = controller.chapterBoundaryEvent else { return }
                 if event.trigger == "link" { navigate(.chapter(event.direction)) }
                 else { navigate(.turn(event.direction == "next" ? 1 : -1, boundary: true)) }
+            }
+            .onChange(of: controller.signInRequestToken) { _, token in
+                guard token != nil else { return }
+                controller.signInRequestToken = nil
+                openSiteBrowser()
             }
     }
 
@@ -791,8 +804,14 @@ struct ReaderView: View {
                 Button { showingSettings = true } label: { Label("Settings", systemImage: "gearshape") }
                     .keyboardShortcut(",", modifiers: .command)
             }
-            if !controller.isBook, let url = record?.url {
-                Button { controller.link = url } label: { Label("Open the original", systemImage: "safari") }
+            if !controller.isBook, let record {
+                Button { openSiteBrowser() } label: {
+                    Label(
+                        record.isPreview ? "Sign in to read full piece" : "Open in Spine browser",
+                        systemImage: record.isPreview ? "person.crop.circle.badge.checkmark" : "globe"
+                    )
+                }
+                Button { controller.link = record.url } label: { Label("Open the original", systemImage: "safari") }
             }
         } label: {
             // A named label, not a label added outside the menu: the menu's
@@ -1253,7 +1272,7 @@ struct ReaderView: View {
         } else if let record, record.state == .failed, !retrying {
             let kind = record.failureKind ?? .temporary
             VStack(spacing: 14) {
-                Text(kind == .noArticle ? "No article here" : "Couldn’t open this page")
+                Text(kind == .signIn ? "Sign in to read" : kind == .noArticle ? "No article here" : "Couldn’t open this page")
                     .font(.serif(28, weight: .semibold, relativeTo: .title))
                     .foregroundStyle(palette.ink)
                 Text(record.failure ?? "Spine couldn’t find a piece of writing on this page.")
@@ -1261,7 +1280,12 @@ struct ReaderView: View {
                     .foregroundStyle(palette.ink2)
                     .multilineTextAlignment(.center)
                 HStack(spacing: 10) {
-                    if kind == .temporary {
+                    if kind == .signIn {
+                        Button("Sign in to read") { openSiteBrowser() }
+                            .buttonStyle(.glassProminent)
+                        Button("Try again") { tryAgain(record.id) }
+                            .buttonStyle(.glass)
+                    } else if kind == .temporary {
                         Button("Try again") { tryAgain(record.id) }
                             .buttonStyle(.glassProminent)
                         Button("Open in Safari") { controller.link = record.url }
@@ -1274,6 +1298,12 @@ struct ReaderView: View {
                     }
                 }
                 .padding(.top, 6)
+                if kind == .signIn {
+                    Button("Open in Safari") { controller.link = record.url }
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(palette.ink3)
+                        .padding(.top, 2)
+                }
             }
             .frame(maxWidth: 420)
             .padding(32)
@@ -1309,6 +1339,24 @@ struct ReaderView: View {
     private func tryAgain(_ id: String) {
         retrying = true
         library.find(id)
+    }
+
+    private func openSiteBrowser() {
+        guard let record, !record.isBook else { return }
+        siteBrowser = SiteBrowserTarget(
+            url: record.url,
+            recordID: record.id,
+            previewWords: record.isPreview ? record.words : nil,
+            siteName: record.site
+        )
+    }
+
+    private func reloadAfterCapture() {
+        if session.activeID == id, controller.isOpen {
+            session.close()
+        }
+        session.markPresentationIfNeeded(for: id)
+        open()
     }
 
     private func holdWhileTrying() async {

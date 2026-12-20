@@ -49,7 +49,7 @@ function section(title) {
 async function fakeAppStoreConnect(t, options = {}) {
   const db = {
     bundleIds: [], capabilities: [], certificates: [], devices: [], apps: [], builds: [], betaAppLocalizations: [], betaAppReviewDetails: [],
-    betaBuildLocalizations: [], betaGroups: [], groupBuilds: {}, submissions: [],
+    betaBuildLocalizations: [], betaGroups: [], groupBuilds: {}, betaTesters: [], groupTesters: {}, invitations: [], submissions: [],
   };
   // arrives: looks at the build list before the build shows up; processes: looks while it processes.
   // busy: requests answered 429 once; refuse: [request prefix, detail] answered 409.
@@ -71,6 +71,7 @@ async function fakeAppStoreConnect(t, options = {}) {
     const group = { type: 'betaGroups', id: id('G'), attributes: { publicLinkEnabled: false, ...attributes }, app: appId };
     db.betaGroups.push(group);
     db.groupBuilds[group.id] = [];
+    db.groupTesters[group.id] = [];
     return group;
   };
   fake.count = (method) => fake.requests.filter((request) => request.method === method).length;
@@ -198,6 +199,28 @@ async function fakeAppStoreConnect(t, options = {}) {
     ['POST', /^\/v1\/betaGroups\/([^/]+)\/relationships\/builds$/, (url, body, [key]) => {
       db.groupBuilds[key].push(...body.data.map((item) => item.id));
       return { status: 204 };
+    }],
+    ['GET', /^\/v1\/betaTesters$/, (url) => {
+      const email = (url.searchParams.get('filter[email]') ?? '').toLowerCase();
+      return page(url, db.betaTesters.filter((t) => !email || (t.attributes.email ?? '').toLowerCase() === email));
+    }],
+    ['POST', /^\/v1\/betaTesters$/, (url, body) => {
+      const tester = { type: 'betaTesters', id: id('T'), attributes: body.data.attributes };
+      db.betaTesters.push(tester);
+      for (const group of body.data.relationships?.betaGroups?.data ?? []) {
+        (db.groupTesters[group.id] ??= []).push(tester.id);
+      }
+      return created(tester);
+    }],
+    ['GET', /^\/v1\/betaGroups\/([^/]+)\/relationships\/betaTesters$/, (url, body, [key]) => page(url, (db.groupTesters[key] ?? []).map((tester) => ({ type: 'betaTesters', id: tester })))],
+    ['POST', /^\/v1\/betaGroups\/([^/]+)\/relationships\/betaTesters$/, (url, body, [key]) => {
+      (db.groupTesters[key] ??= []).push(...body.data.map((item) => item.id));
+      return { status: 204 };
+    }],
+    ['POST', /^\/v1\/betaTesterInvitations$/, (url, body) => {
+      const invite = { type: 'betaTesterInvitations', id: id('V'), attributes: {}, app: body.data.relationships.app.data.id, tester: body.data.relationships.betaTester.data.id };
+      db.invitations.push(invite);
+      return created(invite);
     }],
     ['GET', /^\/v1\/betaAppReviewSubmissions$/, (url) => {
       if (!url.searchParams.has('filter[build]')) return refusal(400, 'filter[build] is required.');
@@ -526,6 +549,46 @@ test('a dry run prints the requests and sends none, even without a key or contac
   assert.match(result.stdout, /Public link for Friends, up to 100 testers: <public link>/);
 });
 
+test('invite adds a new friend to Friends and sends a TestFlight email invitation', async (t) => {
+  const fake = await fakeAppStoreConnect(t);
+  const app = fake.addApp();
+  const friends = fake.addGroup(app.id, { name: 'Friends', isInternalGroup: false, publicLinkEnabled: true, publicLink: LINK });
+
+  const first = await run(['invite', '--email', 'bylandf@gmail.com', '--first-name', 'Flo'], fake);
+  assert.equal(first.code, 0, first.stderr);
+  assert.match(first.stdout, /Added bylandf@gmail\.com to Friends\./);
+  assert.match(first.stdout, /Sent a TestFlight invitation email to bylandf@gmail\.com\./);
+  assert.match(first.stdout, new RegExp(`Public link for Friends: ${LINK}`));
+  assert.equal(fake.db.betaTesters.length, 1);
+  assert.deepEqual(fake.db.betaTesters[0].attributes, { email: 'bylandf@gmail.com', firstName: 'Flo' });
+  assert.deepEqual(fake.db.groupTesters[friends.id], [fake.db.betaTesters[0].id]);
+  assert.equal(fake.db.invitations.length, 1);
+
+  // Running again doesn't duplicate the tester or group membership.
+  const again = await run(['invite', '--email', 'bylandf@gmail.com', '--first-name', 'Flo'], fake);
+  assert.equal(again.code, 0, again.stderr);
+  assert.match(again.stdout, /bylandf@gmail\.com is already in Friends\./);
+  assert.equal(fake.db.betaTesters.length, 1);
+  assert.equal(fake.db.groupTesters[friends.id].length, 1);
+});
+
+test('invite adds an existing tester to Friends and handles an already-accepted invitation calmly', async (t) => {
+  const fake = await fakeAppStoreConnect(t, { refuse: [['POST /v1/betaTesterInvitations', 'This tester has already accepted an invitation.']] });
+  const app = fake.addApp();
+  const friends = fake.addGroup(app.id, { name: 'Friends', isInternalGroup: false });
+  fake.db.betaTesters.push({ type: 'betaTesters', id: 'T99', attributes: { email: 'bylandf@gmail.com', firstName: 'Flo' } });
+
+  const result = await run(['invite', '--email', 'bylandf@gmail.com'], fake);
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(result.stdout, /Added bylandf@gmail\.com to Friends\./);
+  assert.match(result.stdout, /App Store Connect did not send a new email to bylandf@gmail\.com: This tester has already accepted an invitation\./);
+  assert.deepEqual(fake.db.groupTesters[friends.id], ['T99']);
+
+  const bad = await run(['invite', '--email', 'not-an-email'], fake);
+  assert.equal(bad.code, 1);
+  assert.match(bad.stderr, /--email <address>/);
+});
+
 test('every request matches Apple\'s OpenAPI spec', { skip: !process.env.ASC_SPEC && 'set ASC_SPEC to openapi.oas.json to run it' }, () => {
   const spec = JSON.parse(readFileSync(process.env.ASC_SPEC, 'utf8'));
   const resolve = (schema) => (schema?.$ref ? resolve(schema.$ref.split('/').slice(1).reduce((node, key) => node[key], spec)) : schema);
@@ -603,6 +666,7 @@ test('every request matches Apple\'s OpenAPI spec', { skip: !process.env.ASC_SPE
     BetaGroup: ['name', 'isInternalGroup', 'hasAccessToAllBuilds', 'publicLinkEnabled', 'publicLinkLimitEnabled', 'publicLinkLimit', 'publicLink'],
     BetaAppReviewSubmission: ['betaReviewState'],
     BuildBetaDetail: ['internalBuildState', 'externalBuildState'],
+    BetaTester: ['email', 'firstName', 'lastName'],
   };
   for (const [name, fields] of Object.entries(read)) {
     const attributes = resolve(spec.components.schemas[name]).properties.attributes.properties;
@@ -610,5 +674,5 @@ test('every request matches Apple\'s OpenAPI spec', { skip: !process.env.ASC_SPE
   }
   assert.deepEqual(problems, []);
   console.log(`Checked ${sent.length} requests, ${operations.size} operations: ${[...operations].sort().join(', ')}`);
-  assert.equal(operations.size, 26, 'every operation the tool uses was exercised');
+  assert.equal(operations.size, 31, 'every operation the tool uses was exercised');
 });

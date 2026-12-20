@@ -101,11 +101,19 @@ await check('a piece cut short by the site is a preview, without the offer', () 
   assert.equal(cut.preview, true);
   assert.doesNotMatch(cut.last, /subscribe|sign in|subscription/i);
 });
-await check('its end says Spine has only the part the site shows everyone, and how to bring the rest', () => {
+await check('its end says Spine has only the part the site shows everyone, and offers in-app sign-in', async () => {
   assert.match(cut.note, /Spine has only the part of this piece that Harbour Notes shows everyone/);
-  assert.match(cut.note, /open it in Safari, sign in, then share it to Spine/);
+  assert.match(cut.note, /Sign in once in Spine to read articles from Harbour Notes in full/);
   assert.equal(cut.beforeEnd, true);
   assert.equal(cut.inside, true);
+  const posted = await tab.evaluate(() => {
+    const before = window.__posts.length;
+    const button = document.querySelector('.preview-note-action');
+    button?.click();
+    return { label: button?.textContent ?? '', posts: window.__posts.slice(before) };
+  });
+  assert.equal(posted.label, 'Sign in to read the rest');
+  assert.ok(posted.posts.some(post => post.type === 'signIn'), 'tapping sign in did not message the app');
 });
 await check('the top bar never calls a preview finished', () => {
   assert.ok(cut.fraction > 0.985, `read only to ${cut.fraction}`);
