@@ -938,22 +938,39 @@ final class LibraryTests: XCTestCase {
             """
         let library = Library.shared
         let fetcher = Fetcher.session
+        SiteSession.shared.reset()
         defer {
             Fetcher.session = fetcher
             library.saveNow()
         }
-        let url = URL(string: "https://www.ft.com/content/test-barrier-\(UUID().uuidString)")!
+        // 1. Shared HTML barrier (e.g. from Safari signed out): never hits network or renderer.
+        let sharedURL = URL(string: "https://www.ft.com/content/test-barrier-shared-\(UUID().uuidString)")!
         Fetcher.session = Stub.session([.init(status: 200, type: "text/html", body: Data(barrierHTML.utf8))])
-        let id = library.add(url: url, page: barrierHTML).id
-        defer { library.remove(id) }
+        let sharedID = library.add(url: sharedURL, page: barrierHTML).id
+        defer { library.remove(sharedID) }
 
-        let record = try await found(id)
-        XCTAssertEqual(record.state, .failed)
-        XCTAssertEqual(record.failureKind, .signIn)
-        XCTAssertEqual(record.title, "Central banks weigh slower rate cuts")
-        XCTAssertEqual(record.site, "Financial Times")
-        XCTAssertTrue(record.failure?.contains("Financial Times") == true, record.failure ?? "")
-        XCTAssertNil(library.content(id), "A barrier page must never be saved as article content")
+        let sharedRecord = try await found(sharedID)
+        XCTAssertEqual(Stub.tokens().count, 0, "A shared paywall barrier with no site session should not hit the network")
+        XCTAssertEqual(sharedRecord.state, .failed)
+        XCTAssertEqual(sharedRecord.failureKind, .signIn)
+        XCTAssertEqual(sharedRecord.title, "Central banks weigh slower rate cuts")
+        XCTAssertEqual(sharedRecord.site, "Financial Times")
+        XCTAssertTrue(sharedRecord.failure?.contains("Financial Times") == true, sharedRecord.failure ?? "")
+        XCTAssertNil(library.content(sharedID), "A barrier page must never be saved as article content")
+
+        // 2. Bare link fetched from URLSession returning FT's barrier page: stops without unauthenticated rendering.
+        let fetchedURL = URL(string: "https://www.ft.com/content/test-barrier-fetched-\(UUID().uuidString)")!
+        Fetcher.session = Stub.session([.init(status: 200, type: "text/html", body: Data(barrierHTML.utf8))])
+        let fetchedID = library.add(url: fetchedURL).id
+        defer { library.remove(fetchedID) }
+
+        let fetchedRecord = try await found(fetchedID)
+        XCTAssertEqual(Stub.tokens().count, 1)
+        XCTAssertEqual(fetchedRecord.state, .failed)
+        XCTAssertEqual(fetchedRecord.failureKind, .signIn)
+        XCTAssertEqual(fetchedRecord.title, "Central banks weigh slower rate cuts")
+        XCTAssertEqual(fetchedRecord.site, "Financial Times")
+        XCTAssertNil(library.content(fetchedID))
     }
 
     /// Capturing the full article from SiteBrowser immediately replaces a barrier

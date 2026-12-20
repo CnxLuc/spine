@@ -397,10 +397,20 @@ final class Library {
                     }
                 }
 
+                @MainActor
+                func adoptBarrier(_ candidate: BarrierInfo) {
+                    guard let current = barrier else { barrier = candidate; return }
+                    // Never overwrite a paywall barrier (which carries the real headline)
+                    // with a generic Cloudflare challenge barrier.
+                    if current.isChallenge && !candidate.isChallenge {
+                        barrier = candidate
+                    }
+                }
+
                 if let shared {
                     switch try await Extractor.shared.extractOutcome(html: shared, url: record.url) {
                     case .article(let found): adopt(found)
-                    case .barrier(let found): barrier = found
+                    case .barrier(let found): adoptBarrier(found)
                     case .none: break
                     }
                 }
@@ -415,7 +425,7 @@ final class Library {
                         if rendered.challenged { challenged = true }
                         switch try await Extractor.shared.extractOutcome(html: rendered.html, url: rendered.url) {
                         case .article(let found): adopt(found)
-                        case .barrier(let found): barrier = found
+                        case .barrier(let found): adoptBarrier(found)
                         case .none: break
                         }
                     } catch let error as URLError where shared == nil && content == nil {
@@ -425,7 +435,11 @@ final class Library {
                     }
                 }
 
-                let skipUnauthenticatedFetch = triedRenderer && (challenged || barrier != nil || content?.isPreview == false)
+                // If Safari/page.html already hit a subscriber paywall and Spine
+                // has no signed-in session for this host, don't waste time running
+                // an unauthenticated fetch/render that can only hit the same wall.
+                let sharedPaywallWithoutSession = shared != nil && barrier != nil && !hasSiteSession
+                let skipUnauthenticatedFetch = sharedPaywallWithoutSession || (triedRenderer && (challenged || barrier != nil || content?.isPreview == false))
                 if !skipUnauthenticatedFetch, content == nil || (content?.isPreview == true && shared == nil) {
                     var address = record.url
                     var page: Fetcher.Page?
@@ -465,23 +479,26 @@ final class Library {
                         address = page.url
                         switch try await Extractor.shared.extractOutcome(html: page.html, url: page.url) {
                         case .article(let found): adopt(found)
-                        case .barrier(let found): barrier = barrier ?? found
+                        case .barrier(let found): adoptBarrier(found)
                         case .none: break
                         }
                     }
-                    // Pages that build their article with scripts, or previews
-                    // where the redirected host has a signed-in Spine session:
-                    // let WebKit render them.
-                    let shouldRender = !gone && !triedRenderer && (
+                    // Pages that build their article with scripts, or previews /
+                    // paywalls where the redirected host has a signed-in Spine
+                    // session: let WebKit render them. Don't render unauthenticated
+                    // when Fetcher already hit a clear subscriber paywall.
+                    let resolvedSession = SiteSession.shared.hasSession(for: address)
+                    let fetchPaywallWithoutSession = barrier != nil && barrier?.isChallenge == false && !resolvedSession
+                    let shouldRender = !gone && !triedRenderer && !fetchPaywallWithoutSession && (
                         content == nil ||
-                        (content?.isPreview == true && SiteSession.shared.hasSession(for: address))
+                        (content?.isPreview == true && resolvedSession)
                     )
                     if shouldRender {
                         if let rendered = try? await Renderer.shared.renderPage(address) {
                             if rendered.challenged { challenged = true }
                             switch try await Extractor.shared.extractOutcome(html: rendered.html, url: rendered.url) {
                             case .article(let found): adopt(found)
-                            case .barrier(let found): barrier = found
+                            case .barrier(let found): adoptBarrier(found)
                             case .none: break
                             }
                         } else if let unreachable, shared == nil, content == nil {
