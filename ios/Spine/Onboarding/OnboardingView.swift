@@ -142,18 +142,8 @@ struct OnboardingView: View {
     // MARK: Pieces
 
     private func primary(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.headline)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 54)
-                .foregroundStyle(palette.bg)
-                .background(palette.ink, in: Capsule())
-        }
-        .buttonStyle(PressStyle())
+        Button(title, action: action)
+            .buttonStyle(SpineButtonStyle(.primary, size: .prominent, fullWidth: true))
     }
 
     static let privacy = URL(string: "https://cnxluc.github.io/spine/privacy.html")!

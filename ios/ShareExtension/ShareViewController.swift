@@ -261,9 +261,10 @@ private struct ShareCard: View {
                     Button(action: onClose) {
                         Image(systemName: "xmark")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(ink2)
+                            .foregroundStyle(dark ? ink : ink2)
                             .frame(width: 34, height: 34)
-                            .background(ink.opacity(0.08), in: Circle())
+                            .background(ink.opacity(dark ? 0.14 : 0.08), in: Circle())
+                            .overlay(Circle().strokeBorder(ink.opacity(dark ? 0.18 : 0.10), lineWidth: 0.75))
                             .frame(width: 44, height: 44)
                             .contentShape(Circle())
                     }

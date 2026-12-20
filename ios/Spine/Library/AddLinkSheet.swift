@@ -74,20 +74,13 @@ struct AddLinkSheet: View {
                                 }
                                 .buttonBorderShape(.capsule)
                                 .labelStyle(.titleAndIcon)
-                                .tint(palette.ink)
+                                .tint(palette.solidAccent)
                             }
                             Spacer()
-                            Button(action: submit) {
-                                Text("Add")
-                                    .font(.callout.weight(.semibold))
-                                    .padding(.horizontal, 22)
-                                    .frame(minHeight: 44)
-                                    .foregroundStyle(palette.bg)
-                                    .background(url == nil ? palette.ink4 : palette.ink, in: Capsule())
-                            }
-                            .buttonStyle(PressStyle())
-                            // Grey until there's a link, but a tap says why.
-                            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            Button("Add", action: submit)
+                                .buttonStyle(SpineButtonStyle(.primary, size: .regular, active: url != nil))
+                                // Dimmed until there's a link, but a tap still explains why.
+                                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                         .id(Self.buttons)
                     }

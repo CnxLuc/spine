@@ -268,7 +268,7 @@ struct LibraryView: View {
                 Button { library.setFinished(record.id, !record.isFinished) } label: {
                     Label(record.isFinished ? "Not finished" : "Finished", systemImage: record.isFinished ? "arrow.uturn.backward" : "checkmark")
                 }
-                .tint(palette.accent)
+                .tint(palette.solidAccent)
             }
             .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 22))
             .listRowSeparatorTint(palette.line)

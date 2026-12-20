@@ -180,7 +180,13 @@ struct SegmentRow<Option: Hashable & Identifiable, Label: View>: View {
                     .background {
                         if selected {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(palette.isDark ? palette.ink.opacity(0.14) : palette.raised)
+                                .fill(palette.isDark ? palette.secondaryFill : palette.raised)
+                                .overlay {
+                                    if palette.isDark {
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .strokeBorder(palette.buttonHairline, lineWidth: 0.75)
+                                    }
+                                }
                                 .shadow(color: palette.shadow, radius: 1.5, y: 1)
                                 .matchedGeometryEffect(id: "thumb", in: thumb)
                         }
@@ -209,10 +215,14 @@ private struct StepButton: View {
         Button(action: action) {
             Text(label)
                 .font(.serif(size))
-                .foregroundStyle(enabled ? palette.ink : palette.ink4)
+                .foregroundStyle(enabled ? palette.ink : palette.disabledLabel)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 40)
-                .background(palette.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(enabled ? palette.secondaryFill : palette.disabledFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(enabled ? palette.buttonHairline : LinearGradient(colors: [palette.line.opacity(0.6)], startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+                )
         }
         .buttonStyle(PressStyle())
         .disabled(!enabled)

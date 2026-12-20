@@ -61,11 +61,12 @@ struct ReaderStatus: View {
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
-                        Link(destination: ChatGPTAccount.manageUsage) { pill("Manage usage", primary: true) }
-                        Button {
+                        Link("Manage usage", destination: ChatGPTAccount.manageUsage)
+                            .spinePill(.primary, size: .compact)
+                        Button("OK") {
                             withAnimation(.spring(duration: 0.35)) { dismissedFor = "limit" }
-                        } label: { pill("OK", primary: false) }
-                            .buttonStyle(PressStyle())
+                        }
+                        .buttonStyle(SpineButtonStyle(.secondary, size: .compact))
                     }
                 }
             case "error" where ai.code == "chatgpt-plan" && dismissedFor != "chatgpt-plan",
@@ -84,11 +85,11 @@ struct ReaderStatus: View {
                             .font(.subheadline)
                             .foregroundStyle(palette.ink2)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button {
+                        Button("OK") {
                             withAnimation(.spring(duration: 0.35)) { dismissedFor = "chatgpt-plan" }
                             account.sawRefusal()
-                        } label: { pill("OK", primary: false) }
-                            .buttonStyle(PressStyle())
+                        }
+                        .buttonStyle(SpineButtonStyle(.secondary, size: .compact))
                     }
                 } else if quietShown {
                     line {
@@ -123,8 +124,8 @@ struct ReaderStatus: View {
                             // Trying again can't help: the message says what can.
                             EmptyView()
                         default:
-                            Button { onRead(false) } label: { pill("Try again", primary: true) }
-                                .buttonStyle(PressStyle())
+                            Button("Try again") { onRead(false) }
+                                .buttonStyle(SpineButtonStyle(.primary, size: .compact))
                         }
                     }
                 }
@@ -184,12 +185,12 @@ struct ReaderStatus: View {
                         .foregroundStyle(palette.ink2)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
-                        Button(action: onConsent) { pill("Read with ChatGPT", primary: true) }
-                            .buttonStyle(PressStyle())
-                        Button {
+                        Button("Read with ChatGPT", action: onConsent)
+                            .buttonStyle(SpineButtonStyle(.primary, size: .compact))
+                        Button("Not now") {
                             withAnimation(.spring(duration: 0.35)) { dismissedFor = "consent" }
-                        } label: { pill("Not now", primary: false) }
-                            .buttonStyle(PressStyle())
+                        }
+                        .buttonStyle(SpineButtonStyle(.secondary, size: .compact))
                     }
                 }
             case "short" where dismissedFor != "short":
@@ -240,17 +241,6 @@ struct ReaderStatus: View {
             .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(palette.line.opacity(0.8), lineWidth: 0.5))
             .shadow(color: palette.shadow, radius: 30, y: 14)
             .transition(.opacity.combined(with: .move(edge: .bottom)))
-    }
-
-    private func pill(_ title: String, primary: Bool) -> some View {
-        Text(title)
-            .font(.subheadline.weight(.semibold))
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
-            .frame(minHeight: 40)
-            .foregroundStyle(primary ? palette.bg : palette.ink)
-            .background(primary ? palette.ink : palette.chip2, in: Capsule())
     }
 }
 

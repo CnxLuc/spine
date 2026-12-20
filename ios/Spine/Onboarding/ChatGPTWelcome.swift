@@ -92,16 +92,8 @@ struct ChatGPTWelcomeView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            Button { dismiss() } label: {
-                Text("Got it")
-                    .font(.headline)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 52)
-                    .foregroundStyle(palette.bg)
-                    .background(palette.ink, in: Capsule())
-            }
-            .buttonStyle(PressStyle())
+            Button("Got it") { dismiss() }
+                .buttonStyle(SpineButtonStyle(.primary, size: .prominent, fullWidth: true))
             Link("Manage usage", destination: ChatGPTAccount.manageUsage)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(palette.ink2)

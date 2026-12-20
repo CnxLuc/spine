@@ -80,17 +80,10 @@ struct EmptyLibrary: View {
                         }
                         .buttonBorderShape(.capsule)
                         .controlSize(.large)
-                        .tint(palette.ink)
+                        .tint(palette.solidAccent)
                     }
-                    Button(action: onAdd) {
-                        Text("Type a link")
-                            .font(.callout.weight(.medium))
-                            .padding(.horizontal, 18)
-                            .frame(minHeight: 48)
-                            .foregroundStyle(palette.ink)
-                            .background(palette.chip2, in: Capsule())
-                    }
-                    .buttonStyle(PressStyle())
+                    Button("Type a link", action: onAdd)
+                        .buttonStyle(SpineButtonStyle(.secondary, size: .regular))
                 }
                 if let onImport {
                     Button(action: onImport) { Label("Import a book", systemImage: "book.closed") }

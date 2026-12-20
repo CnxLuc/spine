@@ -59,15 +59,8 @@ struct NotesSheet: View {
                 if lens == .supercut || lens == .outline {
                     Button(action: onToggleAll) {
                         Label(lens == .supercut ? "Open or fold every pill" : "Open or fold every section", systemImage: "arrow.up.and.down.text.horizontal")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(palette.ink)
-                            .multilineTextAlignment(.center)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity)
-                            .frame(minHeight: 46)
-                            .background(palette.chip, in: Capsule())
                     }
-                    .buttonStyle(PressStyle())
+                    .buttonStyle(SpineButtonStyle(.secondary, size: .regular, fullWidth: true))
                 }
             }
             .padding(.leading, 22)
@@ -119,7 +112,8 @@ struct NotesSheet: View {
         case "error" where ai.code == "chatgpt-signin":
             ContinueWithChatGPT(busy: account.signingIn, action: onSignIn)
         case "error" where ai.code == "limit":
-            Link(destination: ChatGPTAccount.manageUsage) { label("Manage usage", primary: true) }
+            Link("Manage usage", destination: ChatGPTAccount.manageUsage)
+                .spinePill(.primary, size: .regular, fullWidth: true)
         case "error" where ai.code == "chatgpt-plan" || ai.code == "too-long", _ where refusedPlan:
             // Trying again can't help: the message says what can.
             EmptyView()
@@ -252,19 +246,8 @@ struct NotesSheet: View {
     }
 
     private func button(_ title: String, primary: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { label(title, primary: primary) }
-            .buttonStyle(PressStyle())
-    }
-
-    private func label(_ title: String, primary: Bool) -> some View {
-        Text(title)
-            .font(.callout.weight(.semibold))
-            .multilineTextAlignment(.center)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .frame(minHeight: 48)
-            .foregroundStyle(primary ? palette.bg : palette.ink)
-            .background(primary ? palette.ink : palette.chip2, in: Capsule())
+        Button(title, action: action)
+            .buttonStyle(SpineButtonStyle(primary ? .primary : .secondary, size: .regular, fullWidth: true))
     }
 }
 

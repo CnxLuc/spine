@@ -563,6 +563,37 @@ final class SpineTests: XCTestCase {
         let exponent = Data(bytes.prefix(exponentLength))
         return (modulus, exponent)
     }
+
+    /// Every theme's button fills and labels must stay well above WCAG AA contrast
+    /// so dark mode never falls back to white text on light-gray or pale-tint pills.
+    func testButtonPalettesKeepStrongContrastInEveryTheme() {
+        func luminance(_ hex: UInt32) -> Double {
+            func channel(_ shift: UInt32) -> Double {
+                let srgb = Double((hex >> shift) & 0xff) / 255.0
+                return srgb <= 0.03928 ? srgb / 12.92 : pow((srgb + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+        }
+        func contrast(_ a: UInt32, _ b: UInt32) -> Double {
+            let l1 = luminance(a), l2 = luminance(b)
+            return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+        }
+        for theme in Theme.allCases {
+            let p = theme.palette
+            XCTAssertGreaterThanOrEqual(
+                contrast(p.inkHex, p.bgHex), 10.0,
+                "\(theme.label) primary button contrast is too low"
+            )
+            XCTAssertGreaterThanOrEqual(
+                contrast(p.secondaryFillHex, p.inkHex), 9.0,
+                "\(theme.label) secondary button contrast is too low"
+            )
+            XCTAssertGreaterThanOrEqual(
+                contrast(p.solidAccentHex, 0xffffff), 6.0,
+                "\(theme.label) solidAccent (PasteButton / swipe action) white-label contrast is too low"
+            )
+        }
+    }
 }
 
 /// A stand-in for OpenAI's API: answers each request with the next reply, and

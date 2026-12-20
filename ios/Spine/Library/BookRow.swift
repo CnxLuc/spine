@@ -60,12 +60,13 @@ struct FailedBookRow: View {
             if library.working.contains(record.id) {
                 ProgressView("Importing book…")
             } else {
-                HStack(spacing: 24) {
+                HStack(spacing: 10) {
                     Button("Retry") { library.retrySharedBook(record) }
+                        .buttonStyle(SpineButtonStyle(.secondary, size: .compact))
                     Button("Remove", role: .destructive) { library.remove(record.id) }
+                        .buttonStyle(SpineButtonStyle(.destructive, size: .compact))
                 }
-                .buttonStyle(.borderless)
-                .frame(minHeight: 44)
+                .padding(.top, 2)
             }
         }
         .padding(.vertical, 10)

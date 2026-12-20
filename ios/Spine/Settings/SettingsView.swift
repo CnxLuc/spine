@@ -267,7 +267,9 @@ private struct LibrarySyncSection: View {
                         if let first = values.first { code = first }
                     }
                     .labelStyle(.titleOnly)
+                    .buttonBorderShape(.capsule)
                     .controlSize(.small)
+                    .tint(palette.solidAccent)
                 }
                 .disabled(sync.busy)
                 Button("Pair this \(DeviceCopy.modelName)", action: pair)

@@ -109,9 +109,10 @@ struct BookMapView: View {
                 if let chapter = manifest.chapters.first(where: { $0.id == id }) {
                     Button { navigate(.chapter(id)) } label: {
                         Text("Ch. \(chapter.index + 1)")
-                            .font(.footnote.weight(.medium)).foregroundStyle(palette.accent)
+                            .font(.footnote.weight(.semibold)).foregroundStyle(palette.accent)
                             .frame(maxWidth: .infinity, minHeight: 38)
-                            .background(palette.accent.opacity(0.09), in: Capsule())
+                            .background(palette.accent.opacity(palette.isDark ? 0.14 : 0.09), in: Capsule())
+                            .overlay(Capsule().strokeBorder(palette.accent.opacity(palette.isDark ? 0.28 : 0.16), lineWidth: 0.75))
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityLabel("Chapter \(chapter.index + 1), \(chapter.title)")
@@ -159,6 +160,7 @@ struct BookMapControls: View {
             }
             if mapping {
                 Button("Cancel") { runner.cancel(bookID: bookID) }
+                    .buttonStyle(SpineButtonStyle(.secondary, size: .compact))
             } else {
                 if canRun {
                     Text("Mapping sends excerpts from each chapter to ChatGPT on your plan to build the Book Spine and chapter digests. With automatic reading on, Spine will also map future books and send chapters as you open them.")
@@ -170,12 +172,15 @@ struct BookMapControls: View {
                         Spacer()
                     }
                     if canRun {
-                        Button(controller.bookMap == nil ? "Map this book" : "Run again") {
+                        let mapped = controller.bookMap != nil
+                        Button(mapped ? "Run again" : "Map this book") {
                             AppGroup.defaults.set(true, forKey: "bookMapConsent")
                             runner.start(bookID: bookID, force: true)
                         }
+                        .buttonStyle(SpineButtonStyle(mapped ? .secondary : .primary, size: .compact))
                     } else if let showNotes {
                         Button("Reading notes", action: showNotes)
+                            .buttonStyle(SpineButtonStyle(.secondary, size: .compact))
                     }
                 }
                 if !canRun && controller.bookMap == nil {

@@ -1182,7 +1182,8 @@ struct ReaderView: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(palette.ink2)
                     .frame(width: 32, height: 32)
-                    .background(palette.chip, in: Circle())
+                    .background(palette.secondaryFill, in: Circle())
+                    .overlay(Circle().strokeBorder(palette.buttonHairline, lineWidth: 0.75))
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel("Close panel")
@@ -1268,6 +1269,7 @@ struct ReaderView: View {
                 Text("The chapter is unavailable. Try again after syncing or import the book again.")
             } actions: {
                 Button("Try again") { open() }
+                    .buttonStyle(SpineButtonStyle(.primary))
             }
         } else if let record, record.state == .failed, !retrying {
             let kind = record.failureKind ?? .temporary
@@ -1282,26 +1284,26 @@ struct ReaderView: View {
                 HStack(spacing: 10) {
                     if kind == .signIn {
                         Button("Sign in to read") { openSiteBrowser() }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(SpineButtonStyle(.primary))
                         Button("Try again") { tryAgain(record.id) }
-                            .buttonStyle(.glass)
+                            .buttonStyle(SpineButtonStyle(.secondary))
                     } else if kind == .temporary {
                         Button("Try again") { tryAgain(record.id) }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(SpineButtonStyle(.primary))
                         Button("Open in Safari") { controller.link = record.url }
-                            .buttonStyle(.glass)
+                            .buttonStyle(SpineButtonStyle(.secondary))
                     } else {
                         Button("Open in Safari") { controller.link = record.url }
-                            .buttonStyle(.glassProminent)
+                            .buttonStyle(SpineButtonStyle(.primary))
                         Button("Try again") { tryAgain(record.id) }
-                            .buttonStyle(.glass)
+                            .buttonStyle(SpineButtonStyle(.secondary))
                     }
                 }
                 .padding(.top, 6)
                 if kind == .signIn {
                     Button("Open in Safari") { controller.link = record.url }
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(palette.ink3)
+                        .foregroundStyle(palette.ink2)
                         .padding(.top, 2)
                 }
             }

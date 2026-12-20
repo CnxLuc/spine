@@ -184,17 +184,12 @@ struct SiteBrowser: View {
                         ProgressView()
                             .controlSize(.small)
                             .tint(palette.bg)
-                            .frame(minWidth: 96, minHeight: 38)
+                            .frame(minWidth: 72)
                     } else {
                         Text("Save article")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 38)
                     }
                 }
-                .foregroundStyle(palette.bg)
-                .background(palette.ink, in: Capsule())
-                .buttonStyle(PressStyle())
+                .buttonStyle(SpineButtonStyle(.primary, size: .compact, active: model.currentURL != nil))
                 .disabled(model.capturing || model.currentURL == nil)
             }
         }
