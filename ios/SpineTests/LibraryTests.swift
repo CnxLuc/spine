@@ -917,6 +917,80 @@ final class LibraryTests: XCTestCase {
         XCTAssertFalse(SiteSession.isAuthURL(URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e")!))
     }
 
+    /// Publisher friend/gift links (especially FT `on.ft.com/…` and `?shareType=gift`)
+    /// are recognized so Spine ingests them without requiring sign-in, while
+    /// subscriber-only `?shareType=nongift` and plain links are not treated as gifts.
+    func testGiftLinkDetectionCoversFTAndOtherPublications() {
+        XCTAssertTrue(SiteSession.isGiftLink(URL(string: "https://on.ft.com/4aBcDeF")!))
+        XCTAssertTrue(SiteSession.isGiftLink(URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e?shareType=gift")!))
+        XCTAssertTrue(SiteSession.isGiftLink(URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e?accessToken=secret123")!))
+        XCTAssertTrue(SiteSession.isGiftLink(URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e?giftToken=gift123")!))
+        XCTAssertFalse(SiteSession.isGiftLink(URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e?shareType=nongift")!))
+        XCTAssertTrue(SiteSession.isExplicitNonGift(URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e?shareType=nongift")!))
+        XCTAssertFalse(SiteSession.isExplicitNonGift(URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e?shareType=gift")!))
+        XCTAssertFalse(SiteSession.isGiftLink(URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e")!))
+        XCTAssertFalse(SiteSession.isGiftLink(URL(string: "https://on.ft.com/")!))
+
+        // FT giftToken strips cleanly from canonical ID just like accessToken/token.
+        XCTAssertEqual(
+            ArticleRecord.id(for: URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e?giftToken=gift123")!),
+            ArticleRecord.id(for: URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e")!)
+        )
+
+        XCTAssertTrue(SiteSession.isGiftLink(URL(string: "https://www.nytimes.com/2026/12/19/world/story.html?unlocked_article_code=1.abc")!))
+        XCTAssertTrue(SiteSession.isGiftLink(URL(string: "https://www.economist.com/finance/2026/12/19/story?gift_id=xyz")!))
+        XCTAssertTrue(SiteSession.isGiftLink(URL(string: "https://www.wsj.com/articles/story?st=abc123")!))
+        XCTAssertFalse(SiteSession.isGiftLink(URL(string: "https://example.com/essay")!))
+    }
+
+    /// Re-adding a previously failed plain FT article using a friend's gift URL
+    /// keeps the gift token on the record so Spine can unlock it without sign-in.
+    func testGiftLinkReplacesTokenlessURLOnFailedRecordAndIngestsWithoutSignIn() async throws {
+        let paragraphs = (1...12).map { i in
+            "<p>FT gift paragraph \(i): central bankers reviewed inflation expectations and bond market liquidity across European capitals, ending with section \(i).</p>"
+        }
+        let giftHTML = """
+            <!doctype html><html lang="en-GB"><head><meta charset="utf-8">
+            <title>Bond markets adjust to rate outlook</title>
+            <meta property="og:site_name" content="Financial Times">
+            <meta name="ft:article-word-count" content="260">
+            </head><body>
+            <div data-component="gift-banner"><p>A subscriber gifted you this article.</p></div>
+            <div class="article__content"><h1>Bond markets adjust to rate outlook</h1>\(paragraphs.joined())</div>
+            </body></html>
+            """
+        let library = Library.shared
+        SiteSession.shared.reset()
+        defer { library.saveNow() }
+
+        let uuid = UUID().uuidString.lowercased()
+        let plain = URL(string: "https://www.ft.com/content/\(uuid)")!
+        let gift = URL(string: "https://www.ft.com/content/\(uuid)?shareType=gift&accessToken=tok42")!
+
+        // Start with a failed plain FT link (same canonical ID).
+        let barrierHTML = """
+            <!doctype html><html><head><title>Subscribe to read</title>
+            <meta property="og:title" content="Bond markets adjust to rate outlook">
+            </head><body><div data-component="heroOffer"><p>Subscribe to unlock this article</p></div></body></html>
+            """
+        let id = library.add(url: plain, page: barrierHTML).id
+        defer { library.remove(id) }
+        let blocked = try await found(id)
+        XCTAssertEqual(blocked.state, .failed)
+        XCTAssertEqual(blocked.failureKind, .signIn)
+
+        // Now add the friend's gift link (sharing the same canonical ID).
+        let updated = library.add(url: gift, page: giftHTML)
+        XCTAssertEqual(updated.id, id)
+        XCTAssertEqual(updated.url, gift, "The record must keep the gift URL with its unlock token")
+
+        let ready = try await found(id)
+        XCTAssertEqual(ready.state, .ready)
+        XCTAssertFalse(ready.isPreview)
+        XCTAssertEqual(ready.title, "Bond markets adjust to rate outlook")
+        XCTAssertFalse(SiteSession.shared.hasSession(for: gift), "Ingesting a gift link must not falsely mark the reader as signed in")
+    }
+
     /// Redirects out of `accounts.ft.com` back to `www.ft.com/content/*` (e.g.
     /// tapping "Not now" on FT's passkey screen) must be cancelled and reissued
     /// programmatically so iOS Universal Links don't jump into the FT app.

@@ -791,6 +791,40 @@ await check('Financial Times: a signed-in article extracts whole without related
   assert.ok(!ftFull.texts.some(line => /First FT|live markets blog/i.test(line)), 'FT clutter leaked into body');
 });
 
+// Financial Times gift link: a signed-out visitor opening a friend's gift link
+// sees the full article body plus gift/subscribe promo banners. Spine must
+// extract the whole piece without marking it as a preview or barrier.
+const ftGiftHTML = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8">
+<title>European bond yields climb after fiscal plan</title>
+<meta property="og:site_name" content="Financial Times">
+<meta name="ft:article-word-count" content="320">
+<meta name="ft:article-author" content="Martin Arnold">
+<script src="https://www.ft.com/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=ghi"></script>
+</head><body>
+<div data-component="gift-banner" class="o-banner"><p>A subscriber has gifted you this article. Subscribe to Financial Times for full access.</p></div>
+<header><h1 class="o-topper__headline">European bond yields climb after fiscal plan</h1></header>
+<div class="article__content">
+  ${paragraphs('FT gift', 12)}
+  <p>Subscribe to Financial Times for full access.</p>
+</div>
+</body></html>`;
+const ftGift = await tab.evaluate(({ html, url }) => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const found = window.spineExtract.extractArticle(doc, { url });
+  return {
+    barrier: window.spineExtract.inspectBarrier(doc, { url }),
+    preview: found?.meta.preview ?? null,
+    words: found?.words ?? 0,
+    texts: found?.blocks.map(block => block.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean) ?? [],
+  };
+}, { html: ftGiftHTML, url: 'https://www.ft.com/content/11111111-2222-3333-4444-555555555555?shareType=gift&accessToken=tok123' });
+await check('Financial Times: a gift article extracts whole without signing in or flagging a preview', () => {
+  assert.equal(ftGift.barrier, null);
+  assert.equal(ftGift.preview, false);
+  assert.ok(ftGift.words >= 280, `only ${ftGift.words} words`);
+  assert.ok(!ftGift.texts.some(line => /gifted you this article|Subscribe to Financial Times/i.test(line)), 'gift banner leaked');
+});
+
 // Cloudflare active interstitial ("Just a moment...") is classified as a challenge.
 const cfHTML = `<!doctype html><html><head><title>Just a moment...</title></head><body><div id="challenge-running"><p>Checking if the site connection is secure.</p></div></body></html>`;
 const cfResult = await tab.evaluate(({ html, url }) => {

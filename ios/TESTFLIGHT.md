@@ -39,7 +39,7 @@ Skim, Supercut and Outline need notes that ChatGPT writes once for each article,
 
 ### What to Test
 
-Select a passage and choose a colour. Tap the highlight to change it or remove it. If you subscribe to a publication such as the Financial Times, open Settings → Site sign-ins (or tap Sign in to read on a subscriber article) to sign in once inside Spine; links you share from its app then open in full. If you use the browser extension, pair it under Settings → Library sync, then check that your article, highlights and reading position follow you between devices.
+Select a passage and choose a colour. Tap the highlight to change it or remove it. If you subscribe to a publication such as the Financial Times, open Settings → Site sign-ins (or tap Sign in to read on a subscriber article) to sign in once inside Spine; links you share from its app then open in full. Friend gift links (such as FT on.ft.com or gift share links) also open in full without signing in. If you use the browser extension, pair it under Settings → Library sync, then check that your article, highlights and reading position follow you between devices.
 
 Open the sample essay and try each lens in the lens bar. On iPad in landscape or unfolded iPhone Duo, read as a two-page book spread or continuous scroll, open Contents or Reading notes beside the page, and rotate or resize to check that your place stays put. Then share a long article to Spine from Safari or another app and read it. If you have ChatGPT Plus or Pro, sign in with ChatGPT and open a new article to see its notes arrive. Tell us what feels slow, confusing or broken: take a screenshot in Spine, then choose Share Beta Feedback.
 

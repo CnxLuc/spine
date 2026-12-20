@@ -104,6 +104,11 @@ final class Library {
         if let index = articles.firstIndex(where: { $0.id == id }) {
             articles[index].addedAt = Date()
             if articles[index].state == .failed { articles[index].state = .finding }
+            // Keep a newer gift/invite URL (with its unlock token) when retrying
+            // a previously failed or preview article that shares the canonical ID.
+            if (articles[index].state != .ready || articles[index].isPreview), SiteSession.isGiftLink(url) {
+                articles[index].url = url
+            }
             let record = articles[index]
             saveSoon()
             if record.state != .ready || record.isPreview || page != nil { find(id) }
@@ -383,6 +388,8 @@ final class Library {
             do {
                 let shared = read(id, "page.html").map { String(decoding: $0, as: UTF8.self) }
                 let hasSiteSession = SiteSession.shared.hasSession(for: record.url)
+                let isGiftLink = SiteSession.isGiftLink(record.url)
+                var resolvedURL = record.url
                 var content: ArticleContent?
                 var barrier: BarrierInfo?
                 var refused = false
@@ -415,13 +422,15 @@ final class Library {
                     }
                 }
 
-                // When the reader already signed into this site inside Spine and
-                // no full page came from Safari, render directly with the shared
-                // WebKit session instead of hitting paywalls/Cloudflare with URLSession.
-                if hasSiteSession, content == nil || content?.isPreview == true {
+                // Render directly in WebKit (without an unauthenticated URLSession
+                // pre-fetch) when the reader is signed in to this site OR when the
+                // link is a friend/gift invite URL: avoids Cloudflare 403s, runs
+                // client-side gift token unlock, and avoids burning extra gift views.
+                if (hasSiteSession || isGiftLink), content == nil || content?.isPreview == true {
                     triedRenderer = true
                     do {
                         let rendered = try await Renderer.shared.renderPage(record.url)
+                        resolvedURL = rendered.url
                         if rendered.challenged { challenged = true }
                         switch try await Extractor.shared.extractOutcome(html: rendered.html, url: rendered.url) {
                         case .article(let found): adopt(found)
@@ -431,15 +440,15 @@ final class Library {
                     } catch let error as URLError where shared == nil && content == nil {
                         throw error
                     } catch {
-                        log.notice("Signed-in rendering failed: \(error.localizedDescription, privacy: .public)")
+                        log.notice("WebKit rendering failed: \(error.localizedDescription, privacy: .public)")
                     }
                 }
 
                 // If Safari/page.html already hit a subscriber paywall and Spine
-                // has no signed-in session for this host, don't waste time running
-                // an unauthenticated fetch/render that can only hit the same wall.
-                let sharedPaywallWithoutSession = shared != nil && barrier != nil && !hasSiteSession
-                let skipUnauthenticatedFetch = sharedPaywallWithoutSession || (triedRenderer && (challenged || barrier != nil || content?.isPreview == false))
+                // has no signed-in session (and this isn't a gift link), don't
+                // waste time running an unauthenticated fetch/render that hits the same wall.
+                let sharedPaywallWithoutSession = shared != nil && barrier != nil && !hasSiteSession && !isGiftLink
+                let skipUnauthenticatedFetch = sharedPaywallWithoutSession || (triedRenderer && (isGiftLink || challenged || barrier != nil || content?.isPreview == false))
                 if !skipUnauthenticatedFetch, content == nil || (content?.isPreview == true && shared == nil) {
                     var address = record.url
                     var page: Fetcher.Page?
@@ -477,6 +486,7 @@ final class Library {
                     }
                     if let page {
                         address = page.url
+                        resolvedURL = page.url
                         switch try await Extractor.shared.extractOutcome(html: page.html, url: page.url) {
                         case .article(let found): adopt(found)
                         case .barrier(let found): adoptBarrier(found)
@@ -495,6 +505,7 @@ final class Library {
                     )
                     if shouldRender {
                         if let rendered = try? await Renderer.shared.renderPage(address) {
+                            resolvedURL = rendered.url
                             if rendered.challenged { challenged = true }
                             switch try await Extractor.shared.extractOutcome(html: rendered.html, url: rendered.url) {
                             case .article(let found): adopt(found)
@@ -516,11 +527,16 @@ final class Library {
                         let siteName = barrier?.string("siteName")
                             ?? SiteSession.siteKey(for: record.url).map(SiteSession.displayName(for:))
                             ?? record.site
+                        let effectiveGiftLink = (isGiftLink && !SiteSession.isExplicitNonGift(resolvedURL)) || SiteSession.isGiftLink(resolvedURL)
                         let message: String
                         if barrier?.isChallenge == true || challenged {
-                            message = "\(siteName) asked to verify you’re human. Open it in Spine’s browser to continue."
+                            message = effectiveGiftLink
+                                ? "\(siteName) asked to verify you’re human. Open this gift link in Spine’s browser to load it."
+                                : "\(siteName) asked to verify you’re human. Open it in Spine’s browser to continue."
                         } else if barrier != nil {
-                            message = "\(siteName) keeps this article for subscribers. Sign in once in Spine to read articles from \(siteName) in full."
+                            message = effectiveGiftLink
+                                ? "This gift link has expired or reached its view limit. Sign in to \(siteName) in Spine, or ask for a new gift link."
+                                : "\(siteName) keeps this article for subscribers. Sign in once in Spine to read articles from \(siteName) in full."
                         } else {
                             message = "This site didn’t let Spine in. Sign in to it in Spine, or share it from Safari."
                         }

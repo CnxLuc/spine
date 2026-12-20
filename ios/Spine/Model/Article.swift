@@ -248,7 +248,7 @@ enum Canonical {
         options: [.caseInsensitive]
     )
     private static let ftShareParams = try! NSRegularExpression(
-        pattern: "^(accesstoken|segmentid|token)$",
+        pattern: "^(accesstoken|gifttoken|segmentid|token)$",
         options: [.caseInsensitive]
     )
 

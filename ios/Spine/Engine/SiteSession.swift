@@ -40,9 +40,9 @@ final class SiteSession {
           (/^(just a moment|attention required|checking your browser|security check)\\b/i.test(title) && words < 160)
         );
         const paragraphs = document.querySelectorAll(
-          'article p, main p, .n-content-body p, .article__content-body p, .o-editorial-layout-body p, [itemprop="articleBody"] p'
+          'article p, main p, .n-content-body p, .article__content-body p, .js-article__content-body p, .article__content p, .o-editorial-layout-body p, [data-trackable="article-body"] p, [itemprop="articleBody"] p'
         ).length;
-        const hasBarrier = Boolean(
+        const hasBarrier = paragraphs < 4 && Boolean(
           /^subscribe to read$/i.test(title) ||
           document.querySelector('[data-component="heroOffer"], .o-barrier, [class*="barrier"]')
         );
@@ -218,5 +218,51 @@ final class SiteSession {
             return true
         }
         return path.contains("/login") || path.contains("/signin") || path.contains("/sign-in") || path.contains("/oauth") || path.contains("/sso")
+    }
+
+    /// True for publisher friend/gift invite links (such as FT's `on.ft.com/…`
+    /// and `?shareType=gift` / `?accessToken=…` URLs) that unlock the article
+    /// without requiring the recipient to sign in.
+    nonisolated static func isGiftLink(_ url: URL) -> Bool {
+        let host = (url.host() ?? "").lowercased()
+        let path = url.path().lowercased()
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let hasParam: (Set<String>) -> Bool = { names in
+            items.contains { item in
+                names.contains(item.name.lowercased()) && !(item.value ?? "").isEmpty
+            }
+        }
+        let paramValue: (String) -> String? = { name in
+            items.first { $0.name.lowercased() == name }?.value?.lowercased()
+        }
+
+        // FT short gift links (https://on.ft.com/<code>)
+        if host == "on.ft.com", !path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).isEmpty {
+            return true
+        }
+        // FT direct gift links (?shareType=gift, ?accessToken=…, ?giftToken=…, /gift/…)
+        if host == "ft.com" || host.hasSuffix(".ft.com") {
+            if paramValue("sharetype") == "gift" { return true }
+            if hasParam(["accesstoken", "gifttoken", "token"]) { return true }
+            if path.contains("/gift/") { return true }
+            return false
+        }
+        // Common gift/friend-share link conventions on other publications.
+        if hasParam(["unlocked_article_code", "gift_id", "pwapi_token", "gift", "giftcode", "gift_token"]) {
+            return true
+        }
+        if (host == "wsj.com" || host.hasSuffix(".wsj.com")), hasParam(["st"]) { return true }
+        if (host == "bloomberg.com" || host.hasSuffix(".bloomberg.com")), hasParam(["sref"]) { return true }
+        if (host == "economist.com" || host.hasSuffix(".economist.com")), path.contains("/gift/") { return true }
+        return false
+    }
+
+    /// True when a resolved FT URL explicitly declares `shareType=nongift`,
+    /// distinguishing regular `on.ft.com` short links from expired gift links.
+    nonisolated static func isExplicitNonGift(_ url: URL) -> Bool {
+        let host = (url.host() ?? "").lowercased()
+        guard host == "ft.com" || host.hasSuffix(".ft.com") else { return false }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return items.first { $0.name.lowercased() == "sharetype" }?.value?.lowercased() == "nongift"
     }
 }

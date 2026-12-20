@@ -16,7 +16,7 @@ export const wordCount = text => {
 // article shared from different places finds the same notes.
 const TRACKING = /^(utm_\w+|fbclid|gclid|dclid|mc_cid|mc_eid|ref|ref_src|ref_url|s|igshid|si|smid|cmpid|_hsenc|_hsmi|mkt_tok|source|sharetype)$/i;
 const FT_HOST = /(^|\.)ft\.com$/i;
-const FT_SHARE_PARAMS = /^(accesstoken|segmentid|token)$/i;
+const FT_SHARE_PARAMS = /^(accesstoken|gifttoken|segmentid|token)$/i;
 export function canonicalUrl(href) {
   try {
     const url = new URL(href);

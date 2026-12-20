@@ -1273,8 +1273,11 @@ struct ReaderView: View {
             }
         } else if let record, record.state == .failed, !retrying {
             let kind = record.failureKind ?? .temporary
+            let giftChallenge = kind == .signIn
+                && SiteSession.isGiftLink(record.url)
+                && record.failure?.contains("verify you’re human") == true
             VStack(spacing: 14) {
-                Text(kind == .signIn ? "Sign in to read" : kind == .noArticle ? "No article here" : "Couldn’t open this page")
+                Text(giftChallenge ? "Open gift link" : kind == .signIn ? "Sign in to read" : kind == .noArticle ? "No article here" : "Couldn’t open this page")
                     .font(.serif(28, weight: .semibold, relativeTo: .title))
                     .foregroundStyle(palette.ink)
                 Text(record.failure ?? "Spine couldn’t find a piece of writing on this page.")
@@ -1283,7 +1286,7 @@ struct ReaderView: View {
                     .multilineTextAlignment(.center)
                 HStack(spacing: 10) {
                     if kind == .signIn {
-                        Button("Sign in to read") { openSiteBrowser() }
+                        Button(giftChallenge ? "Open gift link" : "Sign in to read") { openSiteBrowser(asGift: giftChallenge) }
                             .buttonStyle(SpineButtonStyle(.primary))
                         Button("Try again") { tryAgain(record.id) }
                             .buttonStyle(SpineButtonStyle(.secondary))
@@ -1343,13 +1346,14 @@ struct ReaderView: View {
         library.find(id)
     }
 
-    private func openSiteBrowser() {
+    private func openSiteBrowser(asGift: Bool? = nil) {
         guard let record, !record.isBook else { return }
         siteBrowser = SiteBrowserTarget(
             url: record.url,
             recordID: record.id,
             previewWords: record.isPreview ? record.words : nil,
-            siteName: record.site
+            siteName: record.site,
+            isGiftLink: asGift
         )
     }
 

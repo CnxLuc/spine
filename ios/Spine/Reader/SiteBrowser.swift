@@ -9,12 +9,20 @@ struct SiteBrowserTarget: Identifiable, Equatable {
     let recordID: String?
     let previewWords: Int?
     let siteName: String?
+    let isGiftLink: Bool
 
-    init(url: URL, recordID: String? = nil, previewWords: Int? = nil, siteName: String? = nil) {
+    init(
+        url: URL,
+        recordID: String? = nil,
+        previewWords: Int? = nil,
+        siteName: String? = nil,
+        isGiftLink: Bool? = nil
+    ) {
         self.url = url
         self.recordID = recordID
         self.previewWords = previewWords
         self.siteName = siteName
+        self.isGiftLink = isGiftLink ?? SiteSession.isGiftLink(url)
     }
 }
 
@@ -128,7 +136,9 @@ struct SiteBrowser: View {
 
     private var tipBanner: some View {
         HStack(alignment: .top, spacing: 10) {
-            Text(target.recordID != nil
+            Text(target.isGiftLink
+                 ? "Opening your gift article. Spine saves it automatically once the page loads, with no sign-in needed."
+                 : target.recordID != nil
                  ? "Sign in to your account below. Spine never sees your password, and future links from this site will open in full. For Google-linked accounts, use email sign-in."
                  : "Sign in to your subscription below. Spine keeps cookies on this \(DeviceCopy.noun) only and never sees your password. For Google-linked accounts, use email sign-in.")
                 .font(.footnote)
@@ -453,8 +463,12 @@ final class SiteBrowserModel: NSObject {
     }
 
     private func completeCapture(id: String? = nil, url: URL, html: String, content: ArticleContent) {
-        SiteSession.shared.recordSignIn(for: url)
-        SiteSession.shared.recordSignIn(for: target.url)
+        // Don't falsely mark a non-subscriber as "Signed in" when they merely
+        // opened a friend's gift link without signing in.
+        if !target.isGiftLink || visitedAuth {
+            SiteSession.shared.recordSignIn(for: url)
+            SiteSession.shared.recordSignIn(for: target.url)
+        }
         let saved: ArticleRecord?
         if let recordID = id ?? target.recordID {
             saved = Library.shared.applyCaptured(id: recordID, html: html, url: url, content: content)

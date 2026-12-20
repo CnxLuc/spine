@@ -270,9 +270,10 @@ function copyOf(element, into) {
 // comes clean, and Readability would drop its headings, whose class names say
 // "header", so Spine reads it as it is.
 const FT_HOST = /(^|\.)ft\.com$/i;
-const FT_BODY_SELECTOR = '.n-content-body, .article__content-body, .o-editorial-layout-body, article.js-article__content-body';
+const FT_BODY_SELECTOR =
+  '.n-content-body, .article__content-body, .js-article__content-body, .article__content, .o-editorial-layout-body, [data-trackable="article-body"], [itemprop="articleBody"]';
 const FT_CLUTTER =
-  '.n-content-related-box, .n-content-recommended, [data-trackable="related-story"], [data-component="newsletter-signup"], .n-syndication-button, [data-trackable="share"], .o-ads, .o-comments, .o-message, .n-content-copyright, .article__aside, [data-component="heroOffer"]';
+  '.n-content-related-box, .n-content-recommended, [data-trackable="related-story"], [data-component="newsletter-signup"], .n-syndication-button, [data-trackable="share"], .o-ads, .o-comments, .o-message, .o-banner, .n-messaging-banner, [data-component="gift-banner"], [data-component="gift-article"], [data-trackable="gift-banner"], .ft-gift-article-modal, .n-content-copyright, .article__aside, [data-component="heroOffer"]';
 const BARRIER_TITLE = /^(subscribe to read|sign in|log in|subscription required|subscriber login|members only)\b/i;
 const CHALLENGE_TITLE = /^(just a moment|attention required|checking your browser|security check)\b/i;
 
@@ -432,7 +433,17 @@ export function inspectBarrier(doc = document, { url = null } = {}) {
   let isPaywall = false;
   if (FT_HOST.test(page.hostname)) {
     const ftBody = doc.querySelector(FT_BODY_SELECTOR);
-    const hasFTArticle = Boolean(ftBody && paragraphWords(ftBody) >= 80);
+    let hasFTArticle = Boolean(ftBody && paragraphWords(ftBody) >= 80);
+    // Gift articles and layout refreshes can wrap prose in generic containers
+    // alongside a subscribe promo banner; if real prose exists outside barrier
+    // cards and the title isn't "Subscribe to read", don't treat it as a wall.
+    if (!hasFTArticle && !BARRIER_TITLE.test(rawTitle)) {
+      const probe = doc.cloneNode(true);
+      for (const wall of probe.querySelectorAll('[data-component="heroOffer"], .o-barrier, [class*="barrier"], [id*="barrier"]')) {
+        wall.remove();
+      }
+      hasFTArticle = Boolean(bestContainer(probe));
+    }
     if (!hasFTArticle) {
       const ogImage = doc.querySelector('meta[property="og:image"]')?.getAttribute('content') ?? '';
       const hasBarrierDom = Boolean(
@@ -1227,7 +1238,11 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   // holds it all.
   const declared = declaredWords(doc);
   const all = blocks.reduce((sum, block) => sum + wordCount(block.textContent), 0);
-  meta.preview = paywall > -1 || Boolean(declared && all < declared * 0.6 && declared - all >= 200);
+  // A trailing subscribe promo stripped from the foot of a complete gift
+  // article shouldn't demote the whole piece to a preview when we already
+  // have nearly every declared word.
+  const completeDespitePromo = Boolean(declared && declared >= 200 && all >= declared * 0.85);
+  meta.preview = (paywall > -1 && !completeDespitePromo) || Boolean(declared && all < declared * 0.6 && declared - all >= 200);
   if (!force && words < (meta.preview ? 20 : 80)) return null;
   return { meta, blocks, words };
 }
