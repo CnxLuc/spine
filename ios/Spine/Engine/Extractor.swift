@@ -267,6 +267,12 @@ private final class RenderJob: NSObject, WKNavigationDelegate {
         finished = nil
     }
 
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let url = navigationAction.request.url else { return .cancel }
+        let scheme = url.scheme?.lowercased() ?? ""
+        return ["http", "https", "about", "data", "file"].contains(scheme) ? .allow : .cancel
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // WebKit won't connect to some ports, such as 127.0.0.1:9. It shows an
         // empty page instead of failing, so the page itself never loaded.

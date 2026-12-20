@@ -1,3 +1,4 @@
+import WebKit
 import XCTest
 @testable import Spine
 
@@ -914,6 +915,46 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(SiteSession.displayName(for: "ft.com"), "Financial Times")
         XCTAssertTrue(SiteSession.isAuthURL(URL(string: "https://accounts.ft.com/login")!))
         XCTAssertFalse(SiteSession.isAuthURL(URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e")!))
+    }
+
+    /// Redirects out of `accounts.ft.com` back to `www.ft.com/content/*` (e.g.
+    /// tapping "Not now" on FT's passkey screen) must be cancelled and reissued
+    /// programmatically so iOS Universal Links don't jump into the FT app.
+    func testSiteBrowserReissuesCrossHostAndAuthExitRedirectsProgrammatically() {
+        let passkey = URL(string: "https://accounts.ft.com/passkey-enrol")!
+        let article = URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e")!
+        let postSkip = URL(string: "https://accounts.ft.com/passkey-enrol/skip")!
+        let sameAuthStep = URL(string: "https://accounts.ft.com/login/password")!
+
+        // Server 302 / JS redirect from accounts.ft.com -> www.ft.com/content/* (.other).
+        XCTAssertTrue(SiteBrowserModel.shouldReissueProgrammatically(
+            url: article, currentURL: passkey, method: "GET",
+            isMainFrame: true, navigationType: .other, visitedAuth: true
+        ))
+        // Tapped link or GET form submission.
+        XCTAssertTrue(SiteBrowserModel.shouldReissueProgrammatically(
+            url: article, currentURL: passkey, method: "GET",
+            isMainFrame: true, navigationType: .linkActivated, visitedAuth: true
+        ))
+        XCTAssertTrue(SiteBrowserModel.shouldReissueProgrammatically(
+            url: article, currentURL: passkey, method: "GET",
+            isMainFrame: true, navigationType: .formSubmitted, visitedAuth: true
+        ))
+        // POST submissions must flow through untouched so login/skip cookies commit.
+        XCTAssertFalse(SiteBrowserModel.shouldReissueProgrammatically(
+            url: postSkip, currentURL: passkey, method: "POST",
+            isMainFrame: true, navigationType: .formSubmitted, visitedAuth: true
+        ))
+        // Same-host non-user auth step redirects flow through untouched.
+        XCTAssertFalse(SiteBrowserModel.shouldReissueProgrammatically(
+            url: sameAuthStep, currentURL: passkey, method: "GET",
+            isMainFrame: true, navigationType: .other, visitedAuth: true
+        ))
+        // Subframes are never hijacked.
+        XCTAssertFalse(SiteBrowserModel.shouldReissueProgrammatically(
+            url: article, currentURL: passkey, method: "GET",
+            isMainFrame: false, navigationType: .other, visitedAuth: true
+        ))
     }
 
     /// FT's hard barrier page ("Subscribe to read") is never saved as a fake

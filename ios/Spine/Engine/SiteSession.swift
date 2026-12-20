@@ -88,6 +88,24 @@ final class SiteSession {
         save()
     }
 
+    /// True if WebKit's cookie jar currently holds a known subscriber session
+    /// cookie (e.g. FT's `FTSession` / `FTSession_s`), even if the browser is
+    /// still sitting on a post-login prompt such as passkey enrollment.
+    func hasAuthSessionCookie(for site: String) async -> Bool {
+        guard let key = Self.siteKey(forHost: site) else { return false }
+        let cookies = await dataStore.httpCookieStore.allCookies()
+        let now = Date()
+        return cookies.contains { cookie in
+            if let expires = cookie.expiresDate, expires <= now { return false }
+            let domain = cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+            guard domain == key || domain.hasSuffix(".\(key)") else { return false }
+            if key == "ft.com" {
+                return cookie.name == "FTSession" || cookie.name == "FTSession_s"
+            }
+            return false
+        }
+    }
+
     /// True if WebKit's cookie jar currently holds any non-expired cookie for `site`.
     func hasCookies(for site: String) async -> Bool {
         guard let key = Self.siteKey(forHost: site) else { return false }

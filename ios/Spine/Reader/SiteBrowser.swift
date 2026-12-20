@@ -212,6 +212,9 @@ struct SiteBrowser: View {
             if let key = SiteSession.siteKey(for: model.currentURL ?? target.url),
                SiteSession.shared.sites.contains(key) {
                 onSignedIn?(key)
+                if let recordID = target.recordID, !model.captured {
+                    Library.shared.find(recordID)
+                }
             }
             dismiss()
         }
@@ -238,6 +241,11 @@ final class SiteBrowserModel: NSObject {
     @ObservationIgnored private var visitedAuth = false
     @ObservationIgnored private var returnedToTarget = false
     @ObservationIgnored private var loadedInitial = false
+    /// Tracks a URL we just scheduled via programmatic `webView.load(...)` so
+    /// `decidePolicyFor` lets that gesture-free load pass without triggering
+    /// iOS Universal Links or looping.
+    @ObservationIgnored private var programmaticURL: URL?
+    @ObservationIgnored private var recentBounces: [URL: ContinuousClock.Instant] = [:]
 
     init(target: SiteBrowserTarget) {
         self.target = target
@@ -273,12 +281,64 @@ final class SiteBrowserModel: NSObject {
         loadedInitial = true
         currentURL = target.url
         if SiteSession.isAuthURL(target.url) { visitedAuth = true }
-        webView.load(URLRequest(url: target.url))
+        loadProgrammatically(target.url)
     }
 
     func goBack() { webView.goBack() }
     func goForward() { webView.goForward() }
     func reload() { webView.reload() }
+
+    private func loadProgrammatically(_ url: URL, referer: String? = nil) {
+        var request = URLRequest(url: url)
+        if let referer, !referer.isEmpty {
+            request.setValue(referer, forHTTPHeaderField: "Referer")
+        }
+        programmaticURL = url
+        webView.load(request)
+    }
+
+    private func scheduleProgrammaticLoad(_ url: URL, referer: String? = nil) {
+        let now = ContinuousClock.now
+        recentBounces = recentBounces.filter { now - $0.value < .seconds(3) }
+        recentBounces[url] = now
+        programmaticURL = url
+        var request = URLRequest(url: url)
+        if let referer, !referer.isEmpty {
+            request.setValue(referer, forHTTPHeaderField: "Referer")
+        }
+        // Dispatch to the next MainActor turn so WebKit finishes cancelling the
+        // user-gesture-tainted navigation before starting the clean programmatic
+        // load (which never hands off to external Universal Link apps like FT).
+        Task { @MainActor [weak self] in
+            guard let self, self.programmaticURL == url else { return }
+            self.webView.load(request)
+        }
+    }
+
+    /// Decides whether a main-frame GET navigation should be cancelled and
+    /// re-issued via programmatic `webView.load` to strip WebKit's user-gesture
+    /// taint and prevent iOS Universal Links (such as `ft.com/content/*`) from
+    /// bouncing the reader out into the publisher's native app mid-login.
+    nonisolated static func shouldReissueProgrammatically(
+        url: URL,
+        currentURL: URL?,
+        method: String?,
+        isMainFrame: Bool,
+        navigationType: WKNavigationType,
+        visitedAuth: Bool
+    ) -> Bool {
+        guard isMainFrame else { return false }
+        guard (method ?? "GET").uppercased() == "GET" else { return false }
+        let scheme = url.scheme?.lowercased() ?? ""
+        guard scheme == "http" || scheme == "https" else { return false }
+
+        let currentHost = (currentURL?.host() ?? "").lowercased()
+        let nextHost = (url.host() ?? "").lowercased()
+        let crossedHost = !nextHost.isEmpty && !currentHost.isEmpty && nextHost != currentHost
+        let userTriggered = navigationType == .linkActivated || navigationType == .formSubmitted
+        let leavingAuth = visitedAuth && !SiteSession.isAuthURL(url)
+        return userTriggered || crossedHost || leavingAuth
+    }
 
     func teardown() {
         autoCheckTask?.cancel()
@@ -323,13 +383,16 @@ final class SiteBrowserModel: NSObject {
         }
     }
 
-    /// Records the site in `SiteSession` when leaving Settings sign-in if the
-    /// reader finished signing in (visited an auth page or holds cookies).
+    /// Records the site in `SiteSession` when leaving sign-in if the reader
+    /// finished signing in (left an auth page, holds a subscriber session cookie,
+    /// or navigated through login in Settings).
     func recordSessionIfSignedIn() async {
         let candidateURL = webView.url ?? target.url
         let keys = Set([SiteSession.siteKey(for: target.url), SiteSession.siteKey(for: candidateURL)].compactMap { $0 })
         for key in keys {
             if visitedAuth && !SiteSession.isAuthURL(candidateURL) {
+                SiteSession.shared.recordSignIn(site: key)
+            } else if await SiteSession.shared.hasAuthSessionCookie(for: key) {
                 SiteSession.shared.recordSignIn(site: key)
             } else if await SiteSession.shared.hasCookies(for: key), target.recordID == nil {
                 // Only record from Settings browser if the reader actually navigated past login
@@ -360,7 +423,7 @@ final class SiteBrowserModel: NSObject {
             returnedToTarget = true
             statusNote = "Signed in. Returning to the article…"
             SiteSession.shared.recordSignIn(site: targetKey)
-            webView.load(URLRequest(url: target.url))
+            loadProgrammatically(target.url)
             return
         }
 
@@ -418,6 +481,7 @@ final class SiteBrowserModel: NSObject {
 
 extension SiteBrowserModel: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        recentBounces.removeAll()
         guard let url = webView.url else { return }
         currentURL = url
         scheduleAutoCheck(for: url)
@@ -427,16 +491,33 @@ extension SiteBrowserModel: WKNavigationDelegate, WKUIDelegate {
         guard let url = navigationAction.request.url else { return .cancel }
         let scheme = url.scheme?.lowercased() ?? ""
         guard ["http", "https", "about", "data"].contains(scheme) else { return .cancel }
+        guard scheme == "http" || scheme == "https" else { return .allow }
 
-        // Keep same-site GET link taps inside this WebView so Universal Links
-        // (e.g. ft.com/content/*) don't bounce the reader out to the publisher's app.
-        if navigationAction.navigationType == .linkActivated,
-           navigationAction.targetFrame?.isMainFrame == true,
-           (navigationAction.request.httpMethod ?? "GET").uppercased() == "GET",
-           let tappedKey = SiteSession.siteKey(for: url),
-           let targetKey = SiteSession.siteKey(for: target.url),
-           tappedKey == targetKey {
-            webView.load(navigationAction.request)
+        // Track auth pages even before didFinish (e.g. during redirects).
+        if SiteSession.isAuthURL(url) { visitedAuth = true }
+
+        // A programmatic load we just issued carries no user gesture, so iOS
+        // keeps it inside this WKWebView instead of opening Universal Link apps.
+        if programmaticURL == url {
+            programmaticURL = nil
+            return .allow
+        }
+
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        let current = webView.url ?? currentURL
+        let now = ContinuousClock.now
+        let recentlyBounced = recentBounces[url].map { now - $0 < .seconds(3) } ?? false
+
+        if !recentlyBounced,
+           Self.shouldReissueProgrammatically(
+               url: url,
+               currentURL: current,
+               method: navigationAction.request.httpMethod,
+               isMainFrame: isMainFrame,
+               navigationType: navigationAction.navigationType,
+               visitedAuth: visitedAuth
+           ) {
+            scheduleProgrammaticLoad(url, referer: navigationAction.request.value(forHTTPHeaderField: "Referer"))
             return .cancel
         }
         return .allow
@@ -446,7 +527,7 @@ extension SiteBrowserModel: WKNavigationDelegate, WKUIDelegate {
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if navigationAction.targetFrame == nil, let url = navigationAction.request.url,
            ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-            webView.load(navigationAction.request)
+            scheduleProgrammaticLoad(url, referer: navigationAction.request.value(forHTTPHeaderField: "Referer"))
         }
         return nil
     }
