@@ -730,6 +730,81 @@ await check('Every result says whether it is a preview, as true or false', () =>
   }
 });
 
+// Financial Times: a signed-out barrier page ("Subscribe to read") is never
+// extracted as an article; inspectBarrier classifies it as a paywall and
+// recovers the real article headline and authors even when Cloudflare's
+// passive precursor script is present.
+const ftBarrierHTML = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8">
+<title>Subscribe to read</title>
+<meta property="og:title" content="European bond yields climb after fiscal plan">
+<meta property="og:description" content="Investors reassess long-dated sovereign debt.">
+<meta property="og:image" content="https://images.ft.com/v3/image/raw/photo.jpg?source=next-barrier-page">
+<meta name="ft:article-word-count" content="1480">
+<meta name="ft:article-author" content="Martin Arnold">
+<meta name="ft:article-published-date" content="2026-12-19T18:00:00Z">
+<script src="https://www.ft.com/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=abc"></script>
+</head><body>
+<div data-component="heroOffer">
+  <h1>Subscribe to unlock this article</h1>
+  <p>Only £1 for 4 weeks. Then £59 per month. Complete digital access to quality FT journalism on any device. Cancel anytime during your trial.</p>
+  <p>Global news and analysis, expert opinion, FT App on Android and iOS, First FT, 20+ curated newsletters, FT Videos and Podcasts, 10 monthly gift articles, Lex and FT Digital Edition.</p>
+</div>
+</body></html>`;
+const ftBarrier = await tab.evaluate(({ html, url }) => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return {
+    article: window.spineExtract.extractArticle(doc, { url }),
+    barrier: window.spineExtract.inspectBarrier(doc, { url }),
+  };
+}, { html: ftBarrierHTML, url: 'https://www.ft.com/content/11111111-2222-3333-4444-555555555555' });
+await check('Financial Times: a signed-out barrier page is classified as a paywall with the real headline', () => {
+  assert.equal(ftBarrier.article, null);
+  assert.equal(ftBarrier.barrier?.kind, 'paywall');
+  assert.equal(ftBarrier.barrier?.meta.title, 'European bond yields climb after fiscal plan');
+  assert.equal(ftBarrier.barrier?.meta.siteName, 'Financial Times');
+  assert.equal(ftBarrier.barrier?.meta.byline, 'Martin Arnold');
+});
+
+// Financial Times: a signed-in article with .n-content-body, Cloudflare's
+// passive precursor script, and FT related-story / newsletter clutter extracts
+// cleanly in full with preview === false.
+const ftFullHTML = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8">
+<title>European bond yields climb after fiscal plan</title>
+<meta property="og:site_name" content="Financial Times">
+<meta name="ft:article-word-count" content="320">
+<meta name="ft:article-author" content="Martin Arnold">
+<script src="https://www.ft.com/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=def"></script>
+</head><body>
+<header><h1 class="o-topper__headline">European bond yields climb after fiscal plan</h1></header>
+<div class="n-content-body">
+  ${paragraphs('FT story', 8)}
+  <aside class="n-content-related-box"><p>Recommended: Read our live markets blog every morning.</p></aside>
+  <div data-component="newsletter-signup"><p>Sign up to First FT for daily briefings.</p></div>
+  ${renumber(paragraphs('FT story', 4), 8)}
+</div>
+</body></html>`;
+const ftFull = await extract(ftFullHTML, 'https://www.ft.com/content/11111111-2222-3333-4444-555555555555');
+await check('Financial Times: a signed-in article extracts whole without related-box clutter', () => {
+  assert.ok(ftFull, 'FT full article was not extracted');
+  assert.equal(ftFull.preview, false);
+  assert.ok(ftFull.words >= 250, `only ${ftFull.words} words`);
+  assert.ok(!ftFull.texts.some(line => /First FT|live markets blog/i.test(line)), 'FT clutter leaked into body');
+});
+
+// Cloudflare active interstitial ("Just a moment...") is classified as a challenge.
+const cfHTML = `<!doctype html><html><head><title>Just a moment...</title></head><body><div id="challenge-running"><p>Checking if the site connection is secure.</p></div></body></html>`;
+const cfResult = await tab.evaluate(({ html, url }) => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return {
+    article: window.spineExtract.extractArticle(doc, { url }),
+    barrier: window.spineExtract.inspectBarrier(doc, { url }),
+  };
+}, { html: cfHTML, url: 'https://www.ft.com/content/11111111-2222-3333-4444-555555555555' });
+await check('Cloudflare interstitial is classified as a challenge barrier', () => {
+  assert.equal(cfResult.article, null);
+  assert.equal(cfResult.barrier?.kind, 'challenge');
+});
+
 await browser.close();
 console.log(results.join('\n'));
 if (results.some(line => line.startsWith('✗'))) process.exit(1);

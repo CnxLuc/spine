@@ -20,6 +20,9 @@
 //     (external, a public link for 100 testers) exist. With --external, it
 //     gives the build to Friends; with --submit, it sends it to Beta App
 //     Review. Then it prints the review state and the public link.
+//   node ios/tools/asc.mjs invite --email <email> [--first-name <name>] [--last-name <name>] [--group <name>]
+//     Adds an external tester to Friends (or --group) and sends a TestFlight
+//     email invitation if one hasn't already been accepted.
 //
 //   --dry-run   prints the requests instead of sending them, as if App Store
 //               Connect had the app record and the build but nothing else
@@ -63,6 +66,7 @@ const USAGE = `Usage:
   node ios/tools/asc.mjs device [--udid <UDID> --name <name>]
   node ios/tools/asc.mjs clean-certs
   node ios/tools/asc.mjs testflight --build <build number> [--external] [--submit]
+  node ios/tools/asc.mjs invite --email <email> [--first-name <name>] [--last-name <name>] [--group <name>]
 Add --dry-run to print the requests without sending them.`;
 
 /** A problem the person can fix, said without a stack trace. */
@@ -455,6 +459,77 @@ async function testflight(api, options, dryRun) {
   if (options.external) say(link ? `Public link for ${FRIENDS_GROUP}, up to ${FRIENDS_LIMIT} testers: ${link}` : `${FRIENDS_GROUP} has no public link yet.`);
 }
 
+async function invite(api, options) {
+  const email = (options.email ?? '').trim();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Stop('Say who to invite: --email <address>.');
+  }
+  const firstName = (options['first-name'] ?? '').trim();
+  const lastName = (options['last-name'] ?? '').trim();
+  const groupName = (options.group ?? '').trim() || FRIENDS_GROUP;
+
+  const app = await findApp(api);
+  const existingGroups = await api.all(`/v1/apps/${app.id}/betaGroups?limit=200`);
+  let group = existingGroups.find((item) => item.attributes?.name === groupName);
+  if (group?.attributes?.isInternalGroup) {
+    throw new Stop(`The group ${groupName} is internal; invite external friends to ${FRIENDS_GROUP} instead.`);
+  }
+  if (!group) {
+    if (groupName !== FRIENDS_GROUP) throw new Stop(`There is no TestFlight group named ${groupName}.`);
+    group = (await api.request('POST', '/v1/betaGroups', {
+      data: { type: 'betaGroups', attributes: { name: FRIENDS_GROUP, isInternalGroup: false, feedbackEnabled: true }, relationships: { app: relation('apps', app.id) } },
+    })).data;
+    say(`Made the external group ${FRIENDS_GROUP}.`);
+  }
+
+  let tester = (await api.all(`/v1/betaTesters?filter[email]=${encodeURIComponent(email)}&limit=200`))
+    .find((item) => (item.attributes?.email ?? '').toLowerCase() === email.toLowerCase());
+  if (!tester) {
+    const attributes = {
+      email,
+      ...(firstName ? { firstName } : {}),
+      ...(lastName ? { lastName } : {}),
+    };
+    tester = (await api.request('POST', '/v1/betaTesters', {
+      data: {
+        type: 'betaTesters',
+        attributes,
+        relationships: { betaGroups: { data: [{ type: 'betaGroups', id: group.id }] } },
+      },
+    })).data;
+    say(`Added ${email} to ${groupName}.`);
+  } else {
+    const members = await api.all(`/v1/betaGroups/${group.id}/relationships/betaTesters?limit=200`);
+    if (members.some((item) => item.id === tester.id)) {
+      say(`${email} is already in ${groupName}.`);
+    } else {
+      await api.request('POST', `/v1/betaGroups/${group.id}/relationships/betaTesters`, {
+        data: [{ type: 'betaTesters', id: tester.id }],
+      });
+      say(`Added ${email} to ${groupName}.`);
+    }
+  }
+
+  try {
+    await api.request('POST', '/v1/betaTesterInvitations', {
+      data: {
+        type: 'betaTesterInvitations',
+        relationships: {
+          app: relation('apps', app.id),
+          betaTester: relation('betaTesters', tester.id),
+        },
+      },
+    });
+    say(`Sent a TestFlight invitation email to ${email}.`);
+  } catch (error) {
+    if (!(error instanceof Refused) || error.status >= 500) throw error;
+    say(`App Store Connect did not send a new email to ${email}: ${error.detail}`);
+  }
+  if (group.attributes?.publicLink) {
+    say(`Public link for ${groupName}: ${group.attributes.publicLink}`);
+  }
+}
+
 async function main() {
   const { values: options, positionals } = parseArgs({
     allowPositionals: true,
@@ -464,13 +539,17 @@ async function main() {
       submit: { type: 'boolean' },
       udid: { type: 'string' },
       name: { type: 'string' },
+      email: { type: 'string' },
+      'first-name': { type: 'string' },
+      'last-name': { type: 'string' },
+      group: { type: 'string' },
       'dry-run': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
   const [command, extra] = positionals;
   if (options.help || !command) return say(USAGE);
-  const commands = { ids, app: showApp, device, 'clean-certs': cleanCerts, testflight };
+  const commands = { ids, app: showApp, device, 'clean-certs': cleanCerts, testflight, invite };
   if (!commands[command] || extra) throw new Stop(`There's no command ${positionals.join(' ')}.\n${USAGE}`);
   const dryRun = Boolean(options['dry-run']);
   if (dryRun) say('Dry run: printing the requests, sending none.');

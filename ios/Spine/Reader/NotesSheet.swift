@@ -245,6 +245,7 @@ struct NotesSheet: View {
     static func nothingToRead(_ failure: ArticleRecord.Failure?) -> String {
         switch failure {
         case .temporary, .unreadable: "Spine couldn’t open this page, so there’s nothing for ChatGPT to read."
+        case .signIn: "Sign in to this site first, then ChatGPT can read the full article."
         case .noArticle: "There’s no article here for ChatGPT to read."
         case nil: "There’s no article here for ChatGPT to read yet."
         }

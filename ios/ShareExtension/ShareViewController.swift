@@ -60,15 +60,17 @@ final class ShareViewController: UIViewController {
                 return
             }
         }
-        // From other apps: a link, or text with a link in it.
+        // From other apps: a link, or text with a link in it. Some apps (such as
+        // the FT app) attach both a URL and plain text carrying the headline.
         if url == nil, let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) }),
            let item = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) {
             url = (item as? URL) ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
         }
-        if url == nil, let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) }),
+        if (url == nil || title == nil),
+           let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) }),
            let text = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String {
-            url = Self.link(in: text)
-            if title == nil { title = text }
+            if url == nil { url = Self.link(in: text) }
+            if title == nil { title = Self.headline(from: text, removing: url) }
         }
 
         if let url, url.isFileURL {
@@ -181,6 +183,19 @@ final class ShareViewController: UIViewController {
     private static func link(in text: String) -> URL? {
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return nil }
         return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap(\.url).first
+    }
+
+    /// Strips the shared link out of plain-text share payloads (like "Headline https://on.ft.com/...")
+    /// so the share card shows the article's title instead of a raw URL.
+    private static func headline(from text: String, removing url: URL?) -> String? {
+        var cleaned = text
+        if let raw = url?.absoluteString {
+            cleaned = cleaned.replacingOccurrences(of: raw, with: "")
+        }
+        cleaned = cleaned
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "-–—:|")))
+        return cleaned.isEmpty ? nil : cleaned
     }
 }
 

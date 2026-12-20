@@ -35,6 +35,27 @@ enum ExtractError: LocalizedError {
     }
 }
 
+/// Structured metadata from a full-page subscriber barrier or verification gate,
+/// so Spine can show the real headline and prompt the reader to sign in rather
+/// than saving subscription copy as an article.
+struct BarrierInfo {
+    let kind: String
+    let meta: [String: Any]
+
+    var isChallenge: Bool { kind == "challenge" }
+
+    func string(_ key: String) -> String? {
+        guard let value = meta[key] as? String, !value.isEmpty else { return nil }
+        return value
+    }
+}
+
+enum ExtractionOutcome {
+    case article(ArticleContent)
+    case barrier(BarrierInfo)
+    case none
+}
+
 /// Finds the article in a page's HTML, with the extension's own extraction
 /// (Readability, then a rebuild from an allowlist), in a web view of its own
 /// that nobody sees. iOS can end that web view's process, often while Spine is
@@ -48,6 +69,14 @@ final class Extractor: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 
     /// The article in html, which came from url, or nil when there isn't one.
     func extract(html: String, url: URL, force: Bool = false) async throws -> ArticleContent? {
+        if case .article(let content) = try await extractOutcome(html: html, url: url, force: force) {
+            return content
+        }
+        return nil
+    }
+
+    /// Extracts an article or detects a subscriber barrier / verification gate.
+    func extractOutcome(html: String, url: URL, force: Bool = false) async throws -> ExtractionOutcome {
         do {
             return try await attempt(html: html, url: url, force: force)
         } catch let error where error is WKError || error as? ExtractError == .notReady {
@@ -57,7 +86,7 @@ final class Extractor: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         }
     }
 
-    private func attempt(html: String, url: URL, force: Bool) async throws -> ArticleContent? {
+    private func attempt(html: String, url: URL, force: Bool) async throws -> ExtractionOutcome {
         let webView = try await ready()
         do {
             let result = try await webView.callAsyncJavaScript(
@@ -65,8 +94,14 @@ final class Extractor: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
                 arguments: ["args": ["html": html, "url": url.absoluteString, "force": force]],
                 contentWorld: .page
             )
-            guard let json = result as? [String: Any], json["html"] is String else { return nil }
-            return ArticleContent(json: json)
+            guard let json = result as? [String: Any] else { return .none }
+            if json["barrier"] as? Bool == true {
+                let kind = json["kind"] as? String ?? "paywall"
+                let meta = json["meta"] as? [String: Any] ?? [:]
+                return .barrier(BarrierInfo(kind: kind, meta: meta))
+            }
+            guard json["html"] is String else { return .none }
+            return .article(ArticleContent(json: json))
         } catch {
             drop(webView)
             throw error
@@ -146,36 +181,35 @@ final class Extractor: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     }
 }
 
-/// Opens a page in a hidden web view and lets its scripts run, for articles a
-/// page only builds once it's loaded.
+/// Opens a page in a hidden web view sharing the reader's on-device site
+/// session, lets scripts and automatic checks settle, and captures the DOM.
 final class Renderer {
+    struct RenderedPage {
+        let html: String
+        let url: URL
+        let challenged: Bool
+    }
+
     static let shared = Renderer()
 
     func render(_ url: URL) async throws -> String {
+        try await renderPage(url).html
+    }
+
+    func renderPage(_ url: URL) async throws -> RenderedPage {
         let job = RenderJob()
         return try await job.run(url)
     }
 }
 
 private final class RenderJob: NSObject, WKNavigationDelegate {
-    /// The page's HTML, with the divs it shows inline marked, as the share
-    /// extension marks them (ShareExtension/Preprocess.js): in the HTML alone,
-    /// every div is a block.
-    private static let pageScript = """
-        const inline = [...document.getElementsByTagName('div')].filter(div => getComputedStyle(div).display === 'inline');
-        for (const div of inline) div.setAttribute('data-spine-inline', '');
-        return document.documentElement.outerHTML;
-        """
-
     private var finished: CheckedContinuation<Void, Error>?
     private var webView: WKWebView?
+    private var settledOnce = false
 
-    func run(_ url: URL) async throws -> String {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
-        configuration.mediaTypesRequiringUserActionForPlayback = .all
+    func run(_ url: URL) async throws -> Renderer.RenderedPage {
+        let configuration = SiteSession.shared.makeConfiguration()
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 402, height: 874), configuration: configuration)
-        webView.customUserAgent = Fetcher.userAgent
         webView.navigationDelegate = self
         self.webView = webView
         defer {
@@ -191,11 +225,41 @@ private final class RenderJob: NSObject, WKNavigationDelegate {
                 self.finish(.failure(URLError(.timedOut)))
             }
         }
-        // Give the page's scripts a moment to put the article in place.
-        try await Task.sleep(for: .seconds(1.2))
+        settledOnce = true
+
+        // Local/inline test pages need no network settling or challenge polling.
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme == "data" || scheme == "file" {
+            let html = try await webView.callAsyncJavaScript(SiteSession.captureScript, contentWorld: .defaultClient) as? String ?? ""
+            return Renderer.RenderedPage(html: html, url: webView.url ?? url, challenged: false)
+        }
+
+        // Poll briefly so JS-rendered articles hydrate and automatic Cloudflare
+        // checks have a chance to clear and reload before we snapshot the DOM.
+        var lastChallenged = false
+        let start = ContinuousClock.now
+        let deadline = start + .seconds(10)
+        while ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(400))
+            if webView.isLoading { continue }
+            guard let probe = try? await webView.callAsyncJavaScript(SiteSession.readinessScript, contentWorld: .defaultClient) as? [String: Any] else {
+                continue
+            }
+            let readyState = probe["readyState"] as? String ?? "loading"
+            let challenged = probe["challenged"] as? Bool ?? false
+            let paragraphs = (probe["paragraphs"] as? NSNumber)?.intValue ?? 0
+            let hasBarrier = probe["hasBarrier"] as? Bool ?? false
+            lastChallenged = challenged
+            if challenged { continue }
+            let elapsed = ContinuousClock.now - start
+            if readyState == "complete", paragraphs >= 4 || hasBarrier || elapsed >= .milliseconds(1600) {
+                break
+            }
+        }
+
         // In a world of its own, so nothing the page changed gets in the way.
-        let html = try await webView.callAsyncJavaScript(Self.pageScript, contentWorld: .defaultClient)
-        return html as? String ?? ""
+        let html = try await webView.callAsyncJavaScript(SiteSession.captureScript, contentWorld: .defaultClient) as? String ?? ""
+        return Renderer.RenderedPage(html: html, url: webView.url ?? url, challenged: lastChallenged)
     }
 
     private func finish(_ result: Result<Void, Error>) {
@@ -213,10 +277,13 @@ private final class RenderJob: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        // Ignore cancellations caused by a secondary redirect during settling.
+        if settledOnce, (error as NSError).code == NSURLErrorCancelled { return }
         finish(.failure(error))
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if settledOnce, (error as NSError).code == NSURLErrorCancelled { return }
         // iOS 27 WebKit rejects restricted ports (such as 127.0.0.1:9) with
         // WebKitErrorDomain 103 instead of landing on about:blank; report it
         // as the same connection failure so Library shows the unreachable copy.

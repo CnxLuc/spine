@@ -620,6 +620,24 @@ body.demo .kicker {
   line-height: 1.45;
   color: var(--ink-2);
 }
+.preview-note-action {
+  align-self: flex-start;
+  margin-top: 0.45em;
+  padding: 0.55em 1.05em;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-family: var(--font-ui);
+  font-size: max(14px, 0.72em);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.preview-note-action:active {
+  opacity: 0.78;
+}
 
 /* The next piece, after this one's credits. Like the card, the gap above it
    keeps its size whatever the reading size. */

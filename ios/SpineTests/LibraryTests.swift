@@ -67,6 +67,7 @@ final class LibraryTests: XCTestCase {
     func testTheNotesSayWhyThereIsNothingToRead() {
         XCTAssertEqual(NotesSheet.nothingToRead(.temporary), "Spine couldn’t open this page, so there’s nothing for ChatGPT to read.")
         XCTAssertEqual(NotesSheet.nothingToRead(.unreadable), "Spine couldn’t open this page, so there’s nothing for ChatGPT to read.")
+        XCTAssertEqual(NotesSheet.nothingToRead(.signIn), "Sign in to this site first, then ChatGPT can read the full article.")
         XCTAssertEqual(NotesSheet.nothingToRead(.noArticle), "There’s no article here for ChatGPT to read.")
         // Before the page has opened, its article may still come.
         XCTAssertEqual(NotesSheet.nothingToRead(nil), "There’s no article here for ChatGPT to read yet.")
@@ -91,7 +92,7 @@ final class LibraryTests: XCTestCase {
         let cases: [(status: Int, shared: Bool, kind: ArticleRecord.Failure, message: String)] = [
             (403, true, .noArticle, noArticle), (429, true, .noArticle, noArticle), (503, true, .noArticle, noArticle),
             (404, true, .noArticle, noArticle), (400, true, .noArticle, noArticle), (200, true, .noArticle, noArticle),
-            (403, false, .unreadable, "This site didn’t let Spine in. Open the article in Safari, then share it to Spine."),
+            (403, false, .signIn, "This site didn’t let Spine in. Sign in to it in Spine, or share it from Safari."),
             (404, false, .unreadable, "This page doesn’t exist any more."),
         ]
         for (status, shared, kind, message) in cases {
@@ -886,5 +887,101 @@ final class LibraryTests: XCTestCase {
             XCTAssertEqual(record.state, .ready)
             XCTAssertFalse(Inbox.waitingBooks().contains { $0.id == inbox.id })
         }
+    }
+
+    /// FT subscriber share links, gift links and plain links all resolve to the
+    /// same canonical article ID while keeping tokens on other domains intact.
+    func testFTShareParametersCollapseToOneArticleID() {
+        let plain = URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e")!
+        let subscriber = URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e?shareType=nongift")!
+        let gift = URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e?shareType=gift&accessToken=abc123&segmentId=xyz")!
+        XCTAssertEqual(Canonical.url(subscriber), plain)
+        XCTAssertEqual(Canonical.url(gift), plain)
+        XCTAssertEqual(ArticleRecord.id(for: subscriber), ArticleRecord.id(for: plain))
+        XCTAssertEqual(ArticleRecord.id(for: gift), ArticleRecord.id(for: plain))
+
+        // Non-FT sites keep their own token parameter.
+        let other = URL(string: "https://example.com/read?token=keepme")!
+        XCTAssertEqual(Canonical.url(other).absoluteString, "https://example.com/read?token=keepme")
+    }
+
+    /// Subdomains like www.ft.com, on.ft.com and accounts.ft.com share one site key.
+    func testSiteSessionNormalizesSubdomains() {
+        XCTAssertEqual(SiteSession.siteKey(forHost: "www.ft.com"), "ft.com")
+        XCTAssertEqual(SiteSession.siteKey(forHost: "on.ft.com"), "ft.com")
+        XCTAssertEqual(SiteSession.siteKey(forHost: "accounts.ft.com"), "ft.com")
+        XCTAssertEqual(SiteSession.siteKey(forHost: "www.bbc.co.uk"), "bbc.co.uk")
+        XCTAssertEqual(SiteSession.displayName(for: "ft.com"), "Financial Times")
+        XCTAssertTrue(SiteSession.isAuthURL(URL(string: "https://accounts.ft.com/login")!))
+        XCTAssertFalse(SiteSession.isAuthURL(URL(string: "https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e")!))
+    }
+
+    /// FT's hard barrier page ("Subscribe to read") is never saved as a fake
+    /// pricing-table article; Spine recovers the real headline and prompts sign-in.
+    func testFTBarrierPageIsFlaggedForSignInWithRealHeadline() async throws {
+        let barrierHTML = """
+            <!doctype html><html lang="en-GB"><head><meta charset="utf-8">
+            <title>Subscribe to read</title>
+            <meta property="og:title" content="Central banks weigh slower rate cuts">
+            <meta property="og:description" content="Policymakers point to stubborn services inflation.">
+            <meta property="og:image" content="https://images.ft.com/v3/image/raw/hero.jpg?source=next-barrier-page">
+            <meta name="ft:article-word-count" content="1420">
+            <meta name="ft:article-author" content="Claire Jones">
+            <script src="https://www.ft.com/cdn-cgi/challenge-platform/scripts/precursor/main.js"></script>
+            </head><body>
+            <div data-component="heroOffer">
+              <h1>Subscribe to unlock this article</h1>
+              <p>Try unlimited access. Only £1 for 4 weeks. Then £59 per month. Complete digital access to quality FT journalism on any device. Cancel anytime during your trial.</p>
+              <p>Global news and analysis, expert opinion, FT App on Android and iOS, First FT, curated newsletters, FT Videos and Podcasts, monthly gift articles, Lex and FT Digital Edition.</p>
+            </div>
+            </body></html>
+            """
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+        let url = URL(string: "https://www.ft.com/content/test-barrier-\(UUID().uuidString)")!
+        Fetcher.session = Stub.session([.init(status: 200, type: "text/html", body: Data(barrierHTML.utf8))])
+        let id = library.add(url: url, page: barrierHTML).id
+        defer { library.remove(id) }
+
+        let record = try await found(id)
+        XCTAssertEqual(record.state, .failed)
+        XCTAssertEqual(record.failureKind, .signIn)
+        XCTAssertEqual(record.title, "Central banks weigh slower rate cuts")
+        XCTAssertEqual(record.site, "Financial Times")
+        XCTAssertTrue(record.failure?.contains("Financial Times") == true, record.failure ?? "")
+        XCTAssertNil(library.content(id), "A barrier page must never be saved as article content")
+    }
+
+    /// Capturing the full article from SiteBrowser immediately replaces a barrier
+    /// or preview record and scales reading progress across the full piece.
+    func testApplyCapturedReplacesBarrierAndPreviewWithFullArticle() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = Library(folder: folder)
+
+        let url = URL(string: "https://www.ft.com/content/captured-\(UUID().uuidString)")!
+        let previewContent = try content(#"{"html":"<p>Opening teaser paragraph.</p>","words":200,"meta":{"title":"Market outlook","siteName":"Financial Times","host":"ft.com","preview":true}}"#)
+        let fullContent = try content(#"{"html":"<p>Opening teaser paragraph.</p><p>Complete subscriber analysis.</p>","words":1000,"meta":{"title":"Market outlook","siteName":"Financial Times","host":"ft.com","preview":false}}"#)
+
+        let placeholder = ArticleRecord.placeholder(for: url, title: "Market outlook")
+        let id = placeholder.id
+        // Seed directly as a preview, simulate reading halfway through the preview.
+        let seeded = library.addCaptured(url: url, html: "<html>preview</html>", content: previewContent)
+        XCTAssertEqual(seeded.id, id)
+        XCTAssertTrue(seeded.isPreview)
+        library.savePosition(id, n: 2, ratio: 0.5, preview: 200)
+
+        let upgraded = try XCTUnwrap(library.applyCaptured(id: id, html: "<html>full</html>", url: url, content: fullContent))
+        XCTAssertEqual(upgraded.state, .ready)
+        XCTAssertFalse(upgraded.isPreview)
+        XCTAssertNil(upgraded.failureKind)
+        XCTAssertEqual(upgraded.words, 1000)
+        // 50% of 200 words becomes 10% of 1000 words.
+        XCTAssertEqual(upgraded.progress, 0.1, accuracy: 0.001)
     }
 }

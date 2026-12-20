@@ -171,6 +171,7 @@ final class ReaderController: NSObject {
     var regroup: RegroupChoice?
     var requestedPanel: String?
     var link: URL?
+    var signInRequestToken: UUID?
 
     @ObservationIgnored private var readyWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var asks: [Int: Task<Void, Never>] = [:]
@@ -333,6 +334,7 @@ final class ReaderController: NSObject {
         chromeHidden = false
         footnote = nil
         regroup = nil
+        signInRequestToken = nil
         requestedPanel = nil
         image = nil
         link = nil
@@ -637,6 +639,9 @@ final class ReaderController: NSObject {
         case "next":
             Haptics.tap("light")
             onNext?()
+        case "signIn":
+            Haptics.tap("light")
+            signInRequestToken = UUID()
         case "ask":
             guard let id = (body["id"] as? NSNumber)?.intValue, let kind = body["kind"] as? String, let user = body["user"] as? String else { return }
             if isBook {

@@ -91,4 +91,13 @@ test('canonical URLs drop fragments and tracking parameters', () => {
     'https://example.com/post?id=4',
   );
   assert.equal(canonicalUrl('https://example.com/a?utm_medium=z'), 'https://example.com/a');
+  assert.equal(
+    canonicalUrl('https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e?shareType=nongift'),
+    'https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e',
+  );
+  assert.equal(
+    canonicalUrl('https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e?shareType=gift&accessToken=abc&segmentId=123'),
+    'https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e',
+  );
+  assert.equal(canonicalUrl('https://example.com/read?token=keep'), 'https://example.com/read?token=keep');
 });

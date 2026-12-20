@@ -17,6 +17,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 LibrarySyncSection()
+                SiteSignInsSection()
 
                 Section {
                     if account.signedIn {
@@ -292,5 +293,98 @@ private struct LibrarySyncSection: View {
     private func pair() {
         guard !trimmedCode.isEmpty, !sync.busy else { return }
         sync.pair(trimmedCode)
+    }
+}
+
+/// On-device WebKit sign-ins for subscriber publications (such as Financial Times).
+private struct SiteSignInsSection: View {
+    @Environment(\.palette) private var palette
+    private let session = SiteSession.shared
+    @State private var browserTarget: SiteBrowserTarget?
+    @State private var addingSite = false
+    @State private var siteAddress = ""
+    @State private var confirmSignOutAll = false
+
+    private static let ftLoginURL = URL(string: "https://accounts.ft.com/login?location=https%3A%2F%2Fwww.ft.com%2F")!
+
+    var body: some View {
+        Section {
+            ForEach(session.sites, id: \.self) { site in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(SiteSession.displayName(for: site))
+                            .font(.body)
+                            .foregroundStyle(palette.ink)
+                        if SiteSession.displayName(for: site) != site {
+                            Text(site)
+                                .font(.caption)
+                                .foregroundStyle(palette.ink3)
+                        }
+                    }
+                    Spacer()
+                    Text("Signed in")
+                        .font(.footnote)
+                        .foregroundStyle(palette.ink3)
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button("Sign out", role: .destructive) {
+                        Task { await session.signOut(site: site) }
+                    }
+                }
+            }
+
+            if !session.sites.contains("ft.com") {
+                Button {
+                    browserTarget = SiteBrowserTarget(url: Self.ftLoginURL, siteName: "Financial Times")
+                } label: {
+                    Label("Sign in to Financial Times", systemImage: "newspaper")
+                }
+            }
+
+            Button {
+                siteAddress = ""
+                addingSite = true
+            } label: {
+                Label("Sign in to a site…", systemImage: "globe")
+            }
+
+            if !session.sites.isEmpty {
+                Button("Sign out of all sites", role: .destructive) {
+                    confirmSignOutAll = true
+                }
+            }
+        } header: {
+            Text("Site sign-ins")
+        } footer: {
+            Text("Sign in once to publications you subscribe to so links shared from their apps open in full. Cookies stay on this \(DeviceCopy.noun) only. Spine never sees your password, and sign-ins don’t sync.")
+        }
+        .alert("Sign in to a site", isPresented: $addingSite) {
+            TextField("e.g. ft.com or economist.com", text: $siteAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.URL)
+            Button("Open") { openCustomSite() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Enter the website of a publication you subscribe to.")
+        }
+        .alert("Sign out of all sites?", isPresented: $confirmSignOutAll) {
+            Button("Sign out", role: .destructive) {
+                Task { await session.signOutAll() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Articles already saved stay in your library. Future subscriber links will ask you to sign in again.")
+        }
+        .fullScreenCover(item: $browserTarget) { target in
+            SiteBrowser(target: target)
+                .environment(\.palette, palette)
+                .preferredColorScheme(palette.colorScheme)
+        }
+    }
+
+    private func openCustomSite() {
+        guard let url = Links.first(in: siteAddress) else { return }
+        browserTarget = SiteBrowserTarget(url: url)
     }
 }

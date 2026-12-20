@@ -14,13 +14,16 @@ export const wordCount = text => {
 
 // A page's address without its fragment and tracking parameters, so the same
 // article shared from different places finds the same notes.
-const TRACKING = /^(utm_\w+|fbclid|gclid|dclid|mc_cid|mc_eid|ref|ref_src|ref_url|s|igshid|si|smid|cmpid|_hsenc|_hsmi|mkt_tok|source)$/i;
+const TRACKING = /^(utm_\w+|fbclid|gclid|dclid|mc_cid|mc_eid|ref|ref_src|ref_url|s|igshid|si|smid|cmpid|_hsenc|_hsmi|mkt_tok|source|sharetype)$/i;
+const FT_HOST = /(^|\.)ft\.com$/i;
+const FT_SHARE_PARAMS = /^(accesstoken|segmentid|token)$/i;
 export function canonicalUrl(href) {
   try {
     const url = new URL(href);
     url.hash = '';
+    const isFT = FT_HOST.test(url.hostname);
     for (const key of [...url.searchParams.keys()]) {
-      if (TRACKING.test(key)) url.searchParams.delete(key);
+      if (TRACKING.test(key) || (isFT && FT_SHARE_PARAMS.test(key))) url.searchParams.delete(key);
     }
     url.searchParams.sort();
     return url.toString().replace(/\?$/, '');
