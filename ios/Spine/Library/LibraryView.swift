@@ -11,6 +11,7 @@ private enum Shelf: String, CaseIterable, Identifiable {
 
 /// The articles you've saved, on the same paper as the page: the one you're in
 /// the middle of first, then everything waiting, then what you've finished.
+/// As a list, or as a gallery of covers.
 struct LibraryView: View {
     var selectedID: String? = nil
     var directOpenCount: Int = 0
@@ -20,7 +21,8 @@ struct LibraryView: View {
 
     @Environment(Library.self) private var library
     @Environment(\.palette) private var palette
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dynamicTypeSize) private var type
+    @AppStorage(LibraryLayout.key, store: LibraryLayout.store) private var layout = LibraryLayout.list
     @State private var shelf = Shelf.all
     @State private var importAfterDismissal = false
     @State private var adding = false
@@ -36,10 +38,15 @@ struct LibraryView: View {
             Group {
                 if library.articles.isEmpty {
                     EmptyLibrary(onAdd: { adding = true }, onPaste: add, onSample: addSample, onImport: onImport)
+                } else if layout == .gallery {
+                    gallery(compactHeight: compactHeight, width: proxy.size.width)
+                        .transition(.opacity)
                 } else {
                     list(compactHeight: compactHeight, wideCard: wideCard)
+                        .transition(.opacity)
                 }
             }
+            .animation(.smooth(duration: 0.3), value: layout)
         }
         .background(palette.bg.ignoresSafeArea())
         .overlay(alignment: .bottom) {
@@ -71,6 +78,17 @@ struct LibraryView: View {
                     .labelStyle(.titleAndIcon)
                     .accessibilityLabel("Settings")
                     .keyboardShortcut(",", modifiers: .command)
+            }
+            if !library.articles.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        Haptics.selection()
+                        layout = layout.other
+                    } label: {
+                        Image(systemName: layout.other.symbol).contentTransition(.symbolEffect(.replace))
+                    }
+                    .accessibilityLabel(layout.other.label)
+                }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { adding = true } label: { Image(systemName: "plus") }
@@ -106,6 +124,13 @@ struct LibraryView: View {
         }
     }
 
+    /// Whether the open piece shows next to the library, which then marks it.
+    /// A split view tells its own sidebar that it's compact, even on an iPad,
+    /// so this asks the window.
+    private var besideReader: Bool {
+        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.traitCollection.horizontalSizeClass == .regular
+    }
+
     private func list(compactHeight: Bool, wideCard: Bool) -> some View {
         let current = shelf == .books ? nil : library.currentArticle
         let book = shelf == .articles ? nil : library.currentBook
@@ -113,7 +138,7 @@ struct LibraryView: View {
         let active = shelf == .books ? remaining.filter(\.inProgress) : []
         let waiting = shelf == .books ? remaining.filter { !$0.inProgress } : remaining
         let finished = library.finished.filter(shelf.includes)
-        let highlightSelection = horizontalSizeClass == .regular
+        let highlightSelection = besideReader
         return List {
             header(compactHeight: compactHeight)
                 .listRowInsets(EdgeInsets(top: 4, leading: 22, bottom: 10, trailing: 22))
@@ -121,12 +146,10 @@ struct LibraryView: View {
                 .listRowBackground(Color.clear)
 
             if !library.books.isEmpty {
-                SegmentRow(options: Shelf.allCases, selection: $shelf) { item in
-                    Text(item.rawValue).font(.footnote.weight(.semibold))
-                }
-                .listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 10, trailing: 18))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                shelves
+                    .listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 10, trailing: 18))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
             }
             if let book {
                 Button { open(book.id) } label: {
@@ -164,23 +187,10 @@ struct LibraryView: View {
             }
 
             if !finished.isEmpty {
-                Button {
-                    withAnimation(.spring(duration: 0.35)) { showFinished.toggle() }
-                } label: {
-                    HStack {
-                        Text("Finished · \(finished.count)").kicker()
-                        Spacer()
-                        Image(systemName: "chevron.down")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.ink3)
-                            .rotationEffect(.degrees(showFinished ? 0 : -90))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .listRowInsets(EdgeInsets(top: 26, leading: 22, bottom: 6, trailing: 22))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+                finishedToggle(finished.count)
+                    .listRowInsets(EdgeInsets(top: 26, leading: 22, bottom: 6, trailing: 22))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
                 if showFinished {
                     ForEach(finished) { record in row(record, selected: highlightSelection && selectedID == record.id) }
                 }
@@ -190,6 +200,90 @@ struct LibraryView: View {
         .scrollContentBackground(.hidden)
         .modifier(SyncPullToRefresh(enabled: LibrarySync.shared.connected))
         .animation(.spring(duration: 0.4), value: library.articles)
+    }
+
+    /// The same shelves as covers: what's under way, what's waiting, then
+    /// what's finished.
+    private func gallery(compactHeight: Bool, width: CGFloat) -> some View {
+        let sections = GallerySections(library.reading.filter(shelf.includes))
+        let finished = library.finished.filter(shelf.includes)
+        let columns = GalleryLayout.columns(width: width, accessibilitySize: type.isAccessibilitySize)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                // Where the list has them, so the title stays put between the two.
+                header(compactHeight: compactHeight)
+                    .padding(EdgeInsets(top: 4, leading: 22, bottom: 10, trailing: 22))
+                if !library.books.isEmpty {
+                    shelves.padding(EdgeInsets(top: 4, leading: 18, bottom: 10, trailing: 18))
+                }
+                if !sections.active.isEmpty {
+                    galleryTitle("Reading")
+                    grid(sections.active, columns)
+                }
+                if !sections.waiting.isEmpty {
+                    galleryTitle(sections.waitingTitle(books: shelf == .books))
+                    grid(sections.waiting, columns)
+                }
+                if !finished.isEmpty {
+                    finishedToggle(finished.count)
+                        .padding(EdgeInsets(top: 16, leading: 22, bottom: 12, trailing: 22))
+                    if showFinished { grid(finished, columns).transition(.opacity) }
+                }
+            }
+            .padding(.bottom, 14)
+        }
+        .modifier(SyncPullToRefresh(enabled: LibrarySync.shared.connected))
+        .animation(.spring(duration: 0.4), value: library.articles)
+    }
+
+    private func galleryTitle(_ title: String) -> some View {
+        Text(title)
+            .kicker()
+            .accessibilityAddTraits(.isHeader)
+            .padding(EdgeInsets(top: 16, leading: 22, bottom: 12, trailing: 22))
+    }
+
+    private func grid(_ records: [ArticleRecord], _ columns: [GridItem]) -> some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: GalleryLayout.rowSpacing) {
+            ForEach(records) { record in
+                let selected = besideReader && selectedID == record.id
+                if record.inboxBookID != nil {
+                    FailedBookGalleryCard(record: record)
+                } else {
+                    Button { open(record.id) } label: {
+                        if record.isBook { BookGalleryCard(record: record, selected: selected) }
+                        else { ArticleGalleryCard(record: record, selected: selected) }
+                    }
+                    .buttonStyle(CardPress())
+                    .contextMenu { menu(record) }
+                }
+            }
+        }
+        .padding(.horizontal, GalleryLayout.margin)
+        .padding(.bottom, 14)
+    }
+
+    private var shelves: some View {
+        SegmentRow(options: Shelf.allCases, selection: $shelf) { item in
+            Text(item.rawValue).font(.footnote.weight(.semibold))
+        }
+    }
+
+    private func finishedToggle(_ count: Int) -> some View {
+        Button {
+            withAnimation(.spring(duration: 0.35)) { showFinished.toggle() }
+        } label: {
+            HStack {
+                Text("Finished · \(count)").kicker()
+                Spacer()
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(palette.ink3)
+                    .rotationEffect(.degrees(showFinished ? 0 : -90))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func header(compactHeight: Bool) -> some View {
@@ -447,6 +541,7 @@ private struct CardPress: ButtonStyle {
 
 struct ProgressBar: View {
     let value: Double
+    var height: CGFloat = 4
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -456,7 +551,7 @@ struct ProgressBar: View {
                     Capsule().fill(palette.accent).frame(width: max(4, proxy.size.width * min(1, value)))
                 }
         }
-        .frame(height: 4)
+        .frame(height: height)
     }
 }
 
