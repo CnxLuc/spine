@@ -70,6 +70,7 @@ function quoteOf(article, parts) {
       gap.setStartAfter(last);
       gap.setEndBefore(span);
       const between = gap.cloneContents();
+      for (const skip of between.querySelectorAll('sup.fn, .pill, .anchor, .s, ul, ol, figure, pre, table')) skip.remove();
       if (/\s/.test(between.textContent) || between.querySelector('br')) paragraphs.push(paragraphs.pop() + ' ');
     }
     paragraphs.push(paragraphs.pop() + span.textContent.slice(start, end));
@@ -77,7 +78,7 @@ function quoteOf(article, parts) {
     last = span;
   }
   // Don't leave half an emoji at the cut. Swift can't read one back from JSON.
-  return paragraphs.map(squash).join('\n\n').slice(0, 1000).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
+  return paragraphs.map(squash).filter(Boolean).join('\n\n').slice(0, 1000).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
 }
 
 // Draw only inside the reader's own text spans. Overlapping strokes keep
@@ -232,6 +233,7 @@ export class Highlighter {
 
   // Article highlights made before Spine kept their text.
   fillQuotes() {
+    if (this.article.meta.chapterId) return;
     const quotes = {};
     this.items = this.items.map(item => {
       const quote = !item.quote && !item.chapter && quoteOf(this.article, item.parts);
@@ -342,6 +344,7 @@ export class Highlighter {
     else if (editing) this.dismiss();
     this.items = items;
     this.draw();
+    this.fillQuotes();
   }
 
   draw() {

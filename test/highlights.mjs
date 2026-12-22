@@ -116,6 +116,26 @@ try {
   assert.equal(messages.length, 4);
   assert.ok(messages.every(message => message.articleID === 'keeper'));
   assert.equal(messages.at(-1).items[0].quote, 'Every night she measured');
+  // Reopening an older quote-less highlight fills its quote in memory without
+  // posting, keeps it across a quote-less sync update, and saves it on edit.
+  const bare = await page.evaluate(() => {
+    const { quote, ...rest } = window.__posts.findLast(m => m.type === 'highlights').items[0];
+    return rest;
+  });
+  await page.evaluate(({ html, url, insets, bare }) => {
+    window.spine.command('open', {
+      content: { meta: { title: 'The keeper’s lamp', url, siteName: 'Harbour Notes' }, html },
+      articleID: 'keeper', highlights: [structuredClone(bare)], insets, settings: { lens: 'read', autoRead: false },
+    });
+    window.spine.command('synced', { articleID: 'keeper', highlights: [structuredClone(bare)] });
+  }, { html, url, insets, bare });
+  assert.equal(await page.evaluate(() => window.__posts.filter(m => m.type === 'highlights').length), 4);
+  await page.locator(mark).first().click();
+  await page.locator(color('mint')).click();
+  const afterBackfill = await page.evaluate(() => window.__posts.filter(m => m.type === 'highlights'));
+  assert.equal(afterBackfill.length, 5);
+  assert.equal(afterBackfill.at(-1).items[0].color, 'mint');
+  assert.equal(afterBackfill.at(-1).items[0].quote, 'Every night she measured');
   await open(html.replace('Every night', 'Each morning'));
   assert.equal(await page.locator(mark).count(), 0);
   await select(page, 'change', 'the figures');

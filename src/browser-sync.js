@@ -69,7 +69,8 @@ export function browserSync(local, library = null, changed = () => {}) {
     const marksAt = data['marksAt:' + url] || 0;
     const added = article.addedAt ?? article.added ?? base?.added;
     const row = { url, position, marksAt, added, base, highlights: data['highlights:' + url] ?? [] };
-    const revision = [added, position?.at, marksAt, removed, base?.marks, base?.manifest, base?.resetAt];
+    // Quote backfills update highlights without bumping marksAt.
+    const revision = [added, position?.at, marksAt, removed, row.highlights, base?.marks, base?.manifest, base?.resetAt];
     if (data[bookKey(url)] || isBookEntry(article)) {
       const manifest = data[manifestKey(url)] ?? article.manifest;
       const map = data['bookMap:' + url];
@@ -130,7 +131,10 @@ export function browserSync(local, library = null, changed = () => {}) {
   async function apply({ url, item, snapshot, highlights, expected, notes, manifest, chapters, bookMap, chapterNotes }) {
     const article = library ? await library.get(url) : await get(savedKey(url));
     const data = await metadata([url]);
-    if ((entry(url, article, data)?.revision ?? null) !== expected) return false;
+    if ((entry(url, article, data)?.revision ?? null) !== expected) {
+      schedule();
+      return false;
+    }
     const previous = data[manifestKey(url)];
     if (item.removed) {
       await erase(url, previous);

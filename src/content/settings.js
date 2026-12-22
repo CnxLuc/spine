@@ -130,14 +130,16 @@ export async function saveHighlights(url, items, delta) {
   const key = 'highlights:' + highlightURL(url);
   if (incognito()) return void privateEdits.set(key, items);
   const local = storage('local');
+  let changed = true;
   if (local === pageStorage || !globalThis.chrome?.runtime?.id || local.updateHighlights) {
-    await persistHighlights(local, url, items, delta);
+    changed = await persistHighlights(local, url, items, delta);
   } else {
     // Content scripts on different sites cannot share a Web Lock.
     const result = await chrome.runtime.sendMessage({ type: 'spine:save-highlights', url, delta, items: delta ? undefined : items });
     if (!result?.ok) throw new Error('Could not save highlights.');
+    changed = result.changed !== false;
   }
-  requestSync(url);
+  if (changed) requestSync(url);
 }
 
 function requestSync(url) {

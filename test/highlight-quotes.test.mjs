@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { startShareServer } from './share-server.mjs';
 import { connect, createCode } from '../src/shared/sync-transport.js';
 import { syncLibrary } from '../src/shared/library-sync.js';
+import { browserSync } from '../src/browser-sync.js';
 import { persistHighlights } from '../src/shared/highlight-storage.js';
 import { callTool } from '../share/lib/intake.js';
 
@@ -26,7 +27,9 @@ test('a new highlight stores the text its parts cover and an old one gets it onl
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
   const result = await page.evaluate(() => {
     const html = `<p>The lamp burned <em>colza</em> <strong>oil</strong> all\n winter.<sup class="fn">1</sup> She kept<br>the log.</p>
-      <h3>Later</h3><p>A second paragraph. It has a hidden sentence. It ends here.</p><p>${'a'.repeat(998)} 🙂 tail.</p>`;
+      <h3>Later</h3><p>A second paragraph. It has a hidden sentence. It ends here.</p><p>${'a'.repeat(998)} 🙂 tail.</p>
+      <p>The wick smoked<sup class="fn">\n  <a href="#fn-2">Note 2</a>\n</sup>, then cleared.</p>
+      <p>第一句。第二句。第三句。</p>`;
     let saves = [];
     function open(items = [], body = html, chapterId) {
       const template = document.createElement('template');
@@ -60,13 +63,33 @@ test('a new highlight stores the text its parts cover and an old one gets it onl
     select('She kept', 'second');
     chapter.apply('mint');
 
+    const skip = open();
+    select('wick', 'cleared');
+    skip.apply('mint');
+    const fnQuote = skip.items[0].quote;
+    const cjkHidden = [...document.querySelectorAll('.s')].find(s => s.textContent === '第二句。');
+    cjkHidden.style.display = 'none';
+    const pill = document.createElement('span');
+    pill.className = 'pill';
+    pill.innerHTML = '<span class="bridge">English bridge text</span><span class="dots">…</span>';
+    cjkHidden.before(pill);
+    select('第一句。', '第三句。');
+    skip.apply('blue');
+    const cjkQuote = skip.items[1].quote;
+
     const { quote, ...bare } = item;
     open([bare]);
     const filled = saves;
-    open(filled[0].items);
+    const live = open(filled[0].items);
     const again = saves.length;
+    live.replace([bare]);
+    const replaced = saves;
+    const replacedItems = structuredClone(live.items);
+    saves = [];
+    live.replace(replacedItems);
+    const replacedAgain = saves.length;
     const changed = open([bare], html.replace('ends here', 'stops here'));
-    return { item, edited, long, chapter: chapter.items[0], filled, again, bare, changed: changed.items, changedSaves: saves.length };
+    return { item, edited, long, fnQuote, cjkQuote, chapter: chapter.items[0], filled, again, replaced, replacedItems, replacedAgain, bare, changed: changed.items, changedSaves: saves.length };
   });
   const expected = 'lamp burned colza oil all winter. She kept the log.\n\nA second paragraph. It ends';
   assert.equal(result.item.quote, expected);
@@ -74,22 +97,92 @@ test('a new highlight stores the text its parts cover and an old one gets it onl
   assert.equal(result.edited.quote, expected);
   assert.equal(result.edited.note, 'A note');
   assert.equal(result.long, 'a'.repeat(998));
+  assert.equal(result.fnQuote, 'wick smoked, then cleared');
+  assert.equal(result.cjkQuote, '第一句。第三句。');
   assert.equal(result.chapter.chapter, 'ch-1');
   assert.equal(result.chapter.quote, 'She kept the log.\n\nA second');
   assert.deepEqual(result.filled, [{ items: [result.item], delta: { action: 'quote', quotes: { [result.item.id]: expected } } }]);
   assert.equal(result.again, 0);
+  assert.deepEqual(result.replaced, [{ items: [result.item], delta: { action: 'quote', quotes: { [result.item.id]: expected } } }]);
+  assert.deepEqual(result.replacedItems, [result.item]);
+  assert.equal(result.replacedAgain, 0);
   assert.deepEqual(result.changed, [result.bare]);
   assert.equal(result.changedSaves, 0);
 });
 
 test('filling in a quote leaves the clock, edits and removed highlights alone', async () => {
-  const data = { ['highlights:' + url]: [{ ...old, color: 'pink', at: 200 }, { ...old, id: 'has', quote: 'Kept' }], ['marksAt:' + url]: 200 };
-  const local = { get: async () => structuredClone(data), set: async values => Object.assign(data, values) };
-  await persistHighlights(local, url, [], { action: 'quote', quotes: { old: quote, has: 'Other', removed: 'Gone' } });
+  const data = {
+    ['highlights:' + url]: [{ ...old, color: 'pink', at: 200 }, { ...old, id: 'has', quote: 'Kept' }, { ...old, id: 'toString' }],
+    ['marksAt:' + url]: 200,
+  };
+  let writes = 0;
+  const local = {
+    get: async () => structuredClone(data),
+    set: async values => { writes++; Object.assign(data, values); },
+  };
+  const first = await persistHighlights(local, url, [], { action: 'quote', quotes: { old: quote, has: 'Other', removed: 'Gone' } });
+  assert.equal(first, true);
+  assert.equal(writes, 1);
   assert.deepEqual(data, {
-    ['highlights:' + url]: [{ ...old, color: 'pink', at: 200, quote }, { ...old, id: 'has', quote: 'Kept' }],
+    ['highlights:' + url]: [{ ...old, color: 'pink', at: 200, quote }, { ...old, id: 'has', quote: 'Kept' }, { ...old, id: 'toString' }],
     ['marksAt:' + url]: 200,
   });
+  const second = await persistHighlights(local, url, [], { action: 'quote', quotes: { old: quote, has: 'Other', removed: 'Gone' } });
+  assert.equal(second, false);
+  assert.equal(writes, 1);
+});
+
+test('an in-flight browserSync does not wipe a quote backfilled during open', async t => {
+  const server = await startShareServer();
+  t.after(() => server.close());
+  const code = await createCode(server.origin, server.key);
+  const remote = await connect(server.origin, code);
+  const snapshot = { meta: { url, title: 'The lamp', siteName: 'Harbour' }, blocks: ['<p>The lamp burned.</p>'], words: 3 };
+  const data = {
+    syncEnabled: true,
+    librarySync: { server: server.origin, code },
+    ['highlights:' + url]: [{ ...old }],
+    ['marksAt:' + url]: 100,
+  };
+  let onScan;
+  const local = {
+    getKeys: async () => Object.keys(data),
+    get: async keys => {
+      const result = structuredClone(Object.fromEntries([keys].flat().filter(k => k in data).map(k => [k, data[k]])));
+      if (onScan && [keys].flat().includes('highlights:' + url)) {
+        const hook = onScan;
+        onScan = null;
+        await hook();
+      }
+      return result;
+    },
+    set: async values => Object.assign(data, structuredClone(values)),
+    remove: async keys => { for (const k of [keys].flat()) delete data[k]; },
+  };
+  const client = browserSync(local);
+  t.after(() => client.disconnect());
+  await client.capture(snapshot);
+  assert.equal(data.syncStatus.error, undefined);
+
+  // Another device updates the reading position so the next sync has remote changes to apply.
+  const { value, version } = await remote.read();
+  value.items[url].position = { at: 500, n: 1, ratio: 0.5 };
+  await remote.write('index', value, version);
+
+  // Backfill the quote right after scan() reads the quote-less highlights, while sync is in flight.
+  onScan = () => persistHighlights(local, url, [], { action: 'quote', quotes: { old: quote } });
+  await client.sync();
+  assert.equal(data['highlights:' + url][0].quote, quote);
+  assert.equal(data['marksAt:' + url], 100);
+
+  // The follow-up sync uploads the filled quote and adopts the remote position without bumping v.
+  await client.sync();
+  const final = (await remote.read()).value;
+  assert.equal(final.v, 1);
+  assert.equal(final.items[url].marks.old.quote, quote);
+  assert.equal(final.items[url].position.ratio, 0.5);
+  assert.equal(data['pos:' + url].ratio, 0.5);
+  assert.equal(data['highlights:' + url][0].quote, quote);
 });
 
 test('quotes sync without a new version, survive edits and overwrite, and never win over an edit or a removal', async t => {
