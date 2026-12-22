@@ -258,7 +258,7 @@ struct ReaderView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Your name shows at the top of what you share. You can leave it empty.")
+                Text("Spine puts the article and its notes on a web page that anyone with the link can read. Your name shows at the top. You can leave it empty.")
             }
             .alert("Stop sharing?", isPresented: $confirmingStop) {
                 Button("Stop sharing", role: .destructive) { stopSharing() }
@@ -668,11 +668,9 @@ struct ReaderView: View {
 
     // MARK: Toolbar & Chrome
 
-    private var compactBook: Bool { controller.isBook && !latestGeometry.isWideCanvas }
-
-    /// Whether Settings moves to the … menu: on a phone the time left needs the
-    /// room, for a book and once Share is in the bar.
-    private var settingsInMenu: Bool { !latestGeometry.isWideCanvas && (controller.isBook || SpineLink.ready) }
+    /// Whether Settings is in the … menu instead of the bar, where on a phone
+    /// the time left needs the room.
+    private var settingsInMenu: Bool { !latestGeometry.isWideCanvas }
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
@@ -745,10 +743,10 @@ struct ReaderView: View {
         }
     }
 
-    /// Shares the article as a Spine link, on a device that can make them.
+    /// Shares the article as a Spine link.
     @ViewBuilder
     private var shareButton: some View {
-        if SpineLink.ready, let record, !record.isBook {
+        if let record, !record.isBook {
             Button { share() } label: {
                 if sharing == nil { Image(systemName: "square.and.arrow.up") } else { ProgressView() }
             }
@@ -828,15 +826,8 @@ struct ReaderView: View {
                 }
             }
             if !controller.isBook, let record {
-                if !SpineLink.ready {
-                    ShareLink(item: record.link.map(SpineLink.url) ?? record.url, subject: Text(record.title)) {
-                        Label("Share link", systemImage: "square.and.arrow.up")
-                    }
-                }
-                if SpineLink.ready || record.link != nil {
-                    ShareLink(item: record.url, subject: Text(record.title)) {
-                        Label("Share the original link", systemImage: "link")
-                    }
+                ShareLink(item: record.url, subject: Text(record.title)) {
+                    Label("Share the original link", systemImage: "link")
                 }
                 if library.links[id] != nil {
                     Button { confirmingStop = true } label: { Label("Stop sharing", systemImage: "xmark.circle") }

@@ -280,7 +280,7 @@ struct LibraryView: View {
     private func menu(_ record: ArticleRecord) -> some View {
         Button { open(record.id) } label: { Label("Read", systemImage: "book") }
         if !record.isBook {
-            if SpineLink.ready, record.state == .ready {
+            if record.state == .ready {
                 // Through the reader, which has the notes, or gets them first.
                 Button { onShare(record.id) } label: { Label("Share link", systemImage: "square.and.arrow.up") }
             } else {

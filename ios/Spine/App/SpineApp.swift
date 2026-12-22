@@ -504,8 +504,8 @@ extension EnvironmentValues {
 ///   -SpineRetryHold <seconds>  keep “Finding the article…” up this long
 ///                              after Try again on a page that fails at once
 ///   -SpineShareServer <url>    make and open Spine links on this server
-///   -SpinePairing <code>       make them with this pairing code, without
-///                              syncing the library
+///   -SpineShareDevice <credential>  make them as this device, where there's
+///                              no App Attest to vouch for one
 enum Debug {
     static func prepare() {
         #if DEBUG

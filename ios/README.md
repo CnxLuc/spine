@@ -40,11 +40,11 @@ Under Library sync in the extension settings, start a library and copy the pairi
 
 ## Share an article
 
-On a paired iPhone or iPad, tap Share in the article, or touch and hold the article in your library and choose Share link. Spine asks who it's from the first time. It then makes a link to the article with its notes, and opens the share sheet. Whoever opens the link reads the article in their browser with every lens ready, or in Spine if they have it, where it stays in their library. They need no account.
+Tap Share in the article, or touch and hold the article in your library and choose Share link. Spine asks who it's from the first time. It then makes a link to the article with its notes, and opens the share sheet. Whoever opens the link reads the article in their browser with every lens ready, or in Spine if they have it, where it stays in their library. Neither of you needs an account.
 
 If ChatGPT is still writing the notes, Spine waits for them. Sharing again keeps the same link, with the latest notes. To delete it, open the article's More menu and choose Stop sharing. To send the article's own address, choose Share the original link there.
 
-On an iPhone or iPad that isn't paired, Share link in the More menu passes on the Spine link the article came from, or the article's own address.
+The first time you share, Apple confirms to the share server that a genuine copy of Spine is asking, and the server gives your device what it needs to make links and stop them. [How the share server works](../share/README.md#how-the-app-shares-without-an-account) says more. The simulator can't ask Apple, so testing there takes the `-SpineShareDevice` launch argument.
 
 ## Read on your ChatGPT plan
 
@@ -54,7 +54,7 @@ Reading counts toward your plan's usage limits, like any other use. To see or li
 
 ## What leaves your iPhone
 
-With sync enabled, Spine sends encrypted copies of rebuilt articles, their notes, highlights and reading progress to its sync server. When you share an article, Spine puts its text, its notes and the name you gave on a page that anyone with the link can read. When you use ChatGPT, Spine sends the article text to OpenAI. Your ChatGPT sign-in stays in the iPhone's Keychain and only goes to OpenAI. The reader's web view never sees it. Notes are saved on the iPhone, so opening an article again is instant and uses none of your plan.
+With sync enabled, Spine sends encrypted copies of rebuilt articles, their notes, highlights and reading progress to its sync server. When you share an article, Spine puts its text, its notes and the name you gave on a page that anyone with the link can read. It shows the share server a random id with each link, so that nobody else can change or delete yours. When you use ChatGPT, Spine sends the article text to OpenAI. Your ChatGPT sign-in stays in the iPhone's Keychain and only goes to OpenAI. The reader's web view never sees it. Notes are saved on the iPhone, so opening an article again is instant and uses none of your plan.
 
 ## How it works
 

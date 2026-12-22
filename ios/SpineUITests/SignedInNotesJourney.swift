@@ -15,6 +15,9 @@ final class SignedInNotesJourney: Journey {
                 sample.tap()
                 XCTAssertTrue(app.buttons["Appearance"].waitForExistence(timeout: 15))
             }
+            // In the reader, the … menu has it: Share is in the bar.
+            if screen == "reader" { app.buttons["More"].tap() }
+            XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 10), "No Settings in the \(screen)")
             shot("Settings button in the \(screen)")
             tapButton("Settings")
             let pair = app.buttons["Pair this iPhone"]

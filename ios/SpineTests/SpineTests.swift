@@ -619,11 +619,13 @@ final class Stub: URLProtocol {
     private static let replies = Mutex<[Reply]>([])
     private static let seen = Mutex<[String]>([])
     private static let asked = Mutex<[String]>([])
+    private static let sent = Mutex<[Data]>([])
 
     static func session(_ replies: [Reply]) -> URLSession {
         self.replies.withLock { $0 = replies }
         seen.withLock { $0 = [] }
         asked.withLock { $0 = [] }
+        sent.withLock { $0 = [] }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Stub.self]
         return URLSession(configuration: configuration)
@@ -639,10 +641,24 @@ final class Stub: URLProtocol {
         asked.withLock { $0 }
     }
 
+    /// What each request sent, in order: nothing for a GET.
+    static func bodies() -> [Data] {
+        sent.withLock { $0 }
+    }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        // A URLProtocol gets a body as a stream, whatever it was set as.
+        var body = Data()
+        if let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 { body.append(contentsOf: buffer[..<count]) }
+            stream.close()
+        }
+        Self.sent.withLock { [body] in $0.append(body) }
         Self.seen.withLock { $0.append(request.value(forHTTPHeaderField: "Authorization") ?? "") }
         let address = [request.url?.path(), request.url?.query()].compactMap { $0 }.joined(separator: "?")
         Self.asked.withLock { $0.append("\(request.httpMethod ?? "GET") \(address)") }

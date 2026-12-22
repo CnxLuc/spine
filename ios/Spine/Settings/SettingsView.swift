@@ -17,7 +17,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 LibrarySyncSection()
-                if SpineLink.ready { SharingSection() }
+                SharingSection()
                 SiteSignInsSection()
 
                 Section {
@@ -282,7 +282,7 @@ private struct LibrarySyncSection: View {
         } header: {
             Text("Library sync")
         } footer: {
-            Text("Articles, highlights and your reading position sync automatically and are encrypted before upload. Deleting an article removes it on paired devices. Pairing also lets this \(DeviceCopy.modelName) share articles as Spine links.")
+            Text("Articles, highlights and your reading position sync automatically and are encrypted before upload. Deleting an article removes it on paired devices.")
         }
         .alert("Disconnect this \(DeviceCopy.modelName)?", isPresented: $confirmDisconnect) {
             Button("Disconnect", role: .destructive) { sync.disconnect() }
