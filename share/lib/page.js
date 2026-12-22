@@ -1,6 +1,7 @@
 // The page a shared article opens in. Its head is what link previews read; its
 // script is Spine's reader, which builds the article from the share the page
-// carries, as the extension builds it from the original page.
+// carries, as the extension builds it from the original page. The page carries
+// all of the share but its owner: which library a link came from stays here.
 import { VERSION } from './build.js';
 
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -36,13 +37,14 @@ function imageOf(share) {
 
 const BACKGROUND = 'html,body{margin:0;background:#f0eee6}@media (prefers-color-scheme:dark){html,body{background:#1f1e1d}}';
 
-export function page(share, { url }) {
+export function page({ owner, ...share }, { url }) {
   const { meta } = share.article;
   const title = meta.title || 'A shared article';
   const summary = summaryOf(share);
   const image = imageOf(share);
   const lang = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(meta.lang ?? '') ? meta.lang : 'en';
-  // JSON in a script element: nothing inside can close it.
+  // JSON in a script element: nothing inside can close it. The iPhone app
+  // reads it too, by this element's opening tag (SharedPiece in SpineLink.swift).
   const data = JSON.stringify(share).replace(/</g, '\\u003c');
   return `<!doctype html>
 <html lang="${lang}">

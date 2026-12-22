@@ -22,6 +22,7 @@ struct BookImportConflictError: LocalizedError {
 ///   Articles/<id>/notes.json       ChatGPT's notes, in the extension's shape
 ///   Articles/<id>/highlights.json  the reader’s own highlights
 ///   Articles/<id>/position.json    where the reader left off
+///   Articles/links.json            the Spine links made on this device
 @Observable
 final class Library {
     static let shared = Library()
@@ -32,6 +33,12 @@ final class Library {
     /// Articles shared again while Spine was looking for their article: it
     /// looks once more, on the page that came, when that look ends.
     private var again: Set<String> = []
+    /// The Spine links made here, by article. They're kept apart from the
+    /// records: a link goes on working once its article is deleted here, and
+    /// can still be stopped if the article is saved again.
+    private(set) var links: [String: SpineLink.Made] = [:]
+    /// Where the article a Spine link carried went, by the id the link had.
+    @ObservationIgnored private var homes: [String: String] = [:]
     @ObservationIgnored private var inboxBookImports: [UUID: Task<String?, Never>] = [:]
     @ObservationIgnored private var importedInboxArticles: [String: String] = [:]
     @ObservationIgnored private var importedInboxBooks: [UUID: String] = [:]
@@ -90,12 +97,26 @@ final class Library {
         articles.first { $0.id == id }
     }
 
+    /// The article to open for id: a Spine link becomes the article it
+    /// carries, which may happen between a tap and the reader opening.
+    func home(_ id: String) -> String {
+        guard record(id) == nil, let home = homes[id], record(home) != nil else { return id }
+        return home
+    }
+
     // MARK: Adding
 
     /// Adds an article, or brings it back to the top if it's already here, and
     /// starts finding its article. page is the HTML as shared from Safari.
     @discardableResult
     func add(url: URL, title: String? = nil, page: String? = nil) -> ArticleRecord {
+        let link = SpineLink.id(in: url)
+        if let link, let known = articles.first(where: {
+            $0.state == .ready && $0.hasNotes && ($0.link == link || links[$0.id]?.id == link)
+        }) {
+            update(known.id) { $0.addedAt = Date() }
+            return record(known.id) ?? known
+        }
         let id = ArticleRecord.id(for: url)
         reclaim(id)
         clearSyncRemoval(url)
@@ -114,7 +135,12 @@ final class Library {
             if record.state != .ready || record.isPreview || page != nil { find(id) }
             return record
         }
-        let record = ArticleRecord.placeholder(for: url, title: title)
+        var record = ArticleRecord.placeholder(for: url, title: title)
+        if link != nil {
+            // Until the article arrives, its row names neither the server nor the link.
+            record.site = "Spine"
+            if title?.isEmpty != false { record.title = "A shared article" }
+        }
         articles.append(record)
         saveSoon()
         find(id)
@@ -158,7 +184,7 @@ final class Library {
     /// page is preserved instead of re-fetching the URL without cookies.
     func openLinkedArticle(inboxID: String?, url: URL) -> ArticleRecord {
         importInbox()
-        if let inboxID, let importedID = importedInboxArticles[inboxID], let existing = record(importedID) {
+        if let inboxID, let importedID = importedInboxArticles[inboxID], let existing = record(home(importedID)) {
             return existing
         }
         let id = ArticleRecord.id(for: url)
@@ -386,6 +412,10 @@ final class Library {
                 if again.remove(id) != nil { find(id) }
             }
             do {
+                if let link = SpineLink.id(in: record.url) {
+                    try await receive(link, for: id)
+                    return
+                }
                 let shared = read(id, "page.html").map { String(decoding: $0, as: UTF8.self) }
                 let hasSiteSession = SiteSession.shared.hasSession(for: record.url)
                 let isGiftLink = SiteSession.isGiftLink(record.url)
@@ -599,7 +629,7 @@ final class Library {
             // No connection, or the site didn't answer. URLError has no
             // description of its own.
             return ("Spine couldn’t reach the site. Check your connection and try again.", .temporary)
-        case FetchError.unsupported, FetchError.status(404), FetchError.status(410):
+        case FetchError.unsupported, FetchError.status(404), FetchError.status(410), SpineLinkError.gone:
             // A PDF, or a page that's gone: trying again finds the same.
             return (description ?? "Spine can’t read this link.", .unreadable)
         default:
@@ -797,8 +827,10 @@ final class Library {
     // MARK: The index
 
     private var indexURL: URL { folder.appendingPathComponent("index.json") }
+    private var linksURL: URL { folder.appendingPathComponent("links.json") }
 
     private func load() {
+        links = (try? Data(contentsOf: linksURL)).flatMap { try? JSONDecoder().decode([String: SpineLink.Made].self, from: $0) } ?? [:]
         // A library that has never been saved starts with the sample essay, so
         // there's something to read before anything is shared or anyone signs
         // in. Once there's an index, a sample the reader removed stays gone.
@@ -871,6 +903,8 @@ final class Library {
     /// Clears everything, for a fresh start in tests.
     func erase() {
         articles = []
+        links = [:]
+        homes = [:]
         for task in inboxBookImports.values { task.cancel() }
         inboxBookImports.removeAll()
         importedInboxArticles.removeAll()
@@ -1091,6 +1125,124 @@ extension Library {
             else { reader.send("synced", command) }
         }
         return true
+    }
+}
+
+// MARK: Spine links
+
+extension Library {
+    /// The article as a link carries it (sharePayload in src/content/reader.js):
+    /// its text, its notes as they were saved, and who it's from. The reader's
+    /// own highlights and place stay here.
+    func share(_ id: String, from name: String) -> [String: Any]? {
+        guard let record = record(id), !record.isBook, let content = content(id),
+              let html = content.json["html"] as? String else { return nil }
+        var meta = content.meta
+        meta["title"] = content.string("title") ?? record.title
+        // Without what differs between shares, like the token in a gift link.
+        meta["url"] = Canonical.url(content.string("url").flatMap(URL.init(string:)) ?? record.url).absoluteString
+        let saved = notes(id) as? [String: Any] ?? [:]
+        var share: [String: Any] = [
+            "v": 1,
+            "article": ["meta": meta, "blocks": [html], "words": content.words],
+            "fingerprint": saved["fingerprint"] as? String ?? "",
+            "from": name,
+        ]
+        guard let notes = saved["notes"] as? [String: Any] else { return share }
+        share["notes"] = notes
+        for part in ["lists", "bridges", "asked"] { share[part] = saved[part] }
+        var by: [String: Any] = [:]
+        by["model"] = saved["model"]
+        by["engine"] = saved["engine"]
+        by["at"] = saved["createdAt"]
+        share["by"] = by
+        return share
+    }
+
+    /// The article's Spine link: the one it has, showing what the article
+    /// shows now, or a new one.
+    func spineLink(_ id: String, from name: String) async throws -> URL {
+        guard let share = share(id, from: name) else {
+            throw SpineLinkError.refused("There’s no article here to share yet.")
+        }
+        let body = try JSONSerialization.data(withJSONObject: share, options: .sortedKeys)
+        let stamp = Data(SHA256.hash(data: body)).base64EncodedString()
+        var sent: (id: String, url: URL)?
+        if let made = links[id] {
+            do {
+                if made.stamp == stamp {
+                    try await SpineLink.check(made.id)
+                    return made.url
+                }
+                sent = try await SpineLink.send(body, to: made.id)
+            } catch SpineLinkError.gone {
+                // Deleted since, so this makes a new one.
+            } catch SpineLinkError.unreachable where made.stamp == stamp {
+                return made.url
+            }
+        }
+        if sent == nil { sent = try await SpineLink.send(body, to: nil) }
+        guard let sent else { throw SpineLinkError.unreachable }
+        links[id] = SpineLink.Made(id: sent.id, url: sent.url, stamp: stamp)
+        saveLinks()
+        return sent.url
+    }
+
+    /// Deletes the article's link: whoever has it can't open it any more.
+    func stopSharing(_ id: String) async throws {
+        guard let made = links[id] else { return }
+        do { try await SpineLink.delete(made.id) } catch SpineLinkError.gone {}
+        links[id] = nil
+        saveLinks()
+    }
+
+    private func saveLinks() {
+        guard let data = try? JSONEncoder().encode(links) else { return }
+        try? data.write(to: linksURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    /// Brings in the article a Spine link carries, notes and all, and puts it
+    /// where the link was, under the article's own address. One she has
+    /// already keeps her place and highlights, and its notes if it has any.
+    private func receive(_ link: String, for id: String) async throws {
+        let piece = try await SpineLink.open(link)
+        var address = piece.url ?? SpineLink.url(link)
+        if record(ArticleRecord.id(for: address))?.isBook == true { address = SpineLink.url(link) }
+        let home = ArticleRecord.id(for: address)
+        while home != id, working.contains(home) { try await Task.sleep(for: .milliseconds(100)) }
+        // Deleted while it was on its way.
+        guard record(id) != nil else { return }
+        reclaim(home)
+        clearSyncRemoval(address)
+        let whole = has(home)
+        var record = self.record(home) ?? ArticleRecord.placeholder(for: address, title: nil)
+        if !(whole && (record.hasNotes || piece.content.isPreview)) {
+            let notes = try piece.notes.map { try localNoteData($0, home, "notes.json") }
+            try write(JSONSerialization.data(withJSONObject: piece.content.json), home, "article.json")
+            if let moved = record.fill(from: piece.content) { movePosition(home, by: moved) }
+            if let notes {
+                try write(notes, home, "notes.json")
+                record.hasNotes = true
+                // Her reader counts these for her own notes.
+                record.supercutMinutes = nil
+                record.outlineMinutes = nil
+            }
+        }
+        record.state = .ready
+        record.addedAt = Date()
+        record.link = link
+        record.sharedBy = piece.from == ReaderSettings.shared.shareName ? nil : piece.from
+        // In one change, so a reader waiting on the link can follow it here.
+        var next = articles
+        if home != id {
+            homes[id] = home
+            next.removeAll { $0.id == id }
+        }
+        if let index = next.firstIndex(where: { $0.id == home }) { next[index] = record } else { next.append(record) }
+        articles = next
+        if home != id { try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true)) }
+        saveNow()
+        LibrarySync.shared.schedule()
     }
 }
 

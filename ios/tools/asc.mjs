@@ -212,7 +212,12 @@ function contact(dryRun) {
 
 async function ids(api) {
   let prefix;
-  for (const [identifier, name] of [[SPINE_ID, 'Spine'], [`${SPINE_ID}.share`, 'Spine Share']]) {
+  const groups = { APP_GROUPS: 'App Groups' };
+  for (const [identifier, name, needs] of [
+    // Associated Domains lets the app open Spine links.
+    [SPINE_ID, 'Spine', { ...groups, ASSOCIATED_DOMAINS: 'Associated Domains' }],
+    [`${SPINE_ID}.share`, 'Spine Share', groups],
+  ]) {
     // The filter also finds longer identifiers, so compare whole ones.
     let bundle = (await api.all(`/v1/bundleIds?filter[identifier]=${encodeURIComponent(identifier)}&limit=200`))
       .find((item) => item.attributes?.identifier === identifier);
@@ -231,17 +236,19 @@ async function ids(api) {
     }
     prefix ??= bundle.attributes?.seedId;
     const capabilities = await api.all(`/v1/bundleIds/${bundle.id}/bundleIdCapabilities`);
-    if (capabilities.some((item) => item.attributes?.capabilityType === 'APP_GROUPS')) {
-      say('  App Groups is on.');
-    } else {
+    for (const [capabilityType, label] of Object.entries(needs)) {
+      if (capabilities.some((item) => item.attributes?.capabilityType === capabilityType)) {
+        say(`  ${label} is on.`);
+        continue;
+      }
       await api.request('POST', '/v1/bundleIdCapabilities', {
         data: {
           type: 'bundleIdCapabilities',
-          attributes: { capabilityType: 'APP_GROUPS' },
+          attributes: { capabilityType },
           relationships: { bundleId: relation('bundleIds', bundle.id) },
         },
       });
-      say('  Turned on App Groups.');
+      say(`  Turned on ${label}.`);
     }
   }
   if (prefix) say(`Their App ID prefix, usually the team ID, is ${prefix}.`);

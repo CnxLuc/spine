@@ -1,9 +1,9 @@
 // The reader: finds the article on the page, lays it out in the layer, and runs
 // the reading ideas on it. It owns the lens (how much of the text you see), the
 // notes Claude or ChatGPT writes, and everything you can change while reading.
-// On a shared page, the article and its notes come with the link instead.
+// On a shared page, the article and its notes come with the link instead
+// (src/share/reader.js).
 import { extractArticle } from './extract.js';
-import { cleanBlock } from './clean.js';
 import { buildArticle } from './article.js';
 import { highlightURL } from '../shared/highlight-storage.js';
 import { Highlighter } from './highlights.js';
@@ -41,7 +41,6 @@ const THEMES = [
   { id: 'dusk', label: 'Dusk', bg: '#1f1e1d', ink: '#efede5' },
   { id: 'night', label: 'Night', bg: '#000000', ink: '#dbd9d2' },
 ];
-const SITE = 'https://cnxluc.github.io/spine/';
 // The states in which no one is reading and there may be no notes.
 const STOPPED = ['no-key', 'consent', 'confirm', 'error', 'short', 'paused', 'plain'];
 // The plan a way of reading runs on.
@@ -57,7 +56,7 @@ const modelName = id => {
     .replace(/\b(opus|sonnet|haiku)\b/i, word => word[0].toUpperCase() + word.slice(1));
 };
 const sameSet = (a, b) => a.size === b.size && [...a].every(value => b.has(value));
-const el = (tag, className, text) => {
+export const el = (tag, className, text) => {
   const element = document.createElement(tag);
   if (className) element.className = className;
   if (text !== undefined) element.textContent = text;
@@ -206,35 +205,6 @@ export class Reader {
     else this.setAI('paused');
   }
 
-  // A shared page: the article and its notes come with the link, so nothing is
-  // found on the page and no one is asked to read.
-  async openShared() {
-    const shared = this.shared;
-    this.settings = await loadSettings();
-    this.applyAppearance();
-    this.layer.reveal();
-    const blocks = shared.article.blocks.flatMap(cleanBlock);
-    this.mount({ meta: { ...shared.article.meta }, blocks, words: shared.article.words }, `share:${shared.id}`);
-    const by = el('p', 'shared-by');
-    const spine = el('a', null, 'Spine');
-    spine.href = SITE;
-    spine.target = '_blank';
-    spine.rel = 'noopener';
-    by.append('Shared with ', spine, ', a reading layer for long writing.');
-    this.article.root.querySelector('.doc-foot .credit')?.before(by);
-    this.layer.show();
-    // Notes fit only the text they were written for.
-    const fits = Boolean(shared.notes) && shared.fingerprint === this.article.fingerprint;
-    if (shared.notes && !fits) console.warn('Spine: the shared notes don’t fit this text, so it shows as written');
-    if (fits) {
-      this.applyNotes(shared.notes, { settled: true });
-      if (shared.lists) this.applyLists(shared.lists);
-      if (shared.bridges) this.applyBridges(shared.bridges);
-    }
-    this.setAI(fits ? 'ready' : 'plain', { ...shared.by, cached: true });
-    await this.restorePosition();
-  }
-
   close() {
     // A shared page is the reader; there's no page under it to go back to.
     if (this.shared) return;
@@ -326,8 +296,10 @@ export class Reader {
     layer.scroller.replaceChildren(article.root);
     layer.scroller.scrollTop = 0;
     const site = this.root.querySelector('.bar-site');
-    site.querySelector('img').src = article.meta.favicon;
-    site.querySelector('img').onerror = event => (event.target.style.visibility = 'hidden');
+    const favicon = site.querySelector('img');
+    favicon.style.display = '';
+    favicon.src = article.meta.favicon;
+    favicon.onerror = () => (favicon.style.display = 'none');
     site.querySelector('.bar-name').textContent = article.meta.siteName;
     site.querySelector('.bar-title').textContent = article.meta.title;
     this.titleEl = article.root.querySelector('.doc-title');
@@ -1256,7 +1228,7 @@ export class Reader {
         strong('Shared without notes');
         text.append('Spine hadn’t read this piece when it was shared, so it shows as written.');
       }
-      button('Get Spine', true, () => window.open(SITE, '_blank', 'noopener'));
+      button('Get Spine', true, () => this.getSpine());
     } else if (state === 'consent') {
       strong(`Read this with ${this.who}?`);
       text.append(
@@ -1375,7 +1347,8 @@ export class Reader {
 
   // Whether sharing is set up here, and this article's link if it has one.
   async refreshShare() {
-    if (this.shared || !this.article) return;
+    // A book is shared as a file, not a chapter at a time.
+    if (this.shared || !this.article || this.article.meta.isBook) return;
     const key = this.article.key;
     const state = await chrome.runtime.sendMessage({ type: 'spine:share-status', key }).catch(() => null);
     if (this.article?.key === key) this.shareState = state;
@@ -1383,7 +1356,7 @@ export class Reader {
 
   // What a link would show, so sharing an unchanged article again reuses it.
   shareStamp() {
-    return [this.article.fingerprint, this.ai.at ?? '', Boolean(this.notes), Object.keys(this.bridges).length, Boolean(this.lists)].join(':');
+    return [this.article.fingerprint, this.ai.at ?? '', Boolean(this.notes), Object.keys(this.bridges).length, Boolean(this.lists), this.settings.shareFrom].join(':');
   }
 
   // The article as found and the notes as they are now: everything a shared
@@ -1397,8 +1370,24 @@ export class Reader {
       notes,
       lists: notes ? this.lists : null,
       bridges: notes ? this.bridges : null,
+      // The folds already asked about, so the app has none left to ask.
+      asked: notes ? this.runs.map(run => run.key) : null,
       by: notes ? { model: this.ai.model ?? null, engine: this.ai.engine ?? null, at: this.ai.at ?? null } : null,
+      from: this.settings.shareFrom,
     };
+  }
+
+  // Who a link says it's from, asked where links are made and kept for the next.
+  nameField() {
+    const field = el('label', 'share-from');
+    const input = el('input');
+    input.type = 'text';
+    input.maxLength = 40;
+    input.placeholder = 'Your name (optional)';
+    input.value = this.settings.shareFrom;
+    input.addEventListener('change', () => this.set('shareFrom', input.value.trim()));
+    field.append(el('span', null, 'From'), input);
+    return field;
   }
 
   async shareLink() {
@@ -1463,7 +1452,7 @@ export class Reader {
       return;
     }
     if (this.shared) {
-      item('link', 'Copy this link', `${location.host}${location.pathname}`, () => this.copy(location.href, 'Link copied'));
+      this.linkItems(item);
       menu.append(el('hr'));
     } else if (this.shareState?.ready) {
       const link = this.shareState.link;
@@ -1471,7 +1460,7 @@ export class Reader {
       const hint = busy ? 'Once the notes are ready' : link ? link.replace(/^https?:\/\//, '') : 'A page anyone can open, with these notes';
       item('link', link ? 'Copy the share link' : 'Share a link', hint, () => this.shareLink(), !busy);
       if (link) item('unlink', 'Stop sharing', 'The link stops working', () => this.stopSharing());
-      menu.append(el('hr'));
+      menu.append(this.nameField(), el('hr'));
     }
     const supercut = () => exporter.supercutMarkdown(article, this.runs, this.bridges, this.settings.bridges);
     const outline = () => exporter.outlineMarkdown(article, this.outline.summaries);
@@ -1483,7 +1472,7 @@ export class Reader {
     item('file-text', 'Copy as Markdown', 'The whole article, with images', () =>
       this.copy(`${head}\n\n${exporter.articleMarkdown(article)}`, 'Article copied'));
     menu.append(el('hr'));
-    item('gem', 'Save to Obsidian', this.settings.obsidianVault ? `New note in ${this.settings.obsidianVault}` : 'New note in your open vault', () => {
+    if (!this.shared) item('gem', 'Save to Obsidian', this.settings.obsidianVault ? `New note in ${this.settings.obsidianVault}` : 'New note in your open vault', () => {
       const note = exporter.obsidianNote(article, {
         outline: this.outline.summaries.size ? outline() : '',
         supercut: this.runKeys ? supercut() : '',

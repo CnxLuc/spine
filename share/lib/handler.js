@@ -1,6 +1,8 @@
 // Spine's share server. It keeps shared articles and shows each one at a short
-// address, in Spine's reader. Only the owner's key can make, change or delete a
-// link; anyone with a link can read it.
+// address, in Spine's reader. Anyone with a link can read it. Two credentials
+// can make one: the owner's key, which can also change or delete any link, and
+// the pairing code that a phone or browser syncs its library with, which can
+// change or delete only the links made from that library.
 //
 //   POST   /api/share         a new link, for the share in the body
 //   PUT    /api/share?id=…    the same link, showing a new share
@@ -13,11 +15,13 @@
 import { randomInt } from 'node:crypto';
 import { authorized } from './key.js';
 import { missing, page } from './page.js';
+import { pairedLibrary } from './sync.js';
 
 // Ids leave out characters that look alike, so a link copied by hand still works.
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 const ID = /^[A-Za-z0-9]{8}$/;
 const LARGEST = 4 * 1024 * 1024;
+const LONGEST_NAME = 40;
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
@@ -63,6 +67,13 @@ function valid(share) {
   );
 }
 
+// The name of whoever shared it, if they gave one: one short line, without the
+// characters that turn the text around it back to front.
+function nameOf(share) {
+  const name = typeof share.from === 'string' ? share.from.replace(/[\s\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, ' ').trim() : '';
+  return [...name].slice(0, LONGEST_NAME).join('').trim() || undefined;
+}
+
 async function read(request) {
   if (Number(request.headers.get('content-length') ?? 0) > LARGEST) return { tooBig: true };
   const text = await request.text();
@@ -88,7 +99,14 @@ export async function handle(request, { store, key, origin = null }) {
   const pageId = url.searchParams.get('page') ?? url.pathname.match(/^\/([A-Za-z0-9]{8})$/)?.[1] ?? null;
   if (pageId !== null) return showPage(pageId, store, base);
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-  if (!authorized(request, key)) return json({ error: 'The share server didn’t accept that key.' }, 401);
+  const owner = authorized(request, key);
+  const library = owner ? undefined : pairedLibrary(request, key);
+  if (!owner && !library) return json({ error: 'The share server didn’t accept that key.' }, 401);
+  // To a paired device, a link from another library isn't there.
+  const find = async id => {
+    const share = await store.get(id);
+    return share && (owner || share.owner === library) ? share : null;
+  };
 
   const id = url.searchParams.get('id');
   const needsId = request.method === 'PUT' || request.method === 'DELETE';
@@ -96,7 +114,7 @@ export async function handle(request, { store, key, origin = null }) {
   if (id !== null && !ID.test(id)) return json({ error: 'There’s no link with that id.' }, 404);
   switch (request.method) {
     case 'GET':
-      if (id !== null && !(await store.get(id))) return json({ error: 'There’s no link with that id.' }, 404);
+      if (id !== null && !(await find(id))) return json({ error: 'There’s no link with that id.' }, 404);
       return json({ ok: true });
     case 'POST':
     case 'PUT': {
@@ -104,18 +122,19 @@ export async function handle(request, { store, key, origin = null }) {
       if (tooBig) return json({ error: 'This article is too big to share.' }, 413);
       if (!valid(share)) return json({ error: 'That isn’t a share Spine can show.' }, 400);
       const now = Date.now();
+      const from = nameOf(share);
       if (request.method === 'POST') {
         const fresh = newId();
-        await store.create(fresh, { ...share, id: fresh, created: now, updated: now });
+        await store.create(fresh, { ...share, from, id: fresh, owner: library, created: now, updated: now });
         return json({ id: fresh, url: `${base}/${fresh}` }, 201);
       }
-      const before = await store.get(id);
+      const before = await find(id);
       if (!before) return json({ error: 'There’s no link with that id.' }, 404);
-      await store.put(id, { ...share, id, created: before.created ?? now, updated: now });
+      await store.put(id, { ...share, from, id, owner: before.owner, created: before.created ?? now, updated: now });
       return json({ id, url: `${base}/${id}` });
     }
     case 'DELETE': {
-      if (!(await store.get(id))) return json({ error: 'There’s no link with that id.' }, 404);
+      if (!(await find(id))) return json({ error: 'There’s no link with that id.' }, 404);
       await store.delete(id);
       return json({ ok: true });
     }

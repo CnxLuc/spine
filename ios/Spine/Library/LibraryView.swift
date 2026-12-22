@@ -15,6 +15,7 @@ struct LibraryView: View {
     var selectedID: String? = nil
     var directOpenCount: Int = 0
     let onImport: () -> Void
+    let onShare: (String) -> Void
     let onSelect: (String) -> Void
 
     @Environment(Library.self) private var library
@@ -279,8 +280,13 @@ struct LibraryView: View {
     private func menu(_ record: ArticleRecord) -> some View {
         Button { open(record.id) } label: { Label("Read", systemImage: "book") }
         if !record.isBook {
-            ShareLink(item: record.url) { Label("Share link", systemImage: "square.and.arrow.up") }
-            Button { UIPasteboard.general.url = record.url } label: { Label("Copy link", systemImage: "link") }
+            if SpineLink.ready, record.state == .ready {
+                // Through the reader, which has the notes, or gets them first.
+                Button { onShare(record.id) } label: { Label("Share link", systemImage: "square.and.arrow.up") }
+            } else {
+                ShareLink(item: record.link.map(SpineLink.url) ?? record.url) { Label("Share link", systemImage: "square.and.arrow.up") }
+            }
+            Button { UIPasteboard.general.url = record.url } label: { Label("Copy the original link", systemImage: "link") }
         }
         Button { library.setFinished(record.id, !record.isFinished) } label: {
             Label(record.isFinished ? "Mark as not finished" : "Mark as finished", systemImage: record.isFinished ? "arrow.uturn.backward" : "checkmark")

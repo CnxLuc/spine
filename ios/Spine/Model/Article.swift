@@ -53,6 +53,9 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     /// The site showed only the start of the piece, as it does to anyone not
     /// signed in.
     var preview: Bool?
+    /// The Spine link it came from, by its id, and the name of who sent it.
+    var link: String?
+    var sharedBy: String?
 
     var inboxBookID: UUID?
     var kind: ItemKind?

@@ -2,9 +2,15 @@
 // Vercel (share/lib/handler.js and share/lib/fetch.js), with shares kept in
 // memory, and the shared page and Spine for iPhone from share/public. Build
 // them first with `node share/build.mjs --test`.
+//
+// The iPhone app's tests use it too, on a port of its own, with a link in it
+// that somebody sent (ShareLinkJourney):
+//
+//   node test/share-server.mjs 8769
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { syncRequest } from '../share/lib/sync.js';
 import { fetchPage } from '../share/lib/fetch.js';
 
@@ -18,7 +24,7 @@ const TYPES = {
   '.webmanifest': 'application/manifest+json',
 };
 
-export async function startShareServer({ key = 'a-test-key-long-enough', setupKey } = {}) {
+export async function startShareServer({ key = 'a-test-key-long-enough', setupKey, port = 0 } = {}) {
   const shares = new Map();
   const files = new Map();
   let revision = 0;
@@ -79,7 +85,30 @@ export async function startShareServer({ key = 'a-test-key-long-enough', setupKe
       outgoing.end(error.code === 'ENOENT' ? 'Not found' : String(error.stack));
     }
   });
-  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  await new Promise(done => server.listen(port, '127.0.0.1', done));
   const origin = `http://127.0.0.1:${server.address().port}`;
   return { origin, key, shares, files, syncStore, close: () => new Promise(done => server.close(done)) };
+}
+
+// The iPhone app's sample essay with its notes, as SpineLink.swift sends it.
+export async function sampleShare(from) {
+  const [article, saved] = await Promise.all(
+    ['article', 'notes'].map(async name => JSON.parse(await readFile(`ios/Spine/Sample/self-reliance-${name}.json`, 'utf8'))),
+  );
+  return {
+    v: 1,
+    article: { meta: article.meta, blocks: [article.html], words: article.words },
+    fingerprint: saved.fingerprint,
+    notes: saved.notes,
+    bridges: saved.bridges,
+    asked: saved.asked,
+    by: { model: saved.model, engine: saved.engine, at: saved.createdAt },
+    from,
+  };
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { origin, shares } = await startShareServer({ port: Number(process.argv[2] ?? 8769) });
+  shares.set('FromAda1', JSON.stringify(await sampleShare('Ada')));
+  console.log(`Share server on ${origin}, with a link from Ada at ${origin}/FromAda1`);
 }

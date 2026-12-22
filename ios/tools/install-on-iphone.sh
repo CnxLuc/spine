@@ -88,6 +88,9 @@ fi
 [[ $device == *" "* ]] && fail "Several devices are connected. Choose one: DEVICE=<identifier> $0"
 say "Installing on $device_kind $device"
 
+# A free account can't sign Associated Domains, which opens Spine links in the
+# app, so this build does without: the share extension's entitlements are the
+# app's others.
 say "Building Spine (this takes a minute or two the first time)"
 xcodebuild \
   -project "$ios/Spine.xcodeproj" \
@@ -99,6 +102,7 @@ xcodebuild \
   -allowProvisioningDeviceRegistration \
   DEVELOPMENT_TEAM="$team" \
   SPINE_ID="$spine_id" \
+  CODE_SIGN_ENTITLEMENTS=ShareExtension/SpineShare.entitlements \
   build 2>&1 | tee "$work/build.log" | grep -E "error:|warning: .*(provision|sign)|BUILD (SUCCEEDED|FAILED)" || true
 mkdir -p "$ios/build/device" && cp "$work/build.log" "$ios/build/device/last-build.log"
 grep -q "BUILD SUCCEEDED" "$work/build.log" || {

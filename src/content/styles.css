@@ -766,6 +766,71 @@ svg.icon {
   color: var(--ink-2);
 }
 
+/* A shared page: who sent it, what the marks mean, and where to get Spine. */
+.sender {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 26px;
+  font: 500 14px/1.4 var(--font-ui);
+  color: var(--ink-2);
+}
+.sender img {
+  width: 18px;
+  height: 18px;
+}
+.guide,
+.invite {
+  font-family: var(--font-ui);
+  color: var(--ink-2);
+}
+.guide {
+  margin-top: 28px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.guide p {
+  margin: 0;
+}
+.guide strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+.invite {
+  max-width: 26em;
+  margin: 2em auto 3.4em;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.invite h2 {
+  margin: 0;
+  font: 600 1.5em/1.2 var(--font-text);
+  color: var(--ink);
+}
+.doc-foot .invite p {
+  margin: 0.6em 0 0;
+}
+.invite .actions {
+  justify-content: center;
+  margin-top: 18px;
+}
+.guide .button,
+.invite .button {
+  padding: 10px 15px;
+  font-size: 14px;
+  text-decoration: none;
+}
+.doc-foot .invite .button {
+  color: var(--ink);
+}
+.doc-foot .invite .button.primary {
+  color: var(--bg);
+}
+
 /* Skim. While you scroll, everything but the key sentences fades to a quarter
    and the key sentences take the accent color; once scrolling rests, the text
    holds a moment, then everything eases back. Hold ⌥ to see it without
@@ -2052,6 +2117,33 @@ svg.spin {
   font-size: 12px;
   color: var(--ink-3);
   margin-top: 1px;
+}
+.menu .share-from {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 4px 10px 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.share-from span {
+  width: 18px;
+  overflow: visible;
+  white-space: nowrap;
+}
+.share-from input {
+  flex: 1;
+  min-width: 0;
+  margin-left: 11px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font: 13px var(--font-ui);
+  color: var(--ink);
+}
+.share-from input::placeholder {
+  color: var(--ink-3);
 }
 .menu hr {
   border: 0;

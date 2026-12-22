@@ -184,6 +184,36 @@ try {
   console.log('✓ A new browser article, highlight and position arrive on an open phone without a manual refresh');
   assert.equal(server.shares.size, 0);
   console.log('✓ An article added on the phone reaches the extension and its removal travels back');
+
+  // The pairing code is enough to share: no key here from now on.
+  await setStorage(worker, 'local', { shareKey: '' });
+  await page.goto('https://harbour.example/gull');
+  await toggle(worker, page);
+  await page.locator('.s').first().waitFor();
+  const shareMenu = async () => {
+    await page.mouse.move(700, 12);
+    await page.waitForTimeout(300);
+    await page.locator('button[data-panel="share"]').click();
+    return page.locator('.panel[data-for="share"]');
+  };
+  let menu = await shareMenu();
+  await menu.locator('.share-from input').fill('Ada');
+  await menu.locator('button', { hasText: 'Share a link' }).click();
+  await until(() => server.shares.size === 1);
+  const [[linkID, stored]] = server.shares;
+  assert.ok(JSON.parse(stored).owner, 'the link belongs to this library');
+  const link = `${server.origin}/${linkID}`;
+  const visitor = await browser.newPage({ ...devices['iPhone 14'] });
+  await visitor.goto(link);
+  assert.equal(await visitor.locator('.sender').innerText(), 'Ada shared this with you');
+  assert.match(await visitor.locator('.doc-title').innerText(), /keeper’s lamp/);
+  await until(async () => /^Link copied|^The link is ready/.test(await page.locator('.toast').innerText()));
+  menu = await shareMenu();
+  assert.equal(await menu.locator('.share-from input').inputValue(), 'Ada');
+  await menu.locator('button', { hasText: 'Stop sharing' }).click();
+  await until(() => server.shares.size === 0);
+  assert.equal((await fetch(link)).status, 404);
+  console.log('✓ A paired browser shares a link with its pairing code, says who it’s from and takes it back');
 } finally {
   await Promise.all([browser.close(), context.close(), server.close()]);
 }

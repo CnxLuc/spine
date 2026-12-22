@@ -105,6 +105,11 @@ struct ReaderView: View {
     @AppStorage("consent", store: AppGroup.defaults) private var consent = false
     @AppStorage("bookMapConsent", store: AppGroup.defaults) private var bookMapConsent = false
     @State private var retrying = false
+    /// Making the article's Spine link, from the tap to the share sheet.
+    @State private var sharing: Task<Void, Never>?
+    @State private var namingSender = false
+    @State private var senderName = ""
+    @State private var confirmingStop = false
     @AppStorage("onboardLater", store: AppGroup.defaults) private var onboardLater = false
 
     private var controller: ReaderController { session.controller }
@@ -244,6 +249,23 @@ struct ReaderView: View {
             } message: {
                 Text(signInError ?? "")
             }
+            .alert("Who’s it from?", isPresented: $namingSender) {
+                TextField("Your name", text: $senderName)
+                    .textContentType(.givenName)
+                Button("Continue") {
+                    settings.shareName = senderName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    share()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your name shows at the top of what you share. You can leave it empty.")
+            }
+            .alert("Stop sharing?", isPresented: $confirmingStop) {
+                Button("Stop sharing", role: .destructive) { stopSharing() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The link stops working for everyone you sent it to.")
+            }
     }
 
     private func withNavigationObservers<Content: View>(_ content: Content) -> some View {
@@ -295,6 +317,11 @@ struct ReaderView: View {
                 guard token != nil else { return }
                 controller.signInRequestToken = nil
                 openSiteBrowser()
+            }
+            .onChange(of: session.shown && session.wantsShare == id, initial: true) { _, wanted in
+                guard wanted else { return }
+                session.wantsShare = nil
+                share()
             }
     }
 
@@ -643,9 +670,13 @@ struct ReaderView: View {
 
     private var compactBook: Bool { controller.isBook && !latestGeometry.isWideCanvas }
 
+    /// Whether Settings moves to the … menu: on a phone the time left needs the
+    /// room, for a book and once Share is in the bar.
+    private var settingsInMenu: Bool { !latestGeometry.isWideCanvas && (controller.isBook || SpineLink.ready) }
+
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if !isSidebarVisible && !compactBook {
+        if !isSidebarVisible && !settingsInMenu {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
                     showingAppearance = false
@@ -676,7 +707,7 @@ struct ReaderView: View {
                         .font(.footnote.weight(.semibold).monospacedDigit())
                         .foregroundStyle(palette.ink2)
                         .contentTransition(.numericText())
-                        .padding(.horizontal, compactBook ? 0 : 10)
+                        .padding(.horizontal, settingsInMenu ? 0 : 10)
                         .frame(minHeight: 32)
                 }
                 .buttonStyle(.plain)
@@ -709,7 +740,20 @@ struct ReaderView: View {
                     .symbolEffect(.pulse, options: .repeating, isActive: controller.ai.working)
             }
             .accessibilityLabel("Reading notes")
+            shareButton
             moreMenu
+        }
+    }
+
+    /// Shares the article as a Spine link, on a device that can make them.
+    @ViewBuilder
+    private var shareButton: some View {
+        if SpineLink.ready, let record, !record.isBook {
+            Button { share() } label: {
+                if sharing == nil { Image(systemName: "square.and.arrow.up") } else { ProgressView() }
+            }
+            .accessibilityLabel(sharing == nil ? "Share" : "Stop making the link")
+            .disabled(record.state != .ready)
         }
     }
 
@@ -783,9 +827,19 @@ struct ReaderView: View {
                     )
                 }
             }
-            if !controller.isBook, let url = record?.url {
-                ShareLink(item: url, subject: Text(record?.title ?? ""), message: Text(record?.title ?? "")) {
-                    Label("Share link", systemImage: "square.and.arrow.up")
+            if !controller.isBook, let record {
+                if !SpineLink.ready {
+                    ShareLink(item: record.link.map(SpineLink.url) ?? record.url, subject: Text(record.title)) {
+                        Label("Share link", systemImage: "square.and.arrow.up")
+                    }
+                }
+                if SpineLink.ready || record.link != nil {
+                    ShareLink(item: record.url, subject: Text(record.title)) {
+                        Label("Share the original link", systemImage: "link")
+                    }
+                }
+                if library.links[id] != nil {
+                    Button { confirmingStop = true } label: { Label("Stop sharing", systemImage: "xmark.circle") }
                 }
             }
             Section("Copy") {
@@ -800,7 +854,7 @@ struct ReaderView: View {
                 }
             }
             Button { saveToObsidian() } label: { Label("Save to Obsidian", systemImage: "diamond") }
-            if compactBook {
+            if settingsInMenu {
                 Button { showingSettings = true } label: { Label("Settings", systemImage: "gearshape") }
                     .keyboardShortcut(",", modifiers: .command)
             }
@@ -1382,6 +1436,65 @@ struct ReaderView: View {
     private func agree() {
         AppGroup.defaults.set(true, forKey: "consent")
         controller.send("access", access)
+    }
+
+    /// Makes the article's Spine link and opens the share sheet with it. The
+    /// first one asks who it's from. Tapped again on the way, it stops.
+    private func share() {
+        if let sharing { return sharing.cancel() }
+        guard let name = settings.shareName else {
+            senderName = account.name.split(separator: " ").first.map(String.init) ?? ""
+            namingSender = true
+            return
+        }
+        let article = id
+        func say(_ message: String?, for seconds: Double = 5) {
+            guard session.isCurrent(article) else { return }
+            if let message { controller.showToast(Toast(message: message), for: seconds) } else { controller.toast = nil }
+        }
+        sharing = Task {
+            defer { sharing = nil }
+            do {
+                guard try await notesSettled(article) else {
+                    return say("The notes didn’t finish, so Spine made no link. Share again to send the article without them.", for: 7)
+                }
+                say("Making the link…", for: 30)
+                let url = try await library.spineLink(article, from: name)
+                guard session.isCurrent(article) else { return }
+                say(nil)
+                try await ShareSheet.show(url, subject: library.record(article)?.title ?? "")
+            } catch is CancellationError {
+                say(nil)
+            } catch {
+                say(error.localizedDescription)
+            }
+        }
+    }
+
+    /// Waits for notes ChatGPT is still writing, so a link never goes out
+    /// ahead of them, and says whether they came. With none on their way, the
+    /// article goes as it is.
+    private func notesSettled(_ article: String) async throws -> Bool {
+        let start = ContinuousClock.now
+        var waited = false
+        while controller.ai.working || (controller.ai.state == "idle" && ContinuousClock.now - start < .seconds(2)) {
+            if controller.ai.working, !waited {
+                waited = true
+                controller.showToast(Toast(message: "Your link comes once the notes are ready."), for: 7)
+            }
+            try await Task.sleep(for: .milliseconds(200))
+            guard session.isCurrent(article) else { throw CancellationError() }
+        }
+        return !waited || controller.ai.state == "ready"
+    }
+
+    private func stopSharing() {
+        let article = id
+        Task {
+            var said = "Link deleted. It stops working within 2 minutes."
+            do { try await library.stopSharing(article) } catch { said = error.localizedDescription }
+            if session.isCurrent(article) { controller.showToast(Toast(message: said), for: 5) }
+        }
     }
 
     private func copy(_ kind: String, _ message: String) {

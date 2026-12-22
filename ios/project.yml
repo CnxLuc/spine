@@ -90,6 +90,9 @@ targets:
       properties:
         com.apple.security.application-groups:
           - group.$(SPINE_ID)
+        # Spine links open here; share/lib/app-links.js names this app to iOS.
+        com.apple.developer.associated-domains:
+          - applinks:read-with-spine.vercel.app
     preBuildScripts:
       - name: Build the reader
         basedOnDependencyAnalysis: false
