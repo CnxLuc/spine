@@ -1,7 +1,7 @@
 // The reader's entry in the app's web view. The app drives it through
 // window.spine.command(name, args) and hears back through the bridge.
 import { MobileReader, extract } from './reader.js';
-import { demoLens, startDemo } from './demo.js';
+import { demoHeight, demoLens, startDemo } from './demo.js';
 import * as native from './native.js';
 
 // The app learns about problems in the reader, so they show in its logs.
@@ -54,7 +54,8 @@ const commands = {
   upNext: next => reader.setUpNext(next),
   // For screenshots: somewhere down the page, as a share of its height.
   scrollRatio: ({ ratio }) => reader.scrollToRatio(ratio),
-  demo: ({ settings }) => startDemo(reader, settings),
+  demo: args => startDemo(reader, args),
+  demoHeight: args => demoHeight(reader, args),
   demoLens: ({ lens }) => demoLens(reader, lens),
 };
 

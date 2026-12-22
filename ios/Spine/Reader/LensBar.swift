@@ -38,7 +38,8 @@ struct LensBar: View {
         .padding(4)
         .glassEffect(.regular.tint(palette.bg.opacity(0.45)), in: .capsule)
         .shadow(color: palette.shadow.opacity(0.5), radius: 18, y: 8)
-        .sensoryFeedback(.selection, trigger: lens)
+        // The demo changes lens by itself, and taps back only for a person.
+        .sensoryFeedback(.selection, trigger: lens) { _, _ in !compact }
         // A bar, like iOS's own: its names grow only so far, and at the
         // accessibility sizes a long press shows them large instead.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -107,7 +108,7 @@ struct LensBar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.label)
-        .accessibilityValue(Self.spoken(details, planRefused: account.planRefused))
+        .accessibilityValue(compact ? "" : Self.spoken(details, planRefused: account.planRefused))
         .accessibilityHint(item.about)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         // Holding Skim shows its key sentences, so Skim keeps its long press.

@@ -7,10 +7,10 @@ import SwiftUI
 final class ChatGPTWelcome {
     static let shared = ChatGPTWelcome()
 
-    /// Where a sign-in starts. The notice shows over that screen: one already
-    /// showing the onboarding or Settings can't show a sheet from beneath.
+    /// The screen the notice shows over: the one a sign-in leaves in front. One
+    /// already showing Settings can't show a sheet from beneath.
     enum Screen {
-        case app, onboarding, settings
+        case app, settings
     }
 
     private(set) var showing: Screen?

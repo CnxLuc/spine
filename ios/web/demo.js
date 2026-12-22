@@ -1,26 +1,30 @@
 // A short page that shows what Spine does, for the first screen of the app:
 // the real reader, with notes written for it, stepping through the lenses.
+// It's short enough to see whole, so in Skim its spine stands out at a glance.
 
+// Read on their own, the key sentences still tell the story. Each stretch
+// between them has at least 10 words, the fewest that Supercut folds.
 const PARAGRAPHS = [
-  'A long essay asks for an evening. Most of us give it a few minutes, then drift. The trouble is rarely the ideas; it is finding them. Every piece has a spine, a handful of sentences that carry the argument. Everything else supports them: examples, asides, the scaffolding of a careful mind.',
-  'Spine finds those sentences and lets you choose how much to see. You can read everything, as written. You can skim, and watch the spine stay while the rest fades. You can read only the spine, with the rest folded into small pills you open when you want them. Or you can see the whole piece at a glance, one short note for each section.',
+  'At dusk the keeper climbed. Salt had eaten the rail, and the wind came in cold off the water. One small flame held back the whole dark sea.',
+  'Ships slid past, too far out to wave, and never learned her name. She lit it anyway.',
 ];
 
-const KEYS = ['s1', 's4', 's6', 's10'];
-const BRIDGES = ['Most of us drift, and the ideas get lost.', 'Read every word, skim it, or keep only the spine.'];
-const NOTE =
-  'Every essay has a spine of key sentences. Spine finds them, so you can read all of it, skim it, keep only the spine, or see the piece as one short note.';
+const KEYS = ['s1', 's3', 's5'];
+const BRIDGES = ['Salt and wind.', 'No ship knew her.'];
+// One line on most phones: a longer one makes Outline taller than Read.
+const NOTE = 'She lights a lamp for strangers.';
 
-export function startDemo(reader, settings = {}) {
+export function startDemo(reader, { settings = {}, width } = {}) {
   reader.root.classList.add('demo');
   const html = PARAGRAPHS.map(text => `<p>${text}</p>`).join('');
   reader.open({
     content: {
-      meta: { title: 'On reading long things', siteName: 'Spine', host: 'spine', url: 'https://cnxluc.github.io/spine/', lang: 'en', favicon: '' },
+      meta: { title: 'The keeper’s light', siteName: 'Spine', host: 'spine', url: 'https://cnxluc.github.io/spine/', lang: 'en', favicon: '' },
       html,
-      words: 115,
+      words: PARAGRAPHS.join(' ').split(' ').length,
     },
-    settings: { ...settings, lens: 'read', autoRead: false, bridges: true },
+    // The accent colour is half of what Skim shows, whatever the reader chose.
+    settings: { ...settings, lens: 'read', autoRead: false, bridges: true, emphasis: true },
     access: { ready: false, consent: false },
     insets: { top: 0, bottom: 0 },
   });
@@ -30,7 +34,21 @@ export function startDemo(reader, settings = {}) {
     if (BRIDGES[index]) bridges[run.key] = BRIDGES[index];
   });
   reader.applyBridges(bridges);
-  return { runs: reader.runs.length, keys: reader.keys.size };
+  return demoHeight(reader, { width });
+}
+
+// How tall the page is at a width, for the app to give it just that much room.
+// The app sets the width as it asks, so wait for the page to have it. Read is
+// the tallest lens, which ios/web/test/demo.mjs checks.
+export async function demoHeight(reader, { width } = {}) {
+  for (let frame = 0; width && Math.abs(innerWidth - width) > 1 && frame < 30; frame += 1) {
+    await new Promise(resolve => setTimeout(resolve, 16));
+  }
+  const lens = reader.lens;
+  if (lens !== 'read') reader.setLens('read', { anchor: false, remember: false });
+  const height = Math.ceil(reader.article.root.offsetHeight);
+  if (lens !== 'read') demoLens(reader, lens);
+  return height;
 }
 
 export function demoLens(reader, lens) {

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The library with nothing in it: what Spine does, the two ways to give it
-/// something to read, and the sample essay to try straight away.
+/// The library with nothing in it: the ways to give it something to read, and
+/// the sample essay to try straight away.
 struct EmptyLibrary: View {
     let onAdd: () -> Void
     let onPaste: (URL) -> Void
@@ -26,20 +26,25 @@ struct EmptyLibrary: View {
                 Text("Read long writing, calmly.")
                     .font(.serif(30, weight: .semibold, relativeTo: .title))
                     .foregroundStyle(palette.ink)
-                    .padding(.bottom, 10)
-                Text("Spine turns an article into a quiet page and brings forward the sentences that carry it. Choose how much you see: everything, the key sentences, or a note for each section.")
-                    .font(.serif(18, relativeTo: .body))
-                    .foregroundStyle(palette.ink2)
-                    .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 32)
+                    .padding(.bottom, 26)
 
                 VStack(alignment: .leading, spacing: 18) {
-                    Step(number: "1", title: "From Safari or any app", detail: "Tap Share, then Spine. Articles you can only see signed in come through whole from Safari.") {
-                        Image(systemName: "square.and.arrow.up")
-                    }
-                    Step(number: "2", title: "Or paste a link", detail: "Copy the address of an article and paste it here.") {
-                        Image(systemName: "doc.on.clipboard")
+                    Step(icon: "square.and.arrow.up", title: "Share an article", detail: "Tap Share, then Spine.")
+                    Step(icon: "doc.on.clipboard", title: "Paste a link", detail: "From any article on the web.")
+                    if let onImport {
+                        Button(action: onImport) {
+                            HStack(spacing: 8) {
+                                Step(icon: "book.closed", title: "Import a book", detail: "EPUB, PDF, or Markdown.")
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(palette.ink3)
+                                    .accessibilityHidden(true)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle())
                     }
                 }
                 .padding(.bottom, 26)
@@ -85,11 +90,6 @@ struct EmptyLibrary: View {
                     Button("Type a link", action: onAdd)
                         .buttonStyle(SpineButtonStyle(.secondary, size: .regular))
                 }
-                if let onImport {
-                    Button(action: onImport) { Label("Import a book", systemImage: "book.closed") }
-                        .font(.callout.weight(.medium)).foregroundStyle(palette.accent)
-                        .frame(minHeight: 48).padding(.top, 6)
-                }
             }
             .padding(.horizontal, 26)
             .padding(.top, 4)
@@ -122,16 +122,16 @@ final class Clipboard {
     }
 }
 
-private struct Step<Icon: View>: View {
-    let number: String
+private struct Step: View {
+    let icon: String
     let title: String
     let detail: String
-    @ViewBuilder let icon: () -> Icon
     @Environment(\.palette) private var palette
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            icon()
+            Image(systemName: icon)
+                .accessibilityHidden(true)
                 .font(.body.weight(.medium))
                 .foregroundStyle(palette.accent)
                 .frame(minWidth: 40, minHeight: 40)
@@ -143,6 +143,7 @@ private struct Step<Icon: View>: View {
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(palette.ink2)
+                    .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

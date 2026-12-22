@@ -545,23 +545,26 @@ body.spine[data-pages] .scroller::-webkit-scrollbar {
   -webkit-column-break-inside: avoid;
 }
 
-/* The short page on the first screen. */
+/* The short page on the first screen: a sheet of paper lying on the app's. A
+   tap brings a faded paragraph back; there's nothing here to select. */
+body.spine.demo {
+  --bg: var(--raised);
+  -webkit-user-select: none;
+  user-select: none;
+}
 body.demo .doc {
-  padding: 24px 0 28px;
+  padding: 22px 0 6px;
 }
 body.demo .doc-head {
-  margin-bottom: 1.3em;
+  margin-bottom: 0.9em;
 }
 body.demo .doc-title {
-  font-size: 1.55em;
+  font-size: 1.5em;
 }
 body.demo .doc-byline,
 body.demo .doc-foot,
-body.demo .kicker .favicon {
-  display: none;
-}
 body.demo .kicker {
-  margin-bottom: 10px;
+  display: none;
 }
 
 /* Footnote numbers are for tapping: their note opens in a sheet. */

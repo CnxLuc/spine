@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var signInError: String?
     @State private var confirmSignOut = false
     @State private var signOutUnconfirmed = false
+    @State private var introducing = false
     @AppStorage("consent", store: AppGroup.defaults) private var consent = false
 
     var body: some View {
@@ -129,6 +130,7 @@ struct SettingsView: View {
                     Text("The reading ideas come from Tareq Ismail’s Reading Long Form, episode 2 of Interfaces that think. Spine takes them from one essay to any article.")
                         .font(.subheadline)
                         .foregroundStyle(palette.ink2)
+                    Button("Show introduction") { introducing = true }
                     Link("Interfaces that think", destination: URL(string: "https://tareqistyping.com/interfaces-that-think/")!)
                     Link("Spine’s website", destination: URL(string: "https://cnxluc.github.io/spine/")!)
                     Link("Privacy", destination: URL(string: "https://cnxluc.github.io/spine/privacy.html")!)
@@ -173,6 +175,11 @@ struct SettingsView: View {
             }
         }
         .chatGPTWelcome(over: .settings, palette: palette)
+        .fullScreenCover(isPresented: $introducing) {
+            OnboardingView(replay: true) { introducing = false }
+                .environment(\.palette, palette)
+                .preferredColorScheme(palette.colorScheme)
+        }
     }
 
     private func signIn() {
