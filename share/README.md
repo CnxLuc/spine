@@ -50,6 +50,8 @@ The signature comes from `SHARE_KEY`. After you change the key, the app gets a n
 
 When the server refuses a confirmation, it writes the reason to its log as `Device refused: …`.
 
+To take down a page that somebody else made, send `DELETE /api/share?id=<id>` with the server’s key, or delete `shares/<id>.json` from the store. The page is gone within 2 minutes.
+
 ## Private library sync
 
 The separate `/api/sync` function uses the same private store and `SHARE_KEY`. Deploy it with the updated clients before pairing. The browser generates a random 256-bit secret and sends its digest to the server for a signature. Devices use the digest and signature for requests. Rotating `SHARE_KEY` invalidates pairing credentials. The native app uses Spine’s own server.
