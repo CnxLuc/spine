@@ -1,7 +1,11 @@
 // Share links, for the background worker. An article goes to Spine's share
 // server with its notes, and the server shows it at a short address, in Spine's
-// reader, to anyone with the link. Only someone with the server's key can make,
-// change or delete a link, and the key stays here, like the others.
+// reader, to anyone with the link. A browser that syncs its library makes links
+// with the same pairing code, and can change or delete only those made from that
+// library. The server's own key, if there's one here, works too. Both stay here,
+// like the other keys.
+import { pairingToken } from './shared/sync-transport.js';
+
 export const SHARE_SERVER = 'https://read-with-spine.vercel.app';
 
 // Each article's link, by its address: its id on the server, and a stamp of
@@ -9,7 +13,8 @@ export const SHARE_SERVER = 'https://read-with-spine.vercel.app';
 const RECORD = 'share:';
 
 async function config() {
-  const { shareKey = '', shareServer = '' } = await chrome.storage.local.get(['shareKey', 'shareServer']);
+  const { shareKey = '', shareServer = '', librarySync } = await chrome.storage.local.get(['shareKey', 'shareServer', 'librarySync']);
+  if (!shareKey.trim() && librarySync) return { key: await pairingToken(librarySync.code), server: librarySync.server, paired: true };
   return { key: shareKey.trim(), server: (shareServer.trim() || SHARE_SERVER).replace(/\/+$/, '') };
 }
 
@@ -17,8 +22,8 @@ async function record(key) {
   return (await chrome.storage.local.get(RECORD + key))[RECORD + key] ?? null;
 }
 
-async function ask(path, { method = 'GET', body, key, server } = {}) {
-  if (!key) throw new Error('Add your share key in Spine’s settings, under Advanced.');
+async function ask(path, { method = 'GET', body, key, server, paired } = {}) {
+  if (!key) throw new Error('Pair this browser in Spine’s settings, under Library sync, to share links.');
   let response;
   try {
     response = await fetch(`${server}${path}`, {
@@ -33,7 +38,7 @@ async function ask(path, { method = 'GET', body, key, server } = {}) {
   if (response.ok) return reply;
   const message =
     response.status === 401
-      ? 'The share server didn’t accept your key. Check it in Spine’s settings.'
+      ? `The share server didn’t accept your ${paired ? 'pairing code' : 'key'}. Check it in Spine’s settings.`
       : response.status === 413
         ? 'This article is too big to share.'
         : reply.error || `The share server answered ${response.status}. Try again.`;

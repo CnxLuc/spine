@@ -44,6 +44,7 @@ export const DEFAULTS = {
   autoRead: true, // ask Claude for notes as soon as Spine opens
   minWords: 500, // don't ask for notes on articles shorter than this
   askAbove: 1, // ask first when an article would cost more than this many dollars; null never asks
+  shareFrom: '', // the name people see on links you send; empty leaves it out
   obsidianVault: '',
   obsidianFolder: 'Clippings',
 };

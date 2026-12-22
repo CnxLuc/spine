@@ -22,6 +22,13 @@ function signed(id, signature, key) {
     timingSafeEqual(Buffer.from(sign(id, key)), Buffer.from(signature));
 }
 
+// The library a request is paired with, or null. A paired device can also make
+// share links, and this is how the share server knows which links are its own.
+export function pairedLibrary(request, key) {
+  const auth = /^Bearer ([\w-]{43})\.([\w-]{43})$/.exec(request.headers.get('authorization') ?? '');
+  return auth && signed(auth[1], auth[2], key) ? auth[1] : null;
+}
+
 // The encryptedLibrary transport for a single authenticated MCP request.
 // Never accept storage paths or conditional body overwrites from a client.
 export function libraryFiles(id, signature, key, store) {
@@ -96,11 +103,11 @@ export async function syncRequest(request, { key, setupKey, store }) {
     }
     return json({ signature: sign(id, key) });
   }
-  const auth = /^Bearer ([\w-]{43})\.([\w-]{43})$/.exec(request.headers.get('authorization') ?? '');
-  if (!auth || !signed(auth[1], auth[2], key)) return json({}, 401);
+  const library = pairedLibrary(request, key);
+  if (!library) return json({}, 401);
   const name = query.get('file') ?? 'index';
   if (name !== 'index' && !fileID.test(name)) return json({}, 400);
-  const path = 'sync/v1/' + auth[1] + '/' + name;
+  const path = 'sync/v1/' + library + '/' + name;
   try {
     if (request.method === 'GET') {
       const found = await store.read(path);

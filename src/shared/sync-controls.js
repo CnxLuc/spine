@@ -10,7 +10,7 @@ export async function syncControls(container, action, { create = false } = {}) {
   text.className = create ? 'lede small' : 'fact';
   text.textContent = librarySync
     ? create
-      ? 'Sync runs automatically. To pair your iPhone or iPad, paste the code in Spine → Settings → Library sync.'
+      ? 'Sync runs automatically, and the share menu in the reader makes links. To pair your iPhone or iPad, paste the code in Spine → Settings → Library sync.'
       : 'Articles, highlights and your position sync automatically. Deletions apply to all paired devices.'
     : 'Sync articles, highlights and your reading position. This includes subscriber articles and saved copies on this device. Your devices encrypt them before upload. Deletions apply to all paired devices.';
   const buttons = document.createElement('div');

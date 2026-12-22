@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "node check-build.mjs",
   "outputDirectory": "public",
   "regions": ["lhr1"],
   "functions": {
@@ -16,6 +17,7 @@
     { "source": "/.well-known/oauth-protected-resource/api/mcp", "destination": "/api/oauth?step=protected-resource" },
     { "source": "/.well-known/oauth-authorization-server", "destination": "/api/oauth?step=authorization-server" },
     { "source": "/.well-known/openid-configuration", "destination": "/api/oauth?step=authorization-server" },
+    { "source": "/.well-known/apple-app-site-association", "destination": "/api/app-links" },
     { "source": "/:id([A-Za-z0-9]{8})", "destination": "/api/share?page=:id" }
   ],
   "headers": [

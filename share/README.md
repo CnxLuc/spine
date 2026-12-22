@@ -6,9 +6,10 @@ It also serves Spine for iPhone, the web app at `/app`, from [src/app](../src/ap
 
 ## How a share works
 
-1. In the reader, the share menu sends the server the article as Spine found it, with its notes and the owner’s key.
+1. The reader’s share menu, or Share in the iPhone app, sends the server the article as Spine found it, with its notes and the name of whoever shares it.
 2. The server keeps the share and answers with a link, such as `https://read-with-spine.vercel.app/Ab3dEf7h`.
 3. The link opens Spine’s own reader on a plain page. The reader builds the article from the copy in the page, as the extension builds it from the original, and applies the notes when they fit the text. No one reads the article again.
+4. In the iPhone app, the link opens in the app instead. The app takes the article and its notes from the same page.
 
 The page checks every block of the article against the shape Spine’s rebuilder gives it, in [src/content/clean.js](../src/content/clean.js). Pages also run no script but the reader’s own. A share cannot run code, whatever it carries.
 
@@ -16,7 +17,12 @@ Pages stay in Vercel’s cache for a minute at most. A changed or deleted share 
 
 ## Requests
 
-Every request to `/api/share` and `/api/fetch` needs the key, as `Authorization: Bearer <key>`. Pages need nothing.
+Pages need no key. `/api/fetch` needs the server’s key, as `Authorization: Bearer <key>`. `/api/share` accepts either of these:
+
+- the server’s key, which can change or delete any link
+- a [paired device’s](#private-library-sync) library identifier and signature, as `Bearer <identifier>.<signature>`, which can change or delete only the links made from that library
+
+The server keeps the library’s identifier with the share, and leaves it off the page.
 
 | Request | What it does |
 | --- | --- |
@@ -28,6 +34,7 @@ Every request to `/api/share` and `/api/fetch` needs the key, as `Authorization:
 | `GET /<id>` | Shows the shared article |
 | `GET /api/fetch?url=…` | Fetches a web page for Spine for iPhone, after redirects, and says where it ended up. It refuses addresses inside a private network and pages over 6 MB |
 | `GET /app/` | Spine for iPhone |
+| `GET /.well-known/apple-app-site-association` | Tells iPhones and iPads that Spine’s app opens this server’s links, once `APPLE_APP_ID` is set |
 
 ## Private library sync
 
@@ -57,13 +64,18 @@ From the repository’s root:
 2. Run `node share/build.mjs` to build the shared page into `share/public/reader` and Spine for iPhone into `share/public/app`.
 3. In `share`, run `vercel link`, then `vercel blob create-store <name> --access private` to make a private store for the shares.
 4. Run `vercel env add SHARE_KEY production` and give it a key of at least 16 characters. To fix the address links use, set `SHARE_ORIGIN` the same way.
-5. Run `vercel deploy --prod` in `share`.
-6. In Spine’s settings, under Advanced, set Share server to your address and Share key to your key.
+5. To have links open in your own build of the iPhone app, run `vercel env add APPLE_APP_ID production` and give it the app’s identifier after your team’s, such as `ABCDE12345.com.example.spine`. Then put your address in `ios/project.yml` and `ios/Spine/Model/SpineLink.swift`.
+6. Run `vercel deploy --prod` in `share`.
+7. In Spine’s settings, under Advanced, set Share server to your address and Share key to your key.
 
-Build the page again before each deploy, so pages load the reader you deploy.
+Build the page again before each deploy, so pages load the reader you deploy. The build isn’t in Git, so a fresh checkout has none, and a server deployed without it answers every link with an error. [check-build.mjs](check-build.mjs) makes that deployment fail, and the last working one stays up.
 
 ## Test
 
 Run `node build.mjs --test && node share/build.mjs --test && node test/share-check.mjs`. The check runs the server on your computer and shares 4 real articles whose notes are saved in `test/.profile`, as the other reader checks do. It opens each link in a browser without Spine and checks that every lens shows exactly what the extension shows. It also checks phones, link previews, sharing again, deleting, the key, and a share that carries scripts.
+
+`node --test test/share.test.mjs` checks who can make, change and delete a link. `node share/build.mjs --test && node test/share-page.mjs` opens a link as someone who has never seen Spine, on a phone, a tablet and a computer.
+
+`node test/share-server.mjs 8769` runs the server on your computer with one link in it. The iPhone app’s UI tests share with that one.
 
 `node test/app-check.mjs` checks Spine for iPhone the same way, with a stand-in for OpenAI. Spine’s settings sign in for the iPhone. The app takes the sign-in, adds an article by its link and reads it, in Chromium and in WebKit at iPhone size.

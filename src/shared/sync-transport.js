@@ -22,6 +22,16 @@ export async function createCode(server, shareKey) {
   return 'spine1.' + encode(secret) + '.' + signature;
 }
 
+// What a paired device shows the server: its library's id and the server's
+// signature, worked out from the pairing code. The code's secret stays here.
+export async function pairingToken(code) {
+  let token;
+  await encryptedLibrary(code, (id, signature) => {
+    token = id + '.' + signature;
+  });
+  return token;
+}
+
 export function connect(server, code) {
   return encryptedLibrary(code, (id, signature) => {
     const token = id + '.' + signature;

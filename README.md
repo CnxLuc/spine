@@ -56,13 +56,17 @@ Above a list that could be grouped differently, a sentence names how the author 
 
 ## Share a link
 
-You can share the article you’re reading as a link. Whoever opens it reads the article in Spine’s reader, with your notes, in any browser. They do not need Spine or an AI plan, because the link carries the notes Spine already wrote. All 4 lenses work, and so do the outline, the lists, the shortcuts and the Aa panel.
+You can share the article you’re reading as a link. Whoever opens it reads the article in Spine’s reader, with your notes, in any browser. They do not need Spine or an AI plan, because the link carries the notes Spine already wrote. All 4 lenses work, and so do the outline, the lists, the shortcuts and the Aa panel. The page says who sent it, if you give a name, and shows a first-time reader how to start.
 
-To share, select the share button at the top right, then Share a link. Spine copies the link. Sharing the same article again keeps the same link, with the latest notes. Select Stop sharing to delete the copy, and the link stops working within 2 minutes.
+In your browser, select the share button at the top right, then Share a link. Spine copies the link. In the iPhone and iPad app, tap Share in the article, or touch and hold the article in your library, then send the link as you would any other. If the notes are still being written, Spine waits for them.
+
+Sharing the same article again keeps the same link, with the latest notes. Select Stop sharing to delete the copy, and the link stops working within 2 minutes. Deleting the article from your library leaves its link working.
+
+On an iPhone or iPad with Spine, a link opens in the app. The article stays in the library with its notes, ready in every lens.
 
 Shared pages credit the author, link to the original and ask search engines not to list them.
 
-Share links are personal for now. They need a key for Spine’s share server, which you add in Spine’s settings, under Advanced. To run your own, read [how the share server works](share/README.md).
+To make links on a device, [pair it with your library](#sync-your-library). A browser that isn’t paired can use a key for the share server instead, in Spine’s settings under Advanced. To run your own server, read [how the share server works](share/README.md).
 
 ## Sync your library
 
@@ -74,7 +78,7 @@ Pair once to have every article you open with the extension appear on your iPhon
 
 On iPhone and iPad, open **Settings** from the library or tap the gear beside the back button while reading. After pairing, edits sync automatically. Spine checks for changes on launch, when the app becomes active, when you pull down on the library list, and about once a minute while open. **Sync now** is optional.
 
-Sync covers saved articles, including subscriber text, highlights and reading progress. It includes existing phone articles and browser articles opened in Spine after pairing. Reopen an older browser article to include it. It leaves out AI notes, sign-ins, original page HTML, public share pages and the bundled sample. Devices encrypt the library before sending it to the server. You can read and highlight offline. Spine checks for changes when active and retries after reconnecting. Changes to different highlights merge. The latest saved position wins, even when you scroll back. Removing an article removes it from paired libraries too.
+Sync covers saved articles, including subscriber text, their AI notes, highlights and reading progress. It includes existing phone articles and browser articles opened in Spine after pairing. Reopen an older browser article to include it. It leaves out sign-ins, original page HTML, public share pages and the bundled sample. Devices encrypt the library before sending it to the server. You can read and highlight offline. Spine checks for changes when active and retries after reconnecting. Changes to different highlights merge. The latest saved position wins, even when you scroll back. Removing an article removes it from paired libraries too.
 
 ## Save articles from an agent
 
@@ -222,6 +226,7 @@ node test/local-check.mjs              # Spine finding Claude Code and Codex
 node test/onboard.mjs                  # the first-run card and ChatGPT sign-in, against a stand-in for OpenAI
 node ios/web/build.mjs && node test/highlights.mjs  # highlights in the extension and iPhone reader
 node share/build.mjs --test && node test/sync-check.mjs  # paired readers with a local sync server
+node share/build.mjs --test && node test/share-page.mjs  # the page a Spine link opens, as someone new to Spine
 node test/app-check.mjs                # Spine for iPhone, from signing in for it to reading, against a stand-in for OpenAI
 node test/tour.mjs <url> [name]        # each lens, panel and theme, as screenshots
 node test/interact.mjs                 # keyboard, hover, rail and resume checks
@@ -245,6 +250,7 @@ Never load `.test-build/` in your own browser: it can open Spine on any page wit
 | `src/content/styles.css` | Every colour, font and timing |
 | `src/chatgpt.js` | Sign in with ChatGPT, and reading on a ChatGPT plan |
 | `src/content/onboard.js` | The card that asks who reads, the first time |
+| `src/share/reader.js` | What a Spine link’s page adds to the reader: who sent it, a guide and where to get Spine |
 | `src/app/main.js` | Spine for iPhone: the library, adding a link and connecting |
 | `src/app/shim.js` | What the background worker does, done in the page for Spine for iPhone |
 | `native/spine-host.sh` | The connector your browser starts to run Claude Code or Codex, in plain bash |
