@@ -1,8 +1,9 @@
 // A share key can issue access to a private library. Paired devices get a
 // signed, library-specific credential, never the share key. The credential
 // contains a digest of a random secret. Only the opt-in MCP endpoint receives the secret.
-import { createHmac, timingSafeEqual } from 'node:crypto';
-import { authorized } from './key.js';
+import { authorized, isID, sign, signed, signedID } from './key.js';
+
+const USE = 'spine-sync-v1';
 
 const headers = {
   'cache-control': 'private, no-store',
@@ -12,27 +13,17 @@ const headers = {
   'access-control-max-age': '86400',
 };
 const json = (body, status = 200) => Response.json(body, { status, headers });
-const sign = (id, key) => createHmac('sha256', key).update('spine-sync-v1/' + id).digest('base64url');
-const validID = /^[A-Za-z0-9_-]{43}$/;
 const fileID = /^[0-9a-f]{32}$/;
 const limit = 4 * 1024 * 1024;
 
-function signed(id, signature, key) {
-  return key?.length >= 16 && validID.test(id) && validID.test(signature) &&
-    timingSafeEqual(Buffer.from(sign(id, key)), Buffer.from(signature));
-}
-
 // The library a request is paired with, or null. A paired device can also make
 // share links, and this is how the share server knows which links are its own.
-export function pairedLibrary(request, key) {
-  const auth = /^Bearer ([\w-]{43})\.([\w-]{43})$/.exec(request.headers.get('authorization') ?? '');
-  return auth && signed(auth[1], auth[2], key) ? auth[1] : null;
-}
+export const pairedLibrary = (request, key) => signedID(USE, request, key);
 
 // The encryptedLibrary transport for a single authenticated MCP request.
 // Never accept storage paths or conditional body overwrites from a client.
 export function libraryFiles(id, signature, key, store) {
-  if (!signed(id, signature, key)) throw new Error('Invalid pairing code.');
+  if (!signed(USE, id, signature, key)) throw new Error('Invalid pairing code.');
   const path = name => {
     if (name !== 'index' && !fileID.test(name)) throw new Error('Invalid library file.');
     return 'sync/v1/' + id + '/' + name;
@@ -91,7 +82,7 @@ export async function syncRequest(request, { key, setupKey, store }) {
     const owner = authorized(request, key);
     if (!owner && !authorized(request, setupKey)) return json({}, 401);
     const id = query.get('create');
-    if (!validID.test(id)) return json({}, 400);
+    if (!isID(id)) return json({}, 400);
     // The setup key can provision a new library, never reissue access to
     // one that already has data. Only the server key signs credentials.
     if (!owner) {
@@ -101,7 +92,7 @@ export async function syncRequest(request, { key, setupKey, store }) {
         return json({}, 503);
       }
     }
-    return json({ signature: sign(id, key) });
+    return json({ signature: sign(USE, id, key) });
   }
   const library = pairedLibrary(request, key);
   if (!library) return json({}, 401);

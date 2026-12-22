@@ -53,7 +53,7 @@ test('nobody else can touch a link, except with the server’s key', async t => 
   const { ask, mine, theirs, key, shares } = await setup(t);
   const { id } = await ask('POST', mine, { body: article });
   const before = shares.get(id);
-  for (const [who, status] of [[theirs, 404], [null, 401], ['not-a-credential', 401], [mine.slice(0, -4) + 'AAAA', 401]]) {
+  for (const [who, status] of [[theirs, 403], [null, 401], ['not-a-credential', 401], [mine.slice(0, -4) + 'AAAA', 401]]) {
     for (const method of ['GET', 'PUT', 'DELETE']) {
       assert.equal((await ask(method, who, { id, body: method === 'PUT' ? article : undefined })).status, status, `${method} as ${who}`);
     }
@@ -66,7 +66,8 @@ test('nobody else can touch a link, except with the server’s key', async t => 
   assert.equal((await ask('GET', mine, { id })).status, 200);
   // One made with the key belongs to no library.
   const owned = await ask('POST', key, { body: article });
-  assert.equal((await ask('DELETE', mine, { id: owned.id })).status, 404);
+  assert.equal((await ask('DELETE', mine, { id: owned.id })).status, 403);
+  assert.equal((await ask('DELETE', mine, { id: 'NotThere' })).status, 404);
   assert.equal((await ask('DELETE', key, { id })).status, 200);
 });
 

@@ -66,7 +66,7 @@ On an iPhone or iPad with Spine, a link opens in the app. The article stays in t
 
 Shared pages credit the author, link to the original and ask search engines not to list them.
 
-To make links on a device, [pair it with your library](#sync-your-library). A browser that isn’t paired can use a key for the share server instead, in Spine’s settings under Advanced. To run your own server, read [how the share server works](share/README.md).
+Anyone with the iPhone and iPad app can make links. There is no account to create. To make links in a browser, [pair it with your library](#sync-your-library), or add a key for the share server in Spine’s settings under Advanced. To run your own server, read [how the share server works](share/README.md).
 
 ## Sync your library
 
@@ -76,7 +76,7 @@ Pair once to have every article you open with the extension appear on your iPhon
 2. In the [iPhone and iPad app](ios/README.md) or the home-screen web app, go to **Settings → Library sync** and paste the code. Select **Pair this iPhone**, **Pair this iPad** or **Pair this device**. On the web app’s welcome screen, you can also choose **Pair a library without ChatGPT**. To connect another device or browser, paste the same code in its settings.
 3. Keep the code private. Anyone with it can read and change your library. Disconnecting stops future sync on that device and keeps the local copies.
 
-On iPhone and iPad, open **Settings** from the library or tap the gear beside the back button while reading. After pairing, edits sync automatically. Spine checks for changes on launch, when the app becomes active, when you pull down on the library list, and about once a minute while open. **Sync now** is optional.
+On iPhone and iPad, open **Settings** from the library. While reading, it’s in the … menu on iPhone and at the top left on iPad. After pairing, edits sync automatically. Spine checks for changes on launch, when the app becomes active, when you pull down on the library list, and about once a minute while open. **Sync now** is optional.
 
 Sync covers saved articles, including subscriber text, their AI notes, highlights and reading progress. It includes existing phone articles and browser articles opened in Spine after pairing. Reopen an older browser article to include it. It leaves out sign-ins, original page HTML, public share pages and the bundled sample. Devices encrypt the library before sending it to the server. You can read and highlight offline. Spine checks for changes when active and retries after reconnecting. Changes to different highlights merge. The latest saved position wins, even when you scroll back. Removing an article removes it from paired libraries too.
 

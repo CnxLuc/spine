@@ -17,12 +17,13 @@ Pages stay in Vercel’s cache for a minute at most. A changed or deleted share 
 
 ## Requests
 
-Pages need no key. `/api/fetch` needs the server’s key, as `Authorization: Bearer <key>`. `/api/share` accepts either of these:
+Pages need no key. `/api/fetch` needs the server’s key, as `Authorization: Bearer <key>`. `/api/share` accepts any of these:
 
 - the server’s key, which can change or delete any link
-- a [paired device’s](#private-library-sync) library identifier and signature, as `Bearer <identifier>.<signature>`, which can change or delete only the links made from that library
+- an identifier and signature that the [iPhone app](#how-the-app-shares-without-an-account) asked for, as `Bearer <identifier>.<signature>`
+- the identifier and signature of a [paired library](#private-library-sync), in the same form
 
-The server keeps the library’s identifier with the share, and leaves it off the page.
+An identifier can change or delete only the links made with it, and make or change 100 a day. The server keeps it with the share, and leaves it off the page.
 
 | Request | What it does |
 | --- | --- |
@@ -32,9 +33,22 @@ The server keeps the library’s identifier with the share, and leaves it off th
 | `GET /api/share` | Checks a key |
 | `GET /api/share?id=…` | Checks that a link still works |
 | `GET /<id>` | Shows the shared article |
+| `POST /api/device` | Signs an identifier for a genuine copy of the iPhone app |
 | `GET /api/fetch?url=…` | Fetches a web page for Spine for iPhone, after redirects, and says where it ended up. It refuses addresses inside a private network and pages over 6 MB |
 | `GET /app/` | Spine for iPhone |
 | `GET /.well-known/apple-app-site-association` | Tells iPhones and iPads that Spine’s app opens this server’s links, once `APPLE_APP_ID` is set |
+
+## How the app shares without an account
+
+Anyone with Spine on an iPhone or iPad can make links. The server has no list of people and gives nobody a password. It needs to know only that Spine is asking, and Apple’s [App Attest](https://developer.apple.com/documentation/devicecheck/establishing-your-app-s-integrity) confirms that:
+
+1. With the first link, the app makes up a random identifier. It asks Apple to confirm that a genuine copy of Spine, on a real device, is asking about that identifier.
+2. The app sends the identifier and Apple’s confirmation to `/api/device`. The server checks that Apple signed it, for the app that `APPLE_APP_ID` names and for this identifier.
+3. The server answers with its signature for the identifier, and keeps nothing. The app shows both with each link it makes, changes or deletes.
+
+The signature comes from `SHARE_KEY`. After you change the key, the app gets a new signature for the same identifier by itself, and keeps its links. The app stores both beside the list of links it made, so they move to a new iPhone together in a backup. Deleting the app deletes them, and its links then go on working until someone with the server’s key deletes them.
+
+When the server refuses a confirmation, it writes the reason to its log as `Device refused: …`.
 
 ## Private library sync
 
@@ -64,7 +78,7 @@ From the repository’s root:
 2. Run `node share/build.mjs` to build the shared page into `share/public/reader` and Spine for iPhone into `share/public/app`.
 3. In `share`, run `vercel link`, then `vercel blob create-store <name> --access private` to make a private store for the shares.
 4. Run `vercel env add SHARE_KEY production` and give it a key of at least 16 characters. To fix the address links use, set `SHARE_ORIGIN` the same way.
-5. To have links open in your own build of the iPhone app, run `vercel env add APPLE_APP_ID production` and give it the app’s identifier after your team’s, such as `ABCDE12345.com.example.spine`. Then put your address in `ios/project.yml` and `ios/Spine/Model/SpineLink.swift`.
+5. To let your own build of the iPhone app make links, and open them, run `vercel env add APPLE_APP_ID production` and give it the app’s identifier after your team’s, such as `ABCDE12345.com.example.spine`. Then put your address in `ios/project.yml` and `ios/Spine/Model/SpineLink.swift`.
 6. Run `vercel deploy --prod` in `share`.
 7. In Spine’s settings, under Advanced, set Share server to your address and Share key to your key.
 
@@ -74,7 +88,7 @@ Build the page again before each deploy, so pages load the reader you deploy. Th
 
 Run `node build.mjs --test && node share/build.mjs --test && node test/share-check.mjs`. The check runs the server on your computer and shares 4 real articles whose notes are saved in `test/.profile`, as the other reader checks do. It opens each link in a browser without Spine and checks that every lens shows exactly what the extension shows. It also checks phones, link previews, sharing again, deleting, the key, and a share that carries scripts.
 
-`node --test test/share.test.mjs` checks who can make, change and delete a link. `node share/build.mjs --test && node test/share-page.mjs` opens a link as someone who has never seen Spine, on a phone, a tablet and a computer.
+`node --test test/share.test.mjs test/device.test.mjs` checks who can make, change and delete a link, and that nothing but Spine’s app gets a signature. `node share/build.mjs --test && node test/share-page.mjs` opens a link as someone who has never seen Spine, on a phone, a tablet and a computer.
 
 `node test/share-server.mjs 8769` runs the server on your computer with one link in it. The iPhone app’s UI tests share with that one.
 

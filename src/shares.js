@@ -63,8 +63,8 @@ export async function share({ key, stamp, payload }) {
       if (saved.stamp === stamp && (await ask(at, settings))) return { ok: true, url: saved.url };
       reply = await ask(at, { ...settings, method: 'PUT', body: payload });
     } catch (error) {
-      // Gone: make a new one.
-      if (error.status !== 404) throw error;
+      // Gone, or made with another key or library: make a new one.
+      if (![403, 404].includes(error.status)) throw error;
     }
   }
   const updated = Boolean(reply);

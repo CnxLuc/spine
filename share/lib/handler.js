@@ -1,8 +1,8 @@
 // Spine's share server. It keeps shared articles and shows each one at a short
-// address, in Spine's reader. Anyone with a link can read it. Two credentials
-// can make one: the owner's key, which can also change or delete any link, and
-// the pairing code that a phone or browser syncs its library with, which can
-// change or delete only the links made from that library.
+// address, in Spine's reader. Anyone with a link can read it. The owner's key
+// can make links, and change or delete any. So can the app on any iPhone or
+// iPad (device.js) and a browser paired with a library (sync.js), but they can
+// change or delete only their own.
 //
 //   POST   /api/share         a new link, for the share in the body
 //   PUT    /api/share?id=…    the same link, showing a new share
@@ -12,7 +12,9 @@
 //   GET    /<id>              the shared article, as a page
 //
 // store keeps the shares: get, create (never over another), put and delete.
+// counts keeps how many each device and library made today: read and write.
 import { randomInt } from 'node:crypto';
+import { knownDevice } from './device.js';
 import { authorized } from './key.js';
 import { missing, page } from './page.js';
 import { pairedLibrary } from './sync.js';
@@ -22,6 +24,9 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 const ID = /^[A-Za-z0-9]{8}$/;
 const LARGEST = 4 * 1024 * 1024;
 const LONGEST_NAME = 40;
+// Links one device or library may make or update in a day, so that one gone
+// wrong, or in the wrong hands, can't fill the store.
+const DAILY = 100;
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
@@ -85,6 +90,21 @@ async function read(request) {
   }
 }
 
+// Counts one more for today, unless it's one too many. The store refuses a write
+// over a count it hasn't shown, so requests sent together all count.
+async function counted(maker, counts) {
+  const path = `made/${maker}`;
+  const day = new Date().toISOString().slice(0, 10);
+  for (let tries = 0; tries < 5; tries++) {
+    const saved = await counts.read(path);
+    const last = saved ? JSON.parse(saved.data) : {};
+    const count = last.day === day ? last.count + 1 : 1;
+    if (count > DAILY) return false;
+    if (await counts.write(path, JSON.stringify({ day, count }), saved?.version ?? null)) return true;
+  }
+  return false;
+}
+
 async function showPage(id, store, origin) {
   const share = ID.test(id) ? await store.get(id) : null;
   // Shares change and go, so pages are kept for a minute at most.
@@ -93,51 +113,48 @@ async function showPage(id, store, origin) {
   return new Response(page(share, { url: `${origin}/${id}` }), { headers: { ...PAGE_HEADERS, 'cache-control': cache } });
 }
 
-export async function handle(request, { store, key, origin = null }) {
+export async function handle(request, { store, counts, key, origin = null }) {
   const url = new URL(request.url);
   const base = origin ?? url.origin;
   const pageId = url.searchParams.get('page') ?? url.pathname.match(/^\/([A-Za-z0-9]{8})$/)?.[1] ?? null;
   if (pageId !== null) return showPage(pageId, store, base);
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   const owner = authorized(request, key);
-  const library = owner ? undefined : pairedLibrary(request, key);
-  if (!owner && !library) return json({ error: 'The share server didn’t accept that key.' }, 401);
-  // To a paired device, a link from another library isn't there.
-  const find = async id => {
-    const share = await store.get(id);
-    return share && (owner || share.owner === library) ? share : null;
-  };
+  const maker = owner ? undefined : (pairedLibrary(request, key) ?? knownDevice(request, key));
+  if (!owner && !maker) return json({ error: 'The share server didn’t accept that key.' }, 401);
 
   const id = url.searchParams.get('id');
-  const needsId = request.method === 'PUT' || request.method === 'DELETE';
-  if (needsId && !id) return json({ error: 'Say which link.' }, 400);
-  if (id !== null && !ID.test(id)) return json({ error: 'There’s no link with that id.' }, 404);
+  if (id === null && ['PUT', 'DELETE'].includes(request.method)) return json({ error: 'Say which link.' }, 400);
+  const before = id !== null && ID.test(id) ? await store.get(id) : null;
+  if (id !== null && !before) return json({ error: 'There’s no link with that id.' }, 404);
+  // Said apart from a link that's gone, or whoever asks would think it deleted.
+  if (before && !owner && before.owner !== maker) {
+    return json({ error: 'This link was made somewhere else, so it can only be changed or deleted there.' }, 403);
+  }
   switch (request.method) {
     case 'GET':
-      if (id !== null && !(await find(id))) return json({ error: 'There’s no link with that id.' }, 404);
       return json({ ok: true });
     case 'POST':
     case 'PUT': {
       const { share, tooBig } = await read(request);
       if (tooBig) return json({ error: 'This article is too big to share.' }, 413);
       if (!valid(share)) return json({ error: 'That isn’t a share Spine can show.' }, 400);
+      if (maker && !(await counted(maker, counts))) {
+        return json({ error: `You’ve shared ${DAILY} times today, which is the most for one day. Try again tomorrow.` }, 429);
+      }
       const now = Date.now();
       const from = nameOf(share);
       if (request.method === 'POST') {
         const fresh = newId();
-        await store.create(fresh, { ...share, from, id: fresh, owner: library, created: now, updated: now });
+        await store.create(fresh, { ...share, from, id: fresh, owner: maker, created: now, updated: now });
         return json({ id: fresh, url: `${base}/${fresh}` }, 201);
       }
-      const before = await find(id);
-      if (!before) return json({ error: 'There’s no link with that id.' }, 404);
       await store.put(id, { ...share, from, id, owner: before.owner, created: before.created ?? now, updated: now });
       return json({ id, url: `${base}/${id}` });
     }
-    case 'DELETE': {
-      if (!(await find(id))) return json({ error: 'There’s no link with that id.' }, 404);
+    case 'DELETE':
       await store.delete(id);
       return json({ ok: true });
-    }
     default:
       return json({ error: 'The share server doesn’t do that.' }, 405);
   }

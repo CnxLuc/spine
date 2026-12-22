@@ -30,7 +30,7 @@
       <p>Remove an article to remove it from paired libraries when they sync. The server retains an encrypted record of the deletion so offline devices can catch up. Interrupted transfers can leave unused encrypted copies. Disconnect stops future sync on that device and keeps its local copies. It does not erase the server’s copy or revoke the code on another device.</p>
 
       <h2 id="iphone">Spine for iPhone</h2>
-      <p>Spine for iPhone is the app you install on your iPhone, for now through Apple’s TestFlight. It reads only with ChatGPT, on your own ChatGPT plan. It fetches pages directly and keeps a local copy of your library. If you pair the app, it also uses <a href="#sync">library sync</a> and can make <a href="#share">share links</a>.</p>
+      <p>Spine for iPhone is the app you install on your iPhone, for now through Apple’s TestFlight. It reads only with ChatGPT, on your own ChatGPT plan. It fetches pages directly and keeps a local copy of your library. It can make <a href="#share">share links</a>.</p>
       <p>When you add a link, the app fetches the page itself, straight from the article’s website, as Safari would. Some sites turn that request away, or build their articles with scripts. For those, the app opens the page in a hidden browser view on your phone and takes the article from there. Websites can set cookies in the app, as they can in a browser. Those cookies stay on your phone.</p>
       <p>When you share a page from Safari, Safari passes Spine the page as you see it. Articles you are signed in to come through whole. Spine keeps that page on your phone with the article. The page itself never leaves your phone.</p>
       <p>When you open a Spine link, the app takes the article and its notes from Spine’s share server, as a browser would, and keeps them in your library.</p>
@@ -45,7 +45,7 @@
         <li>To stop reading with ChatGPT, select Sign out of ChatGPT in the app’s settings, or disconnect Spine for iPhone in your ChatGPT settings. Signing out deletes the tokens. Spine keeps only your email address, to fill in when you sign in again.</li>
         <li>To delete an article, swipe left on it in the library and select Delete. Its highlights, notes and the page it came from go with it. A share link you made for it goes on working.</li>
         <li>To delete a share link and the copy behind it, select Stop sharing in the article’s More menu.</li>
-        <li>To delete your library, notes and saved pages from your iPhone, delete the app.</li>
+        <li>To delete your library, notes and saved pages from your iPhone, delete the app. Select Stop sharing on your links first: without the app you cannot delete them, and they go on working.</li>
       </ul>
 
       <h2 id="extension">The browser extension</h2>
@@ -80,13 +80,14 @@
       <p>The extension’s use of the information it handles follows the <a href="https://developer.chrome.com/docs/webstore/program-policies/user-data-faq">Chrome Web Store User Data Policy</a>, including its Limited Use requirements.</p>
 
       <h2 id="share">Share links</h2>
-      <p>You can make share links on a device you pair for <a href="#sync">library sync</a>, or in a browser where you add a share key. Spine makes one only when you share an article. It then sends the share server:</p>
+      <p>You can make share links in Spine for iPhone, and in a browser that you pair for <a href="#sync">library sync</a> or give a share key. Spine makes one only when you share an article. It then sends the share server:</p>
       <ul>
         <li>the article as Spine shows it: its text, headings, lists, links and image addresses, with its title, author, site and address</li>
         <li>the notes written for it, and which model wrote them and when</li>
         <li>your name, if you give one, which shows at the top of the page</li>
-        <li>on a paired device, your library’s identifier and signature, so that other people’s devices cannot change or delete the link. The server keeps the identifier, and it is not on the page.</li>
+        <li>an identifier and signature, so that nobody else can change or delete the link. Spine for iPhone makes up a random identifier for this. A paired browser uses your library’s. The server keeps the identifier with the article, and counts how many times a day it shares. It is not on the page.</li>
       </ul>
+      <p>When you first share from Spine for iPhone, the app asks Apple to confirm to the server that it is a genuine copy of Spine. This uses Apple’s App Attest service, and does not tell the server who you are.</p>
       <p>The server publishes them at a short address. Anyone with the link can read the article there, in Spine’s reader, without Spine. That includes articles you were signed in to read. The page asks search engines not to list it. The server keeps the article and its notes until you select Stop sharing; the link then stops working within 2 minutes.</p>
       <p>Spine’s own share server runs on Vercel, which keeps standard request logs. If you set a different share server in Spine’s settings, Spine sends shares there instead.</p>
       <p>Share links leave out your personal highlights. A shared page keeps the settings, highlights and reading place of whoever reads it in that browser’s storage for the page. It loads images and site icons from the article’s own website.</p>
