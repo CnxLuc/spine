@@ -17,6 +17,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 LibrarySyncSection()
+                if SpineLink.ready { SharingSection() }
                 SiteSignInsSection()
 
                 Section {
@@ -281,7 +282,7 @@ private struct LibrarySyncSection: View {
         } header: {
             Text("Library sync")
         } footer: {
-            Text("Articles, highlights and your reading position sync automatically and are encrypted before upload. Deleting an article removes it on paired devices.")
+            Text("Articles, highlights and your reading position sync automatically and are encrypted before upload. Deleting an article removes it on paired devices. Pairing also lets this \(DeviceCopy.modelName) share articles as Spine links.")
         }
         .alert("Disconnect this \(DeviceCopy.modelName)?", isPresented: $confirmDisconnect) {
             Button("Disconnect", role: .destructive) { sync.disconnect() }
@@ -295,6 +296,23 @@ private struct LibrarySyncSection: View {
     private func pair() {
         guard !trimmedCode.isEmpty, !sync.busy else { return }
         sync.pair(trimmedCode)
+    }
+}
+
+/// The name on the pages this device shares.
+private struct SharingSection: View {
+    @Environment(ReaderSettings.self) private var settings
+
+    var body: some View {
+        Section {
+            TextField("Your name", text: Binding(get: { settings.shareName ?? "" }, set: { settings.shareName = $0 }))
+                .textContentType(.givenName)
+                .submitLabel(.done)
+        } header: {
+            Text("Sharing")
+        } footer: {
+            Text("Your name shows at the top of the articles you share. A Spine link opens in any browser, with ChatGPT’s notes in place and without your highlights. Anyone who has the link can read it, until you stop sharing in the article’s … menu.")
+        }
     }
 }
 

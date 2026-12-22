@@ -277,7 +277,7 @@ export class MobileReader {
 
   /* Opening and closing an article */
 
-  open({ content, articleID, highlights = [], notes = null, position = null, settings = {}, access = {}, insets, layout, book = null }) {
+  open({ content, articleID, highlights = [], notes = null, position = null, settings = {}, access = {}, insets, layout, book = null, sharedBy }) {
     this.close();
     this.reset();
     this.book = book;
@@ -315,7 +315,10 @@ export class MobileReader {
         this.titleEl, chapterLine('time', `${minutes(article.words)} min read`));
       this.renderChapterNav();
       highlights = this.chapterMarks(highlights);
-    } else if (article.meta.preview) article.root.querySelector('.doc-foot')?.prepend(previewNote(article.meta));
+    } else {
+      if (sharedBy) article.root.querySelector('.doc-head').prepend(senderLine(sharedBy));
+      if (article.meta.preview) article.root.querySelector('.doc-foot')?.prepend(previewNote(article.meta));
+    }
     this.watchImages(article);
 
     this.highlighter = new Highlighter(this, highlights, (items, delta) => {
@@ -2893,6 +2896,14 @@ export function extract({ html, url, force = false }) {
     words: article.words,
     minutes: minutes(article.words),
   };
+}
+
+// On a piece that came in a Spine link, as on the link's own page.
+function senderLine(name) {
+  const line = document.createElement('p');
+  line.className = 'sender';
+  line.textContent = `${name} shared this with you`;
+  return line;
 }
 
 function chapterLine(name, text) {

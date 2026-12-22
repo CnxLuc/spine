@@ -618,10 +618,12 @@ final class Stub: URLProtocol {
 
     private static let replies = Mutex<[Reply]>([])
     private static let seen = Mutex<[String]>([])
+    private static let asked = Mutex<[String]>([])
 
     static func session(_ replies: [Reply]) -> URLSession {
         self.replies.withLock { $0 = replies }
         seen.withLock { $0 = [] }
+        asked.withLock { $0 = [] }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Stub.self]
         return URLSession(configuration: configuration)
@@ -632,11 +634,18 @@ final class Stub: URLProtocol {
         seen.withLock { $0 }
     }
 
+    /// The method and address of each request, in order: "GET /api/share?id=x".
+    static func requests() -> [String] {
+        asked.withLock { $0 }
+    }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         Self.seen.withLock { $0.append(request.value(forHTTPHeaderField: "Authorization") ?? "") }
+        let address = [request.url?.path(), request.url?.query()].compactMap { $0 }.joined(separator: "?")
+        Self.asked.withLock { $0.append("\(request.httpMethod ?? "GET") \(address)") }
         let reply = Self.replies.withLock { $0.isEmpty ? Reply(status: 599, json: [:]) : $0.removeFirst() }
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: "HTTP/1.1",
                                        headerFields: ["Content-Type": reply.type])!

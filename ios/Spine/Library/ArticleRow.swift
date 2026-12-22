@@ -99,6 +99,10 @@ struct ArticleRow: View {
                     if let minutes = record.minutes {
                         Text("\(minutes) min")
                     }
+                    if let name = record.sharedBy {
+                        Text("·").foregroundStyle(palette.ink4).separatorInLine()
+                        Text("From \(name)").foregroundStyle(palette.ink2).lineLimit(1)
+                    }
                     // Only the part the site shows everyone: it never counts as read.
                     if record.isPreview {
                         Text("·").foregroundStyle(palette.ink4).separatorInLine()

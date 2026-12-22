@@ -306,7 +306,7 @@ function run(args, fake, env = {}) {
   });
 }
 
-test('ids registers both bundle IDs with App Groups, and a second run changes nothing', async (t) => {
+test('ids registers both bundle IDs with what they need, and a second run changes nothing', async (t) => {
   const fake = await fakeAppStoreConnect(t);
   // Only the share extension's is registered, and a search for the app's finds it too.
   fake.db.bundleIds.push({ type: 'bundleIds', id: 'I0', attributes: { name: 'Spine Share', identifier: 'com.cnxluc.spine.share', platform: 'IOS', seedId: 'TEAM123456' } });
@@ -318,13 +318,15 @@ test('ids registers both bundle IDs with App Groups, and a second run changes no
   assert.match(first.stdout, /can't register the App Group group\.com\.cnxluc\.spine/);
   assert.deepEqual(fake.db.bundleIds.map((b) => [b.attributes.identifier, b.attributes.platform]).sort(), [['com.cnxluc.spine', 'IOS'], ['com.cnxluc.spine.share', 'IOS']]);
   for (const bundle of fake.db.bundleIds) {
-    assert.deepEqual(fake.db.capabilities.filter((c) => c.bundleId === bundle.id).map((c) => c.attributes.capabilityType), ['APP_GROUPS']);
+    assert.deepEqual(fake.db.capabilities.filter((c) => c.bundleId === bundle.id).map((c) => c.attributes.capabilityType),
+      bundle.attributes.identifier.endsWith('.share') ? ['APP_GROUPS'] : ['APP_GROUPS', 'ASSOCIATED_DOMAINS']);
   }
   const posts = fake.count('POST');
   const second = await run(['ids'], fake);
   assert.equal(second.code, 0, second.stderr);
   assert.equal(fake.count('POST'), posts, 'the second run sends no POST');
   assert.match(second.stdout, /App Groups is on/);
+  assert.match(second.stdout, /Associated Domains is on/);
   assert.equal(fake.unauthorized, 0);
 });
 

@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 @main
 struct SpineApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @Environment(\.scenePhase) private var phase
 
     init() {
@@ -39,6 +40,41 @@ struct SpineApp: App {
     }
 }
 
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        if session.role == .windowApplication { configuration.delegateClass = Arrival.self }
+        return configuration
+    }
+}
+
+/// Whether a Spine link opened the app. A newcomer gets the piece they were
+/// sent, and the welcome screens the next time they open Spine by itself.
+/// `onOpenURL` hears of the link once the first screen shows, when the welcome
+/// has already slid over it; this knows before.
+@Observable
+final class Arrival: NSObject, UIWindowSceneDelegate {
+    var byLink = false
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        let addresses = options.urlContexts.map(\.url) + options.userActivities.compactMap(\.webpageURL)
+        byLink = addresses.contains(where: Self.isSpineLink)
+    }
+
+    /// A Spine link tapped in Messages comes as itself; from the link's own
+    /// page, inside spine://open.
+    static func isSpineLink(_ url: URL) -> Bool {
+        guard case .article(_, let target) = destination(url) else { return false }
+        return SpineLink.id(in: target) != nil
+    }
+
+    /// What an address that opens the app asks for.
+    static func destination(_ url: URL) -> SpineDeepLink? {
+        SpineLink.id(in: url) == nil ? SpineDeepLink.parse(url, resolveURL: Links.first(in:)) : .article(inboxID: nil, url: url)
+    }
+}
+
 /// Owns the live `ReaderController` above `NavigationSplitView` so folding,
 /// unfolding, rotating, or toggling the Library sidebar never destroys the
 /// `WKWebView`, aborts ChatGPT streams, or loses the reader's place.
@@ -56,6 +92,8 @@ final class ReaderSession {
     /// when `NavigationSplitView` retains its off-screen detail hosting controller
     /// across a compact Back -> reopen of the same article.
     private(set) var presentationEpoch = 0
+    /// The article to share as soon as it shows, picked in the library.
+    var wantsShare: String?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var openingID: String?
     @ObservationIgnored private var inFlightTask: Task<Void, Never>?
@@ -149,6 +187,7 @@ final class ReaderSession {
     func close() {
         generation += 1
         openingID = nil
+        wantsShare = nil
         guard activeID != nil || controller.isOpen || inFlightTask != nil else { return }
         activeID = nil
         shown = false
@@ -181,6 +220,7 @@ struct RootView: View {
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
     @State private var rootSize: CGSize = .zero
     @AppStorage("onboarded", store: AppGroup.defaults) private var onboarded = false
+    @Environment(Arrival.self) private var arrival: Arrival?
 
     private var isPortraitWindow: Bool {
         rootSize.height > 0 && rootSize.width <= rootSize.height
@@ -189,7 +229,10 @@ struct RootView: View {
     var body: some View {
         let palette = settings.palette(scheme)
         NavigationSplitView(columnVisibility: $columnVisibility, preferredCompactColumn: $compactColumn) {
-            LibraryView(selectedID: selectedID, directOpenCount: directOpenCount, onImport: { choosingBook = true }) { id in
+            LibraryView(selectedID: selectedID, directOpenCount: directOpenCount, onImport: { choosingBook = true }, onShare: { id in
+                session.wantsShare = id
+                selectFromLibrary(id)
+            }) { id in
                 selectFromLibrary(id)
             }
             // Keep the sidebar cleanly left of the 475.5 pt vertical hinge on unfolded Duo
@@ -210,7 +253,8 @@ struct RootView: View {
         }
         .tint(palette.ink)
         .preferredColorScheme(settings.theme == .auto ? nil : palette.colorScheme)
-        .fullScreenCover(isPresented: Binding(get: { !onboarded }, set: { onboarded = !$0 })) {
+        // A link moves the welcome aside. Only its last button ends it.
+        .fullScreenCover(isPresented: Binding(get: { !onboarded && arrival?.byLink != true }, set: { _ in })) {
             OnboardingView { onboarded = true }
                 .environment(\.palette, palette)
         }
@@ -296,7 +340,12 @@ struct RootView: View {
         }
         .onChange(of: library.articles) {
             if let current = selectedID, library.record(current) == nil {
-                if horizontalSizeClass == .regular, let replacement = library.current?.id ?? library.articles.first(where: { $0.inboxBookID == nil })?.id {
+                let home = library.home(current)
+                if home != current {
+                    // The Spine link being opened became the article it carries.
+                    session.markPresentationIfNeeded(for: home)
+                    selectedID = home
+                } else if horizontalSizeClass == .regular, let replacement = library.current?.id ?? library.articles.first(where: { $0.inboxBookID == nil })?.id {
                     session.markPresentationIfNeeded(for: replacement)
                     selectedID = replacement
                 } else {
@@ -326,7 +375,8 @@ struct RootView: View {
         }
     }
 
-    private func selectFromLibrary(_ id: String) {
+    private func selectFromLibrary(_ picked: String) {
+        let id = library.home(picked)
         session.markPresentationIfNeeded(for: id)
         if horizontalSizeClass == .regular {
             if selectedID == id || isPortraitWindow {
@@ -346,7 +396,8 @@ struct RootView: View {
         }
     }
 
-    private func openDirectly(_ id: String) {
+    private func openDirectly(_ picked: String) {
+        let id = library.home(picked)
         directOpenCount += 1
         choosingBook = false
         session.controller.link = nil
@@ -390,7 +441,8 @@ struct RootView: View {
             }
             return
         }
-        guard let link = SpineDeepLink.parse(url, resolveURL: Links.first(in:)) else { return }
+        guard let link = Arrival.destination(url) else { return }
+        if Arrival.isSpineLink(url) { arrival?.byLink = true }
         switch link {
         case .article(let inboxID, let target):
             let record = library.openLinkedArticle(inboxID: inboxID, url: target)
@@ -451,6 +503,9 @@ extension EnvironmentValues {
 ///   -SpineTheme <theme>        use a theme
 ///   -SpineRetryHold <seconds>  keep “Finding the article…” up this long
 ///                              after Try again on a page that fails at once
+///   -SpineShareServer <url>    make and open Spine links on this server
+///   -SpinePairing <code>       make them with this pairing code, without
+///                              syncing the library
 enum Debug {
     static func prepare() {
         #if DEBUG

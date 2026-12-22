@@ -1,6 +1,7 @@
 # Spine for iPhone on GitHub's Macs.
 #
-# test, for every push that touches the app or the reading engine it bundles:
+# test, for every push that touches the app, the reading engine it bundles or
+# the share server it makes links on:
 # builds Spine for an iPhone simulator, checks the app holds what App Store
 # Connect needs, and runs the unit tests and the UI test. The logs and result
 # bundles, with any screenshots the tests attach, are kept as an artifact:
@@ -13,9 +14,9 @@
 name: iPhone
 on:
   push:
-    paths: ['ios/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'src/**', 'share/**', 'test/share-server.mjs', 'package.json', 'package-lock.json', '.github/workflows/ios.yml']
   pull_request:
-    paths: ['ios/**', 'src/**', 'package.json', 'package-lock.json', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'src/**', 'share/**', 'test/share-server.mjs', 'package.json', 'package-lock.json', '.github/workflows/ios.yml']
   workflow_dispatch:
     inputs:
       friends:
@@ -92,8 +93,9 @@ jobs:
             -only-testing:SpineTests -resultBundlePath build/UnitTests.xcresult \
             | tee build/unit-tests.log \
             | { grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST EXECUTE (SUCCEEDED|FAILED)" || true; }
-      # The UI tests read with these instead of OpenAI (ios/SpineUITests/Journey.swift).
-      - name: Start stand-ins for OpenAI
+      # The UI tests read with these instead of OpenAI (ios/SpineUITests/Journey.swift),
+      # and share with the last one instead of the real share server (ShareLinkJourney.swift).
+      - name: Start stand-ins for OpenAI and the share server
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           for spec in "8765" "8766 --limit" "8767 --expires=20" "8768 --ineligible"; do
@@ -102,7 +104,9 @@ jobs:
             shift
             nohup node ios/web/test/stand-in.mjs --port=$port --fast "$@" > build/stand-in-$port.log 2>&1 &
           done
-          for port in 8765 8766 8767 8768; do
+          node share/build.mjs --test
+          nohup node test/share-server.mjs 8769 > build/stand-in-8769.log 2>&1 &
+          for port in 8765 8766 8767 8768 8769; do
             for i in $(seq 1 30); do nc -z 127.0.0.1 $port && break; sleep 1; done
             nc -z 127.0.0.1 $port || { cat build/stand-in-$port.log; echo "::error::The stand-in on port $port did not start."; exit 1; }
           done
@@ -291,6 +295,12 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: node ios/tools/asc.mjs clean-certs
+      # Changes nothing once they're on. Xcode can't sign for one that isn't.
+      - name: Turn on what the bundle IDs need
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: node ios/tools/asc.mjs ids
       - name: Archive Spine for the App Store
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}

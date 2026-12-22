@@ -266,6 +266,7 @@ final class ReaderController: NSObject {
                 "right": insets.trailing,
             ],
         ]
+        payload["sharedBy"] = record.sharedBy
         if let book, let chapter = currentChapterID {
             payload["book"] = book
             let marks = payload["highlights"] as? [[String: Any]] ?? []
