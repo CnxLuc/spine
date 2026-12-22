@@ -150,8 +150,11 @@ final class ChapterThenLensJourney: Journey {
             if grabber.exists { drag(grabber, by: -500) }
             sleep(1)
         }
-        for _ in 1...3 where !chapter.isHittable {
-            app.swipeUp(velocity: .slow)
+        // The list opens at the chapter she's reading, so this one is above or
+        // below. On a slow Mac the sheet can also stay as short as it opened.
+        let list = app.scrollViews.containing(NSPredicate(format: "label CONTAINS[c] %@", title)).firstMatch
+        for _ in 1...6 where !chapter.isHittable {
+            if chapter.frame.midY < list.frame.midY { list.swipeDown(velocity: .slow) } else { list.swipeUp(velocity: .slow) }
             sleep(1)
         }
         guard chapter.isHittable else {
