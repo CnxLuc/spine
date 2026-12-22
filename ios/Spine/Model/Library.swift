@@ -23,6 +23,7 @@ struct BookImportConflictError: LocalizedError {
 ///   Articles/<id>/highlights.json  the reader’s own highlights
 ///   Articles/<id>/position.json    where the reader left off
 ///   Articles/links.json            the Spine links made on this device
+///   Articles/device.json           what lets it change and stop them
 @Observable
 final class Library {
     static let shared = Library()
@@ -37,6 +38,7 @@ final class Library {
     /// records: a link goes on working once its article is deleted here, and
     /// can still be stopped if the article is saved again.
     private(set) var links: [String: SpineLink.Made] = [:]
+    @ObservationIgnored private var shareDevice: ShareDevice
     /// Where the article a Spine link carried went, by the id the link had.
     @ObservationIgnored private var homes: [String: String] = [:]
     @ObservationIgnored private var inboxBookImports: [UUID: Task<String?, Never>] = [:]
@@ -48,6 +50,7 @@ final class Library {
 
     init(folder: URL = AppGroup.library) {
         self.folder = folder
+        shareDevice = ShareDevice(file: folder.appendingPathComponent("device.json"))
         load()
     }
 
@@ -911,6 +914,7 @@ final class Library {
         importedInboxBooks.removeAll()
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        shareDevice = ShareDevice(file: folder.appendingPathComponent("device.json"))
     }
 }
 
@@ -1171,17 +1175,19 @@ extension Library {
         if let made = links[id] {
             do {
                 if made.stamp == stamp {
-                    try await SpineLink.check(made.id)
+                    try await SpineLink.check(made.id, as: shareDevice)
                     return made.url
                 }
-                sent = try await SpineLink.send(body, to: made.id)
+                sent = try await SpineLink.send(body, to: made.id, as: shareDevice)
             } catch SpineLinkError.gone {
                 // Deleted since, so this makes a new one.
+            } catch SpineLinkError.notMine {
+                // It goes on working as it is, and this makes another.
             } catch SpineLinkError.unreachable where made.stamp == stamp {
                 return made.url
             }
         }
-        if sent == nil { sent = try await SpineLink.send(body, to: nil) }
+        if sent == nil { sent = try await SpineLink.send(body, to: nil, as: shareDevice) }
         guard let sent else { throw SpineLinkError.unreachable }
         links[id] = SpineLink.Made(id: sent.id, url: sent.url, stamp: stamp)
         saveLinks()
@@ -1191,7 +1197,7 @@ extension Library {
     /// Deletes the article's link: whoever has it can't open it any more.
     func stopSharing(_ id: String) async throws {
         guard let made = links[id] else { return }
-        do { try await SpineLink.delete(made.id) } catch SpineLinkError.gone {}
+        do { try await SpineLink.delete(made.id, as: shareDevice) } catch SpineLinkError.gone {}
         links[id] = nil
         saveLinks()
     }

@@ -5,16 +5,17 @@ import XCTest
 /// Ada: `node test/share-server.mjs 8769`, which CI starts before the tests.
 final class ShareLinkJourney: Journey {
     private let server = "http://127.0.0.1:8769"
-    // A pairing code for that server's test key. It opens nothing else.
-    private let code = "spine1.BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc.wB7pALC86W1hzQeTXnAhOhyHtOhXA1pGMzwepEONVEQ"
+    // A device that server's test key signs for, as there's no App Attest in
+    // the simulator to vouch for this one. It opens nothing else.
+    private let device = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc.tzAMC0TyHz9SmZbA--oD6E2-SLXjkiLrHG3Q7dIIcok"
 
     /// The first link asks who it's from. After that, Share goes straight to
     /// iOS's sheet, until the link is stopped from the … menu.
     @MainActor
     func testAPieceIsSharedAndStopped() throws {
-        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineOpen", "first", "-SpineShareServer", server, "-SpinePairing", code])
+        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineOpen", "first", "-SpineShareServer", server, "-SpineShareDevice", device])
         let share = app.buttons["Share"]
-        XCTAssertTrue(share.waitForExistence(timeout: 30), "A paired iPhone has no Share button")
+        XCTAssertTrue(share.waitForExistence(timeout: 30), "The essay has no Share button")
         // Settings made room for it, so the time left still shows.
         XCTAssertFalse(app.buttons["Settings"].exists, "Settings and Share crowd out the time left")
         waitFor("eminent painter", timeout: 20)

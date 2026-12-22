@@ -1,7 +1,7 @@
 // The page a shared article opens in. Its head is what link previews read; its
 // script is Spine's reader, which builds the article from the share the page
 // carries, as the extension builds it from the original page. The page carries
-// all of the share but its owner: which library a link came from stays here.
+// all of the share but its owner: which device or library made it stays here.
 import { VERSION } from './build.js';
 
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };

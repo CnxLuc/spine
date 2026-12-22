@@ -1,9 +1,12 @@
-import CryptoKit
 import Foundation
 
 enum SpineLinkError: LocalizedError {
     /// Nothing is at the link: it was deleted, or copied wrongly.
     case gone
+    /// Another device made it, or this one before Spine was installed again.
+    case notMine(String)
+    /// The server doesn't take this device's credential.
+    case unknownDevice
     /// The share server didn't answer.
     case unreachable
     case refused(String)
@@ -11,17 +14,18 @@ enum SpineLinkError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .gone: "This link doesn’t work any more. Whoever shared it may have stopped sharing it."
+        case .unknownDevice: "The share server didn’t accept this copy of Spine. Try again later."
         case .unreachable: "Spine couldn’t reach the share server. Check your connection and try again."
-        case .refused(let message): message
+        case .notMine(let message), .refused(let message): message
         }
     }
 }
 
 /// A Spine link: one article with its notes, at a short address anyone can
-/// open in a browser. The share server keeps it (share/lib/handler.js). This
-/// device makes links with the pairing code its library syncs with, as the
-/// browser does (src/shares.js), and opens the links it's sent with the notes
-/// they carry, so nobody's plan reads the same article twice.
+/// open in a browser. The share server keeps it (share/lib/handler.js). Any
+/// iPhone or iPad with Spine can make links (ShareDevice), and opens the ones
+/// it's sent with the notes they carry, so nobody's plan reads the same article
+/// twice.
 enum SpineLink {
     /// A link made on this device.
     struct Made: Codable, Hashable {
@@ -49,32 +53,6 @@ enum SpineLink {
         return id
     }
 
-    // MARK: The pairing code
-
-    /// Whether this device can make links: its library is paired.
-    static var ready: Bool {
-        #if DEBUG
-        if UserDefaults.standard.string(forKey: "SpinePairing") != nil { return true }
-        #endif
-        return LibrarySync.shared.connected
-    }
-
-    private static var code: String? {
-        #if DEBUG
-        if let test = UserDefaults.standard.string(forKey: "SpinePairing") { return test }
-        #endif
-        return Keychain.read("librarySync").flatMap { String(data: $0, encoding: .utf8) }
-    }
-
-    /// What a paired device shows the server: its library's id and the server's
-    /// signature, worked out from the code (pairingToken in
-    /// src/shared/sync-transport.js). The code's secret stays here.
-    static func token(for code: String) -> String? {
-        let parts = code.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ".").map(String.init)
-        guard parts.count == 3, parts[0] == "spine1", let secret = Data(base64URL: parts[1]), secret.count == 32 else { return nil }
-        return Data(SHA256.hash(data: secret)).base64URL + "." + parts[2]
-    }
-
     // MARK: The share server
 
     /// Tests swap in a stand-in that answers with set replies.
@@ -97,30 +75,44 @@ enum SpineLink {
         return piece
     }
 
-    /// Throws unless the link is still there.
-    static func check(_ id: String) async throws { _ = try await ask("GET", id) }
+    /// Throws unless the link is still there, and this device's.
+    static func check(_ id: String, as device: ShareDevice) async throws { _ = try await ask("GET", id, as: device) }
 
-    static func delete(_ id: String) async throws { _ = try await ask("DELETE", id) }
+    static func delete(_ id: String, as device: ShareDevice) async throws { _ = try await ask("DELETE", id, as: device) }
 
     /// Makes a link, or changes what the one with this id shows.
-    static func send(_ share: Data, to id: String?) async throws -> (id: String, url: URL) {
-        let reply = try await ask(id == nil ? "POST" : "PUT", id, share)
+    static func send(_ share: Data, to id: String?, as device: ShareDevice) async throws -> (id: String, url: URL) {
+        let reply = try await ask(id == nil ? "POST" : "PUT", id, share, as: device)
         guard let id = reply["id"] as? String, let url = (reply["url"] as? String).flatMap(URL.init(string:)) else {
             throw SpineLinkError.refused("Spine couldn’t make the link. Try again.")
         }
         return (id, url)
     }
 
-    private static func ask(_ method: String, _ id: String?, _ body: Data? = nil) async throws -> [String: Any] {
-        guard let token = code.flatMap(token(for:)) else {
-            throw SpineLinkError.refused("Pair this \(DeviceCopy.modelName) in Settings, under Library sync, to make Spine links.")
+    /// The server's signature for a device's id, for Apple's word on it.
+    static func register(_ id: String, _ attestation: Data) async throws -> String {
+        let body = try JSONSerialization.data(withJSONObject: ["id": id, "attestation": attestation.base64EncodedString()])
+        guard let signature = try await answer("POST", server.appending(path: "api/device"), body)["signature"] as? String else {
+            throw SpineLinkError.refused("The share server couldn’t set up sharing. Try again.")
         }
+        return signature
+    }
+
+    private static func ask(_ method: String, _ id: String?, _ body: Data? = nil, as device: ShareDevice) async throws -> [String: Any] {
         var address = server.appending(path: "api/share")
         if let id { address.append(queryItems: [URLQueryItem(name: "id", value: id)]) }
+        do {
+            return try await answer(method, address, body, credential: device.credential())
+        } catch SpineLinkError.unknownDevice {
+            return try await answer(method, address, body, credential: device.credential(renewed: true))
+        }
+    }
+
+    private static func answer(_ method: String, _ address: URL, _ body: Data?, credential: String? = nil) async throws -> [String: Any] {
         var request = URLRequest(url: address)
         request.httpMethod = method
         request.httpBody = body
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let credential { request.setValue("Bearer \(credential)", forHTTPHeaderField: "Authorization") }
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         let data: Data
         let response: URLResponse
@@ -132,12 +124,14 @@ enum SpineLink {
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        let said = reply["error"] as? String ?? "The share server answered \(status). Try again."
         switch status {
         case 200..<300: return reply
-        case 401: throw SpineLinkError.refused("The share server didn’t accept this \(DeviceCopy.modelName)’s pairing code. Pair it again in Settings.")
-        case 404: throw SpineLinkError.gone
+        case 401: throw SpineLinkError.unknownDevice
+        case 403 where credential != nil: throw SpineLinkError.notMine(said)
+        case 404 where credential != nil: throw SpineLinkError.gone
         case 413: throw SpineLinkError.refused("This article is too big to share.")
-        default: throw SpineLinkError.refused(reply["error"] as? String ?? "The share server answered \(status). Try again.")
+        default: throw SpineLinkError.refused(said)
         }
     }
 }

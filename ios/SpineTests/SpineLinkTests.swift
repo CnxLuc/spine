@@ -1,3 +1,5 @@
+import CryptoKit
+import DeviceCheck
 import XCTest
 @testable import Spine
 
@@ -5,33 +7,33 @@ import XCTest
 /// one somebody sent.
 @MainActor
 final class SpineLinkTests: XCTestCase {
-    // As the share server makes it for the key 'a-test-key-long-enough'
-    // (share/lib/sync.js), so the app's sum is held to the server's.
-    private let code = "spine1.BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc.wB7pALC86W1hzQeTXnAhOhyHtOhXA1pGMzwepEONVEQ"
-    private let token = "S7Bvjk46dxXSAdVz0KpCN2LlXavWGiwCJ4-lbMbSlOA.wB7pALC86W1hzQeTXnAhOhyHtOhXA1pGMzwepEONVEQ"
+    private let device = "a-device-in-tests.its-signature"
     private let address = URL(string: "https://example.com/essays/on-links")!
     private var folder: URL!
     private var library: Library!
     private var session: URLSession!
+    private var attest: ((Data) async throws -> Data)!
     private var signature: String?
 
     override func setUp() async throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         library = Library(folder: folder)
         session = SpineLink.session
+        attest = ShareDevice.attest
         signature = ReaderSettings.shared.shareName
         ReaderSettings.shared.shareName = nil
-        UserDefaults.standard.set(code, forKey: "SpinePairing")
+        UserDefaults.standard.set(device, forKey: "SpineShareDevice")
     }
 
     override func tearDown() async throws {
         SpineLink.session = session
+        ShareDevice.attest = attest
         ReaderSettings.shared.shareName = signature
-        UserDefaults.standard.removeObject(forKey: "SpinePairing")
+        UserDefaults.standard.removeObject(forKey: "SpineShareDevice")
         try? FileManager.default.removeItem(at: folder)
     }
 
-    // MARK: Addresses and the pairing code
+    // MARK: Addresses
 
     func testOnlyTheShareServersPagesAreSpineLinks() {
         XCTAssertEqual(SpineLink.id(in: SpineLink.url("FCGTHJCc")), "FCGTHJCc")
@@ -56,14 +58,94 @@ final class SpineLinkTests: XCTestCase {
         }
     }
 
-    func testThePairingCodeGivesTheTokenTheServerExpects() {
-        XCTAssertEqual(SpineLink.token(for: code), token)
-        XCTAssertEqual(SpineLink.token(for: " \(code)\n"), token)
-        for broken in ["", "spine1", "spine2" + code.dropFirst(6), String(code.dropLast(44)), "spine1.short.\(token.suffix(43))"] {
-            XCTAssertNil(SpineLink.token(for: broken), broken)
+    // MARK: This device
+
+    /// No account and no pairing. With the first link, Apple vouches for this
+    /// copy of Spine and the server signs for it, and that does for good.
+    func testTheFirstLinkSetsThisDeviceUp() async throws {
+        let id = try save()
+        let vouched = vouch()
+        SpineLink.session = Stub.session([.init(status: 200, json: ["signature": "signed"]), made("AAAAAAAA", 201), .init(status: 200, json: [:])])
+        _ = try await library.spineLink(id, from: "Luc")
+        _ = try await library.spineLink(id, from: "Luc")
+        XCTAssertEqual(Stub.requests(), ["POST /api/device", "POST /api/share", "GET /api/share?id=AAAAAAAA"])
+        // What the server reads (register in share/lib/device.js), and what
+        // it holds Apple's word to.
+        let asked = try XCTUnwrap(JSONSerialization.jsonObject(with: Stub.bodies()[0]) as? [String: String])
+        let name = try XCTUnwrap(asked["id"])
+        XCTAssertNotNil(name.wholeMatch(of: /[A-Za-z0-9_-]{43}/), name)
+        XCTAssertEqual(asked, ["id": name, "attestation": Data("Apple’s word".utf8).base64EncodedString()])
+        XCTAssertEqual(vouched.hashes, [Data(SHA256.hash(data: Data("spine-share-v1/\(name)".utf8)))])
+        XCTAssertEqual(Stub.tokens(), ["", "Bearer \(name).signed", "Bearer \(name).signed"])
+        // The next time Spine opens, it's the same device, and can stop the link.
+        SpineLink.session = Stub.session([.init(status: 200, json: [:])])
+        try await Library(folder: folder).stopSharing(id)
+        XCTAssertEqual(Stub.tokens(), ["Bearer \(name).signed"])
+        XCTAssertEqual(vouched.hashes.count, 1)
+    }
+
+    /// The server's key changed, so its old signature is worth nothing. A new
+    /// one goes with the same id, or the device would lose its links.
+    func testATurnedDownDeviceIsSignedForAgain() async throws {
+        let id = try save()
+        let vouched = vouch()
+        let refusal = Stub.Reply(status: 401, json: [:])
+        SpineLink.session = Stub.session([.init(status: 200, json: ["signature": "old"]), made("AAAAAAAA", 201),
+                                          refusal, .init(status: 200, json: ["signature": "new"]), .init(status: 200, json: [:])])
+        _ = try await library.spineLink(id, from: "Luc")
+        try await library.stopSharing(id)
+        XCTAssertEqual(Stub.requests().suffix(3), ["DELETE /api/share?id=AAAAAAAA", "POST /api/device", "DELETE /api/share?id=AAAAAAAA"])
+        XCTAssertNil(library.links[id])
+        XCTAssertEqual(Set(vouched.hashes).count, 1, "The device changed its id")
+        XCTAssertTrue(Stub.tokens().last?.hasSuffix(".new") == true)
+        // Turned down again, it says so instead of going round and round.
+        SpineLink.session = Stub.session([refusal, .init(status: 200, json: ["signature": "newer"]), refusal])
+        do {
+            _ = try await library.spineLink(id, from: "Luc")
+            XCTFail("Made a link the server refused")
+        } catch SpineLinkError.unknownDevice {}
+        XCTAssertEqual(Stub.requests().count, 3)
+    }
+
+    /// Without Apple's word nothing is sent, and trying again asks the same.
+    func testNoLinkIsMadeWithoutApplesWord() async throws {
+        let id = try save()
+        let vouched = vouch(failing: 1)
+        SpineLink.session = Stub.session([.init(status: 200, json: ["signature": "signed"]), made("AAAAAAAA", 201)])
+        do {
+            _ = try await library.spineLink(id, from: "Luc")
+            XCTFail("Made a link without Apple’s word")
+        } catch SpineLinkError.refused {}
+        XCTAssertEqual(Stub.requests(), [])
+        XCTAssertNil(library.links[id])
+        _ = try await library.spineLink(id, from: "Luc")
+        XCTAssertEqual(vouched.hashes.count, 2)
+        XCTAssertEqual(Set(vouched.hashes).count, 1)
+
+        // The server's own reason, when it takes Apple's word for something else.
+        let other = Library(folder: folder.appendingPathComponent("other"))
+        let another = try save(in: other)
+        SpineLink.session = Stub.session([.init(status: 403, json: ["error": "Not Spine."])])
+        do {
+            _ = try await other.spineLink(another, from: "Luc")
+            XCTFail("Made a link the server refused")
+        } catch SpineLinkError.refused(let reason) {
+            XCTAssertEqual(reason, "Not Spine.")
         }
-        // The code's secret never leaves the phone.
-        XCTAssertFalse(token.contains(code.split(separator: ".")[1]))
+        XCTAssertEqual(Stub.requests(), ["POST /api/device"])
+    }
+
+    /// The simulator has no App Attest, which is as far as a test can ask.
+    func testADeviceAppleCantVouchForSaysSo() async throws {
+        try XCTSkipIf(DCAppAttestService.shared.isSupported)
+        UserDefaults.standard.removeObject(forKey: "SpineShareDevice")
+        SpineLink.session = Stub.session([])
+        do {
+            _ = try await library.spineLink(try save(), from: "Luc")
+            XCTFail("Made a link without Apple’s word")
+        } catch SpineLinkError.refused(let reason) {
+            XCTAssertEqual(reason, "This \(DeviceCopy.modelName) can’t make Spine links.")
+        }
     }
 
     // MARK: Making links
@@ -113,7 +195,7 @@ final class SpineLinkTests: XCTestCase {
         XCTAssertEqual(renamed, SpineLink.url("BBBBBBBB"))
         XCTAssertEqual(Stub.requests(), ["POST /api/share", "GET /api/share?id=AAAAAAAA", "PUT /api/share?id=AAAAAAAA",
                                          "PUT /api/share?id=AAAAAAAA", "POST /api/share"])
-        XCTAssertEqual(Set(Stub.tokens()), ["Bearer \(token)"])
+        XCTAssertEqual(Set(Stub.tokens()), ["Bearer \(device)"])
         // Kept for the next launch, and apart from the article.
         library.remove(id)
         XCTAssertEqual(Library(folder: folder).links[id]?.id, "BBBBBBBB")
@@ -150,6 +232,24 @@ final class SpineLinkTests: XCTestCase {
             XCTFail("Said a link was deleted that wasn’t")
         } catch SpineLinkError.refused {}
         XCTAssertEqual(library.links[id]?.id, "AAAAAAAA")
+    }
+
+    /// One this device has no say over goes on working, so it's never said to
+    /// be deleted. Sharing the article makes one of this device's own.
+    func testALinkMadeElsewhereIsntSaidToBeDeleted() async throws {
+        let id = try save()
+        let refusal = Stub.Reply(status: 403, json: ["error": "Made somewhere else."])
+        SpineLink.session = Stub.session([made("AAAAAAAA", 201), refusal, refusal, made("BBBBBBBB", 201)])
+        _ = try await library.spineLink(id, from: "Luc")
+        do {
+            try await library.stopSharing(id)
+            XCTFail("Said a link was deleted that wasn’t")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "Made somewhere else.")
+        }
+        XCTAssertEqual(library.links[id]?.id, "AAAAAAAA")
+        let link = try await library.spineLink(id, from: "Luc")
+        XCTAssertEqual(link, SpineLink.url("BBBBBBBB"))
     }
 
     // MARK: Opening links
@@ -260,6 +360,24 @@ final class SpineLinkTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// What Apple is asked, as a device that isn't set up yet.
+    @MainActor
+    private final class Vouched {
+        var hashes: [Data] = []
+    }
+
+    /// Answers for Apple, after failing as many times as told.
+    private func vouch(failing failures: Int = 0) -> Vouched {
+        UserDefaults.standard.removeObject(forKey: "SpineShareDevice")
+        let vouched = Vouched()
+        ShareDevice.attest = { hash in
+            vouched.hashes.append(hash)
+            if vouched.hashes.count <= failures { throw SpineLinkError.refused("Apple is away.") }
+            return Data("Apple’s word".utf8)
+        }
+        return vouched
+    }
 
     /// Saves the test article, with notes unless told otherwise, and returns its id.
     private func save(gift: String = "", notes withNotes: Bool = true, in library: Library? = nil) throws -> String {
