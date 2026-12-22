@@ -18,7 +18,7 @@
 
       <p>When you agree to have articles read, Spine sends the articles you open to be read. Where they go depends on which Spine you use, so each has its own part of this policy:</p>
       <ul>
-        <li><a href="#iphone">Spine for iPhone</a>, the app, sends them only to ChatGPT</li>
+        <li><a href="#iphone">Spine for iPhone</a>, the app, sends them only to ChatGPT, with the books and book chats you choose to send</li>
         <li><a href="#extension">the browser extension</a> sends them to the reader you chose: ChatGPT, your own Claude Code or Codex, or Anthropic’s API with your key</li>
         <li><a href="#web">Spine on the web</a>, the web app, sends them only to ChatGPT</li>
       </ul>
@@ -36,12 +36,15 @@
       <p>When you open a Spine link, the app takes the article and its notes from Spine’s share server, as a browser would, and keeps them in your library.</p>
       <p>To read with ChatGPT, you sign in to OpenAI in a sheet in the app and allow Spine to use your plan. OpenAI then sends the sign-in back to an address on the iPhone itself, 127.0.0.1. Spine listens there only while you sign in. Nothing outside your iPhone can reach that address.</p>
       <p>Your ChatGPT sign-in stays in your iPhone’s Keychain: the tokens OpenAI issues to Spine, and your account’s name and email address. It is not copied to your other devices. Spine sends it only to OpenAI, and the reader inside the app never sees it. When you sign in, Spine also gives OpenAI a random number that identifies this copy of the app.</p>
-      <p>Once you have signed in and agreed, Spine sends each new article you open to OpenAI’s API at api.openai.com, straight from your phone. It sends the title, author, site name, language and text, and nothing else. It uses your own ChatGPT plan, under OpenAI’s <a href="https://openai.com/policies/terms-of-use/">terms of use</a> and <a href="https://openai.com/policies/privacy-policy/">privacy policy</a>. Each request sets <code>store: false</code>, which tells OpenAI not to save the reply for later.</p>
-      <p>Your phone stores the articles, notes, highlights, reading positions and settings. Reopening an article with saved notes sends nothing to OpenAI. The sample essay, Emerson’s ‘Self-Reliance’, comes with its notes, so reading it sends nothing either.</p>
+      <p>Once you have signed in and agreed, Spine sends each new article you open to OpenAI’s API at api.openai.com, straight from your phone. It sends the title, author, site name, language and text, and nothing else. For books and book chats, it sends what the next two paragraphs list. It uses your own ChatGPT plan, under OpenAI’s <a href="https://openai.com/policies/terms-of-use/">terms of use</a> and <a href="https://openai.com/policies/privacy-policy/">privacy policy</a>. Each request sets <code>store: false</code>, which tells OpenAI not to save the reply for later.</p>
+      <p>Spine sends a chapter of a book when you ask ChatGPT to read it. When you ask ‘Where was I?’, it sends the chapter up to your place and the summaries of earlier ones. Once you allow book mapping, it also sends each chapter you open, and excerpts from every chapter of the books you import or open, with the book’s title, author and contents.</p>
+      <p>You can also chat with a book. Spine asks before your first chat. Each time you ask something, it sends your question and the chat so far, the book’s title, author, contents and map, your place in it, your highlights and notes in it, and passages from its text. Chats stay on your phone: library sync and share links leave them out.</p>
+      <p>Your phone stores the articles, books, notes, highlights, chats, reading positions and settings. Reopening an article with saved notes sends nothing to OpenAI. The sample essay, Emerson’s ‘Self-Reliance’, comes with its notes, so reading it sends nothing either.</p>
       <p>While Spine for iPhone is in testing, TestFlight shares crash reports with the developer, and any feedback and screenshots you choose to send. TestFlight’s privacy notice, which Apple shows when you start testing, lists what else Apple shares. The developer uses these only to fix and improve Spine.</p>
       <p>To stop or delete:</p>
       <ul>
-        <li>To stop sending articles, turn off Send articles to ChatGPT in the app’s settings.</li>
+        <li>To stop sending articles, books and chats, turn off Allow reading with ChatGPT in the app’s settings.</li>
+        <li>To delete a chat, select New chat in it, then Clear chat. Deleting the book deletes its chat too.</li>
         <li>To stop reading with ChatGPT, select Sign out of ChatGPT in the app’s settings, or disconnect Spine for iPhone in your ChatGPT settings. Signing out deletes the tokens. Spine keeps only your email address, to fill in when you sign in again.</li>
         <li>To delete an article, swipe left on it in the library and select Delete. Its highlights, notes and the page it came from go with it. A share link you made for it goes on working.</li>
         <li>To delete a share link and the copy behind it, select Stop sharing in the article’s More menu.</li>

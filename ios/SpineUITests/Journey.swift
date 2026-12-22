@@ -11,9 +11,19 @@ import XCTest
 ///   8766  answers every read with ChatGPT's usage limit
 ///   8767  hands out sign-ins that run out after 20 seconds
 ///   8768  says the person's plan can't be used in other apps
+///
+/// With something else on those ports, start them on others and say where they
+/// begin: `TEST_RUNNER_SPINE_STANDIN_PORT_BASE=8865 xcodebuild test …`.
 class Journey: XCTestCase {
     enum StandIn: Int {
-        case normal = 8765, limit = 8766, shortLived = 8767, ineligible = 8768
+        case normal, limit, shortLived, ineligible
+        /// The share server, which ShareLinkJourney reads from.
+        case share
+
+        var address: String {
+            let base = ProcessInfo.processInfo.environment["SPINE_STANDIN_PORT_BASE"].flatMap(Int.init) ?? 8765
+            return "http://127.0.0.1:\(base + rawValue)"
+        }
     }
 
     var app: XCUIApplication!
@@ -26,7 +36,7 @@ class Journey: XCTestCase {
     func launch(_ arguments: [String] = [], standIn: StandIn = .normal, reset: Bool = true) {
         XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
-        let server = "http://127.0.0.1:\(standIn.rawValue)"
+        let server = standIn.address
         app.launchArguments = (reset ? ["-SpineReset", "YES"] : [])
             + ["-SpineOpenAIIssuer", server, "-SpineOpenAIAPI", "\(server)/v1"]
             + arguments

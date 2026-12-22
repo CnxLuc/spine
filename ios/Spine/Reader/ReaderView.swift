@@ -825,7 +825,6 @@ struct ReaderView: View {
             if controller.isBook {
                 Button { togglePanel(.bookMap) } label: { Label("Book Map", systemImage: "map") }
                     .keyboardShortcut("m", modifiers: [])
-                Button { togglePanel(.chat) } label: { Label("Chat with book", systemImage: "bubble.left.and.bubble.right") }
                 Button { togglePanel(.search) } label: { Label("Search book", systemImage: "magnifyingglass") }
                     .keyboardShortcut("f", modifiers: .command)
                 Button { togglePanel(.highlights) } label: { Label("Highlights & notes", systemImage: "highlighter") }
@@ -1234,7 +1233,7 @@ struct ReaderView: View {
                         withAnimation(.spring(duration: 0.3, bounce: 0.12)) { panel = next.panel }
                     }
                 )
-                SegmentRow(options: CompanionTab.options(isBook: book), selection: tabBinding) { tab in
+                SegmentRow(options: CompanionTab.options(isBook: book), selection: tabBinding, fitsNames: book) { tab in
                     Text(tab.rawValue).font(.footnote.weight(.semibold))
                         .lineLimit(1).minimumScaleFactor(0.75)
                 }
@@ -1273,6 +1272,7 @@ struct ReaderView: View {
                 .padding(.top, 12)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
+                .presentationBackground(palette.surface)
         case .notes:
             NotesSheet(
                 ai: controller.ai,

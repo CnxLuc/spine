@@ -3,8 +3,8 @@ import XCTest
 /// The welcome: skimming on a page to play with, sharing an article, loading
 /// a book, reading with ChatGPT, then the library.
 final class OnboardingJourney: Journey {
-    private let headlines = ["Skim the spine.", "Share any article.", "Load your books.", "Read with ChatGPT"]
-    private let lastWords = ["Key sentences stay sharp.", "Tap Share, then Spine.", "Import EPUB, PDF, or Markdown", "Counts toward plan limits."]
+    private let headlines = ["Skim the spine", "Share any article", "Load your books", "Read with ChatGPT"]
+    private let lastWords = ["Key sentences stay sharp.", "Tap Share, then Spine.", "EPUB, PDF, or Markdown", "Counts toward plan limits."]
 
     @MainActor
     func testTheFourPagesLeadToTheLibrary() throws {
@@ -87,6 +87,7 @@ final class OnboardingJourney: Journey {
         let gotIt = app.buttons["Got it"]
         XCTAssertTrue(gotIt.waitForExistence(timeout: 45), "OpenAI’s notice never showed after signing in")
         XCTAssertFalse(app.staticTexts[headlines[3]].exists, "The welcome is still there after signing in")
+        sleep(1)
         shot("the notice, over the library")
         gotIt.tap()
         waitFor("Self-Reliance")

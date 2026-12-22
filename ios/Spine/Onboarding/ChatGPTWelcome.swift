@@ -86,7 +86,7 @@ struct ChatGPTWelcomeView: View {
                 .foregroundStyle(palette.ink)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Spine’s reading uses your ChatGPT plan and counts toward its limits. You can manage usage in your ChatGPT settings.")
+            Text("Reading and book chats count toward its limits. Manage usage in your ChatGPT settings.")
                 .font(.callout)
                 .foregroundStyle(palette.ink2)
                 .multilineTextAlignment(.center)

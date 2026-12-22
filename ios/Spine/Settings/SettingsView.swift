@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var signOutUnconfirmed = false
     @State private var introducing = false
     @AppStorage("consent", store: AppGroup.defaults) private var consent = false
+    @AppStorage("bookChatConsent", store: AppGroup.defaults) private var chatConsent = false
 
     var body: some View {
         @Bindable var settings = settings
@@ -186,6 +187,7 @@ struct SettingsView: View {
         Task {
             do {
                 consent = true
+                chatConsent = true
                 try await account.signIn()
                 ChatGPTWelcome.shared.showIfFirst(over: .settings)
             } catch SignInError.cancelled {
@@ -211,9 +213,9 @@ struct ReadingSettingsSection: View {
                 .accessibilityIdentifier("Send articles to ChatGPT")
                 .onChange(of: consent) { if !consent { bookMapConsent = false } }
                 .disabled(refused)
-            Toggle("Allow automatic book mapping and chapter reading", isOn: refused || !consent ? .constant(false) : $bookMapConsent)
+            Toggle("Allow book mapping", isOn: refused || !consent ? .constant(false) : $bookMapConsent)
                 .disabled(!consent || refused)
-            Toggle("Automatically read articles and books", isOn: refused ? .constant(false) : $settings.autoRead)
+            Toggle("Read automatically", isOn: refused ? .constant(false) : $settings.autoRead)
                 .accessibilityIdentifier("Read with ChatGPT when I open an article")
                 .disabled(!consent || refused)
             Picker("Start in", selection: $settings.lens) {
@@ -241,8 +243,8 @@ struct ReadingSettingsSection: View {
         if !consent { return "Spine sends nothing to ChatGPT until you give permission." }
         if !settings.autoRead { return "Spine sends articles or book text to ChatGPT only when you ask." }
         return bookMapConsent
-            ? "Spine sends ChatGPT the articles and chapters you open, plus excerpts from each chapter to map books you import or open. Book chats also send your questions and marks."
-            : "Spine sends ChatGPT articles you open. Allow book mapping to send chapter excerpts on import and chapter text as you read. Book chats also send your questions and marks."
+            ? "Spine sends ChatGPT the articles and chapters you open, and excerpts to map your books. Book chats send passages, your questions and marks."
+            : "Spine sends ChatGPT the articles you open. Book mapping adds chapters and excerpts. Book chats send passages, your questions and marks."
     }
 }
 

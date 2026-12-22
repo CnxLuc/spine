@@ -28,7 +28,7 @@ final class SmokeJourney: Journey {
     @MainActor
     func testTheChatGPTPageNamesNoPictureByItsFile() throws {
         launchAsNewInstall()
-        for page in ["Skim the spine.", "Share any article.", "Load your books."] {
+        for page in ["Skim the spine", "Share any article", "Load your books"] {
             XCTAssertTrue(app.staticTexts[page].waitForExistence(timeout: 30), "Never got to “\(page)”")
             app.buttons["Continue"].tap()
         }

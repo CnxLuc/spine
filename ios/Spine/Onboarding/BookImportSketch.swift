@@ -16,7 +16,7 @@ struct BookImportSketch: View {
             // Behind the book, fanned out like a hand of cards.
             ZStack {
                 sheet("EPUB", x: -84, y: 16, angle: -13, delay: 0)
-                sheet("MD", x: 84, y: 16, angle: 13, delay: 0.24)
+                sheet("MD", x: 84, y: 16, angle: 13, delay: 0.24, label: .trailing)
                 sheet("PDF", x: 0, y: -12, angle: 0, delay: 0.12)
             }
             .padding(.bottom, cover * 1.48 - 62)
@@ -36,13 +36,15 @@ struct BookImportSketch: View {
         .accessibilityHidden(true)
     }
 
-    private func sheet(_ format: String, x: CGFloat, y: CGFloat, angle: Double, delay: Double) -> some View {
+    private func sheet(_ format: String, x: CGFloat, y: CGFloat, angle: Double, delay: Double, label: Alignment = .leading) -> some View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 8, bottomTrailingRadius: 8, topTrailingRadius: 8, style: .continuous)
         return VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: format)
                 .font(.system(size: 13, weight: .bold))
                 .tracking(0.6)
                 .foregroundStyle(palette.accent)
+                // On the side of the card the book leaves in view.
+                .frame(maxWidth: .infinity, alignment: label)
                 .padding(.bottom, 2)
             ForEach([1, 0.86, 0.94, 0.6], id: \.self) { length in
                 Capsule().fill(palette.chip2).frame(width: 66 * length, height: 5)

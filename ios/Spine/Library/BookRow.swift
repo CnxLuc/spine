@@ -25,7 +25,9 @@ struct BookCover: View {
     }
 }
 
-/// The cloth a book without a jacket is bound in, its title stamped on it.
+/// The cloth a book without a jacket is bound in, its title stamped on it. A
+/// deep cloth in every theme: Night's accent is a light blue, and a shelf
+/// bound in it glares.
 struct ClothFace: View {
     let title: String
     let byline: String
@@ -34,7 +36,7 @@ struct ClothFace: View {
 
     var body: some View {
         ZStack {
-            palette.accent
+            palette.solidAccent
             Canvas { context, size in
                 for y in stride(from: 0.0, to: size.height, by: 2) {
                     context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 0.5)), with: .color(.white.opacity(0.16)))
@@ -50,7 +52,7 @@ struct ClothFace: View {
                     .font(.serif(fixed: width * 0.1)).italic().lineLimit(2)
                     .multilineTextAlignment(.center)
             }
-            .foregroundStyle(palette.bg)
+            .foregroundStyle(palette.isDark ? palette.ink : palette.bg)
             .padding(.leading, width * 0.14).padding(.trailing, width * 0.08)
             .padding(.vertical, 8)
         }

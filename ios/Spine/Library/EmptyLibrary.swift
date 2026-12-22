@@ -23,7 +23,7 @@ struct EmptyLibrary: View {
                     .frame(width: 92, height: 92)
                     .padding(.bottom, 28)
 
-                Text("Read long writing, calmly.")
+                Text("Read long writing, calmly")
                     .font(.serif(30, weight: .semibold, relativeTo: .title))
                     .foregroundStyle(palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -31,7 +31,7 @@ struct EmptyLibrary: View {
 
                 VStack(alignment: .leading, spacing: 18) {
                     Step(icon: "square.and.arrow.up", title: "Share an article", detail: "Tap Share, then Spine.")
-                    Step(icon: "doc.on.clipboard", title: "Paste a link", detail: "From any article on the web.")
+                    Step(icon: "doc.on.clipboard", title: "Paste a link", detail: "Any article on the web.")
                     if let onImport {
                         Button(action: onImport) {
                             HStack(spacing: 8) {

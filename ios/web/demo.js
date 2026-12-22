@@ -5,12 +5,13 @@
 // Read on their own, the key sentences still tell the story. Each stretch
 // between them has at least 10 words, the fewest that Supercut folds.
 const PARAGRAPHS = [
-  'At dusk the keeper climbed. Salt had eaten the rail, and the wind came in cold off the water. One small flame held back the whole dark sea.',
+  'At dusk the keeper climbed. Salt had eaten the rail, and a gale came in cold off the water. One small flame held back the whole dark sea.',
   'Ships slid past, too far out to wave, and never learned her name. She lit it anyway.',
 ];
 
 const KEYS = ['s1', 's3', 's5'];
-const BRIDGES = ['Salt and wind.', 'No ship knew her.'];
+// Short enough that each pill keeps to one line on every phone.
+const BRIDGES = ['A gale.', 'No ship knew her.'];
 // One line on most phones: a longer one makes Outline taller than Read.
 const NOTE = 'She lights a lamp for strangers.';
 

@@ -90,7 +90,7 @@ xcodebuild -project ios/Spine.xcodeproj -scheme Spine \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test
 ```
 
-Debug builds take launch arguments for testing in the simulator, such as `-SpineOpenAIIssuer http://127.0.0.1:8765` and `-SpineOpenAIAPI http://127.0.0.1:8765/v1` to use the stand-in. `Debug` in `ios/Spine/App/SpineApp.swift` lists them, and `LibraryLayout` in `ios/Spine/Library/GalleryCards.swift` has `-SpineLibraryLayout gallery`, which opens the library as a gallery.
+Debug builds take launch arguments for testing in the simulator, such as `-SpineOpenAIIssuer http://127.0.0.1:8765` and `-SpineOpenAIAPI http://127.0.0.1:8765/v1` to use the stand-in. `Debug` in `ios/Spine/App/SpineApp.swift` lists them, and `LibraryLayout` in `ios/Spine/Library/GalleryCards.swift` has `-SpineLibraryLayout gallery`, which opens the library as a gallery. The UI tests look for the stand-ins on ports 8765 to 8769. If something else has those ports, start the stand-ins from another one and run `xcodebuild test` with `TEST_RUNNER_SPINE_STANDIN_PORT_BASE` set to it.
 
 GitHub's Macs build and test Spine for every push that changes `ios/`, `src/`, `share/` or the npm packages, through `.github/workflows/ios.yml`. They run the App Store Connect tool's tests, build Spine for an iPhone 17 Pro simulator, check the built app with `check-app.sh`, then run the unit tests and the UI test. Each run keeps its logs and test results:
 

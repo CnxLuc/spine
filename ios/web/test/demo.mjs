@@ -1,5 +1,6 @@
 // Checks the sample page on the app's first screen, in WebKit: it fits the
-// height it asks the app for in every lens, and in Skim its key sentences take
+// height it asks the app for in every lens, Supercut's pills keep to one line
+// each on a phone at the usual text sizes, and in Skim its key sentences take
 // the accent colour while the rest fades to a quarter, in all five themes. A
 // tap brings a faded paragraph back, and another fades it again.
 //
@@ -72,7 +73,7 @@ const sentences = page =>
 const faded = list => list.filter(sentence => Math.abs(sentence.alpha - 0.25) < 0.02).length;
 
 // Phones from the narrowest to the widest, an iPad, and the largest text.
-const sizes = [[272, 17], [323, 17], [350, 17], [388, 17], [468, 17], [350, 24], [323, 28]];
+const sizes = [[272, 17], [323, 17], [350, 17], [388, 17], [468, 17], [341, 19], [350, 19], [388, 19], [350, 24], [323, 28]];
 const fits = sizes.map(async ([width, size]) => {
   const { page, height, errors, close } = await open({ width, size });
   for (const lens of ['read', 'skim', 'supercut', 'outline']) {
@@ -87,6 +88,10 @@ const fits = sizes.map(async ([width, size]) => {
   }
   await setLens(page, 'supercut');
   assert.equal(await page.locator('.pill').count(), 2, 'Supercut doesn’t fold both stretches between the key sentences');
+  if (size <= 19 && width >= 323) {
+    const lines = await page.locator('.pill').evaluateAll(pills => pills.map(pill => pill.getClientRects().length));
+    assert.deepEqual(lines, [1, 1], `A pill breaks across lines at ${width} points, size ${size}`);
+  }
   assert.equal(await page.evaluate(() => window.spine.command('demoHeight', {})), height, 'The height depends on the lens it’s asked in');
   assert.equal(await page.evaluate(() => document.body.dataset.lens), 'supercut', 'Asking for the height changed the lens');
   assert.deepEqual(errors, []);

@@ -364,7 +364,9 @@ struct RootView: View {
             ReaderPool.prewarm()
             library.importInbox()
             LibrarySync.shared.refresh()
-            if let id = Debug.openOnLaunch(library) {
+            if let book = Debug.bookOnLaunch {
+                handle(book)
+            } else if let id = Debug.openOnLaunch(library) {
                 openDirectly(id)
             } else if horizontalSizeClass == .regular, selectedID == nil,
                       let pick = library.current?.id ?? library.articles.first(where: { $0.inboxBookID == nil })?.id {
@@ -499,6 +501,7 @@ extension EnvironmentValues {
 ///   -SpineOnboarded YES        skip the first-run screens
 ///   -SpineAdd "<url> <url>"    add articles
 ///   -SpineOpen first|<id>      open an article straight away
+///   -SpineImport <path>        import a book from a file, and open it
 ///   -SpineLens <lens>          start in a lens
 ///   -SpineTheme <theme>        use a theme
 ///   -SpineRetryHold <seconds>  keep “Finding the article…” up this long
@@ -514,7 +517,7 @@ enum Debug {
             Library.shared.erase()
             Keychain.delete("record")
             SiteSession.shared.reset()
-            for key in ["onboarded", "consent", "bookMapConsent", "chatgptWelcomed", "onboardLater"] { AppGroup.defaults.removeObject(forKey: key) }
+            for key in ["onboarded", "consent", "bookMapConsent", "bookChatConsent", "chatgptWelcomed", "onboardLater"] { AppGroup.defaults.removeObject(forKey: key) }
             // The look too: a journey that left Night, size 21 and Supercut
             // behind gave every later one its look (final journeys, 54b1ee7).
             ReaderSettings.shared.reset()
@@ -543,6 +546,14 @@ enum Debug {
         if let seconds = UserDefaults.standard.string(forKey: "SpineRetryHold").flatMap(Double.init) { return .seconds(seconds) }
         #endif
         return .seconds(2)
+    }
+
+    static var bookOnLaunch: URL? {
+        #if DEBUG
+        UserDefaults.standard.string(forKey: "SpineImport").map { URL(filePath: $0) }
+        #else
+        nil
+        #endif
     }
 
     static func openOnLaunch(_ library: Library) -> String? {

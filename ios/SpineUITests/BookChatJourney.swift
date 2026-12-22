@@ -1,0 +1,143 @@
+import XCTest
+
+/// Talking with a book: she imports one, asks it something from the place she
+/// has reached, follows a citation back into the text and clears the chat. On
+/// an iPad the chat sits beside the page, in landscape; on a phone it's a sheet.
+final class BookChatJourney: Journey {
+    /// Three chapters of Thoreau, in the public domain.
+    private let walden = """
+    # Walden
+
+    ## Economy
+
+    When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only.
+
+    The mass of men lead lives of quiet desperation. What is called resignation is confirmed desperation. From the desperate city you go into the desperate country, and have to console yourself with the bravery of minks and muskrats.
+
+    The cost of a thing is the amount of what I will call life which is required to be exchanged for it, immediately or in the long run.
+
+    ## Where I Lived, and What I Lived For
+
+    I went to the woods because I wished to live deliberately, to front only the essential facts of life, and see if I could not learn what it had to teach, and not, when I came to die, discover that I had not lived.
+
+    Our life is frittered away by detail. An honest man has hardly need to count more than his ten fingers, or in extreme cases he may add his ten toes, and lump the rest. Simplicity, simplicity, simplicity!
+
+    Time is but the stream I go a-fishing in. I drink at it; but while I drink I see the sandy bottom and detect how shallow it is. Its thin current slides away, but eternity remains.
+
+    ## Solitude
+
+    This is a delicious evening, when the whole body is one sense, and imbibes delight through every pore. I go and come with a strange liberty in Nature, a part of herself.
+
+    I find it wholesome to be alone the greater part of the time. To be in company, even with the best, is soon wearisome and dissipating. I love to be alone. I never found the companion that was so companionable as solitude.
+    """
+
+    @MainActor private var pad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    @MainActor private var composer: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@", "Ask the book…")).firstMatch
+    }
+
+    @MainActor
+    func testABookAnswersAndItsCitationsLeadBack() throws {
+        try openTheBook()
+
+        // Signed out, the chat says what it sends before asking to sign in.
+        openTheChat()
+        waitFor("Sends ChatGPT your questions, marks and passages")
+        sleep(1)
+        shot("before signing in")
+        signIn()
+
+        // On to the last chapter, so the answer has somewhere to lead back to.
+        openTheChat()
+        let contents = app.descendants(matching: .any)["Contents"].firstMatch
+        XCTAssertTrue(contents.waitForExistence(timeout: 5), "The panel has no Contents")
+        contents.tap()
+        tapButton("Solitude")
+        waitFor("This is a delicious evening", timeout: 15)
+        openTheChat()
+
+        // Every tab's name is whole, and the starters suit the chapter.
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "Signed in, there’s nowhere to ask")
+        for tab in ["Map", "Contents", "Chat", "Marks", "Search"] {
+            XCTAssertTrue(app.descendants(matching: .any)[tab].firstMatch.exists, "The panel has no \(tab)")
+        }
+        sleep(1)
+        shot("nothing asked yet")
+        checkButtonsHaveNames("the chat")
+
+        composer.tap()
+        composer.typeText("Is he ever lonely?")
+        shot("a question typed")
+        app.buttons["Send"].firstMatch.tap()
+        let cited = app.buttons["Open chapter 1, Economy"]
+        XCTAssertTrue(cited.waitForExistence(timeout: 20), "The answer cites no chapter")
+        XCTAssertTrue(app.descendants(matching: .any)["You asked: Is he ever lonely?"].exists, "The question isn’t in the chat")
+        if app.keyboards.firstMatch.exists { app.swipeDown(velocity: .slow) }
+        sleep(1)
+        shot("answered")
+
+        cited.tap()
+        waitFor("I lived alone, in the woods")
+        sleep(1)
+        shot("back in the text")
+        openTheChat()
+        XCTAssertTrue(cited.waitForExistence(timeout: 10), "The chat forgot its answer")
+
+        app.buttons["New chat"].tap()
+        app.buttons["Clear chat"].firstMatch.tap()
+        XCTAssertTrue(cited.waitForNonExistence(timeout: 5), "New chat kept the answer")
+    }
+
+    /// Signing in from the reading notes agrees to send what she opens. The
+    /// chat still asks, once, before it sends her questions and marks.
+    @MainActor
+    func testTheChatAsksBeforeTheFirstQuestion() throws {
+        try openTheBook()
+        app.buttons["Reading notes"].firstMatch.tap()
+        // A chapter this short waits to be asked for.
+        tapButton("Read it anyway")
+        signIn()
+        if app.buttons["Close panel"].exists { app.buttons["Close panel"].tap() }
+        openTheChat()
+        let allow = app.buttons["Allow ChatGPT"]
+        XCTAssertTrue(allow.waitForExistence(timeout: 10), "The chat didn’t ask first")
+        XCTAssertFalse(composer.exists, "A question can go before she agrees")
+        shot("asking first")
+        allow.tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 5), "Agreeing didn’t open the chat")
+    }
+
+    // MARK: Pieces
+
+    @MainActor
+    private func openTheBook() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "Walden.md")
+        try walden.write(to: file, atomically: true, encoding: .utf8)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineImport", file.path])
+        if pad { XCUIDevice.shared.orientation = .landscapeLeft }
+        XCTAssertTrue(app.buttons["Chat with book"].firstMatch.waitForExistence(timeout: 30), "The book never opened")
+        waitFor("I lived alone, in the woods", timeout: 20)
+        let hide = app.buttons["Hide Sidebar"].firstMatch
+        if pad, hide.exists, hide.isHittable { hide.tap(); sleep(1) }
+    }
+
+    @MainActor
+    private func openTheChat() {
+        if app.buttons["Close panel"].exists {
+            app.descendants(matching: .any)["Chat"].firstMatch.tap()
+        } else {
+            app.buttons["Chat with book"].firstMatch.tap()
+        }
+    }
+
+    @MainActor
+    private func signIn() {
+        tapButton("Continue with ChatGPT")
+        allowSignInSheet(timeout: 20)
+        let gotIt = app.buttons["Got it"]
+        XCTAssertTrue(gotIt.waitForExistence(timeout: 45), "Signing in never finished")
+        gotIt.tap()
+        XCTAssertTrue(gotIt.waitForNonExistence(timeout: 5))
+    }
+}

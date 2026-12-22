@@ -14,6 +14,9 @@ struct BookChatView: View {
     @Environment(ChatGPTAccount.self) private var account
     @Environment(\.palette) private var palette
     @AppStorage("consent", store: AppGroup.defaults) private var consent = false
+    /// Whoever agreed to ChatGPT before there were chats agreed to send what
+    /// they open, not questions and marks: the chat asks them once.
+    @AppStorage("bookChatConsent", store: AppGroup.defaults) private var chatConsent = false
     @FocusState private var focused: Bool
     @State private var confirmingClear = false
     /// The newest words stay in view until the reader scrolls away from them.
@@ -22,7 +25,7 @@ struct BookChatView: View {
     private static let end = "end"
 
     private var session: BookChatSession { .of(record.id) }
-    private var canAsk: Bool { account.signedIn && !account.planRefused && consent }
+    private var canAsk: Bool { account.signedIn && !account.planRefused && consent && chatConsent }
     private var chapter: Int { controller.currentChapterIndex }
 
     var body: some View {
@@ -134,16 +137,16 @@ struct BookChatView: View {
     private var access: some View {
         VStack(spacing: 10) {
             Text("Ask this book").font(.serif(24, weight: .semibold, relativeTo: .title2))
-            Text(account.planRefused ? "Needs ChatGPT Plus or Pro." : "Sends ChatGPT your questions, your marks and passages from the book.")
+            Text(account.planRefused ? "Needs ChatGPT Plus or Pro." : "Sends ChatGPT your questions, marks and passages from the book.")
                 .font(.subheadline)
                 .foregroundStyle(palette.ink2)
             Group {
                 if account.planRefused {
                     Button("Settings", action: onSettings).buttonStyle(SpineButtonStyle(.secondary))
                 } else if account.signedIn {
-                    Button("Allow ChatGPT", action: onConsent).buttonStyle(SpineButtonStyle(.primary))
+                    Button("Allow ChatGPT") { chatConsent = true; onConsent() }.buttonStyle(SpineButtonStyle(.primary))
                 } else {
-                    ContinueWithChatGPT(busy: account.signingIn, action: onSignIn).frame(maxWidth: 300)
+                    ContinueWithChatGPT(busy: account.signingIn) { chatConsent = true; onSignIn() }.frame(maxWidth: 300)
                 }
             }
             .padding(.top, 8)

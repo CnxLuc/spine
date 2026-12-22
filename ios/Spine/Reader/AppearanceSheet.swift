@@ -163,13 +163,16 @@ private nonisolated struct DiagonalHalf: Shape {
 struct SegmentRow<Option: Hashable & Identifiable, Label: View>: View {
     let options: [Option]
     @Binding var selection: Option
+    /// Longer names get more room, so the gaps between them are even.
+    var fitsNames = false
     @ViewBuilder let label: (Option) -> Label
     @Environment(\.palette) private var palette
     @Environment(\.dynamicTypeSize) private var type
     @Namespace private var thumb
 
     var body: some View {
-        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0))
+            : fitsNames ? AnyLayout(EvenGaps()) : AnyLayout(HStackLayout(spacing: 0))
         layout {
             ForEach(options) { option in
                 let selected = option == selection
@@ -203,6 +206,24 @@ struct SegmentRow<Option: Hashable & Identifiable, Label: View>: View {
         .padding(3)
         .background(palette.chip, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+/// Gives each view the width it asks for and an equal share of what's left.
+private nonisolated struct EvenGaps: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return CGSize(width: proposal.width ?? sizes.reduce(0) { $0 + $1.width }, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let widths = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let share = (bounds.width - widths.reduce(0, +)) / CGFloat(max(1, subviews.count))
+        var x = bounds.minX
+        for (view, width) in zip(subviews, widths) {
+            view.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: max(0, width + share), height: bounds.height))
+            x += width + share
+        }
     }
 }
 

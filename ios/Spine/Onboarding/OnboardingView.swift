@@ -23,6 +23,7 @@ struct OnboardingView: View {
     @State private var tall = true
     @AccessibilityFocusState private var heard: Page?
     @AppStorage("consent", store: AppGroup.defaults) private var consent = false
+    @AppStorage("bookChatConsent", store: AppGroup.defaults) private var chatConsent = false
 
     private var page: Page { position ?? .skim }
 
@@ -70,12 +71,12 @@ struct OnboardingView: View {
     @ViewBuilder private func content(_ item: Page) -> some View {
         switch item {
         case .skim:
-            OnboardingPage(title: "Skim the spine.", line: "Key sentences stay sharp. The rest fades away.",
+            OnboardingPage(title: "Skim the spine", line: "Key sentences stay sharp. The rest fades away.",
                            heard: $heard, page: item) {
                 LensDemo(active: page == item, size: tall ? 19 : 17)
             }
         case .share:
-            OnboardingPage(title: "Share any article.", line: "Tap Share, then Spine. Or paste a link.",
+            OnboardingPage(title: "Share any article", line: "Tap Share, then Spine. Or paste a link.",
                            heard: $heard, page: item) {
                 VStack(spacing: 22) {
                     ShareSheetSketch(active: page == item)
@@ -90,7 +91,7 @@ struct OnboardingView: View {
                 }
             }
         case .books:
-            OnboardingPage(title: "Load your books.", line: "Import EPUB, PDF, or Markdown from Files or Share.",
+            OnboardingPage(title: "Load your books", line: "EPUB, PDF, or Markdown, from Files or Share.",
                            heard: $heard, page: item) {
                 BookImportSketch(active: page == item)
             }
@@ -112,7 +113,7 @@ struct OnboardingView: View {
                     .accessibilityFocused($heard, equals: .chatgpt)
                     .padding(.bottom, 26)
                 VStack(alignment: .leading, spacing: 0) {
-                    Point(icon: "doc.text", text: "Sends article text only.", link: ("Privacy", Self.privacy))
+                    Point(icon: "doc.text", text: "Pages & chats go to OpenAI.", link: ("Privacy", Self.privacy))
                     Divider().overlay(palette.line)
                     Point(icon: "lock", text: "Sign-in stays in Keychain.")
                     Divider().overlay(palette.line)
@@ -217,6 +218,7 @@ struct OnboardingView: View {
         Task {
             do {
                 consent = true
+                chatConsent = true
                 try await account.signIn()
                 // Over the screen beneath: this one is on its way out.
                 ChatGPTWelcome.shared.showIfFirst(over: replay ? .settings : .app)

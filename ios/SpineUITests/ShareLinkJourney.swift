@@ -4,7 +4,7 @@ import XCTest
 /// server on this computer stands in for the real one, with a link in it from
 /// Ada: `node test/share-server.mjs 8769`, which CI starts before the tests.
 final class ShareLinkJourney: Journey {
-    private let server = "http://127.0.0.1:8769"
+    private let server = StandIn.share.address
     // A device that server's test key signs for, as there's no App Attest in
     // the simulator to vouch for this one. It opens nothing else.
     private let device = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc.tzAMC0TyHz9SmZbA--oD6E2-SLXjkiLrHG3Q7dIIcok"

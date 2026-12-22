@@ -231,6 +231,7 @@ const SHADOW_CSS = `
   --curl-shade-a: 0.32;
   --curl-cast-a: 0.36;
   --curl-drop-a: 0.28;
+  --curl-rim-a: 0;
 }
 .spine.book-root[data-theme='white'] {
   --curl-shadow: 27 27 30;
@@ -262,7 +263,9 @@ const SHADOW_CSS = `
   --curl-cast-a: 0.66;
   --curl-drop-a: 0.52;
 }
-/* Black paper takes no shadow: the page is drawn by its reverse and its sheen. */
+/* Black paper takes no shadow: the page is drawn by its reverse, its sheen and
+   a line of light where it folds. Without that the words on the roll ran into
+   the words beneath. */
 .spine.book-root[data-theme='night'] {
   --curl-shadow: 0 0 0;
   --curl-sheen: 219 217 210;
@@ -270,9 +273,10 @@ const SHADOW_CSS = `
   --curl-edge: rgb(219 217 210 / 0.24);
   --curl-bleed: 0.18;
   --curl-sheen-a: 0.17;
-  --curl-shade-a: 0.6;
+  --curl-shade-a: 0.5;
   --curl-cast-a: 0.8;
   --curl-drop-a: 0.7;
+  --curl-rim-a: 0.3;
 }
 .book-stage {
   position: fixed;
@@ -344,9 +348,15 @@ const SHADOW_CSS = `
 }
 /* From the roll's edge inwards: the paper turns from edge-on, where its ink
    closes up, through the light, to the shallow dip where it lies back over the
-   page. The first gradient is the light, the second the closing ink. */
+   page. The first gradient is the light along the fold itself, the second the
+   light on the roll, the third the closing ink. */
 .book-curl {
   background:
+    linear-gradient(to right,
+      rgb(var(--curl-sheen) / var(--curl-rim-a)) 0%,
+      rgb(var(--curl-sheen) / var(--curl-rim-a)) 1.4%,
+      rgb(var(--curl-sheen) / calc(var(--curl-rim-a) * 0.3)) 2.4%,
+      rgb(var(--curl-sheen) / 0) 6%),
     linear-gradient(to right,
       rgb(var(--curl-shadow) / var(--curl-shade-a)) 0%,
       rgb(var(--curl-shadow) / calc(var(--curl-shade-a) * 0.66)) 3%,

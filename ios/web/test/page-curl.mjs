@@ -14,7 +14,8 @@
 //      size, theme or lens mid-turn, the ends of an article and of a chapter,
 //      and Reduce Motion.
 //
-// The turns it photographs, at 18, 38, 58 and 80%, go to test/out/page-curl.
+// The turns it photographs in every theme, at 18, 38, 58 and 80%, go to
+// test/out/page-curl.
 //
 //   node ios/web/build.mjs --dev && node ios/web/test/page-curl.mjs
 import { webkit } from 'playwright';
@@ -829,7 +830,7 @@ async function still(canvas) {
 /* The photographs */
 
 async function photographs({ name }, page) {
-  for (const theme of ['paper', 'dusk']) {
+  for (const theme of ['paper', 'white', 'sepia', 'dusk', 'night']) {
     await page.evaluate(theme => window.spine.command('appearance', { theme, size: 19 }), theme);
     await ready(page);
     await goTo(page, 3);
