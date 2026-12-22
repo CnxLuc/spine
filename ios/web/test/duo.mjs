@@ -77,6 +77,11 @@ async function openReaderPage(browser, viewport) {
   return page;
 }
 
+// Waits until the page in the air is down, however busy the machine is. A turn
+// that sticks still fails the check after it, which looks at where it landed.
+const landed = page =>
+  page.waitForFunction(() => !window.spine.reader.bookTurn.active, null, { timeout: 2500 }).catch(() => {});
+
 // Inspects every visible text & block rect on screen and returns any rect that
 // intersects the vertical band [bandLeft, bandRight].
 async function findBandIntersections(page, bandLeft, bandRight) {
@@ -313,7 +318,7 @@ try {
 
     // Right outer 18% tap -> advances to spread 1
     await page.mouse.click(910, 340);
-    await page.waitForTimeout(450);
+    await landed(page);
     const afterRightTap = await page.evaluate(() => ({
       spread: window.spine.reader.spread,
       scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
@@ -349,7 +354,7 @@ try {
       window.__posts.length = 0;
     });
     await page.mouse.click(40, 340);
-    await page.waitForTimeout(450);
+    await landed(page);
     const afterLeftTap = await page.evaluate(() => ({
       spread: window.spine.reader.spread,
       scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
@@ -375,10 +380,10 @@ try {
       anchorAtTop: window.spine.reader.liveAnchor?.atTop ?? null,
     }));
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(550);
+    await landed(page);
     const afterKeyRight = await page.evaluate(() => window.spine.reader.spread);
     await page.keyboard.press('ArrowLeft');
-    await page.waitForTimeout(550);
+    await landed(page);
     const afterKeyLeft = await page.evaluate(() => window.spine.reader.spread);
     check(
       cmdNextCheck.spread === 1 &&
@@ -618,36 +623,38 @@ try {
       const r = window.spine.reader;
       const bt = r.bookTurn;
       bt.ensureFresh();
-      bt.from = 0;
-      bt.to = 1;
-      bt.direction = 1;
-      bt.boundary = false;
-      bt.prepareStage();
-      bt.render(0);
-      bt.host.classList.add('active');
-      const visibleRight = [...r.article.root.querySelectorAll('.s')].find(el => {
-        const rect = el.getClientRects()[0];
-        return rect && rect.left > 490 && rect.right < 940 && rect.top > 90 && rect.bottom < 550;
-      });
-      const n = visibleRight?.dataset.s;
-      const liveR = visibleRight.getClientRects()[0];
-      const cloneR = bt.leafSheet.querySelector(`.s[data-s="${n}"]`).getClientRects()[0];
+      // Where the clones show the next spread's first full sentence on each
+      // page, with the leaf down, and where the live article puts it.
+      const onPage = (root, left, right) =>
+        [...root.querySelectorAll('.s')].find(el => {
+          const rect = el.getClientRects()[0];
+          return rect && rect.left > left && rect.right < right && rect.top > 60 && rect.bottom < 580;
+        });
+      bt.begin({ from: 0, to: 1, direction: 1 });
+      bt.render(1);
+      const clones = { left: onPage(bt.flapSheet, 5, 470), right: onPage(bt.pageSheet, 480, 946) };
+      const cloneRects = Object.fromEntries(Object.entries(clones).map(([side, el]) => [side, { n: el.dataset.s, text: el.textContent, rect: el.getClientRects()[0] }]));
       bt.hideStage();
+      r.goToSpread(1, { smooth: false, user: false });
+      let delta = 0;
+      for (const { n, text, rect } of Object.values(cloneRects)) {
+        const live = [...r.article.root.querySelectorAll(`.s[data-s="${n}"]`)].find(el => el.textContent === text).getClientRects()[0];
+        delta = Math.max(delta, Math.abs(rect.left - live.left), Math.abs(rect.top - live.top));
+      }
+      r.goToSpread(0, { smooth: false, user: false });
       return {
         overflowX: getComputedStyle(scroller).overflowX,
         lightDocs: document.querySelectorAll('.doc').length,
         stylesReady: bt.stylesReady,
-        deltaL: Math.abs(cloneR.left - liveR.left),
-        deltaT: Math.abs(cloneR.top - liveR.top),
+        delta: +delta.toFixed(3),
       };
     });
     check(
       turnEngineMeta.overflowX === 'hidden' &&
         turnEngineMeta.lightDocs === 1 &&
         turnEngineMeta.stylesReady &&
-        turnEngineMeta.deltaL <= 0.5 &&
-        turnEngineMeta.deltaT <= 0.5,
-      'Book Turn: scroller locks overflow-x:hidden, Shadow DOM isolates clones & aligns to 0px',
+        turnEngineMeta.delta <= 0.5,
+      'Book Turn: scroller locks overflow-x:hidden, Shadow DOM isolates clones & both pages land in place to 0px',
       JSON.stringify(turnEngineMeta),
     );
 
@@ -674,26 +681,44 @@ try {
     await dispatchTouch('touchstart', 840, 340);
     await dispatchTouch('touchmove', 790, 342);
     await dispatchTouch('touchmove', 650, 344);
-    const midLift = await page.evaluate(() => ({
-      progress: +window.spine.reader.bookTurn.progress.toFixed(3),
-      leafTransform: window.spine.reader.bookTurn.leaf.style.transform,
-      scrollLeft: document.querySelector('.scroller').scrollLeft,
-    }));
+    // What the curl looks like now: the fold, the paper past it, and how the
+    // reverse of the page is turned. A determinant of 1 is a page that reads the
+    // right way round; -1 would be its mirror image.
+    const curlNow = () =>
+      page.evaluate(() => {
+        const bt = window.spine.reader.bookTurn;
+        const area = clip => {
+          const points = [...clip.matchAll(/(-?[\d.]+)px (-?[\d.]+)px/g)].map(m => [+m[1], +m[2]]);
+          return Math.abs(points.reduce((sum, [x, y], i) => {
+            const [nx, ny] = points[(i + 1) % points.length];
+            return sum + x * ny - nx * y;
+          }, 0)) / 2;
+        };
+        const [a, b, c, d] = bt.flapSheet.style.transform.match(/matrix\(([^)]+)\)/)[1].split(',').map(Number);
+        const edge = bt.frame.flap.map(p => p.x);
+        return {
+          active: bt.active,
+          state: bt.state,
+          direction: bt.direction,
+          progress: +bt.progress.toFixed(3),
+          slope: +bt.frame.slope.toFixed(3),
+          fold: Math.round(bt.leaf.spine + bt.leaf.side * bt.frame.middle),
+          flapLeft: Math.round(Math.min(...edge)),
+          flap: Math.round(area(bt.flap.style.clipPath)),
+          revealed: Math.round(area(bt.page.style.clipPath)),
+          turned: +(a * d - b * c).toFixed(4),
+          light: +bt.curl.style.opacity,
+          shadow: +bt.castStrip.style.opacity,
+          rotateY: /rotate/.test(bt.host.shadowRoot.innerHTML),
+          scrollLeft: document.querySelector('.scroller').scrollLeft,
+          hostActive: bt.stage.classList.contains('active'),
+        };
+      });
+    const midLift = await curlNow();
     await dispatchTouch('touchmove', 520, 344);
-    const midDrag = await page.evaluate(() => {
-      const bt = window.spine.reader.bookTurn;
-      return {
-        active: bt.active,
-        state: bt.state,
-        direction: bt.direction,
-        progress: +bt.progress.toFixed(3),
-        scrollLeft: document.querySelector('.scroller').scrollLeft,
-        leafTransform: bt.leaf.style.transform,
-        hostActive: bt.host.classList.contains('active'),
-      };
-    });
+    const midDrag = await curlNow();
     await dispatchTouch('touchend', 520, 344);
-    await page.waitForTimeout(450);
+    await landed(page);
     const afterDragCommit = await page.evaluate(() => ({
       spread: window.spine.reader.spread,
       scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
@@ -704,21 +729,33 @@ try {
     check(
       midLift.progress > 0.2 &&
         midLift.progress < 0.5 &&
-        /rotateY\(-\d/.test(midLift.leafTransform) &&
+        // The page beneath shows through exactly the paper that has lifted, but
+        // for the sliver tucked under the fold.
+        midLift.flap > 20000 &&
+        midLift.revealed >= midLift.flap &&
+        midLift.revealed - midLift.flap < 2.2 * 669 * 1.25 &&
+        midLift.turned === 1 &&
+        midLift.light > 0.9 &&
+        midLift.shadow > 0.9 &&
+        !midLift.rotateY &&
         midLift.scrollLeft === 0 &&
         midDrag.active &&
         midDrag.state === 'dragging' &&
         midDrag.direction === 1 &&
-        midDrag.progress > 0.5 &&
+        midDrag.progress > midLift.progress &&
+        midDrag.fold < midLift.fold &&
+        midDrag.fold > 475 &&
+        // The page's own edge is under the finger.
+        Math.abs(midDrag.flapLeft - 520) <= 24 &&
+        midDrag.turned === 1 &&
         midDrag.scrollLeft === 0 &&
-        /rotateY\(\d/.test(midDrag.leafTransform) &&
         midDrag.hostActive &&
         afterDragCommit.spread === 1 &&
         Math.abs(afterDragCommit.scrollLeft - 951) <= 1 &&
         !afterDragCommit.turnActive &&
         afterDragCommit.haptic &&
         !afterDragCommit.tap,
-      'Book Turn: interactive touch drag rotates leaf across spine (0°→-90°→+90°→0°) without scrolling & commits',
+      'Book Turn: a drag curls the page over a moving fold, right-reading and under the finger, without scrolling & commits',
       JSON.stringify({ midLift, midDrag, afterDragCommit }),
     );
 
@@ -728,7 +765,7 @@ try {
     await dispatchTouch('touchmove', 740, 340);
     await page.waitForTimeout(120);
     await dispatchTouch('touchend', 740, 340);
-    await page.waitForTimeout(400);
+    await landed(page);
     const afterDragCancel = await page.evaluate(() => ({
       spread: window.spine.reader.spread,
       scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
@@ -745,7 +782,7 @@ try {
     await page.waitForTimeout(20);
     await dispatchTouch('touchmove', 275, 340);
     await dispatchTouch('touchend', 275, 340);
-    await page.waitForTimeout(450);
+    await landed(page);
     const afterBackFlick = await page.evaluate(() => ({
       spread: window.spine.reader.spread,
       scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
@@ -762,6 +799,7 @@ try {
       window.__posts.length = 0;
     });
     await dispatchTouch('touchstart', 180, 340);
+    await dispatchTouch('touchmove', 190, 340);
     await dispatchTouch('touchmove', 360, 340);
     const boundaryMid = await page.evaluate(() => {
       const bt = window.spine.reader.bookTurn;
@@ -769,11 +807,13 @@ try {
         active: bt.active,
         boundary: bt.boundary,
         progress: +bt.progress.toFixed(3),
-        underBoundary: bt.under.classList.contains('boundary'),
+        // Bare paper beneath and on the reverse: there is no page there.
+        blank: bt.blank.style.clipPath === bt.cast.style.clipPath && bt.blank.classList.contains('boundary'),
+        page: bt.page.style.clipPath !== 'polygon(0px 0px, 0px 0px, 0px 0px)',
       };
     });
     await dispatchTouch('touchend', 360, 340);
-    await page.waitForTimeout(380);
+    await landed(page);
     const boundaryEnd = await page.evaluate(() => ({
       spread: window.spine.reader.spread,
       turnActive: window.spine.reader.bookTurn.active,
@@ -783,8 +823,9 @@ try {
       boundaryMid.active &&
         boundaryMid.boundary &&
         boundaryMid.progress > 0.03 &&
-        boundaryMid.progress <= 0.1 &&
-        boundaryMid.underBoundary &&
+        boundaryMid.progress <= 0.115 &&
+        boundaryMid.blank &&
+        !boundaryMid.page &&
         boundaryEnd.spread === 0 &&
         !boundaryEnd.turnActive &&
         boundaryEnd.lightHaptic,
@@ -797,7 +838,7 @@ try {
     await page.waitForTimeout(80);
     const midFirstTurn = await page.evaluate(() => window.spine.reader.bookTurn.active);
     await page.evaluate(() => window.spine.command('turnPage', { delta: 1 }));
-    await page.waitForTimeout(500);
+    await landed(page);
     const afterRapidChain = await page.evaluate(midFirstTurn => ({
       midFirstTurn,
       spread: window.spine.reader.spread,
@@ -820,7 +861,7 @@ try {
       // Trailing inertia event during cooldown must be absorbed
       scroller.dispatchEvent(new WheelEvent('wheel', { deltaX: 65, deltaY: 0, bubbles: true, cancelable: true }));
     });
-    await page.waitForTimeout(500);
+    await landed(page);
     const afterWheelFwd = await page.evaluate(() => ({
       spread: window.spine.reader.spread,
       scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),
@@ -830,7 +871,7 @@ try {
       const scroller = document.querySelector('.scroller');
       scroller.dispatchEvent(new WheelEvent('wheel', { deltaX: 0, deltaY: -80, bubbles: true, cancelable: true }));
     });
-    await page.waitForTimeout(480);
+    await landed(page);
     const afterWheelBack = await page.evaluate(() => ({
       spread: window.spine.reader.spread,
       scrollLeft: Math.round(document.querySelector('.scroller').scrollLeft),

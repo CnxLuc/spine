@@ -6,6 +6,8 @@ import SwiftUI
 struct AppearanceSheet: View {
     /// Shows the unfolded Book / Scroll layout selector when on the Duo book canvas.
     var showDuoLayout = false
+    /// Shows the same selector for a phone's one page, or any canvas narrower than a book.
+    var showCompactLayout = false
     /// Shows the editorial column width selector on wide screens in scroll mode.
     var showWidth = false
     /// Slightly tighter vertical padding when shown inside a live popover.
@@ -72,10 +74,10 @@ struct AppearanceSheet: View {
                 }
                 .frame(maxWidth: .infinity)
                 SegmentRow(options: Leading.allCases, selection: $settings.leading, label: { Text($0.label).font(.subheadline.weight(.medium)) })
-                if showDuoLayout {
+                if showDuoLayout || showCompactLayout {
                     SegmentRow(
                         options: DuoReadingMode.allCases,
-                        selection: $settings.duoLayout,
+                        selection: showDuoLayout ? $settings.duoLayout : $settings.compactLayout,
                         label: { mode in
                             HStack(spacing: 6) {
                                 Image(systemName: mode.symbol)

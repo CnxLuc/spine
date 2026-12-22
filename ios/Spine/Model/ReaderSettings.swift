@@ -96,6 +96,8 @@ final class ReaderSettings {
     var lens: Lens { didSet { save("lens", lens.rawValue) } }
     /// Preferred unfolded reading surface on iPhone Duo: two-page book spread or continuous scroll.
     var duoLayout: DuoReadingMode { didSet { save("duoLayout", duoLayout.rawValue) } }
+    /// The same choice on every narrower screen, where a book is one page at a time.
+    var compactLayout: DuoReadingMode { didSet { save("compactLayout", compactLayout.rawValue) } }
     /// Key sentences turn the accent colour while you skim.
     var emphasis: Bool { didSet { save("emphasis", emphasis) } }
     /// A line in the author's voice inside each pill.
@@ -130,6 +132,7 @@ final class ReaderSettings {
         leading = string("leading", Leading.normal)
         lens = string("lens", Lens.skim)
         duoLayout = string("duoLayout", DuoReadingMode.book)
+        compactLayout = string("compactLayout", DuoReadingMode.scroll)
         emphasis = flag("emphasis", true)
         bridges = flag("bridges", true)
         regroup = flag("regroup", true)
@@ -153,6 +156,7 @@ final class ReaderSettings {
         leading = .normal
         lens = .skim
         duoLayout = .book
+        compactLayout = .scroll
         emphasis = true
         bridges = true
         regroup = true
@@ -160,7 +164,7 @@ final class ReaderSettings {
         autoRead = true
         minWords = 500
         shareName = nil
-        for key in ["theme", "font", "size", "width", "leading", "lens", "duoLayout", "emphasis", "bridges", "regroup", "cards", "autoRead", "minWords"] {
+        for key in ["theme", "font", "size", "width", "leading", "lens", "duoLayout", "compactLayout", "emphasis", "bridges", "regroup", "cards", "autoRead", "minWords"] {
             store.removeObject(forKey: key)
         }
     }

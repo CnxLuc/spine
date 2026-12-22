@@ -156,6 +156,7 @@ struct ReaderView: View {
                 horizontal: horizontalSizeClass,
                 vertical: verticalSizeClass,
                 duoLayout: settings.duoLayout,
+                compactLayout: settings.compactLayout,
                 companionOpen: companionOpen,
                 sidebarVisible: isSidebarVisible,
                 isOpen: controller.isOpen
@@ -174,7 +175,7 @@ struct ReaderView: View {
                 }
                 ZStack {
                     palette.bg.ignoresSafeArea()
-                    WebViewHost(webView: controller.webView, palette: palette)
+                    WebViewHost(webView: controller.webView, palette: palette, turnsPages: controller.spread.active)
                         .ignoresSafeArea()
                     // Paper over the page until it's laid out, so it never flashes.
                     if record?.state != .ready || !session.shown {
@@ -194,7 +195,9 @@ struct ReaderView: View {
                             .transition(.opacity)
                     }
                     if spreadActive && session.shown {
+                        // A turning page passes over the binding.
                         SpineCreaseOverlay(showDivider: false)
+                            .opacity(controller.spread.turning ? 0 : 1)
                             .transition(.opacity)
                     }
                 }
@@ -440,8 +443,7 @@ struct ReaderView: View {
             SettingsView()
         case .appearance:
             AppearanceSheet(
-                showDuoLayout: false,
-                showWidth: false,
+                showCompactLayout: true,
                 inPopover: false
             )
             .presentationDetents(appearanceDetents)
@@ -454,13 +456,13 @@ struct ReaderView: View {
 
     private var appearanceDetents: Set<PresentationDetent> {
         if type.isAccessibilitySize { return [.medium, .large] }
-        if latestGeometry.isCompactHeight { return [.height(280), .medium] }
-        return [.height(300)]
+        if latestGeometry.isCompactHeight { return [.height(336), .medium] }
+        return [.height(356)]
     }
 
     private var appearanceInteractionDetent: PresentationDetent {
         if type.isAccessibilitySize { return .medium }
-        return latestGeometry.isCompactHeight ? .height(280) : .height(300)
+        return latestGeometry.isCompactHeight ? .height(336) : .height(356)
     }
 
     // MARK: View-Local Layout & Safe Areas
@@ -471,6 +473,7 @@ struct ReaderView: View {
         let horizontal: UserInterfaceSizeClass?
         let vertical: UserInterfaceSizeClass?
         let duoLayout: DuoReadingMode
+        let compactLayout: DuoReadingMode
         let companionOpen: Bool
         let sidebarVisible: Bool
         let isOpen: Bool
@@ -513,6 +516,7 @@ struct ReaderView: View {
 
         let effectiveMode = geometry.effectiveReadingMode(
             preferred: settings.duoLayout,
+            compact: settings.compactLayout,
             hasCompanionPanel: companionOpen,
             sidebarVisible: isSidebarVisible
         )
@@ -725,6 +729,7 @@ struct ReaderView: View {
             .popover(isPresented: wideAppearanceBinding, arrowEdge: .top) {
                 AppearanceSheet(
                     showDuoLayout: latestGeometry.isBookCanvas && !isSidebarVisible,
+                    showCompactLayout: !latestGeometry.isBookCanvas,
                     showWidth: latestGeometry.isWideCanvas && !isBookSpreadActive(latestGeometry),
                     inPopover: true
                 )
@@ -895,7 +900,8 @@ struct ReaderView: View {
 
     /// Paper behind the top controls, then a short fade, so text never runs
     /// under the buttons or the status bar. Hidden when lateral chrome moves
-    /// system bars to the side rail on Duo's outer screen.
+    /// system bars to the side rail on Duo's outer screen, and while pages turn:
+    /// their text keeps clear by itself, and a curling page rises the whole height.
     @ViewBuilder
     private func topShade(_ proxy: GeometryProxy, geometry: DuoGeometry) -> some View {
         if !geometry.isLateralChrome {
@@ -916,7 +922,7 @@ struct ReaderView: View {
                 .frame(height: solid + fade)
                 .ignoresSafeArea(edges: .top)
                 .allowsHitTesting(false)
-                .opacity(session.shown ? 1 : 0)
+                .opacity(session.shown && !controller.spread.active ? 1 : 0)
                 .animation(.spring(duration: 0.38, bounce: 0.05), value: controller.chromeHidden)
             }
         }
@@ -936,7 +942,7 @@ struct ReaderView: View {
         .frame(height: proxy.safeAreaInsets.bottom + (geometry.isCompactHeight ? 84 : 96))
         .ignoresSafeArea(edges: .bottom)
         .allowsHitTesting(false)
-        .opacity(session.shown && !controller.chromeHidden ? 1 : 0)
+        .opacity(session.shown && !controller.chromeHidden && !controller.spread.active ? 1 : 0)
         .animation(.easeInOut(duration: 0.3), value: controller.chromeHidden)
     }
 

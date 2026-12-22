@@ -1,43 +1,196 @@
-// Physical book page-turn stage for Spine's two-page Book Spread mode on
-// iPhone Duo and iPad. Replaces flat horizontal scrolling across the hinge
-// with a 3D paper leaf pivoting directly around the center spine, supporting
-// 1:1 finger-tracked dragging, velocity-preserving flicks, boundary cover-peek
-// resistance, edge taps, keyboard shortcuts, and discrete trackpad/wheel turns.
+// The page curl in Spine's paged layouts: two facing pages on an unfolded
+// iPhone Duo or an iPad ('spread'), and one page on a phone ('paged').
+//
+// A turning page is paper folded over a line L that sweeps to the spine. What
+// lies past L has lifted: its place shows the page beneath, and its own back
+// shows on the near side of L, put there by a rigid reflection across L. Three
+// regions tile the stage: `kept` (not lifted yet), `revealed` (the page
+// beneath) and `flap` (the lifted paper's back). The live article is one of the
+// pages, clones in a shadow root are the others, so words stay words and
+// nothing is ever a picture of text.
+//
+// Everything that moves in a frame is a transform, an opacity or a clip-path on
+// its own layer, so a turn never lays out or repaints the article.
 import * as native from './native.js';
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-// Minimum horizontal finger travel before committing to a page turn so taps,
-// long-press text selection, and vertical gestures are never disrupted.
-const DRAG_SLOP_PX = 8;
-// Velocity threshold (px/ms) in the turn direction for a crisp thumb flick.
-const FLICK_VELOCITY = 0.32;
-// Progress threshold when releasing gently without a flick.
-const COMMIT_PROGRESS = 0.34;
-// Programmatic page turn duration (edge tap, keyboard, trackpad wheel).
-const TURN_DURATION_MS = 340;
-// Discrete wheel/trackpad accumulation threshold and inertia cooldown.
+// Finger travel before a touch is a page turn: taps, long presses and vertical
+// moves stay what they were.
+const DRAG_SLOP_PX = 7;
+// Finger speed (px/ms) that turns the page however far it has come.
+const FLICK_VELOCITY = 0.28;
+// How far ahead a gentler release is carried by its own speed.
+const COAST_MS = 110;
+// A turn nobody holds: an edge tap, a key, the trackpad.
+const TURN_MS = 490;
+// The same, when it cut the turn before it short.
+const CHAINED_TURN_MS = 400;
+const PEEK_MS = 460;
+// Rates (1/ms) of the critically damped springs a released page settles on.
+const COMMIT_RATE = 0.0185;
+const RETURN_RATE = 0.021;
+// After the page of a chapter has turned, how long its blank reverse waits for
+// the app to open the next chapter.
+const CHAPTER_WAIT_MS = 1200;
+const CHAPTER_FADE_MS = 160;
+// Trackpad and wheel: travel for one turn, and how long its inertia is ignored.
 const WHEEL_THRESHOLD = 42;
 const WHEEL_COOLDOWN_MS = 420;
 const WHEEL_RESET_MS = 160;
 
+// Where the thumb of a turn nobody holds would be: low on the page's edge.
+const THUMB_HEIGHT = 0.8;
+const THUMB_TILT = 0.17;
+// The steepest the fold leans from upright, as a slope.
+const MAX_TILT = 0.72;
+// The revealed page and the kept page reach this far under the flap, so no
+// hairline of what is beneath shows along the fold.
+const TUCK_PX = 1.5;
+// How wide the strips of light are painted before they're stretched.
+const STRIP_PX = 240;
+
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const smoothstep = (from, to, value) => {
+  const u = clamp((value - from) / (to - from), 0, 1);
+  return u * u * (3 - 2 * u);
+};
+// Like clamp(value, -limit, limit), without the corner.
+const softLimit = (value, limit) => (limit <= 0 ? 0 : limit * Math.tanh(value / limit));
 
-// C1-continuous paper swing: brisk lift off the page, lively sweep across the
-// center spine at t = 0.42, and an air-cushioned landing onto the facing side.
-function bookEase(t) {
-  const u = clamp(t, 0, 1);
-  if (u < 0.42) return 0.5 * Math.pow(u / 0.42, 1.55);
-  return 1 - 0.5 * Math.pow((1 - u) / 0.58, 2.14);
+/* Geometry. `u` runs across the turning leaf from the spine (0) to its free
+   edge (width), `v` down it. `lift` is how far the leaf has turned: 0 flat where
+   it lies, 1 flat on the other side of the spine. */
+
+// The fold: L crosses height v at u = middle - (v - height / 2) * slope, so a
+// positive slope lifts the bottom corner first. The paper at height `grip` on
+// the free edge lands `lift` of the way across exactly, whatever the slope.
+//
+// The slope gives way before the fold would cross the spine inside the page:
+// the paper at the binding never lifts, so the leaf can't tear off it. And it
+// eases in from nothing for a page held by the middle of its edge, whose far
+// corner would otherwise leap up at the first touch.
+export function foldAt({ lift, tilt = 0, grip, width, height }) {
+  const span = 2 * width * lift;
+  const left = Math.max(0, 2 * width * (1 - lift));
+  const lead = tilt >= 0 ? height - grip : grip;
+  // Held right at a corner the limit would snap shut in the last few pixels and
+  // whip the far corner round; `reach` closes it over the end of the turn.
+  const reach = Math.max(lead, height * 0.25);
+  const hinge = left / (reach + Math.sqrt(reach * reach + span * left));
+  const ease = (2.4 * span) / (lead + 1);
+  const limit = 1 / Math.pow(Math.pow(hinge, -4) + Math.pow(ease, -4) + Math.pow(MAX_TILT, -4), 0.25);
+  const slope = softLimit(tilt, Number.isFinite(limit) ? limit : 0);
+  const atGrip = width - (span / 2) * (1 + slope * slope);
+  return { slope, middle: atGrip + (grip - height / 2) * slope };
 }
 
-// Monotonic cubic Hermite curve from p0 (with release velocity v0 in progress/ms)
-// to targetP with zero landing velocity, preserving finger momentum on release.
-function hermite(u, p0, p1, m0) {
-  const u2 = u * u;
-  const u3 = u2 * u;
-  return (2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * p1;
+// The part of a convex polygon where sign * (normal · point - offset) >= 0.
+export function cut(polygon, normal, offset, sign) {
+  const out = [];
+  const side = point => sign * (normal.x * point.x + normal.y * point.y - offset);
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i];
+    const b = polygon[(i + 1) % polygon.length];
+    const da = side(a);
+    const db = side(b);
+    if (da >= 0) out.push(a);
+    if (da >= 0 !== db >= 0) {
+      const t = da / (da - db);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
 }
+
+const rect = (left, top, right, bottom) => [
+  { x: left, y: top },
+  { x: right, y: top },
+  { x: right, y: bottom },
+  { x: left, y: bottom },
+];
+
+// Reflection across the line normal · point = offset, as a CSS matrix.
+const reflection = (normal, offset) => [
+  1 - 2 * normal.x * normal.x,
+  -2 * normal.x * normal.y,
+  -2 * normal.x * normal.y,
+  1 - 2 * normal.y * normal.y,
+  2 * offset * normal.x,
+  2 * offset * normal.y,
+];
+
+export const apply = (m, point) => ({ x: m[0] * point.x + m[2] * point.y + m[4], y: m[1] * point.x + m[3] * point.y + m[5] });
+
+// One frame of a turn, in the stage's own pixels.
+//
+// `side` is where the leaf lies before it turns: 1 right of the spine, -1 left.
+// `verso` puts the back's content on the paper: a facing page is printed on the
+// reverse, so it is mirrored across the spine first and the two reflections make
+// a plain rotation, right-reading at every angle and exactly in place once the
+// leaf is down. Without it the back is the leaf's own page seen through.
+export function curlFrame({ lift, tilt, grip, width, height, spine, side, stageWidth, verso }) {
+  const { slope, middle } = foldAt({ lift, tilt, grip, width, height });
+  const scale = Math.hypot(1, slope);
+  const normal = { x: side / scale, y: slope / scale };
+  const offset = normal.x * (spine + side * middle) + normal.y * (height / 2);
+
+  const stage = rect(0, 0, stageWidth, height);
+  const leaf = side > 0 ? rect(spine, 0, spine + width, height) : rect(spine - width, 0, spine, height);
+  // How deep the lifted paper is, from the fold to its furthest corner.
+  const depth = Math.max(0, ...leaf.map(point => normal.x * point.x + normal.y * point.y - offset));
+  const tuck = Math.min(TUCK_PX, depth / 2);
+
+  const mirror = reflection(normal, offset);
+  const flap = cut(leaf, normal, offset, 1).map(point => apply(mirror, point));
+  const back = verso ? [-mirror[0], -mirror[1], mirror[2], mirror[3], mirror[4] + 2 * spine * mirror[0], mirror[5] + 2 * spine * mirror[1]] : mirror;
+  return {
+    slope,
+    middle,
+    normal,
+    offset,
+    depth,
+    mirror,
+    back,
+    flap,
+    revealed: cut(leaf, normal, offset - tuck, 1),
+    kept: cut(stage, normal, offset - tuck, -1),
+  };
+}
+
+/* Motion */
+
+// A thumb's turn: the page lifts softly, sweeps without hurry and settles on
+// air. The cubic Bézier (0.34, 0.03) (0.2, 1).
+export function turnEase(t) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  const at = (a, b, s) => ((1 - 3 * b + 3 * a) * s + (3 * b - 6 * a)) * s * s + 3 * a * s;
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 22; i++) {
+    const s = (low + high) / 2;
+    if (at(0.34, 0.2, s) < t) low = s;
+    else high = s;
+  }
+  return at(0.03, 1, (low + high) / 2);
+}
+
+// A critically damped spring from `from`, moving at `velocity` per ms, to `to`.
+// It keeps the release speed exactly, and is stiffened just enough that a hard
+// flick arrives without passing the target.
+export function settle({ from, to, velocity, rate }) {
+  const gap = from - to;
+  const towards = -velocity * Math.sign(gap);
+  const stiff = gap && towards > 0 ? Math.max(rate, (towards / Math.abs(gap)) * 1.0001) : rate;
+  const drift = velocity + stiff * gap;
+  return t => to + (gap + drift * t) * Math.exp(-stiff * t);
+}
+
+const px = value => (Math.abs(value) < 0.0005 ? '0' : String(+value.toFixed(3)));
+const NOWHERE = 'polygon(0px 0px, 0px 0px, 0px 0px)';
+const polygon = points => (points.length < 3 ? NOWHERE : `polygon(${points.map(p => `${px(p.x)}px ${px(p.y)}px`).join(', ')})`);
+const matrix = m => `matrix(${m.map((v, i) => (i < 4 ? +v.toFixed(6) : +v.toFixed(3))).join(', ')})`;
 
 const SHADOW_CSS = `
 :host {
@@ -48,15 +201,11 @@ const SHADOW_CSS = `
   margin: 0 !important;
   padding: 0 !important;
   pointer-events: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
   z-index: 20 !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
   overflow: hidden !important;
   contain: layout style !important;
-}
-:host(.active) {
-  visibility: visible !important;
-  opacity: 1 !important;
 }
 .spine.book-root {
   position: fixed !important;
@@ -70,52 +219,60 @@ const SHADOW_CSS = `
   opacity: 1 !important;
   transition: none !important;
   --gutter: 22px;
-  --book-shadow-rgb: 31 30 29;
-  --book-sheen-rgb: 255 255 255;
-  --book-edge: rgb(31 30 29 / 0.14);
-  --book-under-max: 0.22;
-  --book-leaf-shade-max: 0.11;
-  --book-leaf-sheen-max: 0;
-  --book-spine-max: 0.11;
-  --book-fold-a: rgb(31 30 29 / 0.085);
-  --book-fold-line: rgb(31 30 29 / 0.12);
+
+  /* The paper's own light, by theme: ink-coloured shadows, a sheen along the
+     roll, a tint on the reverse, and how much ink shows through it. */
+  --curl-shadow: 44 38 28;
+  --curl-sheen: 255 255 255;
+  --curl-tint: rgb(112 96 62 / 0.075);
+  --curl-edge: rgb(44 38 28 / 0.16);
+  --curl-bleed: 0.16;
+  --curl-sheen-a: 0.5;
+  --curl-shade-a: 0.32;
+  --curl-cast-a: 0.36;
+  --curl-drop-a: 0.28;
 }
 .spine.book-root[data-theme='white'] {
-  --book-shadow-rgb: 27 27 26;
-  --book-edge: rgb(27 27 26 / 0.13);
-  --book-under-max: 0.19;
-  --book-leaf-shade-max: 0.095;
+  --curl-shadow: 27 27 30;
+  --curl-tint: rgb(60 60 70 / 0.055);
+  --curl-edge: rgb(27 27 30 / 0.15);
+  --curl-sheen-a: 0.6;
+  --curl-shade-a: 0.27;
+  --curl-cast-a: 0.32;
+  --curl-drop-a: 0.24;
 }
 .spine.book-root[data-theme='sepia'] {
-  --book-shadow-rgb: 58 45 32;
-  --book-edge: rgb(58 45 32 / 0.18);
-  --book-under-max: 0.25;
-  --book-leaf-shade-max: 0.125;
-  --book-spine-max: 0.13;
-  --book-fold-a: rgb(58 45 32 / 0.1);
-  --book-fold-line: rgb(58 45 32 / 0.14);
+  --curl-shadow: 72 48 22;
+  --curl-sheen: 255 250 238;
+  --curl-tint: rgb(134 92 40 / 0.085);
+  --curl-edge: rgb(72 48 22 / 0.2);
+  --curl-bleed: 0.17;
+  --curl-shade-a: 0.35;
+  --curl-cast-a: 0.4;
+  --curl-drop-a: 0.3;
 }
 .spine.book-root[data-theme='dusk'] {
-  --book-shadow-rgb: 0 0 0;
-  --book-sheen-rgb: 239 237 229;
-  --book-edge: rgb(239 237 229 / 0.15);
-  --book-under-max: 0.42;
-  --book-leaf-shade-max: 0.18;
-  --book-leaf-sheen-max: 0.04;
-  --book-spine-max: 0.26;
-  --book-fold-a: rgb(0 0 0 / 0.28);
-  --book-fold-line: rgb(239 237 229 / 0.08);
+  --curl-shadow: 0 0 0;
+  --curl-sheen: 239 237 229;
+  --curl-tint: rgb(239 237 229 / 0.045);
+  --curl-edge: rgb(239 237 229 / 0.17);
+  --curl-bleed: 0.15;
+  --curl-sheen-a: 0.13;
+  --curl-shade-a: 0.46;
+  --curl-cast-a: 0.66;
+  --curl-drop-a: 0.52;
 }
+/* Black paper takes no shadow: the page is drawn by its reverse and its sheen. */
 .spine.book-root[data-theme='night'] {
-  --book-shadow-rgb: 0 0 0;
-  --book-sheen-rgb: 219 217 210;
-  --book-edge: rgb(219 217 210 / 0.18);
-  --book-under-max: 0.28;
-  --book-leaf-shade-max: 0;
-  --book-leaf-sheen-max: 0.065;
-  --book-spine-max: 0.18;
-  --book-fold-a: rgb(0 0 0 / 0);
-  --book-fold-line: rgb(219 217 210 / 0.12);
+  --curl-shadow: 0 0 0;
+  --curl-sheen: 219 217 210;
+  --curl-tint: rgb(219 217 210 / 0.075);
+  --curl-edge: rgb(219 217 210 / 0.24);
+  --curl-bleed: 0.18;
+  --curl-sheen-a: 0.17;
+  --curl-shade-a: 0.6;
+  --curl-cast-a: 0.8;
+  --curl-drop-a: 0.7;
 }
 .book-stage {
   position: fixed;
@@ -125,127 +282,127 @@ const SHADOW_CSS = `
   width: var(--spread-w, 100vw);
   overflow: hidden;
   pointer-events: none;
+  opacity: 0.001;
 }
-.book-perspective {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  perspective: 2150px;
-  -webkit-perspective: 2150px;
-  perspective-origin: 50% 50%;
-  -webkit-perspective-origin: 50% 50%;
-  pointer-events: none;
+/* Unseen, the stage stays painted, so a page moves with the first touch. It
+   never goes to opacity 0 or visibility hidden: words inherit both, and WebKit
+   lays a long essay out again to change them, a quarter of a second under the
+   finger. */
+.book-stage.active {
+  opacity: 1;
+}
+.book-stage.fading {
+  opacity: 0.001;
+  transition: opacity ${CHAPTER_FADE_MS}ms ease-out;
 }
 .book-stage .doc,
 .book-stage .doc * {
   animation: none !important;
   transition: none !important;
 }
-.book-static-shadow {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 1;
-  pointer-events: none;
-  opacity: 0;
-}
-.book-static-shadow-fill {
+.book-page,
+.book-blank,
+.book-cast,
+.book-drop,
+.book-flap {
   position: absolute;
   inset: 0;
-}
-.book-under {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 2;
   overflow: hidden;
-  background: var(--bg);
+  will-change: transform, clip-path;
 }
-.book-under.boundary {
-  background: color-mix(in srgb, var(--bg) 93%, var(--ink));
-}
-.spine.book-root[data-theme='dusk'] .book-under.boundary,
-.spine.book-root[data-theme='night'] .book-under.boundary {
-  background: color-mix(in srgb, var(--bg) 94%, var(--ink));
-}
-.book-under-shadow {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  opacity: 0;
-}
-.book-leaf {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 4;
-  overflow: hidden;
-  background: var(--bg);
-  will-change: transform;
-  transform: translateZ(0);
-}
+.book-page { z-index: 1; background: var(--bg); }
+.book-blank { z-index: 1; background: var(--bg); }
+.book-blank.boundary { background: color-mix(in srgb, var(--bg) 93%, var(--ink)); }
+.book-cast { z-index: 2; }
+.book-drop { z-index: 3; }
+.book-flap { z-index: 4; background: var(--bg); }
 .book-sheet {
   position: absolute;
   top: 0;
   left: 0;
   width: var(--spread-w, 100vw);
   height: 100%;
+  transform-origin: 0 0;
   will-change: transform;
 }
-.book-leaf-shade,
-.book-leaf-spine,
-.book-leaf-edge {
+/* On the article, not on its sheet: WebKit drops the opacity of a layer that
+   is both mirrored and moving. */
+.spine.book-root[data-pages='1'] .book-flap .doc {
+  opacity: var(--curl-bleed);
+}
+/* Two strips of light laid along the fold, painted once at this width and only
+   ever moved, turned and stretched. */
+.book-curl,
+.book-cast-strip {
   position: absolute;
   top: 0;
-  bottom: 0;
-  pointer-events: none;
+  left: 0;
+  width: ${STRIP_PX}px;
+  height: 100%;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
 }
-.book-leaf-shade {
-  inset: 0;
-  z-index: 2;
-  opacity: 0;
-}
-.book-leaf-spine {
-  width: 34px;
-  z-index: 3;
-  opacity: 0;
-}
-.book-leaf-edge {
-  width: 1px;
-  z-index: 4;
-  background: var(--book-edge);
-  opacity: 0;
-}
-.book-center-fold {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 28px;
-  margin-left: -14px;
-  z-index: 5;
-  pointer-events: none;
-  opacity: 0;
+/* From the roll's edge inwards: the paper turns from edge-on, where its ink
+   closes up, through the light, to the shallow dip where it lies back over the
+   page. The first gradient is the light, the second the closing ink. */
+.book-curl {
   background:
-    linear-gradient(
-      to right,
-      transparent 0%,
-      color-mix(in srgb, var(--book-fold-a) 30%, transparent) 36%,
-      var(--book-fold-a) 50%,
-      color-mix(in srgb, var(--book-fold-a) 30%, transparent) 64%,
-      transparent 100%
-    );
+    linear-gradient(to right,
+      rgb(var(--curl-shadow) / var(--curl-shade-a)) 0%,
+      rgb(var(--curl-shadow) / calc(var(--curl-shade-a) * 0.66)) 3%,
+      rgb(var(--curl-shadow) / calc(var(--curl-shade-a) * 0.36)) 8%,
+      rgb(var(--curl-shadow) / calc(var(--curl-shade-a) * 0.13)) 14%,
+      rgb(var(--curl-sheen) / calc(var(--curl-sheen-a) * 0.22)) 20%,
+      rgb(var(--curl-sheen) / calc(var(--curl-sheen-a) * 0.78)) 27%,
+      rgb(var(--curl-sheen) / var(--curl-sheen-a)) 32%,
+      rgb(var(--curl-sheen) / calc(var(--curl-sheen-a) * 0.8)) 38%,
+      rgb(var(--curl-sheen) / calc(var(--curl-sheen-a) * 0.36)) 47%,
+      rgb(var(--curl-sheen) / 0) 57%,
+      rgb(var(--curl-shadow) / calc(var(--curl-shade-a) * 0.1)) 66%,
+      rgb(var(--curl-shadow) / calc(var(--curl-shade-a) * 0.15)) 76%,
+      rgb(var(--curl-shadow) / calc(var(--curl-shade-a) * 0.07)) 89%,
+      rgb(var(--curl-shadow) / 0) 100%),
+    linear-gradient(to right,
+      color-mix(in srgb, var(--bg) 94%, transparent) 0%,
+      color-mix(in srgb, var(--bg) 78%, transparent) 4%,
+      color-mix(in srgb, var(--bg) 44%, transparent) 10%,
+      color-mix(in srgb, var(--bg) 14%, transparent) 17%,
+      color-mix(in srgb, var(--bg) 0%, transparent) 24%);
 }
-.book-center-fold::after {
-  content: '';
+/* The roll's shadow on the page beneath, feathered like a real penumbra. */
+.book-cast-strip {
+  background: linear-gradient(to right,
+    rgb(var(--curl-shadow) / var(--curl-cast-a)) 0%,
+    rgb(var(--curl-shadow) / calc(var(--curl-cast-a) * 0.74)) 8%,
+    rgb(var(--curl-shadow) / calc(var(--curl-cast-a) * 0.5)) 18%,
+    rgb(var(--curl-shadow) / calc(var(--curl-cast-a) * 0.3)) 31%,
+    rgb(var(--curl-shadow) / calc(var(--curl-cast-a) * 0.15)) 47%,
+    rgb(var(--curl-shadow) / calc(var(--curl-cast-a) * 0.06)) 66%,
+    rgb(var(--curl-shadow) / calc(var(--curl-cast-a) * 0.015)) 85%,
+    rgb(var(--curl-shadow) / 0) 100%);
+}
+.book-drop-sheet,
+.book-edge {
   position: absolute;
   top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 1px;
-  margin-left: -0.5px;
-  background: var(--book-fold-line);
+  left: 0;
+  height: 100%;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+}
+.book-drop-sheet {
+  box-shadow:
+    0 0 34px 3px rgb(var(--curl-shadow) / var(--curl-drop-a)),
+    0 0 7px rgb(var(--curl-shadow) / calc(var(--curl-drop-a) * 0.6));
+}
+.book-edge {
+  box-shadow: inset 0 0 0 0.75px var(--curl-edge);
+}
+.book-tint {
+  position: absolute;
+  inset: 0;
+  background: var(--curl-tint);
+  will-change: opacity;
 }
 `;
 
@@ -256,18 +413,6 @@ export class BookTurn {
     this.shadow = null;
     this.bookRoot = null;
     this.stage = null;
-    this.perspectiveBox = null;
-    this.staticShadow = null;
-    this.staticShadowFill = null;
-    this.under = null;
-    this.underSheet = null;
-    this.underShadow = null;
-    this.leaf = null;
-    this.leafSheet = null;
-    this.leafShade = null;
-    this.leafSpine = null;
-    this.leafEdge = null;
-    this.centerFold = null;
 
     this.stylesReady = false;
     this.dirty = true;
@@ -276,21 +421,29 @@ export class BookTurn {
     this.observer = null;
     this.observedEl = null;
 
-    // Active turn state: 'idle' | 'dragging' | 'animating'
+    // The turn in hand: 'idle' | 'dragging' | 'animating'.
     this.state = 'idle';
     this.from = 0;
     this.to = 0;
     this.direction = 1;
+    // Nothing to turn to in this article; `chapter` when the book goes on.
     this.boundary = false;
+    this.chapter = false;
     this.progress = 0;
     this.targetProgress = 0;
-    this.committedEarly = false;
+    this.grip = 0;
+    this.tilt = 0;
+    this.leaf = null;
+    this.frame = null;
     this.animFrame = 0;
     this.suppressClickUntil = 0;
 
-    // Touch gesture tracking
+    // A chapter's last page has turned and the app is opening the next one.
+    this.chapterTimer = 0;
+    this.chapterShown = false;
+    this.swapping = false;
+
     this.touch = null;
-    // Wheel/trackpad tracking
     this.wheelAccum = 0;
     this.wheelLastAt = 0;
     this.wheelLockUntil = 0;
@@ -304,6 +457,11 @@ export class BookTurn {
     return this.state !== 'idle';
   }
 
+  // The page has turned past this chapter, and the next hasn't opened yet.
+  get awaitingChapter() {
+    return this.active && this.chapter && this.targetProgress === 1 && !this.chapterShown;
+  }
+
   shouldSuppressClick() {
     return performance.now() < this.suppressClickUntil;
   }
@@ -314,9 +472,16 @@ export class BookTurn {
 
   ensureHost() {
     if (this.host) return;
-    const host = document.createElement('div');
-    host.className = 'book-turn-host';
+    const box = (className, ...children) => {
+      const el = document.createElement('div');
+      el.className = className;
+      el.append(...children);
+      return el;
+    };
+    const host = box('book-turn-host');
     host.setAttribute('aria-hidden', 'true');
+    host.inert = true;
+    host.hidden = true;
     const shadow = host.attachShadow({ mode: 'open' });
 
     const link = document.createElement('link');
@@ -328,70 +493,27 @@ export class BookTurn {
     link.addEventListener('error', () => {
       this.stylesReady = false;
     });
-
     const style = document.createElement('style');
     style.textContent = SHADOW_CSS;
 
-    const bookRoot = document.createElement('div');
-    bookRoot.className = 'spine book-root';
-
-    const stage = document.createElement('div');
-    stage.className = 'book-stage';
-
-    const perspectiveBox = document.createElement('div');
-    perspectiveBox.className = 'book-perspective';
-
-    const staticShadow = document.createElement('div');
-    staticShadow.className = 'book-static-shadow';
-    const staticShadowFill = document.createElement('div');
-    staticShadowFill.className = 'book-static-shadow-fill';
-    staticShadow.append(staticShadowFill);
-
-    const under = document.createElement('div');
-    under.className = 'book-under';
-    const underSheet = document.createElement('div');
-    underSheet.className = 'book-sheet';
-    const underShadow = document.createElement('div');
-    underShadow.className = 'book-under-shadow';
-    under.append(underSheet, underShadow);
-
-    const leaf = document.createElement('div');
-    leaf.className = 'book-leaf';
-    const leafSheet = document.createElement('div');
-    leafSheet.className = 'book-sheet';
-    const leafShade = document.createElement('div');
-    leafShade.className = 'book-leaf-shade';
-    const leafSpine = document.createElement('div');
-    leafSpine.className = 'book-leaf-spine';
-    const leafEdge = document.createElement('div');
-    leafEdge.className = 'book-leaf-edge';
-    leaf.append(leafSheet, leafShade, leafSpine, leafEdge);
-
-    const fold = document.createElement('div');
-    fold.className = 'book-center-fold';
-
-    perspectiveBox.append(leaf);
-    stage.append(staticShadow, under, perspectiveBox, fold);
-    bookRoot.append(stage);
-    shadow.append(link, style, bookRoot);
+    this.pageSheet = box('book-sheet');
+    this.page = box('book-page', this.pageSheet);
+    this.blank = box('book-blank');
+    this.castStrip = box('book-cast-strip');
+    this.cast = box('book-cast', this.castStrip);
+    this.dropSheet = box('book-drop-sheet');
+    this.drop = box('book-drop', this.dropSheet);
+    this.flapSheet = box('book-sheet');
+    this.tintLayer = box('book-tint');
+    this.curl = box('book-curl');
+    this.edge = box('book-edge');
+    this.flap = box('book-flap', this.flapSheet, this.tintLayer, this.curl, this.edge);
+    this.stage = box('book-stage', this.page, this.blank, this.cast, this.drop, this.flap);
+    this.bookRoot = box('spine book-root', this.stage);
+    shadow.append(link, style, this.bookRoot);
     document.body.append(host);
-
     this.host = host;
     this.shadow = shadow;
-    this.bookRoot = bookRoot;
-    this.stage = stage;
-    this.perspectiveBox = perspectiveBox;
-    this.staticShadow = staticShadow;
-    this.staticShadowFill = staticShadowFill;
-    this.under = under;
-    this.underSheet = underSheet;
-    this.underShadow = underShadow;
-    this.leaf = leaf;
-    this.leafSheet = leafSheet;
-    this.leafShade = leafShade;
-    this.leafSpine = leafSpine;
-    this.leafEdge = leafEdge;
-    this.centerFold = fold;
   }
 
   bindEvents() {
@@ -408,7 +530,7 @@ export class BookTurn {
     });
   }
 
-  /* Mirror lifecycle & pre-warming */
+  /* The clones, kept ready between turns */
 
   observeArticle(articleRoot) {
     if (this.observedEl === articleRoot) return;
@@ -455,8 +577,8 @@ export class BookTurn {
       this.rebuildClones();
       return;
     }
-    // Debounce pre-warming so bursts (streaming keys, appearance drags, resize)
-    // coalesce into a single idle clone, keeping subsequent turns sub-millisecond.
+    // Bursts of changes (keys streaming in, the appearance sheet, a resize)
+    // make one clone, when they pause.
     const delay = this.reader.root.classList.contains('live') ? 320 : 140;
     this.prewarmTimer = setTimeout(() => {
       this.prewarmTimer = 0;
@@ -472,12 +594,12 @@ export class BookTurn {
     if (!this.reader.isSpread() || !this.reader.article) return false;
     this.syncHostAttrs();
     const doc = this.reader.article.root;
-    const underClone = sanitizeClone(doc.cloneNode(true));
-    const leafClone = sanitizeClone(doc.cloneNode(true));
-    this.underSheet.replaceChildren(underClone);
-    this.leafSheet.replaceChildren(leafClone);
+    this.host.hidden = false;
+    this.pageSheet.replaceChildren(sanitizeClone(doc.cloneNode(true)));
+    this.flapSheet.replaceChildren(sanitizeClone(doc.cloneNode(true)));
     this.hasClones = true;
     this.dirty = false;
+    this.prime();
     return true;
   }
 
@@ -489,13 +611,33 @@ export class BookTurn {
     return true;
   }
 
+  // Lays the next page's turn out, half way and unseen, so WebKit has its
+  // pages painted before a finger comes down.
+  prime() {
+    if (this.active || !this.hasClones || reduceMotion.matches || !this.canAnimate()) return;
+    const from = this.reader.spread;
+    const last = from >= this.reader.spreads - 1;
+    this.plan({ from, to: last ? from : from + 1, direction: 1, boundary: last });
+    this.grip = this.leaf.height * THUMB_HEIGHT;
+    this.tilt = 0;
+    this.render(0.5);
+    this.progress = 0;
+  }
+
   clear() {
+    // The chapter in the clones is still turning over the one being opened.
+    if (this.swapping) {
+      this.disconnectObserver();
+      this.dirty = true;
+      return;
+    }
     this.cancel({ snap: false });
     clearTimeout(this.prewarmTimer);
     this.prewarmTimer = 0;
     this.disconnectObserver();
-    this.underSheet?.replaceChildren();
-    this.leafSheet?.replaceChildren();
+    this.pageSheet?.replaceChildren();
+    this.flapSheet?.replaceChildren();
+    if (this.host) this.host.hidden = true;
     this.hasClones = false;
     this.dirty = true;
     this.touch = null;
@@ -504,63 +646,39 @@ export class BookTurn {
 
   /* Turning pages */
 
-  // Starts a programmatic page turn (edge tap, keyboard, trackpad wheel, or bridge).
+  // A turn nobody holds: an edge tap, a key, the trackpad or the app.
   animateTo(target, { user = true, haptic = false } = {}) {
     const reader = this.reader;
     if (!reader.isSpread() || !reader.article) return false;
-    // Finish any in-flight turn immediately so rapid taps/flicks chain cleanly.
-    if (this.active) this.finishNow();
+    // A turn still in the air lands at once, so quick taps each turn a page.
+    const chained = this.active;
+    if (chained) this.finishNow();
 
     const from = reader.spread;
-    const clamped = clamp(Math.round(target), 0, Math.max(0, reader.spreads - 1));
-    if (clamped === from) return false;
-
-    const dir = clamped > from ? 1 : -1;
-    if (reduceMotion.matches || !this.canAnimate()) {
-      return reader.snapToSpread(clamped, { user, haptic });
+    const to = clamp(Math.round(target), 0, Math.max(0, reader.spreads - 1));
+    if (to === from) return false;
+    if (reduceMotion.matches || !this.canAnimate() || !this.ensureFresh()) {
+      return this.snapTo(to, { user, haptic });
     }
 
-    if (!this.ensureFresh()) {
-      return reader.snapToSpread(clamped, { user, haptic });
-    }
-
-    // Align live scroller strictly to `from` before overlaying the stage.
-    reader.setScrollerLeftInstant(from * reader.spreadWidth);
-
-    this.from = from;
-    this.to = clamped;
-    this.direction = dir;
-    this.boundary = false;
-    this.progress = 0;
-    this.targetProgress = 1;
-    this.committedEarly = true;
-    this.state = 'animating';
-
-    // Commit logical state immediately so folio/title/haptics are monotonic and instant.
-    reader.commitSpreadState(clamped, { user, haptic, deferAnchor: true });
-
-    this.prepareStage();
-    this.render(0);
-    this.host.classList.add('active');
-
-    const startTime = performance.now();
-    const tick = now => {
-      if (this.state !== 'animating') return;
-      const t = clamp((now - startTime) / TURN_DURATION_MS, 0, 1);
-      const p = bookEase(t);
-      this.progress = p;
-      this.render(p);
-      if (t >= 1) {
-        this.completeTurn();
-      } else {
-        this.animFrame = requestAnimationFrame(tick);
-      }
-    };
-    this.animFrame = requestAnimationFrame(tick);
+    this.begin({ from, to, direction: to > from ? 1 : -1 });
+    // The folio, the title and the haptic answer the tap, not the landing.
+    reader.commitSpreadState(to, { user, haptic, deferAnchor: true });
+    this.sweep(chained ? CHAINED_TURN_MS : TURN_MS);
     return true;
   }
 
-  // Subtle physical cover-peek when trying to turn past page 1 or the last page.
+  // The page past a chapter's end. The app opens the next chapter meanwhile,
+  // and `across` puts it under this page while it turns.
+  animateChapter(direction) {
+    if (reduceMotion.matches || !this.canAnimate()) return;
+    if (this.active) this.finishNow();
+    if (!this.ensureFresh()) return;
+    this.begin({ from: this.reader.spread, direction, boundary: true, chapter: true });
+    this.sweep(TURN_MS);
+  }
+
+  // A corner lifts and falls back: there is no page that way.
   peekBoundary(dir) {
     const reader = this.reader;
     if (!reader.isSpread() || !reader.article) return;
@@ -569,222 +687,271 @@ export class BookTurn {
       reader.nudgeBoundary(dir);
       return;
     }
+    this.begin({ from: reader.spread, direction: dir > 0 ? 1 : -1, boundary: true });
+    this.grip = this.leaf.height * 0.9;
+    this.tilt = 0.6;
+    this.run(t => {
+      const u = clamp(t / PEEK_MS, 0, 1);
+      // Up in a third of the time, down in the rest, both ends at rest.
+      return { progress: 0.085 * 6.75 * u * (1 - u) * (1 - u), done: u >= 1 };
+    });
+  }
 
-    const from = reader.spread;
+  begin({ from, to = from, direction, boundary = false, chapter = false }) {
+    const reader = this.reader;
     reader.setScrollerLeftInstant(from * reader.spreadWidth);
-
-    this.from = from;
-    this.to = from;
-    this.direction = dir > 0 ? 1 : -1;
-    this.boundary = true;
-    this.progress = 0;
     this.targetProgress = 0;
-    this.committedEarly = false;
     this.state = 'animating';
-
-    this.prepareStage();
+    this.plan({ from, to, direction, boundary, chapter });
+    this.grip = this.leaf.height * THUMB_HEIGHT;
+    this.tilt = THUMB_TILT;
     this.render(0);
-    this.host.classList.add('active');
+    this.stage.classList.remove('fading');
+    this.stage.classList.add('active');
+    native.post('turning', { active: true });
+  }
 
-    const startTime = performance.now();
-    const duration = 260;
-    const peak = 0.085;
+  sweep(duration) {
+    this.targetProgress = 1;
+    this.run(t => ({ progress: turnEase(t / duration), done: t >= duration }));
+  }
+
+  // Steps the turn once a frame until `step` says it's done. A frame that comes
+  // late, as the first can, holds the page back rather than skipping ahead.
+  run(step) {
+    cancelAnimationFrame(this.animFrame);
+    this.state = 'animating';
+    let elapsed = 0;
+    let last = performance.now();
     const tick = now => {
       if (this.state !== 'animating') return;
-      const t = clamp((now - startTime) / duration, 0, 1);
-      const p = peak * Math.sin(Math.PI * t) * Math.pow(1 - t * 0.35, 0.7);
-      this.progress = p;
-      this.render(p);
-      if (t >= 1) {
-        this.hideStage();
-      } else {
-        this.animFrame = requestAnimationFrame(tick);
+      elapsed += clamp(now - last, 0, 50);
+      last = Math.max(last, now);
+      const { progress, tilt, done } = step(elapsed);
+      if (tilt !== undefined) this.tilt = tilt;
+      if (done) {
+        this.render(this.targetProgress);
+        this.land();
+        return;
       }
+      this.render(progress);
+      this.animFrame = requestAnimationFrame(tick);
     };
     this.animFrame = requestAnimationFrame(tick);
   }
 
-  // Finishes any in-flight turn synchronously on its intended side (`to` if
-  // committing, `from` if cancelling/peeking) before another action runs.
-  finishNow() {
-    if (!this.active) return;
-    cancelAnimationFrame(this.animFrame);
+  land() {
     this.animFrame = 0;
-    if (this.targetProgress === 1 && !this.boundary) {
-      this.completeTurn();
-    } else {
-      this.hideStage();
-    }
+    if (this.targetProgress !== 1) this.hideStage();
+    else if (this.chapter) this.landChapter();
+    else this.completeTurn();
   }
 
-  // Aborts any active turn/drag without advancing (used by layout/lens/close).
+  // Lands whatever is in the air, on the side it was going to.
+  finishNow() {
+    if (!this.active) return;
+    this.touch = null;
+    if (this.targetProgress === 1 && !this.boundary) this.completeTurn();
+    else this.hideStage();
+  }
+
+  // Drops a turn when the page itself changes: layout, lens, size, closing.
   cancel({ snap = true } = {}) {
-    cancelAnimationFrame(this.animFrame);
-    this.animFrame = 0;
-    const wasCommitting = this.active && this.targetProgress === 1 && !this.boundary;
-    const dest = this.to;
+    if (this.swapping) return;
+    const landing = this.active && this.targetProgress === 1 && !this.boundary;
+    const to = this.to;
     this.touch = null;
     this.hideStage();
-    if (snap && wasCommitting && this.reader.isSpread() && this.reader.article) {
-      this.reader.setScrollerLeftInstant(dest * this.reader.spreadWidth);
+    if (snap && landing && this.reader.isSpread() && this.reader.article) {
+      this.reader.setScrollerLeftInstant(to * this.reader.spreadWidth);
       this.reader.finalizeSpreadTurn();
     }
   }
 
   completeTurn() {
-    cancelAnimationFrame(this.animFrame);
-    this.animFrame = 0;
     const reader = this.reader;
-    const dest = this.to;
-    if (reader.isSpread() && reader.article) {
-      reader.setScrollerLeftInstant(dest * reader.spreadWidth);
-    }
+    const live = reader.isSpread() && reader.article;
+    if (live) reader.setScrollerLeftInstant(this.to * reader.spreadWidth);
     this.hideStage();
-    if (reader.isSpread() && reader.article) {
-      reader.finalizeSpreadTurn();
-    }
+    if (live) reader.finalizeSpreadTurn();
     if (this.dirty) this.markDirty();
   }
 
   hideStage() {
     cancelAnimationFrame(this.animFrame);
+    clearTimeout(this.chapterTimer);
     this.animFrame = 0;
+    this.chapterTimer = 0;
+    const wasActive = this.active;
     this.state = 'idle';
     this.boundary = false;
-    this.committedEarly = false;
+    this.chapter = false;
+    this.chapterShown = false;
     this.progress = 0;
     this.targetProgress = 0;
-    this.host?.classList.remove('active');
-    if (this.underShadow) this.underShadow.style.opacity = '0';
-    if (this.staticShadow) this.staticShadow.style.opacity = '0';
-    if (this.centerFold) this.centerFold.style.opacity = '0';
+    this.stage.classList.remove('active', 'fading');
+    if (!wasActive) return;
+    native.post('turning', { active: false });
+    // Paint the page after this one once the frame that ends the turn is out.
+    if (!this.dirty) requestAnimationFrame(() => this.prime());
   }
 
-  /* Interactive 3D Stage Geometry & Theme-Aware Paper Lighting */
+  snapTo(to, options) {
+    const changed = this.reader.snapToSpread(to, options);
+    if (changed && reduceMotion.matches) {
+      this.reader.scroller.animate([{ opacity: 0.2 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    }
+    return changed;
+  }
+
+  /* From one chapter to the next */
+
+  // Opens an article through `load`. When it is the chapter this page is
+  // turning to, the turn goes on over the swap: the clones hold the old pages
+  // and the live article, now the new chapter, is what the page uncovers.
+  across(book, load) {
+    const turning = this.awaitingChapter && this.reader.book;
+    const same = turning && book?.bookID === turning.bookID && book.chapterIndex === turning.chapterIndex + this.direction;
+    if (!same) return load();
+    this.swapping = true;
+    try {
+      return load();
+    } finally {
+      this.swapping = false;
+      if (this.reader.isSpread() && this.reader.spreadWidth === this.leaf.stageWidth && innerHeight === this.leaf.height) {
+        this.chapterShown = true;
+        this.regions.blank = null;
+        this.blank.style.clipPath = NOWHERE;
+        if (this.progress >= 1) this.landChapter();
+      } else {
+        this.hideStage();
+        this.markDirty();
+      }
+    }
+  }
+
+  landChapter() {
+    clearTimeout(this.chapterTimer);
+    this.chapterTimer = setTimeout(
+      () => {
+        if (!this.active) return;
+        this.stage.classList.add('fading');
+        this.chapterTimer = setTimeout(() => {
+          this.hideStage();
+          this.markDirty();
+        }, CHAPTER_FADE_MS);
+      },
+      this.chapterShown ? 0 : CHAPTER_WAIT_MS,
+    );
+  }
+
+  /* The stage */
+
+  // What each region shows. The live article is always the page being read; the
+  // clones are the page that comes and the back of the one that goes.
+  plan({ from, to, direction, boundary = false, chapter = false }) {
+    this.from = from;
+    this.to = to;
+    this.direction = direction;
+    this.boundary = boundary;
+    this.chapter = chapter;
+    this.chapterShown = false;
+    this.prepareStage();
+  }
 
   prepareStage() {
-    const W = this.reader.spreadWidth;
-    const H = W / 2;
-    const dir = this.direction;
-    const persp = `${Math.round(W * 2.15)}px`;
+    const { from, to, direction, boundary, chapter } = this;
+    const facing = this.reader.pagesPerSpread === 2;
+    const stageWidth = this.reader.spreadWidth;
+    const width = facing ? stageWidth / 2 : stageWidth;
+    // One page has its spine at the left of the screen: going back lays the
+    // page before down from there, which is its own turn run backwards.
+    const reversed = !facing && direction < 0;
+    this.leaf = {
+      width,
+      height: innerHeight,
+      stageWidth,
+      spine: facing ? width : 0,
+      side: facing ? direction : 1,
+      verso: facing,
+      reversed,
+    };
 
-    this.stage.style.width = `${W}px`;
+    const near = reversed ? 'kept' : 'revealed';
+    const far = reversed ? 'revealed' : 'kept';
+    // A chapter's end holds the page being read itself, as a clone, because the
+    // live article under it becomes the next chapter.
+    const page = boundary ? (chapter ? from : null) : to;
+    const back = facing || reversed ? (boundary ? null : to) : from;
+    this.regions = { page: page === null ? null : chapter ? far : near, blank: boundary ? near : null, back };
+
+    this.stage.style.width = `${stageWidth}px`;
     this.stage.style.left = `${this.reader.insets.left || 0}px`;
-    this.perspectiveBox.style.perspective = persp;
-    this.perspectiveBox.style.webkitPerspective = persp;
+    // What this turn doesn't show is cut to nothing, or put a screen away.
+    if (page === null) this.page.style.clipPath = NOWHERE;
+    else this.pageSheet.style.transform = `translate3d(${px(-page * stageWidth)}px, 0, 0)`;
+    if (!boundary) this.blank.style.clipPath = NOWHERE;
+    this.blank.classList.toggle('boundary', boundary && !chapter);
+    if (back === null) this.flapSheet.style.transform = 'translate(0px, -200vh)';
+    for (const strip of [this.curl, this.castStrip]) strip.style.height = `${this.stripHeight()}px`;
+    for (const sheet of [this.dropSheet, this.edge]) sheet.style.width = `${width}px`;
+  }
 
-    // Underneath revealed half sits on the side the turning leaf lifts from.
-    const underOnRight = dir > 0;
-    this.under.style.left = underOnRight ? `${H}px` : '0px';
-    this.under.style.width = `${H}px`;
-    this.under.classList.toggle('boundary', this.boundary);
-
-    if (this.boundary) {
-      this.underSheet.style.visibility = 'hidden';
-    } else {
-      this.underSheet.style.visibility = 'visible';
-      const underOffset = this.to * W + (underOnRight ? H : 0);
-      this.underSheet.style.transform = `translate3d(${-underOffset}px, 0, 0)`;
-    }
-
-    // Cast shadow container over the stationary live half (opposite side of spine).
-    this.staticShadow.style.left = underOnRight ? '0px' : `${H}px`;
-    this.staticShadow.style.width = `${H}px`;
-
-    this.leaf.style.width = `${H}px`;
+  stripHeight() {
+    return Math.ceil(2 * Math.hypot(this.leaf.width, this.leaf.height));
   }
 
   render(rawProgress) {
     const p = clamp(rawProgress, 0, 1);
-    const W = this.reader.spreadWidth;
-    const H = W / 2;
-    const dir = this.direction;
-    const firstHalf = p <= 0.5;
-    const leafOnRight = (dir > 0) === firstHalf;
+    this.progress = p;
+    const { leaf, regions } = this;
+    const lift = leaf.reversed ? 1 - p : p;
+    const frame = curlFrame({ ...leaf, lift, tilt: this.tilt, grip: this.grip });
+    this.frame = frame;
 
-    // Position the turning leaf on its active side of the spine and pivot at the hinge.
-    this.leaf.style.left = leafOnRight ? `${H}px` : '0px';
-    this.leaf.style.transformOrigin = leafOnRight ? '0% 50%' : '100% 50%';
-
-    const angle = firstHalf ? -dir * 180 * p : dir * 180 * (1 - p);
-    this.leaf.style.transform = `rotateY(${angle.toFixed(3)}deg)`;
-
-    // The next chapter has no DOM yet. Leave the reverse side blank instead
-    // of mirroring the current chapter's opposite page during a long drag.
-    this.leafSheet.style.visibility = this.boundary && !firstHalf ? 'hidden' : 'visible';
-    const leafOffset = firstHalf
-      ? this.from * W + (dir > 0 ? H : 0)
-      : this.to * W + (dir > 0 ? 0 : H);
-    this.leafSheet.style.transform = `translate3d(${-leafOffset}px, 0, 0)`;
-
-    // Leaf paper shading, binding curvature, and crisp free outer edge.
-    const lift = Math.sin(Math.PI * p); // 0 flat -> 1 vertical at spine
-    const curve = Math.pow(lift, 1.15);
-
-    this.leafShade.style.background = leafOnRight
-      ? `linear-gradient(to right,
-          rgb(var(--book-shadow-rgb) / calc(var(--book-leaf-shade-max) * 0.95)) 0%,
-          rgb(var(--book-shadow-rgb) / calc(var(--book-leaf-shade-max) * 0.38)) 54%,
-          rgb(var(--book-sheen-rgb) / calc(var(--book-leaf-sheen-max) * 1.1)) 92%,
-          rgb(var(--book-sheen-rgb) / calc(var(--book-leaf-sheen-max) * 0.7)) 100%)`
-      : `linear-gradient(to left,
-          rgb(var(--book-shadow-rgb) / calc(var(--book-leaf-shade-max) * 0.95)) 0%,
-          rgb(var(--book-shadow-rgb) / calc(var(--book-leaf-shade-max) * 0.38)) 54%,
-          rgb(var(--book-sheen-rgb) / calc(var(--book-leaf-sheen-max) * 1.1)) 92%,
-          rgb(var(--book-sheen-rgb) / calc(var(--book-leaf-sheen-max) * 0.7)) 100%)`;
-    this.leafShade.style.opacity = String(clamp(curve, 0, 1).toFixed(3));
-
-    this.leafSpine.style.left = leafOnRight ? '0px' : 'auto';
-    this.leafSpine.style.right = leafOnRight ? 'auto' : '0px';
-    this.leafSpine.style.background = leafOnRight
-      ? 'linear-gradient(to right, rgb(var(--book-shadow-rgb) / var(--book-spine-max)) 0%, transparent 100%)'
-      : 'linear-gradient(to left, rgb(var(--book-shadow-rgb) / var(--book-spine-max)) 0%, transparent 100%)';
-    this.leafSpine.style.opacity = String(clamp(lift * 1.15, 0, 1).toFixed(3));
-
-    this.leafEdge.style.left = leafOnRight ? 'auto' : '0px';
-    this.leafEdge.style.right = leafOnRight ? '0px' : 'auto';
-    this.leafEdge.style.opacity = String(clamp(lift * 2.4, 0, 1).toFixed(3));
-    if (this.centerFold) this.centerFold.style.opacity = String(clamp(lift, 0, 1).toFixed(3));
-
-    // Soft cast shadow tracking the lifted leaf's outer edge with a gentle
-    // feathered penumbra falling onto the exposed page right beside the edge.
-    const underOnRight = dir > 0;
-    if (firstHalf) {
-      const theta = Math.PI * p;
-      const cosT = Math.cos(theta);
-      const sinT = Math.sin(theta);
-      const edgePct = clamp(cosT * 100, 0, 100);
-      const penumbra = 10 + 18 * sinT;
-      const endPct = clamp(edgePct + penumbra, 0, 100);
-      const gradDir = underOnRight ? 'to right' : 'to left';
-      this.underShadow.style.background = `linear-gradient(${gradDir},
-        rgb(var(--book-shadow-rgb) / 0.48) 0%,
-        rgb(var(--book-shadow-rgb) / 0.88) ${edgePct.toFixed(1)}%,
-        rgb(var(--book-shadow-rgb) / 0.28) ${clamp(edgePct + penumbra * 0.36, 0, 100).toFixed(1)}%,
-        transparent ${endPct.toFixed(1)}%)`;
-      const alpha = (0.4 + 0.6 * cosT) * clamp(p / 0.04, 0, 1) * clamp((0.5 - p) / 0.06, 0, 1);
-      this.underShadow.style.opacity = `calc(var(--book-under-max) * ${alpha.toFixed(3)})`;
-      this.staticShadow.style.opacity = '0';
-    } else {
-      const phi = Math.PI * (1 - p);
-      const cosP = Math.cos(phi);
-      const sinP = Math.sin(phi);
-      const edgePct = clamp(cosP * 100, 0, 100);
-      const penumbra = 10 + 18 * sinP;
-      const endPct = clamp(edgePct + penumbra, 0, 100);
-      const gradDir = underOnRight ? 'to left' : 'to right';
-      this.staticShadowFill.style.background = `linear-gradient(${gradDir},
-        rgb(var(--book-shadow-rgb) / 0.48) 0%,
-        rgb(var(--book-shadow-rgb) / 0.88) ${edgePct.toFixed(1)}%,
-        rgb(var(--book-shadow-rgb) / 0.28) ${clamp(edgePct + penumbra * 0.36, 0, 100).toFixed(1)}%,
-        transparent ${endPct.toFixed(1)}%)`;
-      const alpha = (0.4 + 0.6 * cosP) * clamp((p - 0.5) / 0.06, 0, 1) * clamp((1 - p) / 0.05, 0, 1);
-      this.underShadow.style.opacity = '0';
-      this.staticShadow.style.opacity = `calc(var(--book-under-max) * ${alpha.toFixed(3)})`;
+    if (regions.page) this.page.style.clipPath = polygon(frame[regions.page]);
+    if (regions.blank) this.blank.style.clipPath = polygon(frame[regions.blank]);
+    this.cast.style.clipPath = polygon(frame.revealed);
+    this.drop.style.clipPath = polygon(frame.kept);
+    this.flap.style.clipPath = polygon(frame.flap);
+    if (regions.back !== null) {
+      this.flapSheet.style.transform = `${matrix(frame.back)} translate(${px(-regions.back * leaf.stageWidth)}px, 0px)`;
     }
+    const outline = `${matrix(frame.mirror)} translate(${px(leaf.side > 0 ? leaf.spine : leaf.spine - leaf.width)}px, 0px)`;
+    this.dropSheet.style.transform = outline;
+    this.edge.style.transform = outline;
+
+    // The roll is fullest in mid-air, and never wider than the paper lifted.
+    const air = Math.sin(Math.PI * lift);
+    const left = 1 - lift;
+    const roll = Math.min(frame.depth * 0.9, clamp(leaf.width * 0.36, 120, 220) * (0.4 + 0.6 * air));
+    const reach = Math.min(frame.depth * 1.1, leaf.width * (0.1 + 0.26 * air));
+    this.layStrip(this.curl, frame, -1, roll);
+    this.layStrip(this.castStrip, frame, 1, reach);
+
+    // Facing pages meet: the light goes out of the paper as it lies down.
+    const lying = leaf.verso ? smoothstep(0, 0.2, left) : smoothstep(0, 0.03, left);
+    this.curl.style.opacity = px(smoothstep(0, 0.05, lift) * lying);
+    this.castStrip.style.opacity = px(smoothstep(0, 0.05, lift) * smoothstep(0, 0.14, left));
+    this.dropSheet.style.opacity = px(smoothstep(0, 0.07, lift) * smoothstep(0, 0.16, left));
+    this.edge.style.opacity = px(smoothstep(0, 0.02, lift) * lying);
+    this.tintLayer.style.opacity = px(leaf.verso ? lying : 1);
   }
 
-  /* Touch Gestures (1:1 interactive finger tracking) */
+  // Lays a strip of light along the fold, `length` deep on one side of it. It
+  // starts a little past the fold, where the regions' own edges cut it off.
+  layStrip(strip, { normal, middle }, sign, length) {
+    const { leaf } = this;
+    const x = normal.x * sign;
+    const y = normal.y * sign;
+    const half = this.stripHeight() / 2;
+    const scale = (length + TUCK_PX) / STRIP_PX;
+    const left = leaf.spine + leaf.side * middle - x * TUCK_PX;
+    const top = leaf.height / 2 - y * TUCK_PX;
+    strip.style.transform = matrix([x * scale, y * scale, -y, x, left + y * half, top - x * half]);
+  }
+
+  /* Touch */
 
   onTouchStart(event) {
     const reader = this.reader;
@@ -794,15 +961,14 @@ export class BookTurn {
       this.touch = null;
       return;
     }
+    // A new touch's tap is its own, however soon after a drag.
+    this.suppressClickUntil = 0;
+    this.touch = null;
     if (hasActiveSelection()) return;
     const target = event.target;
     if (target instanceof Element && target.closest('.highlight-bar, input, select, textarea')) return;
 
-    // Chain cleanly if a previous page turn animation is still settling.
-    if (this.state === 'animating') this.finishNow();
-
     const t = event.touches[0];
-    const now = performance.now();
     this.touch = {
       id: t.identifier,
       startX: t.clientX,
@@ -811,97 +977,108 @@ export class BookTurn {
       committed: false,
       rejected: false,
       dir: 0,
-      boundary: false,
-      samples: [{ x: t.clientX, t: now }],
+      samples: [{ x: t.clientX, t: performance.now(), p: 0, tilt: 0 }],
     };
   }
 
   onTouchMove(event) {
     const g = this.touch;
     if (!g || g.rejected) return;
-    if (!this.reader.isSpread() || !this.reader.article) {
-      this.onTouchCancel();
-      return;
-    }
-    if (event.touches.length !== 1) {
+    if (!this.reader.isSpread() || !this.reader.article || event.touches.length !== 1) {
       this.onTouchCancel();
       return;
     }
     const t = findTouch(event.touches, g.id);
     if (!t) return;
 
-    const dx = t.clientX - g.startX;
-    const dy = t.clientY - g.startY;
-    const now = performance.now();
-
     if (!g.committed) {
+      const dx = t.clientX - g.startX;
+      const dy = t.clientY - g.startY;
       if (hasActiveSelection()) {
         g.rejected = true;
         return;
       }
-      const dist = Math.hypot(dx, dy);
-      if (dist < DRAG_SLOP_PX) return;
-      if (Math.abs(dy) > Math.abs(dx) * 0.9) {
+      if (Math.hypot(dx, dy) < DRAG_SLOP_PX) return;
+      if (Math.abs(dy) > Math.abs(dx) * 0.9 || canInnerHorizontalScroll(g.target, this.reader.scroller, dx)) {
         g.rejected = true;
         return;
       }
-      if (canInnerHorizontalScroll(g.target, this.reader.scroller, dx)) {
-        g.rejected = true;
-        return;
-      }
-
-      // Commit to book page turn!
-      const dir = dx < 0 ? 1 : -1;
-      const from = this.reader.spread;
-      const next = from + dir;
-      const boundary = next < 0 || next >= this.reader.spreads;
-
-      g.committed = true;
-      g.dir = dir;
-      g.boundary = boundary;
-      g.chapter = boundary && Boolean(dir > 0 ? this.reader.book?.nextChapter : this.reader.book?.prevChapter);
-      this.reader.highlighter?.hide();
-
-      if (!reduceMotion.matches && this.canAnimate() && this.ensureFresh()) {
-        this.reader.setScrollerLeftInstant(from * this.reader.spreadWidth);
-        this.from = from;
-        this.to = boundary ? from : next;
-        this.direction = dir;
-        this.boundary = boundary;
-        this.progress = 0;
-        this.targetProgress = 0;
-        this.committedEarly = false;
-        this.state = 'dragging';
-        this.prepareStage();
-        this.host.classList.add('active');
-      } else {
-        // Reduced motion / fallback: still track swipe without horizontal scroll.
-        this.from = from;
-        this.to = boundary ? from : next;
-        this.direction = dir;
-        this.boundary = boundary;
-        this.progress = 0;
-        this.state = 'dragging';
-      }
+      this.grab(g, t, dx < 0 ? 1 : -1);
     }
 
     event.preventDefault();
+    const now = performance.now();
+    const { progress, tilt } = this.follow(g, t.clientX, t.clientY);
+    g.samples.push({ x: t.clientX, t: now, p: progress, tilt });
+    while (g.samples.length > 2 && now - g.samples[0].t > 90) g.samples.shift();
 
-    g.samples.push({ x: t.clientX, t: now });
-    while (g.samples.length > 2 && now - g.samples[0].t > 95) g.samples.shift();
+    this.progress = progress;
+    this.tilt = tilt;
+    if (g.drawn) this.render(progress);
+  }
 
-    const effectiveSpan = clamp(this.reader.spreadWidth * 0.62, 240, 560);
-    const travel = -dx * g.dir;
-    const p = g.boundary && !g.chapter
-      ? travel > 0
-        ? 0.095 * (1 - Math.exp(-travel / 140))
-        : 0
-      : clamp(travel / effectiveSpan, 0, 1);
+  // The touch becomes a turn, from where the finger is now, so the page starts
+  // to move from rest.
+  grab(g, t, dir) {
+    const reader = this.reader;
+    if (this.active) this.finishNow();
+    this.touch = g;
+    const from = reader.spread;
+    const next = from + dir;
+    const boundary = next < 0 || next >= reader.spreads;
+    const chapter = boundary && Boolean(dir > 0 ? reader.book?.nextChapter : reader.book?.prevChapter);
+    g.committed = true;
+    g.dir = dir;
+    g.boundary = boundary;
+    g.chapter = chapter;
+    g.startX = t.clientX;
+    g.startY = t.clientY;
+    g.drawn = !reduceMotion.matches && this.canAnimate() && this.ensureFresh();
+    reader.highlighter?.hide();
 
-    this.progress = p;
-    if (this.host.classList.contains('active')) {
-      this.render(p);
+    const turn = { from, to: boundary ? from : next, direction: dir, boundary, chapter };
+    if (g.drawn) this.begin(turn);
+    else this.plan(turn);
+    this.state = 'dragging';
+    this.grip = clamp(t.clientY, 0, this.leaf.height);
+  }
+
+  // Where the page is for a finger at (x, y).
+  //
+  // Forward, the page's edge comes to the fingertip within the first stretch
+  // of the drag and stays under it. Back on one page, where that edge is off
+  // the screen, it is the roll itself that the finger brings in.
+  follow(g, x, y) {
+    const { width, stageWidth, spine, side, reversed } = this.leaf;
+    const across = clientX => side * (clientX - (this.reader.insets.left || 0) - spine);
+    const start = across(g.startX);
+    const at = across(x);
+    const travel = Math.max(0, (g.startX - x) * g.dir);
+
+    if (g.boundary && !g.chapter) {
+      // Elastic: ever less page for the same pull.
+      return { progress: 0.115 * (1 - Math.exp(-travel / (stageWidth * 0.3))), tilt: this.lean(g, y, 0.1) };
     }
+    let progress;
+    if (reversed) {
+      const gap = Math.max(0, start);
+      progress = (at - gap * Math.exp(-travel / clamp(gap * 0.6, 36, 180))) / width;
+    } else {
+      const gap = Math.max(0, width - start);
+      const edge = at + gap * Math.exp(-travel / clamp(gap * 0.6, 36, 320));
+      progress = (width - edge) / (2 * width);
+    }
+    progress = travel > 0 ? clamp(progress, 0, 1) : 0;
+    return { progress, tilt: this.lean(g, y, reversed ? 1 - progress : progress) };
+  }
+
+  // How the finger tilts the fold: a corner peels from that corner, the middle
+  // of the edge comes straight across, and moving up or down swings it.
+  lean(g, y, lift) {
+    const { width, height } = this.leaf;
+    const from = (2 * this.grip) / height - 1;
+    const corner = 0.36 * Math.sign(from) * smoothstep(0.14, 0.82, Math.abs(from));
+    return corner - (y - g.startY) / (2 * width * lift + 0.14 * width);
   }
 
   onTouchEnd(event) {
@@ -909,99 +1086,64 @@ export class BookTurn {
     if (!g) return;
     if (g.committed && event.changedTouches && !findTouch(event.changedTouches, g.id)) return;
     this.touch = null;
-    if (!g.committed) return;
+    if (!g.committed || this.state !== 'dragging') return;
 
-    this.suppressClickUntil = performance.now() + 360;
-    const vx = sampleVelocityX(g.samples, performance.now());
-    const vTurn = -vx * g.dir; // px/ms in the turn direction
+    const now = performance.now();
+    this.suppressClickUntil = now + 360;
+    const speed = releaseSpeed(g.samples, now);
+    const flick = -speed.x * g.dir;
+    const coming = this.progress + speed.p * COAST_MS;
+    const enough = this.leaf.verso ? 0.27 : this.leaf.reversed ? 0.32 : 0.22;
+    const commit = flick > FLICK_VELOCITY || (coming >= enough && flick > -0.2);
 
-    const commit = vTurn > FLICK_VELOCITY || (this.progress >= COMMIT_PROGRESS && vTurn > -0.25);
-    if (g.boundary) {
-      if (g.chapter && commit) {
-        this.hideStage();
-        this.reader.chapterBoundary(g.dir, 'turn');
-        return;
-      }
-      if (this.progress > 0.025) native.post('haptic', { style: 'light' });
-      if (this.host.classList.contains('active')) {
-        this.animateDragFinish(0, 0);
-      } else {
-        this.hideStage();
-      }
+    if (g.boundary && !(g.chapter && commit)) {
+      if (!g.chapter && this.progress > 0.02) native.post('haptic', { style: 'light' });
+      this.release(g, 0, speed);
       return;
     }
-
-    if (!this.host.classList.contains('active')) {
+    if (g.chapter) {
+      this.release(g, 1, speed);
+      this.reader.chapterBoundary(g.dir, 'turn');
+      return;
+    }
+    if (!g.drawn) {
+      const to = this.to;
       this.hideStage();
-      if (commit) this.reader.snapToSpread(this.to, { user: true, haptic: true });
+      if (commit) this.snapTo(to, { user: true, haptic: true });
       return;
     }
-
-    const effectiveSpan = clamp(this.reader.spreadWidth * 0.62, 240, 560);
-    const vProgress = vTurn / effectiveSpan;
-
-    if (commit) {
-      this.targetProgress = 1;
-      this.committedEarly = true;
-      this.reader.commitSpreadState(this.to, { user: true, haptic: true, deferAnchor: true });
-      this.animateDragFinish(1, vProgress);
-    } else {
-      this.targetProgress = 0;
-      this.animateDragFinish(0, vProgress);
-    }
+    if (commit) this.reader.commitSpreadState(this.to, { user: true, haptic: true, deferAnchor: true });
+    this.release(g, commit ? 1 : 0, speed);
   }
 
   onTouchCancel() {
     const g = this.touch;
     this.touch = null;
-    if (!g?.committed) return;
+    if (!g?.committed || this.state !== 'dragging') return;
     this.suppressClickUntil = performance.now() + 260;
-    if (this.host.classList.contains('active')) {
-      this.targetProgress = 0;
-      this.animateDragFinish(0, 0);
-    } else {
-      this.hideStage();
-    }
+    this.release(g, 0, { x: 0, p: 0, tilt: 0 });
   }
 
-  animateDragFinish(targetP, vProgress) {
-    cancelAnimationFrame(this.animFrame);
-    const p0 = this.progress;
-    const dist = Math.abs(targetP - p0);
-    if (dist < 0.004) {
-      if (targetP === 1) this.completeTurn();
-      else this.hideStage();
+  // Lets the page go, at the speed the finger gave it. Its place and its lean
+  // settle on springs of one rate, so they come to rest together.
+  release(g, target, speed) {
+    if (!g.drawn) {
+      this.hideStage();
       return;
     }
-
-    this.state = 'animating';
-    this.targetProgress = targetP;
-
-    const speedBoost = clamp(Math.abs(vProgress) * 140, 0, 95);
-    const duration = clamp(150 + dist * 230 - speedBoost, 155, 340);
-    // Keep Hermite slope strictly monotonic so the page never backtracks or overshoots.
-    const rawSlope = vProgress * duration;
-    const delta = targetP - p0;
-    const m0 = delta > 0 ? clamp(rawSlope, 0, 2.5 * delta) : clamp(rawSlope, 2.5 * delta, 0);
-
-    const startTime = performance.now();
-    const tick = now => {
-      if (this.state !== 'animating') return;
-      const u = clamp((now - startTime) / duration, 0, 1);
-      const p = clamp(hermite(u, p0, targetP, m0), 0, 1);
-      this.progress = p;
-      this.render(p);
-      if (u >= 1) {
-        if (targetP === 1) this.completeTurn();
-        else this.hideStage();
-      } else {
-        this.animFrame = requestAnimationFrame(tick);
-      }
-    };
-    this.animFrame = requestAnimationFrame(tick);
+    this.targetProgress = target;
+    const rate = target ? COMMIT_RATE : RETURN_RATE;
+    const progress = settle({ from: this.progress, to: target, velocity: speed.p, rate });
+    const tilt = settle({ from: this.tilt, to: target ? 0 : this.tilt, velocity: clamp(speed.tilt, -0.003, 0.003), rate });
+    // A third of a pixel from rest is at rest.
+    const rest = 0.35 / (2 * this.leaf.width);
+    this.run(t => {
+      const at = progress(t);
+      return { progress: at, tilt: tilt(t), done: t > 1200 || (t > 60 && Math.abs(at - target) < rest) };
+    });
   }
 
-  /* Trackpad / Mouse Wheel Discrete Page Turns */
+  /* Trackpad and mouse wheel: one gesture, one page */
 
   onWheel(event) {
     const reader = this.reader;
@@ -1013,7 +1155,7 @@ export class BookTurn {
     const dy = event.deltaY * unit;
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
 
-    // Respect horizontally scrollable code blocks, tables, and card carousels.
+    // Code, tables and cards scroll sideways themselves.
     if (Math.abs(dx) >= Math.abs(dy) && canInnerHorizontalScroll(event.target, reader.scroller, -dx)) return;
 
     event.preventDefault();
@@ -1028,10 +1170,8 @@ export class BookTurn {
     this.wheelLastAt = now;
     this.wheelLastDir = dir;
 
-    if (now < this.wheelLockUntil) {
-      // Absorb trailing trackpad momentum until the gesture settles.
-      return;
-    }
+    // The rest of a trackpad swipe's inertia.
+    if (now < this.wheelLockUntil) return;
 
     this.wheelAccum += dominant;
     if (Math.abs(this.wheelAccum) >= WHEEL_THRESHOLD) {
@@ -1060,15 +1200,17 @@ function findTouch(list, id) {
   return null;
 }
 
-function sampleVelocityX(samples, now = performance.now()) {
-  if (!samples || samples.length < 2) return 0;
+// The finger's speed as it left, per ms, and the page's own: how fast it was
+// turning and leaning on screen.
+function releaseSpeed(samples, now) {
+  const still = { x: 0, p: 0, tilt: 0 };
   const last = samples[samples.length - 1];
-  // If the finger paused before lifting, velocity has decayed to rest.
-  if (now - last.t > 75) return 0;
   const first = samples[0];
+  // A finger that paused before it lifted has let go of a page at rest.
+  if (samples.length < 2 || now - last.t > 75) return still;
   const dt = now - first.t;
-  if (dt < 4) return 0;
-  return (last.x - first.x) / dt;
+  if (dt < 4) return still;
+  return { x: (last.x - first.x) / dt, p: (last.p - first.p) / dt, tilt: (last.tilt - first.tilt) / dt };
 }
 
 function hasActiveSelection() {

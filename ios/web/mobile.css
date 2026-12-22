@@ -322,10 +322,10 @@ body.spine[data-canvas='split-pane'] .doc-title {
   body.spine:not([data-canvas='outer']):not([data-canvas='split-pane']) {
     --gutter: 40px;
   }
-  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc {
+  body.spine:not([data-pages]):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc {
     padding-top: calc(var(--top-inset, 0px) + 56px);
   }
-  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc-title {
+  body.spine:not([data-pages]):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc-title {
     font-size: min(2.45em, calc(var(--canvas-w, 100vw) * 0.12));
   }
 }
@@ -333,29 +333,29 @@ body.spine[data-canvas='split-pane'] .doc-title {
 /* Tablet-width continuous scroll (iPad portrait & landscape): calm unhyphenated
    measure, rounded wide photography, and two-up list cards. */
 @media (min-width: 720px) {
-  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc-body p,
-  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc-body li {
+  body.spine:not([data-pages]):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc-body p,
+  body.spine:not([data-pages]):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc-body li {
     -webkit-hyphens: manual;
     hyphens: manual;
   }
-  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc figure.wide img {
+  body.spine:not([data-pages]):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc figure.wide img {
     border-radius: 12px;
   }
-  body.spine:not([data-layout='spread']):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc .carousel-card {
+  body.spine:not([data-pages]):not([data-canvas='outer']):not([data-canvas='split-pane']) .doc .carousel-card {
     flex-basis: min(340px, calc(100% - 2 * var(--gutter) - 28px));
   }
 }
 
-/* Two-page Book Spread on unfolded iPhone Duo and iPad landscape: exact
-   two-column pagination centered dead over the physical vertical hinge,
-   with discrete 3D book page turning instead of horizontal scrolling. */
-body.spine[data-layout='spread'] {
+/* Pages that turn (book-turn.js) instead of a page that scrolls. Two facing
+   ones on an unfolded iPhone Duo and an iPad on its side, in two columns
+   centred on the hinge; one on a phone, if the reader likes. */
+body.spine[data-pages] {
   position: fixed;
   inset: 0;
   height: 100vh;
   overflow: hidden;
 }
-body.spine[data-layout='spread'] .scroller {
+body.spine[data-pages] .scroller {
   position: fixed;
   top: 0;
   bottom: 0;
@@ -365,10 +365,10 @@ body.spine[data-layout='spread'] .scroller {
   overflow: hidden;
   scrollbar-width: none;
 }
-body.spine[data-layout='spread'] .scroller::-webkit-scrollbar {
+body.spine[data-pages] .scroller::-webkit-scrollbar {
   display: none;
 }
-.spine[data-layout='spread'] .doc {
+.spine[data-pages] .doc {
   position: relative;
   box-sizing: border-box;
   width: var(--spread-w, 100vw);
@@ -382,11 +382,17 @@ body.spine[data-layout='spread'] .scroller::-webkit-scrollbar {
   -webkit-column-fill: auto;
   column-fill: auto;
 }
-.spine[data-layout='spread'] .doc.nudge-left {
+.spine[data-pages='1'] .doc {
+  -webkit-column-count: auto;
+  column-count: auto;
+  -webkit-column-width: var(--spread-col, 358px);
+  column-width: var(--spread-col, 358px);
+}
+.spine[data-pages] .doc.nudge-left {
   transform: translateX(8px);
   transition: transform 0.14s var(--ease);
 }
-.spine[data-layout='spread'] .doc.nudge-right {
+.spine[data-pages] .doc.nudge-right {
   transform: translateX(-8px);
   transition: transform 0.14s var(--ease);
 }
@@ -405,74 +411,74 @@ body.spine[data-layout='spread'] .scroller::-webkit-scrollbar {
   width: var(--spread-w, 100vw);
   height: 1px;
 }
-.spine[data-layout='spread'] .doc-head {
+.spine[data-pages] .doc-head {
   margin-bottom: 1.8em;
   break-after: avoid;
   -webkit-column-break-after: avoid;
 }
-.spine[data-layout='spread'] .doc-title {
+.spine[data-pages] .doc-title {
   font-size: min(2.05em, calc(var(--spread-col, 415px) * 0.14));
   line-height: 1.09;
 }
-.spine[data-layout='spread'] .doc-dek {
+.spine[data-pages] .doc-dek {
   font-size: min(1.06em, calc(var(--spread-col, 415px) * 0.11));
 }
-.spine[data-layout='spread'] .doc h1,
-.spine[data-layout='spread'] .doc h2,
-.spine[data-layout='spread'] .doc h3,
-.spine[data-layout='spread'] .doc h4 {
+.spine[data-pages] .doc h1,
+.spine[data-pages] .doc h2,
+.spine[data-pages] .doc h3,
+.spine[data-pages] .doc h4 {
   break-after: avoid;
   -webkit-column-break-after: avoid;
   break-inside: avoid;
   -webkit-column-break-inside: avoid;
 }
-.spine[data-layout='spread'] .doc h2 {
+.spine[data-pages] .doc h2 {
   margin-top: 1.5em;
 }
-.spine[data-layout='spread'] .doc p {
+.spine[data-pages] .doc p {
   orphans: 2;
   widows: 2;
 }
-.spine[data-layout='spread'] .doc figure,
-.spine[data-layout='spread'] .doc pre,
-.spine[data-layout='spread'] .doc blockquote,
-.spine[data-layout='spread'] .doc .table-wrap,
-.spine[data-layout='spread'] .doc .callout,
-.spine[data-layout='spread'] .doc .preview-note,
-.spine[data-layout='spread'] .doc .up-next,
-.spine[data-layout='spread'] .doc .carousel {
+.spine[data-pages] .doc figure,
+.spine[data-pages] .doc pre,
+.spine[data-pages] .doc blockquote,
+.spine[data-pages] .doc .table-wrap,
+.spine[data-pages] .doc .callout,
+.spine[data-pages] .doc .preview-note,
+.spine[data-pages] .doc .up-next,
+.spine[data-pages] .doc .carousel {
   break-inside: avoid;
   -webkit-column-break-inside: avoid;
 }
-.spine[data-layout='spread'] .doc .callout,
-.spine[data-layout='spread'] .doc .preview-note,
-.spine[data-layout='spread'] .doc .up-next {
+.spine[data-pages] .doc .callout,
+.spine[data-pages] .doc .preview-note,
+.spine[data-pages] .doc .up-next {
   border: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
   box-shadow: none;
 }
-.spine[data-layout='spread'][data-lens='outline'] .doc-head {
+.spine[data-pages][data-lens='outline'] .doc-head {
   margin-bottom: 1.15em;
   break-after: auto;
   -webkit-column-break-after: auto;
 }
-.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) {
+.spine[data-pages][data-lens='outline'] .sec.foldable:not(.open) {
   break-inside: avoid;
   -webkit-column-break-inside: avoid;
 }
-.spine[data-layout='spread'][data-lens='outline'] .sec.foldable.open:not(:first-child) {
+.spine[data-pages][data-lens='outline'] .sec.foldable.open:not(:first-child) {
   break-before: column;
   -webkit-column-break-before: always;
 }
-.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) .sec-fold {
+.spine[data-pages][data-lens='outline'] .sec.foldable:not(.open) .sec-fold {
   display: block;
   position: relative;
   break-inside: avoid;
   -webkit-column-break-inside: avoid;
 }
-.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) .sec-body {
+.spine[data-pages][data-lens='outline'] .sec.foldable:not(.open) .sec-body {
   display: none;
 }
-.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) .callout {
+.spine[data-pages][data-lens='outline'] .sec.foldable:not(.open) .callout {
   position: relative;
   z-index: 1;
   margin: 0 0 14px;
@@ -481,47 +487,47 @@ body.spine[data-layout='spread'] .scroller::-webkit-scrollbar {
   box-shadow: none;
   animation: none;
 }
-.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) .callout-text {
+.spine[data-pages][data-lens='outline'] .sec.foldable:not(.open) .callout-text {
   margin-bottom: 10px;
   font-size: 0.88em;
   line-height: 1.5;
 }
-.spine[data-layout='spread'][data-lens='outline'] .sec.foldable:not(.open) .sec-title {
+.spine[data-pages][data-lens='outline'] .sec.foldable:not(.open) .sec-title {
   margin: 0.85em 0 0.4em;
   font-size: 1.28em;
 }
-.spine[data-layout='spread'][data-lens='outline'] .sec:first-child > .sec-title {
+.spine[data-pages][data-lens='outline'] .sec:first-child > .sec-title {
   margin-top: 0.15em;
 }
-.spine[data-layout='spread'] .doc figure.wide {
+.spine[data-pages] .doc figure.wide {
   width: 100%;
   margin-inline: 0;
 }
-.spine[data-layout='spread'] .doc figure.wide img {
+.spine[data-pages] .doc figure.wide img {
   border-radius: 6px;
 }
-.spine[data-layout='spread'] .doc figure.wide figcaption {
+.spine[data-pages] .doc figure.wide figcaption {
   padding-inline: 0;
 }
-.spine[data-layout='spread'] .doc figure img,
-.spine[data-layout='spread'] .doc figure video {
+.spine[data-pages] .doc figure img,
+.spine[data-pages] .doc figure video {
   max-height: calc(var(--spread-h, 500px) - 100px);
   width: auto;
   max-width: 100%;
   object-fit: contain;
   margin-inline: auto;
 }
-.spine[data-layout='spread'] .doc pre,
-.spine[data-layout='spread'] .doc .table-wrap {
+.spine[data-pages] .doc pre,
+.spine[data-pages] .doc .table-wrap {
   margin-inline: 0;
   max-width: 100%;
   touch-action: pan-x;
   overscroll-behavior-x: contain;
 }
-.spine[data-layout='spread'][data-lens='supercut'] .hb.open {
+.spine[data-pages][data-lens='supercut'] .hb.open {
   margin-inline: 0;
 }
-.spine[data-layout='spread'] .doc .carousel-track {
+.spine[data-pages] .doc .carousel-track {
   margin-inline: 0;
   padding-inline: 0;
   scroll-padding-inline: 0;
@@ -529,10 +535,10 @@ body.spine[data-layout='spread'] .scroller::-webkit-scrollbar {
   touch-action: pan-x;
   overscroll-behavior-x: contain;
 }
-.spine[data-layout='spread'] .doc .carousel-card {
+.spine[data-pages] .doc .carousel-card {
   flex-basis: calc(100% - 24px);
 }
-.spine[data-layout='spread'] .doc-foot {
+.spine[data-pages] .doc-foot {
   margin-top: 2.2em;
   padding-bottom: 12px;
   break-inside: avoid;
@@ -682,13 +688,13 @@ body.demo .kicker {
 }
 
 /* Chapter furniture stays on one leaf, including on the narrow Duo panels. */
-.spine[data-layout='spread'] .chapter-opener,
-.spine[data-layout='spread'] .chapter-nav {
+.spine[data-pages] .chapter-opener,
+.spine[data-pages] .chapter-nav {
   -webkit-column-break-inside: avoid;
   break-inside: avoid;
 }
-.spine[data-layout='spread'] .chapter-nav { display: block; }
-.spine[data-layout='spread'] .chapter-title {
+.spine[data-pages] .chapter-nav { display: block; }
+.spine[data-pages] .chapter-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;

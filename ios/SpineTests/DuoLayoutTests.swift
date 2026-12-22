@@ -324,6 +324,62 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "duoLayout"))
     }
 
+    func testCompactLayoutSettingPersistsAndResets() {
+        let defaults = AppGroup.defaults
+        let saved = defaults.object(forKey: "compactLayout")
+        let settings = ReaderSettings.shared
+        let previous = settings.compactLayout
+        defer {
+            settings.compactLayout = previous
+            if let saved {
+                defaults.set(saved, forKey: "compactLayout")
+            } else {
+                defaults.removeObject(forKey: "compactLayout")
+            }
+        }
+
+        settings.compactLayout = .book
+        XCTAssertEqual(defaults.string(forKey: "compactLayout"), "book")
+
+        settings.reset()
+        XCTAssertEqual(settings.compactLayout, .scroll, "A phone scrolls until someone chooses pages")
+        XCTAssertNil(defaults.object(forKey: "compactLayout"))
+    }
+
+    func testCompactCanvasesTurnOnePageAtATime() {
+        let phone = DuoGeometry(
+            size: CGSize(width: 402, height: 874),
+            safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0),
+            horizontalSizeClass: .compact,
+            verticalSizeClass: .regular
+        )
+        let insets = EdgeInsets(top: 107, leading: 0, bottom: 108, trailing: 0)
+        XCTAssertEqual(phone.effectiveReadingMode(preferred: .book), .scroll)
+        XCTAssertEqual(phone.effectiveReadingMode(preferred: .scroll, compact: .book), .book)
+
+        let pages = phone.webLayout(insets: insets, mode: .book)
+        XCTAssertEqual(pages.mode, "paged")
+        XCTAssertEqual(pages.hingeX, 0)
+        XCTAssertEqual(pages.hingeGap, 0)
+        XCTAssertTrue(pages.turnsPages)
+
+        let scroll = phone.webLayout(insets: insets, mode: .scroll)
+        XCTAssertEqual(scroll.mode, "scroll")
+        XCTAssertFalse(scroll.turnsPages)
+
+        // The unfolded canvas keeps its own choice, and a pane beside the page scrolls.
+        let book = DuoGeometry(
+            size: CGSize(width: 951, height: 669),
+            safeArea: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0),
+            horizontalSizeClass: .regular,
+            verticalSizeClass: .regular
+        )
+        XCTAssertEqual(book.effectiveReadingMode(preferred: .scroll, compact: .book), .scroll)
+        XCTAssertEqual(book.effectiveReadingMode(preferred: .book, compact: .scroll), .book)
+        XCTAssertEqual(book.effectiveReadingMode(preferred: .book, compact: .book, hasCompanionPanel: true), .scroll)
+        XCTAssertEqual(book.webLayout(insets: insets, mode: .book).mode, "spread")
+    }
+
     @MainActor
     func testReaderSessionReopensSameArticleAfterClose() async throws {
         let library = Library.shared
@@ -404,6 +460,17 @@ final class DuoLayoutTests: XCTestCase {
         XCTAssertTrue(controller.webView.scrollView.isScrollEnabled)
         XCTAssertTrue(controller.webView.scrollView.bounces)
 
+        let phone = DuoGeometry(
+            size: CGSize(width: 402, height: 874),
+            safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0),
+            horizontalSizeClass: .compact,
+            verticalSizeClass: .regular
+        )
+        controller.setLayout(phone.webLayout(insets: insets, mode: .book))
+        XCTAssertFalse(controller.webView.scrollView.isScrollEnabled)
+        controller.setLayout(phone.webLayout(insets: insets, mode: .scroll))
+        XCTAssertTrue(controller.webView.scrollView.isScrollEnabled)
+
         controller.setLayout(bookGeometry.webLayout(insets: insets, mode: .book))
         XCTAssertFalse(controller.webView.scrollView.isScrollEnabled)
         controller.resetTransientUI()
@@ -413,6 +480,37 @@ final class DuoLayoutTests: XCTestCase {
 }
 
 extension DuoLayoutTests {
+    /// A quick flick to the page before also reads as iOS 26's swipe back from
+    /// anywhere on the screen, and closed the article about as often as not.
+    @MainActor
+    func testTurningPagesHoldsOffTheSwipeBack() throws {
+        let reader = UIViewController()
+        let navigation = UINavigationController(rootViewController: UIViewController())
+        navigation.pushViewController(reader, animated: false)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = navigation
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let swipe = try XCTUnwrap(navigation.interactiveContentPopGestureRecognizer)
+        let edge = try XCTUnwrap(navigation.interactivePopGestureRecognizer)
+
+        let page = PageContainer()
+        page.turnsPages = true
+        reader.view.addSubview(page)
+        XCTAssertFalse(swipe.isEnabled, "Pages laid out before the reader is on the screen")
+        XCTAssertTrue(edge.isEnabled, "The edge of the screen still leaves")
+
+        page.turnsPages = false
+        XCTAssertTrue(swipe.isEnabled, "Scroll has the swipe back")
+        page.turnsPages = true
+        XCTAssertFalse(swipe.isEnabled)
+
+        page.removeFromSuperview()
+        XCTAssertTrue(swipe.isEnabled, "The reader gives the swipe back when it leaves")
+    }
+
     func testBookStatusUsesChapterMinutesAndBookPercentage() {
         let spread = SpreadState(active: true, spread: 1, spreads: 8, leftPage: 3, rightPage: 4, totalPages: 16)
         let meter = Meter(fraction: 0.6, left: 12)

@@ -22,7 +22,7 @@ enum DuoCanvas: String, CaseIterable, Equatable, Sendable {
     case splitPane = "split-pane"
 }
 
-/// How the reader lays out an article when unfolded into the wide book canvas.
+/// How the reader lays out an article: in pages that turn, or in one column that scrolls.
 enum DuoReadingMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case book
     case scroll
@@ -50,7 +50,7 @@ enum DuoReadingMode: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    /// The `mode` value expected by `window.spine.command("layout", ...)`.
+    /// The `mode` value `window.spine.command("layout", ...)` takes on the book canvas.
     var webMode: String {
         switch self {
         case .book: "spread"
@@ -61,6 +61,9 @@ enum DuoReadingMode: String, CaseIterable, Identifiable, Codable, Sendable {
 
 /// The layout description passed from Swift to `ios/web/reader.js` via `layout`.
 struct ReaderWebLayout: Equatable, Sendable {
+    /// The `mode` for one page at a time, on every canvas narrower than a book.
+    static let onePage = "paged"
+
     let top: CGFloat
     let bottom: CGFloat
     let left: CGFloat
@@ -69,6 +72,9 @@ struct ReaderWebLayout: Equatable, Sendable {
     let hingeX: CGFloat
     let hingeGap: CGFloat
     let canvas: DuoCanvas
+
+    /// Pages turn instead of the web view scrolling.
+    var turnsPages: Bool { mode != DuoReadingMode.scroll.webMode }
 
     var payload: [String: Any] {
         [
@@ -157,14 +163,17 @@ struct DuoGeometry: Equatable {
         return .compact
     }
 
-    /// Resolves whether the reader renders a two-page book spread or continuous scroll.
-    /// Book spread requires the full unfolded book canvas with no sidebar or companion pane.
+    /// Resolves whether the reader turns pages or scrolls. Two facing pages need the full
+    /// unfolded book canvas with no sidebar or companion pane; every narrower canvas
+    /// follows `compact`, where a book shows one page at a time.
     func effectiveReadingMode(
         preferred: DuoReadingMode,
+        compact: DuoReadingMode = .scroll,
         hasCompanionPanel: Bool = false,
         sidebarVisible: Bool = false
     ) -> DuoReadingMode {
-        guard isBookCanvas, !hasCompanionPanel, !sidebarVisible else { return .scroll }
+        guard isBookCanvas else { return compact }
+        guard !hasCompanionPanel, !sidebarVisible else { return .scroll }
         return preferred
     }
 
@@ -211,7 +220,7 @@ struct DuoGeometry: Equatable {
             bottom: insets.bottom,
             left: insets.leading,
             right: insets.trailing,
-            mode: isSpread ? DuoReadingMode.book.webMode : DuoReadingMode.scroll.webMode,
+            mode: isSpread || mode == .scroll ? mode.webMode : ReaderWebLayout.onePage,
             hingeX: isSpread ? hingeX : 0,
             hingeGap: isSpread ? hingeGap : 0,
             canvas: canvas

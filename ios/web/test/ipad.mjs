@@ -60,6 +60,11 @@ async function openReaderPage(browser, viewport) {
   return page;
 }
 
+// Waits until the page in the air is down, however busy the machine is. A turn
+// that sticks still fails the check after it.
+const landed = page =>
+  page.waitForFunction(() => !window.spine.reader.bookTurn.active, null, { timeout: 2500 }).catch(() => {});
+
 async function findBandIntersections(page, bandLeft, bandRight) {
   return page.evaluate(
     ({ bandLeft, bandRight }) => {
@@ -215,17 +220,17 @@ try {
     // Space & Shift+Space page turning + discrete book-turn check (no horizontal smooth scroll)
     const scrollerOverflowX = await page.evaluate(() => getComputedStyle(document.querySelector('.scroller')).overflowX);
     await page.keyboard.press('Space');
-    await page.waitForTimeout(550);
+    await landed(page);
     const afterSpace = await page.evaluate(() => window.spine.reader.spread);
     await page.evaluate(() => {
       document.querySelector('.scroller').dispatchEvent(new WheelEvent('wheel', { deltaX: 90, deltaY: 0, bubbles: true, cancelable: true }));
     });
-    await page.waitForTimeout(500);
+    await landed(page);
     const afterWheel = await page.evaluate(() => ({ spread: window.spine.reader.spread, turning: window.spine.reader.bookTurn.active }));
     await page.keyboard.press('Shift+Space');
-    await page.waitForTimeout(550);
+    await landed(page);
     await page.keyboard.press('Shift+Space');
-    await page.waitForTimeout(550);
+    await landed(page);
     const afterShiftSpace = await page.evaluate(() => window.spine.reader.spread);
     check(
       scrollerOverflowX === 'hidden' && afterSpace === 1 && afterWheel.spread === 2 && !afterWheel.turning && afterShiftSpace === 0,

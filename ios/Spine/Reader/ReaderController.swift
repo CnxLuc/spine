@@ -38,6 +38,8 @@ struct SpreadState: Equatable, Sendable {
     var leftPage = 0
     var rightPage = 0
     var totalPages = 0
+    /// A page is in the air.
+    var turning = false
 
     /// Compact folio label for the chrome, e.g. “p. 3–4 / 18” or “p. 1 / 1”.
     var folioLabel: String {
@@ -246,7 +248,7 @@ final class ReaderController: NSObject {
         reflowWatchdog = nil
         isReflowing = false
         spread = SpreadState()
-        updateScrollBehavior(spreadActive: layout?.mode == "spread")
+        updateScrollBehavior(spreadActive: layout?.turnsPages ?? false)
         await ready()
         guard !Task.isCancelled else { return nil }
         articleID = record.id
@@ -387,14 +389,13 @@ final class ReaderController: NSObject {
     func setLayout(_ layout: ReaderWebLayout, force: Bool = false) {
         guard force || layout != lastSentLayout else { return }
         lastSentLayout = layout
-        updateScrollBehavior(spreadActive: layout.mode == "spread")
+        updateScrollBehavior(spreadActive: layout.turnsPages)
         if isReady { send("layout", layout.payload) }
     }
 
     private func updateScrollBehavior(spreadActive: Bool) {
-        // In Book Spread mode, page turns pivot directly around the center spine;
-        // lock the outer WKScrollView so it never rubber-bands or glides sideways
-        // during a page-turn drag.
+        // Pages turn inside the page itself; lock the outer WKScrollView so it never
+        // rubber-bands or glides sideways during a page-turn drag.
         webView.scrollView.isScrollEnabled = !spreadActive
         webView.scrollView.bounces = !spreadActive
     }
@@ -514,12 +515,15 @@ final class ReaderController: NSObject {
                 spreads: (body["spreads"] as? NSNumber)?.intValue ?? 0,
                 leftPage: (body["leftPage"] as? NSNumber)?.intValue ?? 0,
                 rightPage: (body["rightPage"] as? NSNumber)?.intValue ?? 0,
-                totalPages: (body["totalPages"] as? NSNumber)?.intValue ?? 0
+                totalPages: (body["totalPages"] as? NSNumber)?.intValue ?? 0,
+                turning: spread.turning
             )
             if next != spread {
                 withAnimation(.easeInOut(duration: 0.2)) { spread = next }
             }
             updateScrollBehavior(spreadActive: next.active)
+        case "turning":
+            withAnimation(.easeOut(duration: 0.15)) { spread.turning = body["active"] as? Bool ?? false }
         case "reflow":
             let active = body["active"] as? Bool ?? false
             reflowWatchdog?.cancel()

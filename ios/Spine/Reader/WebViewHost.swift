@@ -6,19 +6,22 @@ import WebKit
 struct WebViewHost: UIViewRepresentable {
     let webView: WKWebView
     let palette: Palette
+    var turnsPages = false
 
-    func makeUIView(context: Context) -> UIView {
-        let container = UIView()
+    func makeUIView(context: Context) -> PageContainer {
+        let container = PageContainer()
         container.backgroundColor = .clear
+        container.turnsPages = turnsPages
         attach(to: container)
         style()
         return container
     }
 
-    func updateUIView(_ container: UIView, context: Context) {
+    func updateUIView(_ container: PageContainer, context: Context) {
         if webView.superview !== container {
             attach(to: container)
         }
+        container.turnsPages = turnsPages
         style()
     }
 
@@ -40,6 +43,31 @@ struct WebViewHost: UIViewRepresentable {
         webView.scrollView.backgroundColor = color
         webView.underPageBackgroundColor = color
         webView.scrollView.indicatorStyle = palette.isDark ? .white : .black
+    }
+}
+
+/// Holds the page. While its pages turn, iOS 26's swipe back from anywhere on the
+/// screen is off: a quick flick to the page before closed the article instead.
+/// The back button and a swipe from the screen's edge still leave.
+final class PageContainer: UIView {
+    var turnsPages = false {
+        didSet { if turnsPages != oldValue { setSwipeBack(!turnsPages) } }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil { setSwipeBack(!turnsPages) }
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        if newWindow == nil { setSwipeBack(true) }
+        super.willMove(toWindow: newWindow)
+    }
+
+    private func setSwipeBack(_ enabled: Bool) {
+        for responder in sequence(first: self as UIResponder, next: \.next) {
+            (responder as? UINavigationController)?.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+        }
     }
 }
 

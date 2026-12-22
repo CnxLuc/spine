@@ -270,7 +270,7 @@ export class Highlighter {
     // Keep the entire palette on the selected leaf, clear of the hinge and rail.
     let left = (reader.insets?.left ?? 0) + 8;
     let right = innerWidth - (reader.insets?.right ?? 0) - 8;
-    if (reader.isSpread?.()) {
+    if (reader.isSpread?.() && reader.pagesPerSpread === 2) {
       const middle = (left + right) / 2;
       if (rect.left < middle) right = middle - reader.spreadPad;
       else left = middle + reader.spreadPad;

@@ -143,6 +143,8 @@ class TouchOutline extends Outline {
   }
 }
 
+const layoutMode = next => (['spread', 'paged'].includes(next?.mode) ? next.mode : 'scroll');
+
 export class MobileReader {
   constructor() {
     this.root = document.body;
@@ -163,6 +165,7 @@ export class MobileReader {
     this.spreadGap = 60;
     this.spreadPad = 30;
     this.spreadCol = 415.5;
+    this.measure = 627;
     this.internalScrollTarget = null;
     this.internalScrollUntil = 0;
     this.reset();
@@ -277,7 +280,12 @@ export class MobileReader {
 
   /* Opening and closing an article */
 
-  open({ content, articleID, highlights = [], notes = null, position = null, settings = {}, access = {}, insets, layout, book = null, sharedBy }) {
+  // A chapter turned to opens under the page that is turning.
+  open(options) {
+    return this.bookTurn.across(options.book, () => this.load(options));
+  }
+
+  load({ content, articleID, highlights = [], notes = null, position = null, settings = {}, access = {}, insets, layout, book = null, sharedBy }) {
     this.close();
     this.reset();
     this.book = book;
@@ -456,8 +464,18 @@ export class MobileReader {
 
   /* Layout, Duo Book Spread & Reflow Continuity */
 
+  // Whether the article is laid out in pages that turn. A spread is what shows
+  // at once: two facing pages in a wide book ('spread'), one on a phone ('paged').
   isSpread() {
-    return this.layout.mode === 'spread';
+    return this.layout.mode !== 'scroll';
+  }
+
+  get pagesPerSpread() {
+    return this.layout.mode === 'spread' ? 2 : 1;
+  }
+
+  get pageWidth() {
+    return this.spreadWidth / this.pagesPerSpread;
   }
 
   usableWidth() {
@@ -479,7 +497,7 @@ export class MobileReader {
     const bottom = next.bottom ?? this.insets.bottom ?? 0;
     const left = next.left ?? this.insets.left ?? 0;
     const right = next.right ?? this.insets.right ?? 0;
-    const mode = next.mode === 'spread' ? 'spread' : 'scroll';
+    const mode = layoutMode(next);
     const hingeX = Number.isFinite(next.hingeX) ? next.hingeX : 0;
     const hingeGap = Number.isFinite(next.hingeGap) ? next.hingeGap : 0;
     const canvas = next.canvas || 'compact';
@@ -495,6 +513,8 @@ export class MobileReader {
     this.root.style.setProperty('--hinge-gap', `${hingeGap}px`);
     this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
     this.root.dataset.layout = mode;
+    if (mode === 'scroll') delete this.root.dataset.pages;
+    else this.root.dataset.pages = String(this.pagesPerSpread);
     this.root.dataset.canvas = canvas;
   }
 
@@ -506,7 +526,7 @@ export class MobileReader {
     const prevTop = this.insets.top;
     const prevBottom = this.insets.bottom;
 
-    const nextMode = next.mode === 'spread' ? 'spread' : 'scroll';
+    const nextMode = layoutMode(next);
     const nextLeft = next.left ?? this.insets.left ?? 0;
     const nextRight = next.right ?? this.insets.right ?? 0;
     const nextUsableW = Math.max(1, Math.round(innerWidth - nextLeft - nextRight));
@@ -518,7 +538,7 @@ export class MobileReader {
     const modeChanged = nextMode !== prevMode;
     const widthChanged = Math.abs(nextUsableW - prevUsableW) > 16;
     const spreadDimsChanged =
-      nextMode === 'spread' && (nextHingeGap !== prevHingeGap || nextTop !== prevTop || nextBottom !== prevBottom);
+      nextMode !== 'scroll' && (nextHingeGap !== prevHingeGap || nextTop !== prevTop || nextBottom !== prevBottom);
     const geometryChanged = modeChanged || widthChanged || nextCanvas !== prevCanvas || spreadDimsChanged;
 
     if (this.bookTurn.active) this.bookTurn.cancel({ snap: true });
@@ -548,7 +568,7 @@ export class MobileReader {
         this.appearanceFrame = 0;
         this.turningTo = null;
         this.turningUntil = 0;
-        if (nextMode === 'spread') {
+        if (nextMode !== 'scroll') {
           window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         } else {
           this.scroller.scrollLeft = 0;
@@ -557,7 +577,7 @@ export class MobileReader {
       }
 
       this.updateWideImages(this.article);
-      if (nextMode === 'spread') {
+      if (nextMode !== 'scroll') {
         this.updateSpreadMetrics();
         this.bookTurn.observeArticle(this.article.root);
         this.bookTurn.markDirty();
@@ -697,13 +717,12 @@ export class MobileReader {
 
   updateSpreadMetrics() {
     if (!this.isSpread()) return;
-    const usableW = Math.max(600, this.usableWidth());
-    const maxGap = Math.max(80, Math.floor(usableW * 0.28));
-    const rawGap = Math.max(56, Math.min(maxGap, Math.round(this.layout.hingeGap || 60)));
-    const gap = rawGap % 2 === 0 ? rawGap : rawGap + 1;
+    const pages = this.pagesPerSpread;
+    const usableW = pages === 2 ? Math.max(600, this.usableWidth()) : this.usableWidth();
+    const gap = pages === 2 ? this.facingGap(usableW) : this.singleGap(usableW);
     const pad = gap / 2;
-    const colW = usableW / 2 - gap;
-    const extraV = innerHeight >= 740 ? Math.round(Math.min(56, (innerHeight - 700) * 0.16)) : 0;
+    const colW = usableW / pages - gap;
+    const extraV = usableW >= 600 && innerHeight >= 740 ? Math.round(Math.min(56, (innerHeight - 700) * 0.16)) : 0;
     const spreadTop = this.insets.top + 12 + extraV;
     const spreadBottom = this.insets.bottom + 16 + extraV;
     const spreadH = Math.max(240, Math.floor(innerHeight - spreadTop - spreadBottom));
@@ -734,7 +753,7 @@ export class MobileReader {
     if (this.spreadRail) this.spreadRail.style.display = 'none';
     const doc = this.article.root;
     const docLeft = doc.getBoundingClientRect().left;
-    const half = usableW / 2;
+    const half = usableW / pages;
     let maxCol = 0;
 
     const probes = [
@@ -760,11 +779,25 @@ export class MobileReader {
     }
 
     this.totalPages = Math.max(1, maxCol + 1);
-    this.spreads = Math.max(1, Math.ceil(this.totalPages / 2));
+    this.spreads = Math.max(1, Math.ceil(this.totalPages / pages));
     this.syncSpreadRail(this.spreads);
     this.spread = Math.max(0, Math.min(this.spreads - 1, Math.round(this.scroller.scrollLeft / usableW)));
     this.emitSpread();
     this.bookTurn?.markDirty();
+  }
+
+  // The gutter between facing pages, over the fold.
+  facingGap(width) {
+    const most = Math.max(80, Math.floor(width * 0.28));
+    const gap = Math.max(56, Math.min(most, Math.round(this.layout.hingeGap || 60)));
+    return gap % 2 === 0 ? gap : gap + 1;
+  }
+
+  // One page keeps the scrolling column's margins, and its measure where the
+  // screen is wider than that.
+  singleGap(width) {
+    const gutter = parseFloat(getComputedStyle(this.root).getPropertyValue('--gutter')) || 22;
+    return 2 * Math.max(gutter, Math.floor((width - this.measure) / 2));
   }
 
   syncSpreadRail(count) {
@@ -795,8 +828,8 @@ export class MobileReader {
           active: true,
           spread: this.spread,
           spreads: this.spreads,
-          leftPage: Math.min(this.totalPages, this.spread * 2 + 1),
-          rightPage: Math.min(this.totalPages, this.spread * 2 + 2),
+          leftPage: Math.min(this.totalPages, this.spread * this.pagesPerSpread + 1),
+          rightPage: Math.min(this.totalPages, (this.spread + 1) * this.pagesPerSpread),
           totalPages: this.totalPages,
         }
       : {
@@ -826,11 +859,11 @@ export class MobileReader {
     if (!rect || !this.article || !this.spreadWidth) return 0;
     const docLeft = this.article.root.getBoundingClientRect().left;
     const relX = Math.max(0, rect.left - docLeft + 1);
-    return Math.max(0, Math.floor(relX / (this.spreadWidth / 2)));
+    return Math.max(0, Math.floor(relX / this.pageWidth));
   }
 
   spreadOfRect(rect) {
-    return Math.max(0, Math.min(this.spreads - 1, Math.floor(this.colOfRect(rect) / 2)));
+    return Math.max(0, Math.min(this.spreads - 1, Math.floor(this.colOfRect(rect) / this.pagesPerSpread)));
   }
 
   setScrollerLeftInstant(left) {
@@ -889,7 +922,7 @@ export class MobileReader {
   goToSpread(index, { smooth = false, user = false, haptic = false } = {}) {
     if (!this.isSpread() || !this.article) return false;
     const clamped = Math.max(0, Math.min(this.spreads - 1, Math.round(index)));
-    if (smooth && !reduceMotion.matches && clamped !== this.spread && this.bookTurn.canAnimate()) {
+    if (smooth && clamped !== this.spread && this.bookTurn.canAnimate()) {
       cancelAnimationFrame(this.appearanceFrame);
       this.appearanceFrame = 0;
       this.settling?.disconnect();
@@ -905,12 +938,16 @@ export class MobileReader {
 
   turnPage(delta) {
     if (!this.isSpread() || !this.article) return;
-    if (this.bookTurn.active) this.bookTurn.finishNow();
     const step = delta < 0 ? -1 : delta > 0 ? 1 : 0;
-    if (!step) return;
+    // A second tap while the next chapter opens mustn't ask for the one after.
+    if (!step || this.bookTurn.awaitingChapter) return;
+    if (this.bookTurn.active) this.bookTurn.finishNow();
     const next = this.spread + step;
     if (next < 0 || next >= this.spreads) {
-      if (this.chapterBoundary(step, 'turn')) return;
+      if (this.chapterBoundary(step, 'turn')) {
+        this.bookTurn.animateChapter(step);
+        return;
+      }
       this.bookTurn.peekBoundary(step);
       native.post('haptic', { style: 'light' });
       return;
@@ -1184,7 +1221,8 @@ export class MobileReader {
     this.root.style.setProperty('--size', `${size}px`);
     const em = { narrow: 29, medium: 33, wide: 38 }[width] ?? 33;
     const scale = { charter: 0.94, sans: 0.9 }[font] ?? 1;
-    this.root.style.setProperty('--measure-px', `${Math.round(em * size * scale)}px`);
+    this.measure = Math.round(em * size * scale);
+    this.root.style.setProperty('--measure-px', `${this.measure}px`);
     this.bookTurn?.syncHostAttrs();
     requestAnimationFrame(() => requestAnimationFrame(() => this.root.classList.remove('restyling')));
     this.outline?.place();
@@ -1348,26 +1386,18 @@ export class MobileReader {
     if (!this.article) return null;
     const regions = this.isSpread()
       ? (() => {
-          const leftPageLeft = this.insets.left + this.spreadPad;
-          const rightPageLeft = this.insets.left + this.spreadWidth / 2 + this.spreadPad;
           const colW = this.spreadCol;
           const maxY = Math.max(from + step, innerHeight - this.insets.bottom - 18);
-          return [
-            {
-              pageLeft: leftPageLeft,
-              pageRight: leftPageLeft + colW,
-              xs: [leftPageLeft + Math.min(40, colW / 3), leftPageLeft + colW / 2],
+          return Array.from({ length: this.pagesPerSpread }, (_, page) => {
+            const pageLeft = this.insets.left + page * this.pageWidth + this.spreadPad;
+            return {
+              pageLeft,
+              pageRight: pageLeft + colW,
+              xs: [pageLeft + Math.min(40, colW / 3), pageLeft + colW / 2],
               fromY: Math.max(from, this.insets.top + 14),
               maxY,
-            },
-            {
-              pageLeft: rightPageLeft,
-              pageRight: rightPageLeft + colW,
-              xs: [rightPageLeft + Math.min(40, colW / 3), rightPageLeft + colW / 2],
-              fromY: Math.max(from, this.insets.top + 14),
-              maxY,
-            },
-          ];
+            };
+          });
         })()
       : (() => {
           const docBox = this.article.root.querySelector('.doc-body')?.getBoundingClientRect();
@@ -2027,9 +2057,9 @@ export class MobileReader {
     const entries = [];
     if (this.isSpread()) {
       const docLeft = this.article.root.getBoundingClientRect().left;
-      const half = Math.max(1, this.spreadWidth / 2);
-      const markCol = this.spread >= this.spreads - 1 ? this.totalPages : this.spread * 2 + 0.6;
-      const currentEdge = this.spread * 2 + 0.6;
+      const half = Math.max(1, this.pageWidth);
+      const currentEdge = this.spread * this.pagesPerSpread + 0.6;
+      const markCol = this.spread >= this.spreads - 1 ? this.totalPages : currentEdge;
       for (const section of this.article.sections) {
         if (!section.headingEl) continue;
         const rects = [...section.el.getClientRects()].filter(r => r.width > 0 || r.height > 0);
@@ -2539,19 +2569,19 @@ export class MobileReader {
 
     if (event.defaultPrevented || target.closest(INTERACTIVE)) return;
     if (!getSelection()?.isCollapsed) return;
-    if (this.lightParagraph(target)) return;
-    if (this.isSpread() && this.spreadWidth > 0) {
-      const relX = (event.clientX - this.insets.left) / this.spreadWidth;
-      if (relX <= 0.18) {
-        this.turnPage(-1);
-        return;
-      }
-      if (relX >= 0.82) {
-        this.turnPage(1);
-        return;
-      }
-    }
-    native.post('tap', { y: event.clientY });
+    // On one page the words fill the edges too, and the edges still turn it.
+    const step = this.edgeStep(event.clientX);
+    if (!(step && this.pagesPerSpread === 1) && this.lightParagraph(target)) return;
+    if (step) this.turnPage(step);
+    else native.post('tap', { y: event.clientY });
+  }
+
+  // Which way a tap turns the page: back at its left edge, on at its right.
+  edgeStep(x) {
+    if (!this.isSpread() || !this.spreadWidth) return 0;
+    const at = (x - this.insets.left) / this.spreadWidth;
+    const edge = this.pagesPerSpread === 2 ? 0.18 : 0.24;
+    return at <= edge ? -1 : at >= 1 - edge ? 1 : 0;
   }
 
   // In Skim, a tap on a faded paragraph brings it back to read in full while
