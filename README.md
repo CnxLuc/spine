@@ -27,7 +27,7 @@ Spine opens straight away with the article as plain, readable text. ChatGPT or C
 
 Select some text and choose yellow, mint, blue or pink. Press **H** for yellow. Tap or click a highlight to change its colour or remove it. You can highlight a passage before the reading notes arrive, or without asking for notes at all.
 
-Highlights come back when you reopen the article. They sync with paired devices and stay out of share links.
+Highlights come back when you reopen the article. Each keeps a copy of its text, up to 1,000 characters. Older highlights get theirs when you reopen the article in the extension or web reader, if the text still matches. Highlights sync with paired devices and stay out of share links.
 
 ## Choose how much of the text to see
 
@@ -99,7 +99,7 @@ tools/spine-intake.mjs get https://example.org/harbour --max-chars 12000 --offse
 
 Pass complete Markdown via a file or stdin. Use `##` for sections, lists for grouped items and `![caption](url)` for images. MCP also accepts an array of Spine HTML `blocks`. Without a source URL, the title and byline determine a stable library address. This address does not publish a web page.
 
-Check the returned URL with `get`. Reusing a URL requires `--overwrite`, which keeps progress and highlights. Highlights may no longer fit changed sentences. Add `--reset-reading-state` to start over. The `remove URL` command deletes the saved copy and highlights across paired devices. Reopen an already open reader to see a replacement.
+Check the returned URL with `get`. Reusing a URL requires `--overwrite`, which keeps progress and highlights. Highlights may no longer fit changed sentences, but keep the text you highlighted. Add `--reset-reading-state` to start over. The `remove URL` command deletes the saved copy and highlights across paired devices. Reopen an already open reader to see a replacement.
 
 ## Read on your iPhone and iPad
 

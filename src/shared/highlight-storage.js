@@ -34,6 +34,13 @@ export function persistHighlights(local, key, items, delta) {
       const index = latest.findIndex(mark => markID(mark) === delta.item.id);
       updated = latest.slice();
       updated[index < 0 ? updated.length : index] = delta.item;
+    } else if (delta?.action === 'quote') {
+      // Filling in a quote isn't an edit. Leave the clock alone, and never
+      // bring back a highlight that another tab has removed.
+      return { [marks]: latest.map(mark => {
+        const quote = !mark.quote && delta.quotes[markID(mark)];
+        return quote ? { ...mark, quote } : mark;
+      }), [clock]: at };
     } else if (chapter) {
       updated = [...latest.filter(mark => mark.chapter !== chapter), ...items.filter(mark => mark.chapter === chapter)];
     } else updated = items;

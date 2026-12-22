@@ -115,7 +115,7 @@ try {
   const messages = await page.evaluate(() => window.__posts.filter(m => m.type === 'highlights'));
   assert.equal(messages.length, 4);
   assert.ok(messages.every(message => message.articleID === 'keeper'));
-  assert.ok(!JSON.stringify(messages).includes('Every night'));
+  assert.equal(messages.at(-1).items[0].quote, 'Every night she measured');
   await open(html.replace('Every night', 'Each morning'));
   assert.equal(await page.locator(mark).count(), 0);
   await select(page, 'change', 'the figures');

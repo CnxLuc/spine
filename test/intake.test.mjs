@@ -307,14 +307,16 @@ test('intake and sync upgrade extended marks and never downgrade or write an unk
   await call('add', input);
   const initial = await remote.read();
   assert.equal(initial.value.v, 1);
-  for (const field of ['note', 'chapter', 'quote']) {
+  for (const [field, v] of [['note', 2], ['chapter', 2], ['quote', 1]]) {
     const value = structuredClone(initial.value);
     value.items[url].marks.one = { ...mark, [field]: 'extra' };
     const writes = [];
+    // An unrelated new mark makes even a v1 index worth writing.
     await syncLibrary({ write: (key, data) => writes.push(data) },
-      { scan: () => [{ url, base: value.items[url], highlights: [{ id: 'one', ...value.items[url].marks.one }] }] },
+      { scan: () => [{ url, base: value.items[url], highlights: [{ id: 'one', ...value.items[url].marks.one }, { ...mark, id: 'two' }] }], apply: () => true },
       { value, version: initial.version });
-    assert.equal(writes[0].v, 2);
+    assert.equal(writes[0].v, v);
+    assert.equal(writes[0].items[url].marks.one[field], 'extra');
   }
   initial.value.items[url].marks.one = { ...mark, note: 'Keep me' };
   await remote.write('index', initial.value, initial.version);
