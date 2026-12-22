@@ -1,0 +1,1670 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project ios/Spine.xcodeproj -scheme Spine -destination id=8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F -derivedDataPath build/DerivedData "-only-testing:SpineUITests" -resultBundlePath build/UITests.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/spine/spine/build/UITests.xcresult
+
+2026-12-22 15:09:18.663758+0000 SpineUITests-Runner[18448:55414] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+objc[18448]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x108700310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x108788398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+Test Suite 'All tests' started at 2026-12-22 15:09:21.818.
+Test Suite 'SpineUITests.xctest' started at 2026-12-22 15:09:21.819.
+Test Suite 'AddLinkJourney' started at 2026-12-22 15:09:21.820.
+Test Case '-[SpineUITests.AddLinkJourney testTheHintAndAddStayInReachAtTheLargestTextSize]' started.
+    t =     0.00s Start Test at 2026-12-22 15:09:21.821
+    t =     0.74s Set Up
+    t =     0.74s Setting device orientation to Portrait
+    t =     0.89s     Device orientation changed to Portrait
+    t =     1.03s     Wait for com.apple.springboard to idle
+    t =     2.46s Open com.cnxluc.spine
+    t =     2.46s     Launch com.cnxluc.spine
+    t =    20.04s         Setting up automation session
+    t =    23.31s         Wait for com.cnxluc.spine to idle
+    t =    27.21s Waiting 15.0s for "Add a link" Button to exist
+    t =    28.28s     Checking `Expect predicate `existsNoRetry == 1` for object "Add a link" Button`
+    t =    28.28s         Checking existence of `"Add a link" Button`
+    t =    28.73s Tap "Add a link" Button
+    t =    28.73s     Wait for com.cnxluc.spine to idle
+    t =    28.75s     Find the "Add a link" Button
+    t =    29.10s     Check for interrupting elements affecting "plus" Button
+    t =    29.29s     Synthesize event
+    t =    29.85s     Wait for com.cnxluc.spine to idle
+    t =    31.59s Waiting 20.0s for TextField (First Match) to exist
+    t =    32.68s     Checking `Expect predicate `existsNoRetry == 1` for object TextField (First Match)`
+    t =    32.68s         Checking existence of `TextField (First Match)`
+    t =    33.92s Waiting 10.0s for Keyboard (First Match) to exist
+    t =    35.01s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    35.01s         Checking existence of `Keyboard (First Match)`
+    t =    35.07s Type 'hello' into TextField (First Match)
+    t =    35.07s     Wait for com.cnxluc.spine to idle
+    t =    35.07s     Find the TextField (First Match)
+    t =    35.36s     Check for interrupting elements affecting "https://" TextField
+    t =    35.71s     Synthesize event
+    t =    36.06s     Wait for com.cnxluc.spine to idle
+    t =    36.51s Added attachment named 'AddLinkJourney 01 largest text: hello typed'
+    t =    36.51s Find the "Add" Button
+    t =    36.66s Swipe up StaticText (First Match)
+    t =    36.66s     Wait for com.cnxluc.spine to idle
+    t =    36.66s     Find the StaticText (First Match)
+    t =    37.12s     Check for interrupting elements affecting "Paste the link to an essay, a post or a story. Spine finds the article and keeps it here." StaticText
+    t =    37.27s     Synthesize event
+    t =    37.84s     Wait for com.cnxluc.spine to idle
+    t =    39.06s Added attachment named 'AddLinkJourney 02 largest text: scrolled to Add'
+    t =    39.33s Find the "Add" Button
+    t =    42.00s Tap "Add" Button
+    t =    42.00s     Wait for com.cnxluc.spine to idle
+    t =    42.09s     Find the "Add" Button
+    t =    42.93s     Check for interrupting elements affecting "Add" Button
+    t =    43.59s     Synthesize event
+    t =    44.04s     Wait for com.cnxluc.spine to idle
+    t =    44.06s Waiting 5.0s for "This isn’t a link. Paste a web address, like example.com/essay." StaticText to exist
+    t =    45.11s     Checking `Expect predicate `existsNoRetry == 1` for object "This isn’t a link. Paste a web address, like example.com/essay." StaticText`
+    t =    45.11s         Checking existence of `"This isn’t a link. Paste a web address, like example.com/essay." StaticText`
+    t =    46.69s Checking `Expect predicate `isHittable == 1` for object "Add" Button`
+    t =    46.69s     Find the "Add" Button
+    t =    47.01s Checking existence of `Keyboard (First Match)`
+    t =    47.52s Added attachment named 'AddLinkJourney 03 largest text: hint, with Add in reach'
+    t =    47.53s Tear Down
+Test Case '-[SpineUITests.AddLinkJourney testTheHintAndAddStayInReachAtTheLargestTextSize]' passed (48.283 seconds).
+Test Case '-[SpineUITests.AddLinkJourney testTheHintShowsAtTheUsualTextSize]' started.
+    t =     0.00s Start Test at 2026-12-22 15:10:10.109
+    t =     0.23s Set Up
+    t =     0.23s Setting device orientation to Portrait
+    t =     0.24s     Wait for com.cnxluc.spine to idle
+    t =     0.25s Open com.cnxluc.spine
+    t =     0.25s     Launch com.cnxluc.spine
+    t =     0.25s         Terminate com.cnxluc.spine:19237
+    t =     8.76s         Setting up automation session
+    t =    11.01s         Wait for com.cnxluc.spine to idle
+    t =    17.82s Waiting 15.0s for "Add a link" Button to exist
+    t =    18.82s     Checking `Expect predicate `existsNoRetry == 1` for object "Add a link" Button`
+    t =    18.82s         Checking existence of `"Add a link" Button`
+    t =    19.60s Tap "Add a link" Button
+    t =    19.60s     Wait for com.cnxluc.spine to idle
+    t =    19.60s     Find the "Add a link" Button
+    t =    19.70s     Check for interrupting elements affecting "plus" Button
+    t =    19.90s     Synthesize event
+    t =    20.27s     Wait for com.cnxluc.spine to idle
+    t =    21.57s Waiting 20.0s for TextField (First Match) to exist
+    t =    22.61s     Checking `Expect predicate `existsNoRetry == 1` for object TextField (First Match)`
+    t =    22.61s         Checking existence of `TextField (First Match)`
+    t =    23.67s Waiting 10.0s for Keyboard (First Match) to exist
+    t =    24.67s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    24.67s         Checking existence of `Keyboard (First Match)`
+    t =    24.74s Type 'hello' into TextField (First Match)
+    t =    24.74s     Wait for com.cnxluc.spine to idle
+    t =    24.75s     Find the TextField (First Match)
+    t =    24.97s     Check for interrupting elements affecting "https://" TextField
+    t =    25.07s     Synthesize event
+    t =    25.37s     Wait for com.cnxluc.spine to idle
+    t =    56.39s Added attachment named 'AddLinkJourney 01 usual text: hello typed'
+    t =    56.39s Find the "Add" Button
+    t =    57.03s Tap "Add" Button
+    t =    57.03s     Wait for com.cnxluc.spine to idle
+    t =    57.05s     Find the "Add" Button
+    t =    57.15s     Check for interrupting elements affecting "Add" Button
+    t =    57.31s     Synthesize event
+    t =    57.75s     Wait for com.cnxluc.spine to idle
+    t =    58.50s Waiting 5.0s for "This isn’t a link. Paste a web address, like example.com/essay." StaticText to exist
+    t =    59.54s     Checking `Expect predicate `existsNoRetry == 1` for object "This isn’t a link. Paste a web address, like example.com/essay." StaticText`
+    t =    59.54s         Checking existence of `"This isn’t a link. Paste a web address, like example.com/essay." StaticText`
+    t =    60.72s Checking `Expect predicate `isHittable == 1` for object "Add" Button`
+    t =    60.72s     Find the "Add" Button
+    t =    60.88s Checking existence of `Keyboard (First Match)`
+    t =    61.21s Added attachment named 'AddLinkJourney 02 usual text: hint, with Add in reach'
+    t =    61.21s Tear Down
+Test Case '-[SpineUITests.AddLinkJourney testTheHintShowsAtTheUsualTextSize]' passed (62.005 seconds).
+Test Suite 'AddLinkJourney' passed at 2026-12-22 15:11:12.111.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 110.288 (110.291) seconds
+Test Suite 'ChapterThenLensJourney' started at 2026-12-22 15:11:12.111.
+Test Case '-[SpineUITests.ChapterThenLensJourney testAtTheUsualSize]' started.
+    t =     0.00s Start Test at 2026-12-22 15:11:12.112
+    t =     0.08s Set Up
+    t =     0.08s Setting device orientation to Portrait
+    t =     0.09s     Wait for com.cnxluc.spine to idle
+    t =     0.10s Open com.cnxluc.spine
+    t =     0.10s     Launch com.cnxluc.spine
+    t =     0.10s         Terminate com.cnxluc.spine:20314
+    t =    16.12s         Setting up automation session
+    t =    28.10s         Wait for com.cnxluc.spine to idle
+    t =    31.93s Terminate com.cnxluc.spine:22785
+    t =    32.94s Setting device orientation to Portrait
+    t =    33.04s     Wait for com.apple.springboard to idle
+    t =    33.23s Open com.cnxluc.spine
+    t =    33.23s     Launch com.cnxluc.spine
+    t =    34.19s         Setting up automation session
+    t =    36.08s         Wait for com.cnxluc.spine to idle
+    t =    38.68s Waiting 20.0s for StaticText (First Match) to exist
+    t =    39.78s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    39.80s         Checking existence of `StaticText (First Match)`
+    t =    41.14s Tap StaticText (First Match)
+    t =    41.14s     Wait for com.cnxluc.spine to idle
+    t =    41.15s     Find the StaticText (First Match)
+    t =    41.54s     Check for interrupting elements affecting "Self-Reliance" StaticText
+    t =    41.76s     Synthesize event
+    t =    42.12s     Wait for com.cnxluc.spine to idle
+    t =    42.98s Waiting 20.0s for Button (First Match) to exist
+    t =    44.02s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    44.03s         Checking existence of `Button (First Match)`
+    t =    46.70s Waiting 5.0s for Button (First Match) to exist
+    t =    47.71s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    47.71s         Checking existence of `Button (First Match)`
+    t =    47.81s Find the Button (First Match)
+    t =    48.14s Tap "Skim" Button
+    t =    48.14s     Wait for com.cnxluc.spine to idle
+    t =    48.14s     Find the "Skim" Button
+    t =    48.55s     Check for interrupting elements affecting "Skim" Button
+    t =    54.74s     Synthesize event
+    t =    55.09s     Wait for com.cnxluc.spine to idle
+    t =    57.10s Waiting 10.0s for Button (First Match) to exist
+    t =    58.14s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    58.15s         Checking existence of `Button (First Match)`
+    t =    58.22s Tap Button (First Match)
+    t =    58.23s     Wait for com.cnxluc.spine to idle
+    t =    58.23s     Find the Button (First Match)
+    t =    58.30s     Check for interrupting elements affecting "More" Button
+    t =    58.62s     Synthesize event
+    t =    59.02s     Wait for com.cnxluc.spine to idle
+    t =    64.31s Waiting 5.0s for Any (First Match) to exist
+    t =    65.35s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    65.35s         Checking existence of `Any (First Match)`
+    t =    66.03s Tap Any (First Match)
+    t =    66.03s     Wait for com.cnxluc.spine to idle
+    t =    66.03s     Find the Any (First Match)
+    t =    66.10s     Check for interrupting elements affecting "list.bullet" Button
+    t =    66.32s     Synthesize event
+    t =    66.64s     Wait for com.cnxluc.spine to idle
+    t =    68.09s Waiting 10.0s for Button (First Match) to exist
+    t =    69.12s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    69.12s         Checking existence of `Button (First Match)`
+    t =    70.21s Find the Button (First Match)
+    t =    70.34s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    70.47s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    70.61s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    70.75s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    70.86s Tap "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    70.86s     Wait for com.cnxluc.spine to idle
+    t =    70.86s     Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    70.98s     Check for interrupting elements affecting "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    71.25s     Synthesize event
+    t =    71.65s     Wait for com.cnxluc.spine to idle
+    t =    76.04s Added attachment named 'ChapterThenLensJourney 01 Skim, after choosing Who is the Trustee?'
+    t =    76.04s Checking existence of `Button (First Match)`
+    t =    76.16s Find the Button (First Match)
+    t =    76.26s Waiting 5.0s for Button (First Match) to exist
+    t =    77.31s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    77.31s         Checking existence of `Button (First Match)`
+    t =    77.39s Find the Button (First Match)
+    t =    77.54s Tap "Outline" Button
+    t =    77.54s     Wait for com.cnxluc.spine to idle
+    t =    77.55s     Find the "Outline" Button
+    t =    77.67s     Check for interrupting elements affecting "Outline" Button
+    t =    77.91s     Synthesize event
+    t =    78.22s     Wait for com.cnxluc.spine to idle
+    t =    82.51s Added attachment named 'ChapterThenLensJourney 02 Outline, from Skim in Who is the Trustee?'
+    t =    82.52s Checking existence of `Button (First Match)`
+    t =    82.68s Find the Button (First Match)
+    t =    82.80s Find the Target Application 'com.cnxluc.spine'
+    t =    82.91s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Who is the Trustee?"'
+    t =    83.10s Find the Any (Element at index 0)
+    t =    83.27s Find the "Who is the Trustee?" Other
+    t =    83.44s Waiting 5.0s for Button (First Match) to exist
+    t =    84.48s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    84.49s         Checking existence of `Button (First Match)`
+    t =    84.63s Find the Button (First Match)
+    t =    84.92s Tap "Skim" Button
+    t =    84.92s     Wait for com.cnxluc.spine to idle
+    t =    84.93s     Find the "Skim" Button
+    t =    85.40s     Check for interrupting elements affecting "Skim" Button
+    t =    85.64s     Synthesize event
+    t =    86.37s     Wait for com.cnxluc.spine to idle
+    t =    88.46s Waiting 10.0s for Button (First Match) to exist
+    t =    89.50s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    89.50s         Checking existence of `Button (First Match)`
+    t =    89.60s Tap Button (First Match)
+    t =    89.60s     Wait for com.cnxluc.spine to idle
+    t =    89.61s     Find the Button (First Match)
+    t =    89.72s     Check for interrupting elements affecting "More" Button
+    t =    90.00s     Synthesize event
+    t =    90.37s     Wait for com.cnxluc.spine to idle
+    t =    91.87s Waiting 5.0s for Any (First Match) to exist
+    t =    92.91s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    92.92s         Checking existence of `Any (First Match)`
+    t =    93.02s Tap Any (First Match)
+    t =    93.02s     Wait for com.cnxluc.spine to idle
+    t =    93.04s     Find the Any (First Match)
+    t =    93.21s     Check for interrupting elements affecting "list.bullet" Button
+    t =    93.68s     Synthesize event
+    t =    94.31s     Wait for com.cnxluc.spine to idle
+    t =    95.56s Waiting 10.0s for Button (First Match) to exist
+    t =    96.62s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    96.62s         Checking existence of `Button (First Match)`
+    t =    97.81s Find the Button (First Match)
+    t =    98.01s Checking existence of `Button (First Match)`
+    t =    98.06s Find the Button (First Match)
+    t =    98.10s Find the Target Application 'com.cnxluc.spine'
+    t =    98.47s Press Target Application 'com.cnxluc.spine'[0.00, 0.00] -> (201.0, 422.2) for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.00, 0.00] -> (201.0, 60.0) with velocity of 750.00 pixels per second, and then hold for 0.0 seconds 
+    t =    98.47s     Wait for com.cnxluc.spine to idle
+    t =    98.47s     Find the Target Application 'com.cnxluc.spine'
+    t =    98.82s     Check for interrupting elements affecting "Spine" Application
+    t =    99.16s     Synthesize event
+    t =    99.21s         Find the Target Application 'com.cnxluc.spine'
+    t =    99.58s         Find the Target Application 'com.cnxluc.spine'
+    t =    99.94s         Find the Target Application 'com.cnxluc.spine'
+    t =   100.28s         Find the Target Application 'com.cnxluc.spine'
+    t =   100.72s         Find the Target Application 'com.cnxluc.spine'
+    t =   101.86s     Wait for com.cnxluc.spine to idle
+    t =   103.63s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   103.84s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   103.97s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   104.16s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   104.33s Tap "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   104.33s     Wait for com.cnxluc.spine to idle
+    t =   104.34s     Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   104.44s     Check for interrupting elements affecting "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   104.81s     Synthesize event
+    t =   105.39s     Wait for com.cnxluc.spine to idle
+    t =   109.55s Added attachment named 'ChapterThenLensJourney 03 Skim, after choosing Insist on yourself; never imitate'
+    t =   109.56s Checking existence of `Button (First Match)`
+    t =   110.20s Find the Button (First Match)
+    t =   110.37s Waiting 5.0s for Button (First Match) to exist
+    t =   111.40s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   111.40s         Checking existence of `Button (First Match)`
+    t =   111.66s Find the Button (First Match)
+    t =   111.86s Tap "Supercut" Button
+    t =   111.86s     Wait for com.cnxluc.spine to idle
+    t =   111.86s     Find the "Supercut" Button
+    t =   112.14s     Check for interrupting elements affecting "Supercut" Button
+    t =   112.46s     Synthesize event
+    t =   112.87s     Wait for com.cnxluc.spine to idle
+    t =   117.24s Added attachment named 'ChapterThenLensJourney 04 Supercut, from Skim in Insist on yourself; never imitate'
+    t =   117.25s Checking existence of `Button (First Match)`
+    t =   117.42s Find the Button (First Match)
+    t =   117.62s Find the Target Application 'com.cnxluc.spine'
+    t =   117.81s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Insist on yourself; never imitate"'
+    t =   118.27s Find the Any (Element at index 0)
+    t =   118.80s Find the "Insist on yourself; never imitate." StaticText
+    t =   119.32s Find the Target Application 'com.cnxluc.spine'
+    t =   119.54s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "for want of self-culture"'
+    t =   119.86s Find the Any (Element at index 0)
+    t =   120.30s Find the "It is for want of self-culture that the superstition of Travelling, whose idols are Italy, England, Egypt, retains its fascination for all educated Americans. The soul is no traveller; the wise man stays at home, and when his necessities, his duties, on any occasion call him from his house, or into foreign lands, he is at home still and shall make men sensible by the expression of his countenance that he goes, the missionary of wisdom and virtue, and visits cities and men like a sovereign and not like an interloper or a valet." Other
+    t =   120.74s Waiting 5.0s for Button (First Match) to exist
+    t =   121.78s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   121.78s         Checking existence of `Button (First Match)`
+    t =   121.96s Find the Button (First Match)
+    t =   122.20s Tap "Read" Button
+    t =   122.21s     Wait for com.cnxluc.spine to idle
+    t =   122.21s     Find the "Read" Button
+    t =   122.38s     Check for interrupting elements affecting "Read" Button
+    t =   122.60s     Synthesize event
+    t =   122.94s     Wait for com.cnxluc.spine to idle
+    t =   124.99s Waiting 10.0s for Button (First Match) to exist
+    t =   126.04s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   126.04s         Checking existence of `Button (First Match)`
+    t =   126.13s Tap Button (First Match)
+    t =   126.13s     Wait for com.cnxluc.spine to idle
+    t =   126.13s     Find the Button (First Match)
+    t =   126.23s     Check for interrupting elements affecting "More" Button
+    t =   126.51s     Synthesize event
+    t =   126.88s     Wait for com.cnxluc.spine to idle
+    t =   128.04s Waiting 5.0s for Any (First Match) to exist
+    t =   129.09s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   129.10s         Checking existence of `Any (First Match)`
+    t =   129.21s Tap Any (First Match)
+    t =   129.21s     Wait for com.cnxluc.spine to idle
+    t =   129.21s     Find the Any (First Match)
+    t =   129.29s     Check for interrupting elements affecting "list.bullet" Button
+    t =   129.59s     Synthesize event
+    t =   130.00s     Wait for com.cnxluc.spine to idle
+    t =   131.37s Waiting 10.0s for Button (First Match) to exist
+    t =   132.40s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   132.40s         Checking existence of `Button (First Match)`
+    t =   133.47s Find the Button (First Match)
+    t =   133.57s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   133.72s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   133.84s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   133.94s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   134.04s Tap "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   134.04s     Wait for com.cnxluc.spine to idle
+    t =   134.05s     Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   134.12s     Check for interrupting elements affecting "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   134.35s     Synthesize event
+    t =   134.69s     Wait for com.cnxluc.spine to idle
+    t =   138.42s Added attachment named 'ChapterThenLensJourney 05 Read, after choosing Insist on yourself; never imitate'
+    t =   138.42s Checking existence of `Button (First Match)`
+    t =   138.53s Find the Button (First Match)
+    t =   138.62s Waiting 5.0s for Button (First Match) to exist
+    t =   139.65s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   139.65s         Checking existence of `Button (First Match)`
+    t =   139.72s Find the Button (First Match)
+    t =   139.93s Tap "Outline" Button
+    t =   139.93s     Wait for com.cnxluc.spine to idle
+    t =   139.93s     Find the "Outline" Button
+    t =   140.00s     Check for interrupting elements affecting "Outline" Button
+    t =   140.26s     Synthesize event
+    t =   140.63s     Wait for com.cnxluc.spine to idle
+    t =   145.18s Added attachment named 'ChapterThenLensJourney 06 Outline, from Read in Insist on yourself; never imitate'
+    t =   145.19s Checking existence of `Button (First Match)`
+    t =   145.37s Find the Button (First Match)
+    t =   145.52s Find the Target Application 'com.cnxluc.spine'
+    t =   145.66s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Insist on yourself; never imitate"'
+    t =   145.76s Find the Any (Element at index 0)
+    t =   146.03s Find the Any (Element at index 1)
+    t =   146.15s Find the Target Application 'com.cnxluc.spine'
+    t =   146.21s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "for want of self-culture"'
+    t =   146.31s Find the Target Application 'com.cnxluc.spine'
+    t =   146.37s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "my giant goes with me wherever I go"'
+    t =   146.46s Find the Any (Element at index 0)
+    t =   146.58s Find the "Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare. Read the full section" Button
+    t =   146.69s Waiting 5.0s for Button (First Match) to exist
+    t =   147.75s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   147.75s         Checking existence of `Button (First Match)`
+    t =   147.81s Find the Button (First Match)
+    t =   147.95s Tap "Read" Button
+    t =   147.95s     Wait for com.cnxluc.spine to idle
+    t =   147.96s     Find the "Read" Button
+    t =   148.07s     Check for interrupting elements affecting "Read" Button
+    t =   148.16s     Synthesize event
+    t =   148.49s     Wait for com.cnxluc.spine to idle
+    t =   150.51s Waiting 10.0s for Button (First Match) to exist
+    t =   151.53s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   151.53s         Checking existence of `Button (First Match)`
+    t =   151.61s Tap Button (First Match)
+    t =   151.61s     Wait for com.cnxluc.spine to idle
+    t =   151.61s     Find the Button (First Match)
+    t =   151.68s     Check for interrupting elements affecting "More" Button
+    t =   151.93s     Synthesize event
+    t =   152.32s     Wait for com.cnxluc.spine to idle
+    t =   153.34s Waiting 5.0s for Any (First Match) to exist
+    t =   154.38s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   154.38s         Checking existence of `Any (First Match)`
+    t =   154.44s Tap Any (First Match)
+    t =   154.44s     Wait for com.cnxluc.spine to idle
+    t =   154.44s     Find the Any (First Match)
+    t =   154.53s     Check for interrupting elements affecting "list.bullet" Button
+    t =   154.87s     Synthesize event
+    t =   155.20s     Wait for com.cnxluc.spine to idle
+    t =   156.84s Waiting 10.0s for Button (First Match) to exist
+    t =   157.90s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   157.90s         Checking existence of `Button (First Match)`
+    t =   159.13s Find the Button (First Match)
+    t =   159.22s Checking existence of `Button (First Match)`
+    t =   159.24s Find the Button (First Match)
+    t =   159.26s Find the Target Application 'com.cnxluc.spine'
+    t =   159.50s Press Target Application 'com.cnxluc.spine'[0.00, 0.00] -> (201.0, 422.2) for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.00, 0.00] -> (201.0, 60.0) with velocity of 750.00 pixels per second, and then hold for 0.0 seconds 
+    t =   159.50s     Wait for com.cnxluc.spine to idle
+    t =   159.50s     Find the Target Application 'com.cnxluc.spine'
+    t =   159.78s     Check for interrupting elements affecting "Spine" Application
+    t =   160.15s     Synthesize event
+    t =   160.17s         Find the Target Application 'com.cnxluc.spine'
+    t =   160.38s         Find the Target Application 'com.cnxluc.spine'
+    t =   160.61s         Find the Target Application 'com.cnxluc.spine'
+    t =   160.89s         Find the Target Application 'com.cnxluc.spine'
+    t =   161.10s         Find the Target Application 'com.cnxluc.spine'
+    t =   162.21s     Wait for com.cnxluc.spine to idle
+    t =   163.95s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   164.09s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   164.18s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   164.24s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   164.31s Tap "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   164.31s     Wait for com.cnxluc.spine to idle
+    t =   164.31s     Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   164.39s     Check for interrupting elements affecting "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   164.61s     Synthesize event
+    t =   165.09s     Wait for com.cnxluc.spine to idle
+    t =   168.58s Added attachment named 'ChapterThenLensJourney 07 Read, after choosing Who is the Trustee?'
+    t =   168.59s Checking existence of `Button (First Match)`
+    t =   168.68s Find the Button (First Match)
+    t =   168.79s Waiting 5.0s for Button (First Match) to exist
+    t =   169.81s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   169.82s         Checking existence of `Button (First Match)`
+    t =   169.90s Find the Button (First Match)
+    t =   170.03s Tap "Supercut" Button
+    t =   170.03s     Wait for com.cnxluc.spine to idle
+    t =   170.04s     Find the "Supercut" Button
+    t =   170.12s     Check for interrupting elements affecting "Supercut" Button
+    t =   170.33s     Synthesize event
+    t =   170.67s     Wait for com.cnxluc.spine to idle
+    t =   175.51s Added attachment named 'ChapterThenLensJourney 08 Supercut, from Read in Who is the Trustee?'
+    t =   175.51s Checking existence of `Button (First Match)`
+    t =   175.61s Find the Button (First Match)
+    t =   175.73s Find the Target Application 'com.cnxluc.spine'
+    t =   175.91s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Who is the Trustee?"'
+    t =   176.22s Find the Any (Element at index 0)
+    t =   176.46s Find the "Who is the Trustee?" StaticText
+    t =   176.71s Tear Down
+Test Case '-[SpineUITests.ChapterThenLensJourney testAtTheUsualSize]' passed (177.601 seconds).
+Test Case '-[SpineUITests.ChapterThenLensJourney testContinueReadingInOutline]' started.
+    t =     0.00s Start Test at 2026-12-22 15:14:09.715
+    t =     0.07s Set Up
+    t =     0.07s Setting device orientation to Portrait
+    t =     0.07s     Wait for com.cnxluc.spine to idle
+    t =     0.08s Open com.cnxluc.spine
+    t =     0.08s     Launch com.cnxluc.spine
+    t =     0.08s         Terminate com.cnxluc.spine:23540
+    t =     2.52s         Setting up automation session
+    t =     5.15s         Wait for com.cnxluc.spine to idle
+    t =     8.76s Terminate com.cnxluc.spine:29336
+    t =    11.85s Setting device orientation to Portrait
+    t =    11.85s     Wait for com.apple.springboard to idle
+    t =    11.86s Open com.cnxluc.spine
+    t =    11.86s     Launch com.cnxluc.spine
+    t =    12.47s         Setting up automation session
+    t =    14.02s         Wait for com.cnxluc.spine to idle
+    t =    16.44s Waiting 20.0s for StaticText (First Match) to exist
+    t =    17.46s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    17.46s         Checking existence of `StaticText (First Match)`
+    t =    18.20s Tap StaticText (First Match)
+    t =    18.20s     Wait for com.cnxluc.spine to idle
+    t =    18.21s     Find the StaticText (First Match)
+    t =    18.84s     Check for interrupting elements affecting "Self-Reliance" StaticText
+    t =    18.95s     Synthesize event
+    t =    19.28s     Wait for com.cnxluc.spine to idle
+    t =    19.69s Waiting 20.0s for Button (First Match) to exist
+    t =    20.69s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    20.69s         Checking existence of `Button (First Match)`
+    t =    22.91s Waiting 5.0s for Button (First Match) to exist
+    t =    23.94s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    23.95s         Checking existence of `Button (First Match)`
+    t =    24.07s Find the Button (First Match)
+    t =    24.54s Tap "Outline" Button
+    t =    24.54s     Wait for com.cnxluc.spine to idle
+    t =    24.56s     Find the "Outline" Button
+    t =    25.37s     Check for interrupting elements affecting "Outline" Button
+    t =    25.71s     Synthesize event
+    t =    26.02s     Wait for com.cnxluc.spine to idle
+    t =    28.05s Waiting 10.0s for Button (First Match) to exist
+    t =    29.08s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    29.08s         Checking existence of `Button (First Match)`
+    t =    29.13s Tap Button (First Match)
+    t =    29.13s     Wait for com.cnxluc.spine to idle
+    t =    29.13s     Find the Button (First Match)
+    t =    29.18s     Check for interrupting elements affecting "More" Button
+    t =    29.25s     Synthesize event
+    t =    29.59s     Wait for com.cnxluc.spine to idle
+    t =    30.90s Waiting 5.0s for Any (First Match) to exist
+    t =    31.91s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    31.91s         Checking existence of `Any (First Match)`
+    t =    32.35s Tap Any (First Match)
+    t =    32.35s     Wait for com.cnxluc.spine to idle
+    t =    32.36s     Find the Any (First Match)
+    t =    32.45s     Check for interrupting elements affecting "list.bullet" Button
+    t =    32.60s     Synthesize event
+    t =    32.91s     Wait for com.cnxluc.spine to idle
+    t =    35.99s Waiting 10.0s for Button (First Match) to exist
+    t =    37.01s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    37.01s         Checking existence of `Button (First Match)`
+    t =    38.11s Find the Button (First Match)
+    t =    38.23s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    38.35s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    38.53s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    38.67s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    38.83s Tap "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    38.83s     Wait for com.cnxluc.spine to idle
+    t =    38.84s     Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    38.95s     Check for interrupting elements affecting "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    39.04s     Synthesize event
+    t =    39.39s     Wait for com.cnxluc.spine to idle
+    t =    43.42s Added attachment named 'ChapterThenLensJourney 01 Outline, after choosing Who is the Trustee?'
+    t =    43.43s Checking existence of `Button (First Match)`
+    t =    43.59s Find the Button (First Match)
+    t =    43.73s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Who is the Trustee?"'
+    t =    43.90s Find the Any (Element at index 0)
+    t =    44.09s Find the Any (Element at index 1)
+    t =    44.29s Find the Target Application 'com.cnxluc.spine'
+    t =    44.40s Find the Target Application 'com.cnxluc.spine'
+    t =    44.48s Waiting 5.0s for Button (First Match) to exist
+    t =    45.52s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    45.52s         Checking existence of `Button (First Match)`
+    t =    45.60s Find the Button (First Match)
+    t =    45.77s Tap "BackButton" Button
+    t =    45.77s     Wait for com.cnxluc.spine to idle
+    t =    45.78s     Find the "BackButton" Button
+    t =    45.91s     Check for interrupting elements affecting "BackButton" Button
+    t =    45.99s     Synthesize event
+    t =    46.34s     Wait for com.cnxluc.spine to idle
+    t =    47.26s Waiting 10.0s for Button (First Match) to exist
+    t =    48.30s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    48.30s         Checking existence of `Button (First Match)`
+    t =    48.45s Find the Button (First Match)
+    t =    48.76s Added attachment named 'ChapterThenLensJourney 02 the library, with Continue reading'
+    t =    48.79s Tap "Continue reading, Self-Reliance, 23 min left, Standard Ebooks" Button
+    t =    48.79s     Wait for com.cnxluc.spine to idle
+    t =    48.79s     Find the "Continue reading, Self-Reliance, 23 min left, Standard Ebooks" Button
+    t =    49.00s     Check for interrupting elements affecting "Continue reading, Self-Reliance, 23 min left, Standard Ebooks" Button
+    t =    49.06s     Synthesize event
+    t =    49.38s     Wait for com.cnxluc.spine to idle
+    t =    50.54s Waiting 20.0s for Button (First Match) to exist
+    t =    51.61s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    51.61s         Checking existence of `Button (First Match)`
+    t =    54.99s Added attachment named 'ChapterThenLensJourney 03 Continue reading, in Outline'
+    t =    54.99s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Who is the Trustee?"'
+    t =    55.15s Find the Any (Element at index 0)
+    t =    55.40s Find the Any (Element at index 1)
+    t =    55.86s Find the Target Application 'com.cnxluc.spine'
+    t =    56.02s Find the Target Application 'com.cnxluc.spine'
+    t =    56.17s Checking existence of `Button (First Match)`
+    t =    56.31s Find the Button (First Match)
+    t =    56.49s Tear Down
+Test Case '-[SpineUITests.ChapterThenLensJourney testContinueReadingInOutline]' passed (56.883 seconds).
+Test Case '-[SpineUITests.ChapterThenLensJourney testInNightTwoSizesLarger]' started.
+    t =     0.00s Start Test at 2026-12-22 15:15:06.601
+    t =     0.10s Set Up
+    t =     0.10s Setting device orientation to Portrait
+    t =     0.11s     Wait for com.cnxluc.spine to idle
+    t =     0.11s Open com.cnxluc.spine
+    t =     0.11s     Launch com.cnxluc.spine
+    t =     0.11s         Terminate com.cnxluc.spine:29584
+    t =     3.28s         Setting up automation session
+    t =     5.98s         Wait for com.cnxluc.spine to idle
+    t =     9.42s Terminate com.cnxluc.spine:31503
+    t =    10.43s Setting device orientation to Portrait
+    t =    10.44s     Wait for com.apple.springboard to idle
+    t =    10.44s Open com.cnxluc.spine
+    t =    10.44s     Launch com.cnxluc.spine
+    t =    11.36s         Setting up automation session
+    t =    12.99s         Wait for com.cnxluc.spine to idle
+    t =    15.92s Waiting 20.0s for StaticText (First Match) to exist
+    t =    16.98s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    16.98s         Checking existence of `StaticText (First Match)`
+    t =    17.25s Tap StaticText (First Match)
+    t =    17.25s     Wait for com.cnxluc.spine to idle
+    t =    17.26s     Find the StaticText (First Match)
+    t =    17.43s     Check for interrupting elements affecting "Self-Reliance" StaticText
+    t =    17.49s     Synthesize event
+    t =    17.80s     Wait for com.cnxluc.spine to idle
+    t =    18.44s Waiting 20.0s for Button (First Match) to exist
+    t =    19.44s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    19.45s         Checking existence of `Button (First Match)`
+    t =    21.56s Waiting 10.0s for Button (First Match) to exist
+    t =    22.58s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    22.58s         Checking existence of `Button (First Match)`
+    t =    22.65s Checking existence of `Button (First Match)`
+    t =    22.72s Tap Button (First Match)
+    t =    22.72s     Wait for com.cnxluc.spine to idle
+    t =    22.72s     Find the Button (First Match)
+    t =    22.84s     Check for interrupting elements affecting "Appearance" Button
+    t =    23.14s     Synthesize event
+    t =    23.50s     Wait for com.cnxluc.spine to idle
+    t =    24.32s Waiting 10.0s for Button (First Match) to exist
+    t =    25.36s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    25.36s         Checking existence of `Button (First Match)`
+    t =    25.43s Tap Button (First Match)
+    t =    25.43s     Wait for com.cnxluc.spine to idle
+    t =    25.44s     Find the Button (First Match)
+    t =    25.50s     Check for interrupting elements affecting "Night theme" Button
+    t =    25.77s     Synthesize event
+    t =    26.08s     Wait for com.cnxluc.spine to idle
+    t =    28.93s Waiting 5.0s for Button (First Match) to exist
+    t =    29.96s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    29.96s         Checking existence of `Button (First Match)`
+    t =    30.03s Tap Button (First Match)
+    t =    30.03s     Wait for com.cnxluc.spine to idle
+    t =    30.04s     Find the Button (First Match)
+    t =    30.12s     Check for interrupting elements affecting "Larger text" Button
+    t =    30.35s     Synthesize event
+    t =    30.73s     Wait for com.cnxluc.spine to idle
+    t =    32.46s Tap "Larger text" Button
+    t =    32.46s     Wait for com.cnxluc.spine to idle
+    t =    32.46s     Find the "Larger text" Button
+    t =    32.59s     Check for interrupting elements affecting "Larger text" Button
+    t =    32.82s     Synthesize event
+    t =    33.13s     Wait for com.cnxluc.spine to idle
+    t =    36.06s Added attachment named 'ChapterThenLensJourney 01 Night, two sizes larger'
+    t =    36.06s Checking existence of `Button (First Match)`
+    t =    36.07s Find the Target Application 'com.cnxluc.spine'
+    t =    36.24s Find the Button (First Match)
+    t =    36.26s Find the Target Application 'com.cnxluc.spine'
+    t =    36.42s Press Target Application 'com.cnxluc.spine'[0.00, 0.00] -> (201.0, 552.5) for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.00, 0.00] -> (201.0, 868.0) with velocity of 750.00 pixels per second, and then hold for 0.0 seconds 
+    t =    36.42s     Wait for com.cnxluc.spine to idle
+    t =    36.43s     Find the Target Application 'com.cnxluc.spine'
+    t =    36.61s     Check for interrupting elements affecting "Spine" Application
+    t =    36.82s     Synthesize event
+    t =    36.86s         Find the Target Application 'com.cnxluc.spine'
+    t =    37.04s         Find the Target Application 'com.cnxluc.spine'
+    t =    37.25s         Find the Target Application 'com.cnxluc.spine'
+    t =    37.44s         Find the Target Application 'com.cnxluc.spine'
+    t =    37.64s         Find the Target Application 'com.cnxluc.spine'
+    t =    38.56s     Wait for com.cnxluc.spine to idle
+    t =    39.23s Waiting 5.0s for "Night theme" Button to not exist
+    t =    40.26s     Checking `Expect predicate `existsNoRetry == 0` for object "Night theme" Button`
+    t =    40.26s         Checking existence of `"Night theme" Button`
+    t =    41.57s Waiting 5.0s for Button (First Match) to exist
+    t =    42.71s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    42.71s         Checking existence of `Button (First Match)`
+    t =    43.71s Find the Button (First Match)
+    t =    43.87s Tap "Skim" Button
+    t =    43.87s     Wait for com.cnxluc.spine to idle
+    t =    43.87s     Find the "Skim" Button
+    t =    44.06s     Check for interrupting elements affecting "Skim" Button
+    t =    44.25s     Synthesize event
+    t =    44.62s     Wait for com.cnxluc.spine to idle
+    t =    46.63s Waiting 10.0s for Button (First Match) to exist
+    t =    47.67s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    47.67s         Checking existence of `Button (First Match)`
+    t =    47.73s Tap Button (First Match)
+    t =    47.73s     Wait for com.cnxluc.spine to idle
+    t =    47.73s     Find the Button (First Match)
+    t =    47.78s     Check for interrupting elements affecting "More" Button
+    t =    47.94s     Synthesize event
+    t =    48.28s     Wait for com.cnxluc.spine to idle
+    t =    49.53s Waiting 5.0s for Any (First Match) to exist
+    t =    50.56s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    50.56s         Checking existence of `Any (First Match)`
+    t =    50.62s Tap Any (First Match)
+    t =    50.62s     Wait for com.cnxluc.spine to idle
+    t =    50.62s     Find the Any (First Match)
+    t =    50.66s     Check for interrupting elements affecting "list.bullet" Button
+    t =    50.85s     Synthesize event
+    t =    51.19s     Wait for com.cnxluc.spine to idle
+    t =    52.55s Waiting 10.0s for Button (First Match) to exist
+    t =    53.56s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    53.56s         Checking existence of `Button (First Match)`
+    t =    54.65s Find the Button (First Match)
+    t =    54.74s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    54.81s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    54.89s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    54.96s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    55.05s Tap "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    55.05s     Wait for com.cnxluc.spine to idle
+    t =    55.05s     Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    55.11s     Check for interrupting elements affecting "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =    55.33s     Synthesize event
+    t =    55.72s     Wait for com.cnxluc.spine to idle
+    t =    60.22s Added attachment named 'ChapterThenLensJourney 02 Skim, after choosing Who is the Trustee?'
+    t =    60.22s Checking existence of `Button (First Match)`
+    t =    60.32s Find the Button (First Match)
+    t =    60.45s Waiting 5.0s for Button (First Match) to exist
+    t =    61.45s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    61.45s         Checking existence of `Button (First Match)`
+    t =    61.56s Find the Button (First Match)
+    t =    61.71s Tap "Outline" Button
+    t =    61.71s     Wait for com.cnxluc.spine to idle
+    t =    61.71s     Find the "Outline" Button
+    t =    61.84s     Check for interrupting elements affecting "Outline" Button
+    t =    62.12s     Synthesize event
+    t =    62.49s     Wait for com.cnxluc.spine to idle
+    t =    66.79s Added attachment named 'ChapterThenLensJourney 03 Outline, from Skim in Who is the Trustee?'
+    t =    66.79s Checking existence of `Button (First Match)`
+    t =    66.90s Find the Button (First Match)
+    t =    67.05s Find the Target Application 'com.cnxluc.spine'
+    t =    67.18s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Who is the Trustee?"'
+    t =    67.35s Find the Any (Element at index 0)
+    t =    67.51s Find the "Who is the Trustee?" Other
+    t =    67.67s Waiting 5.0s for Button (First Match) to exist
+    t =    68.71s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    68.71s         Checking existence of `Button (First Match)`
+    t =    68.86s Find the Button (First Match)
+    t =    69.13s Tap "Skim" Button
+    t =    69.13s     Wait for com.cnxluc.spine to idle
+    t =    69.14s     Find the "Skim" Button
+    t =    69.43s     Check for interrupting elements affecting "Skim" Button
+    t =    69.67s     Synthesize event
+    t =    70.17s     Wait for com.cnxluc.spine to idle
+    t =    72.22s Waiting 10.0s for Button (First Match) to exist
+    t =    73.24s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    73.25s         Checking existence of `Button (First Match)`
+    t =    73.39s Tap Button (First Match)
+    t =    73.39s     Wait for com.cnxluc.spine to idle
+    t =    73.39s     Find the Button (First Match)
+    t =    73.59s     Check for interrupting elements affecting "More" Button
+    t =    74.06s     Synthesize event
+    t =    74.48s     Wait for com.cnxluc.spine to idle
+    t =    75.72s Waiting 5.0s for Any (First Match) to exist
+    t =    76.76s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    76.76s         Checking existence of `Any (First Match)`
+    t =    76.92s Tap Any (First Match)
+    t =    76.92s     Wait for com.cnxluc.spine to idle
+    t =    76.93s     Find the Any (First Match)
+    t =    77.04s     Check for interrupting elements affecting "list.bullet" Button
+    t =    77.42s     Synthesize event
+    t =    78.08s     Wait for com.cnxluc.spine to idle
+    t =    79.29s Waiting 10.0s for Button (First Match) to exist
+    t =    80.32s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    80.32s         Checking existence of `Button (First Match)`
+    t =    81.49s Find the Button (First Match)
+    t =    81.65s Checking existence of `Button (First Match)`
+    t =    81.67s Find the Button (First Match)
+    t =    81.71s Find the Target Application 'com.cnxluc.spine'
+    t =    81.97s Press Target Application 'com.cnxluc.spine'[0.00, 0.00] -> (201.0, 422.2) for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.00, 0.00] -> (201.0, 60.0) with velocity of 750.00 pixels per second, and then hold for 0.0 seconds 
+    t =    81.97s     Wait for com.cnxluc.spine to idle
+    t =    81.97s     Find the Target Application 'com.cnxluc.spine'
+    t =    82.29s     Check for interrupting elements affecting "Spine" Application
+    t =    82.69s     Synthesize event
+    t =    82.76s         Find the Target Application 'com.cnxluc.spine'
+    t =    83.05s         Find the Target Application 'com.cnxluc.spine'
+    t =    83.31s         Find the Target Application 'com.cnxluc.spine'
+    t =    83.56s         Find the Target Application 'com.cnxluc.spine'
+    t =    83.86s         Find the Target Application 'com.cnxluc.spine'
+    t =    84.91s     Wait for com.cnxluc.spine to idle
+    t =    86.73s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =    86.97s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =    87.15s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =    87.33s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =    87.50s Tap "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =    87.50s     Wait for com.cnxluc.spine to idle
+    t =    87.51s     Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =    87.66s     Check for interrupting elements affecting "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =    88.01s     Synthesize event
+    t =    88.41s     Wait for com.cnxluc.spine to idle
+    t =    92.75s Added attachment named 'ChapterThenLensJourney 04 Skim, after choosing Insist on yourself; never imitate'
+    t =    92.76s Checking existence of `Button (First Match)`
+    t =    92.88s Find the Button (First Match)
+    t =    92.98s Waiting 5.0s for Button (First Match) to exist
+    t =    94.03s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    94.03s         Checking existence of `Button (First Match)`
+    t =    94.16s Find the Button (First Match)
+    t =    94.30s Tap "Supercut" Button
+    t =    94.30s     Wait for com.cnxluc.spine to idle
+    t =    94.31s     Find the "Supercut" Button
+    t =    94.41s     Check for interrupting elements affecting "Supercut" Button
+    t =    94.65s     Synthesize event
+    t =    95.20s     Wait for com.cnxluc.spine to idle
+    t =    99.85s Added attachment named 'ChapterThenLensJourney 05 Supercut, from Skim in Insist on yourself; never imitate'
+    t =    99.85s Checking existence of `Button (First Match)`
+    t =    99.97s Find the Button (First Match)
+    t =   100.10s Find the Target Application 'com.cnxluc.spine'
+    t =   100.30s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Insist on yourself; never imitate"'
+    t =   100.65s Find the Any (Element at index 0)
+    t =   100.99s Find the "Insist on yourself; never imitate." StaticText
+    t =   101.59s Find the Target Application 'com.cnxluc.spine'
+    t =   101.79s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "for want of self-culture"'
+    t =   102.14s Find the Any (Element at index 0)
+    t =   102.52s Find the "It is for want of self-culture that the superstition of Travelling, whose idols are Italy, England, Egypt, retains its fascination for all educated Americans. The soul is no traveller; the wise man stays at home, and when his necessities, his duties, on any occasion call him from his house, or into foreign lands, he is at home still and shall make men sensible by the expression of his countenance that he goes, the missionary of wisdom and virtue, and visits cities and men like a sovereign and not like an interloper or a valet." Other
+    t =   103.12s Waiting 5.0s for Button (First Match) to exist
+    t =   104.16s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   104.16s         Checking existence of `Button (First Match)`
+    t =   104.44s Find the Button (First Match)
+    t =   104.63s Tap "Read" Button
+    t =   104.63s     Wait for com.cnxluc.spine to idle
+    t =   104.64s     Find the "Read" Button
+    t =   104.80s     Check for interrupting elements affecting "Read" Button
+    t =   105.01s     Synthesize event
+    t =   105.49s     Wait for com.cnxluc.spine to idle
+    t =   107.57s Waiting 10.0s for Button (First Match) to exist
+    t =   108.60s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   108.60s         Checking existence of `Button (First Match)`
+    t =   108.76s Tap Button (First Match)
+    t =   108.76s     Wait for com.cnxluc.spine to idle
+    t =   108.77s     Find the Button (First Match)
+    t =   108.87s     Check for interrupting elements affecting "More" Button
+    t =   109.19s     Synthesize event
+    t =   109.56s     Wait for com.cnxluc.spine to idle
+    t =   110.66s Waiting 5.0s for Any (First Match) to exist
+    t =   111.69s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   111.69s         Checking existence of `Any (First Match)`
+    t =   111.78s Tap Any (First Match)
+    t =   111.78s     Wait for com.cnxluc.spine to idle
+    t =   111.79s     Find the Any (First Match)
+    t =   111.94s     Check for interrupting elements affecting "list.bullet" Button
+    t =   112.27s     Synthesize event
+    t =   112.67s     Wait for com.cnxluc.spine to idle
+    t =   113.92s Waiting 10.0s for Button (First Match) to exist
+    t =   114.96s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   114.96s         Checking existence of `Button (First Match)`
+    t =   116.02s Find the Button (First Match)
+    t =   116.09s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   116.15s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   116.23s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   116.28s Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   116.37s Tap "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   116.37s     Wait for com.cnxluc.spine to idle
+    t =   116.37s     Find the "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   116.43s     Check for interrupting elements affecting "Suggested chapter, Insist on yourself; never imitate, 3 min, Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare." Button
+    t =   116.65s     Synthesize event
+    t =   117.05s     Wait for com.cnxluc.spine to idle
+    t =   120.70s Added attachment named 'ChapterThenLensJourney 06 Read, after choosing Insist on yourself; never imitate'
+    t =   120.70s Checking existence of `Button (First Match)`
+    t =   120.78s Find the Button (First Match)
+    t =   120.84s Waiting 5.0s for Button (First Match) to exist
+    t =   121.91s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   121.91s         Checking existence of `Button (First Match)`
+    t =   122.05s Find the Button (First Match)
+    t =   122.15s Tap "Outline" Button
+    t =   122.15s     Wait for com.cnxluc.spine to idle
+    t =   122.15s     Find the "Outline" Button
+    t =   122.24s     Check for interrupting elements affecting "Outline" Button
+    t =   122.46s     Synthesize event
+    t =   122.94s     Wait for com.cnxluc.spine to idle
+    t =   127.25s Added attachment named 'ChapterThenLensJourney 07 Outline, from Read in Insist on yourself; never imitate'
+    t =   127.25s Checking existence of `Button (First Match)`
+    t =   127.33s Find the Button (First Match)
+    t =   127.41s Find the Target Application 'com.cnxluc.spine'
+    t =   127.49s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Insist on yourself; never imitate"'
+    t =   127.59s Find the Any (Element at index 0)
+    t =   127.69s Find the Any (Element at index 1)
+    t =   127.85s Find the Target Application 'com.cnxluc.spine'
+    t =   127.95s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "for want of self-culture"'
+    t =   128.09s Find the Target Application 'com.cnxluc.spine'
+    t =   128.17s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "my giant goes with me wherever I go"'
+    t =   128.26s Find the Any (Element at index 0)
+    t =   128.38s Find the "Travelling is a fool’s paradise: my giant goes with me wherever I go. It is a symptom of a restless intellect that imitates the Past and the Distant. Insist on yourself; every great man is a unique, and Shakespeare will never be made by the study of Shakespeare. Read the full section" Button
+    t =   128.54s Waiting 5.0s for Button (First Match) to exist
+    t =   129.56s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   129.56s         Checking existence of `Button (First Match)`
+    t =   129.65s Find the Button (First Match)
+    t =   129.80s Tap "Read" Button
+    t =   129.80s     Wait for com.cnxluc.spine to idle
+    t =   129.80s     Find the "Read" Button
+    t =   129.90s     Check for interrupting elements affecting "Read" Button
+    t =   130.01s     Synthesize event
+    t =   130.39s     Wait for com.cnxluc.spine to idle
+    t =   132.43s Waiting 10.0s for Button (First Match) to exist
+    t =   133.46s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   133.46s         Checking existence of `Button (First Match)`
+    t =   133.52s Tap Button (First Match)
+    t =   133.52s     Wait for com.cnxluc.spine to idle
+    t =   133.52s     Find the Button (First Match)
+    t =   133.58s     Check for interrupting elements affecting "More" Button
+    t =   133.78s     Synthesize event
+    t =   134.12s     Wait for com.cnxluc.spine to idle
+    t =   135.32s Waiting 5.0s for Any (First Match) to exist
+    t =   136.36s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   136.36s         Checking existence of `Any (First Match)`
+    t =   136.42s Tap Any (First Match)
+    t =   136.42s     Wait for com.cnxluc.spine to idle
+    t =   136.42s     Find the Any (First Match)
+    t =   136.51s     Check for interrupting elements affecting "list.bullet" Button
+    t =   136.77s     Synthesize event
+    t =   137.25s     Wait for com.cnxluc.spine to idle
+    t =   138.43s Waiting 10.0s for Button (First Match) to exist
+    t =   139.47s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   139.47s         Checking existence of `Button (First Match)`
+    t =   140.54s Find the Button (First Match)
+    t =   140.61s Checking existence of `Button (First Match)`
+    t =   140.62s Find the Button (First Match)
+    t =   140.64s Find the Target Application 'com.cnxluc.spine'
+    t =   140.81s Press Target Application 'com.cnxluc.spine'[0.00, 0.00] -> (201.0, 422.2) for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.00, 0.00] -> (201.0, 60.0) with velocity of 750.00 pixels per second, and then hold for 0.0 seconds 
+    t =   140.81s     Wait for com.cnxluc.spine to idle
+    t =   140.82s     Find the Target Application 'com.cnxluc.spine'
+    t =   140.99s     Check for interrupting elements affecting "Spine" Application
+    t =   141.18s     Synthesize event
+    t =   141.21s         Find the Target Application 'com.cnxluc.spine'
+    t =   141.38s         Find the Target Application 'com.cnxluc.spine'
+    t =   141.54s         Find the Target Application 'com.cnxluc.spine'
+    t =   141.74s         Find the Target Application 'com.cnxluc.spine'
+    t =   141.91s         Find the Target Application 'com.cnxluc.spine'
+    t =   142.86s     Wait for com.cnxluc.spine to idle
+    t =   144.58s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   144.67s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   144.81s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   144.89s Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   144.98s Tap "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   144.98s     Wait for com.cnxluc.spine to idle
+    t =   144.99s     Find the "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   145.11s     Check for interrupting elements affecting "Suggested chapter, Who is the Trustee?, 7 min, Self-trust rests on Spontaneity or Instinct, the Intuition through which we lie in the lap of immense intelligence. Before it the past and its texts fall away. Like the rose, man must live in the present, above time, for power resides in the moment of transition: the soul becomes." Button
+    t =   145.38s     Synthesize event
+    t =   145.86s     Wait for com.cnxluc.spine to idle
+    t =   149.43s Added attachment named 'ChapterThenLensJourney 08 Read, after choosing Who is the Trustee?'
+    t =   149.44s Checking existence of `Button (First Match)`
+    t =   149.61s Find the Button (First Match)
+    t =   149.70s Waiting 5.0s for Button (First Match) to exist
+    t =   150.72s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =   150.72s         Checking existence of `Button (First Match)`
+    t =   150.88s Find the Button (First Match)
+    t =   151.13s Tap "Supercut" Button
+    t =   151.13s     Wait for com.cnxluc.spine to idle
+    t =   151.14s     Find the "Supercut" Button
+    t =   151.28s     Check for interrupting elements affecting "Supercut" Button
+    t =   151.51s     Synthesize event
+    t =   151.90s     Wait for com.cnxluc.spine to idle
+    t =   156.19s Added attachment named 'ChapterThenLensJourney 09 Supercut, from Read in Who is the Trustee?'
+    t =   156.19s Checking existence of `Button (First Match)`
+    t =   156.30s Find the Button (First Match)
+    t =   156.42s Find the Target Application 'com.cnxluc.spine'
+    t =   156.57s Get all elements bound by index for: Elements matching predicate 'label CONTAINS[c] "Who is the Trustee?"'
+    t =   156.88s Find the Any (Element at index 0)
+    t =   157.28s Find the "Who is the Trustee?" StaticText
+    t =   157.64s Tear Down
+Test Case '-[SpineUITests.ChapterThenLensJourney testInNightTwoSizesLarger]' passed (158.174 seconds).
+Test Suite 'ChapterThenLensJourney' passed at 2026-12-22 15:17:44.776.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 392.658 (392.665) seconds
+Test Suite 'ReaderUITests' started at 2026-12-22 15:17:44.778.
+Test Case '-[SpineUITests.ReaderUITests testTouchingThePageKeepsTheAppRunning]' started.
+    t =     0.00s Start Test at 2026-12-22 15:17:44.779
+    t =     0.10s Set Up
+    t =     0.11s Open com.cnxluc.spine
+    t =     0.11s     Launch com.cnxluc.spine
+    t =     0.11s         Terminate com.cnxluc.spine:31806
+    t =     3.23s         Setting up automation session
+    t =     6.45s         Wait for com.cnxluc.spine to idle
+    t =    10.81s Waiting 10.0s for WebView (First Match) to exist
+    t =    11.88s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =    11.88s         Checking existence of `WebView (First Match)`
+    t =    17.78s Tap WebView (First Match)
+    t =    17.78s     Wait for com.cnxluc.spine to idle
+    t =    17.79s     Find the WebView (First Match)
+    t =    17.95s     Check for interrupting elements affecting WebView
+    t =    18.28s     Synthesize event
+    t =    18.64s     Wait for com.cnxluc.spine to idle
+    t =    20.19s Swipe up WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    20.19s     Wait for com.cnxluc.spine to idle
+    t =    20.20s     Find the WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    20.40s     Check for interrupting elements affecting WebView
+    t =    20.60s     Synthesize event
+    t =    21.19s     Wait for com.cnxluc.spine to idle
+    t =    24.33s Swipe up WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    24.33s     Wait for com.cnxluc.spine to idle
+    t =    24.60s     Find the WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    24.82s     Check for interrupting elements affecting WebView
+    t =    25.04s     Synthesize event
+    t =    25.67s     Wait for com.cnxluc.spine to idle
+    t =    29.94s Tear Down
+Test Case '-[SpineUITests.ReaderUITests testTouchingThePageKeepsTheAppRunning]' passed (30.247 seconds).
+Test Suite 'ReaderUITests' passed at 2026-12-22 15:18:15.026.
+	 Executed 1 test, with 0 failures (0 unexpected) in 30.247 (30.248) seconds
+Test Suite 'ShareLinkJourney' started at 2026-12-22 15:18:15.027.
+Test Case '-[SpineUITests.ShareLinkJourney testALinkOpensWithItsSenderAndNotes]' started.
+    t =     0.00s Start Test at 2026-12-22 15:18:15.030
+    t =     0.08s Set Up
+    t =     0.08s Setting device orientation to Portrait
+    t =     0.13s     Wait for com.cnxluc.spine to idle
+    t =     0.14s Open com.cnxluc.spine
+    t =     0.14s     Launch com.cnxluc.spine
+    t =     0.14s         Terminate com.cnxluc.spine:38446
+    t =     1.69s         Setting up automation session
+    t =     4.09s         Wait for com.cnxluc.spine to idle
+    t =     6.62s Waiting 15.0s for "Add a link" Button to exist
+    t =     7.70s     Checking `Expect predicate `existsNoRetry == 1` for object "Add a link" Button`
+    t =     7.71s         Checking existence of `"Add a link" Button`
+    t =     8.43s Open com.cnxluc.spine with URL spine://open?url=http://127.0.0.1:8769/FromAda1
+    t =     8.43s     Launch com.cnxluc.spine
+    t =    10.01s         Setting up automation session
+    t =    12.44s         Wait for com.cnxluc.spine to idle
+    t =    15.52s Waiting 30.0s for Any (First Match) to exist
+    t =    16.60s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    16.60s         Checking existence of `Any (First Match)`
+    t =    17.31s         Capturing element debug description
+    t =    17.53s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    17.53s         Checking existence of `Any (First Match)`
+    t =    18.68s Waiting 15.0s for Button (First Match) to exist
+    t =    19.73s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    19.73s         Checking existence of `Button (First Match)`
+    t =    19.91s Waiting 15.0s for Button (First Match) to exist
+    t =    20.95s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    20.96s         Checking existence of `Button (First Match)`
+    t =    21.08s Waiting 15.0s for Button (First Match) to exist
+    t =    22.12s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    22.12s         Checking existence of `Button (First Match)`
+    t =    22.21s Waiting 15.0s for Button (First Match) to exist
+    t =    23.25s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    23.25s         Checking existence of `Button (First Match)`
+    t =    23.50s Added attachment named 'ShareLinkJourney 01 a piece from Ada'
+    t =    23.50s Tap Button (Element at index 0)
+    t =    23.50s     Wait for com.cnxluc.spine to idle
+    t =    23.50s     Find the Button (Element at index 0)
+    t =    23.67s     Check for interrupting elements affecting "BackButton" Button
+    t =    23.84s     Synthesize event
+    t =    24.16s     Wait for com.cnxluc.spine to idle
+    t =    25.12s Waiting 15.0s for Button (First Match) to exist
+    t =    26.16s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    26.16s         Checking existence of `Button (First Match)`
+    t =    26.27s Checking existence of `"A shared article" StaticText`
+    t =    26.42s Added attachment named 'ShareLinkJourney 02 the library'
+    t =    26.42s Tear Down
+Test Case '-[SpineUITests.ShareLinkJourney testALinkOpensWithItsSenderAndNotes]' passed (26.666 seconds).
+Test Case '-[SpineUITests.ShareLinkJourney testALinkThatStoppedWorkingSaysSo]' started.
+    t =     0.00s Start Test at 2026-12-22 15:18:41.693
+    t =     0.03s Set Up
+    t =     0.03s Setting device orientation to Portrait
+    t =     0.03s     Wait for com.cnxluc.spine to idle
+    t =     0.04s Open com.cnxluc.spine
+    t =     0.04s     Launch com.cnxluc.spine
+    t =     0.04s         Terminate com.cnxluc.spine:39542
+    t =     1.90s         Setting up automation session
+    t =     2.87s         Wait for com.cnxluc.spine to idle
+    t =     5.52s Waiting 30.0s for Any (First Match) to exist
+    t =     6.57s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =     6.57s         Checking existence of `Any (First Match)`
+    t =     7.49s Added attachment named 'ShareLinkJourney 01 a link that's gone'
+    t =     7.49s Tear Down
+Test Case '-[SpineUITests.ShareLinkJourney testALinkThatStoppedWorkingSaysSo]' passed (7.731 seconds).
+Test Case '-[SpineUITests.ShareLinkJourney testANewcomerGetsThePieceBeforeTheWelcome]' started.
+    t =     0.00s Start Test at 2026-12-22 15:18:49.425
+    t =     0.04s Set Up
+    t =     0.04s Setting device orientation to Portrait
+    t =     0.04s     Wait for com.cnxluc.spine to idle
+    t =     0.04s Open com.cnxluc.spine
+    t =     0.04s     Launch com.cnxluc.spine
+    t =     0.04s         Terminate com.cnxluc.spine:40434
+    t =     2.05s         Setting up automation session
+    t =     3.66s         Wait for com.cnxluc.spine to idle
+    t =     6.72s Waiting 15.0s for "Continue" Button to exist
+    t =     7.78s     Checking `Expect predicate `existsNoRetry == 1` for object "Continue" Button`
+    t =     7.78s         Checking existence of `"Continue" Button`
+    t =     9.98s Opening default application for URL spine://open?url=http://127.0.0.1:8769/FromAda1
+    t =    10.51s     Wait for com.cnxluc.spine to idle
+    t =    13.03s Waiting 30.0s for Any (First Match) to exist
+    t =    14.07s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    14.07s         Checking existence of `Any (First Match)`
+    t =    15.49s         Capturing element debug description
+    t =    16.07s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    16.07s         Checking existence of `Any (First Match)`
+    t =    19.90s Waiting 5.0s for "Continue" Button to not exist
+    t =    20.94s     Checking `Expect predicate `existsNoRetry == 0` for object "Continue" Button`
+    t =    20.95s         Checking existence of `"Continue" Button`
+    t =    21.93s Added attachment named 'ShareLinkJourney 01 the piece, before the welcome'
+    t =    21.93s Terminate com.cnxluc.spine:40485
+    t =    22.96s Setting device orientation to Portrait
+    t =    22.97s     Wait for com.apple.springboard to idle
+    t =    23.00s Open com.cnxluc.spine
+    t =    23.01s     Launch com.cnxluc.spine
+    t =    24.92s         Setting up automation session
+    t =    27.82s         Wait for com.cnxluc.spine to idle
+    t =    31.62s Waiting 15.0s for "Continue" Button to exist
+    t =    32.69s     Checking `Expect predicate `existsNoRetry == 1` for object "Continue" Button`
+    t =    32.69s         Checking existence of `"Continue" Button`
+    t =    37.16s Ignoring failure to get hierarchy for remote element in process 41088 (Error getting main window kAXErrorServerNotFound)
+    t =    37.92s Added attachment named 'ShareLinkJourney 02 the welcome, the next time'
+    t =    37.92s Terminate com.cnxluc.spine:40741
+    t =    41.04s Open com.cnxluc.spine with URL spine://open?url=http://127.0.0.1:8769/FromAda1
+    t =    41.04s     Launch com.cnxluc.spine
+    t =    42.12s         Setting up automation session
+    t =    44.14s         Wait for com.cnxluc.spine to idle
+    t =    48.13s Waiting 30.0s for Any (First Match) to exist
+    t =    49.18s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    49.18s         Checking existence of `Any (First Match)`
+    t =    53.89s Checking existence of `"Continue" Button`
+    t =    54.51s Tear Down
+Test Case '-[SpineUITests.ShareLinkJourney testANewcomerGetsThePieceBeforeTheWelcome]' passed (61.279 seconds).
+Test Case '-[SpineUITests.ShareLinkJourney testAPieceIsSharedAndStopped]' started.
+    t =     0.00s Start Test at 2026-12-22 15:19:50.710
+    t =     0.18s Set Up
+    t =     0.18s Setting device orientation to Portrait
+    t =     0.23s     Wait for com.cnxluc.spine to idle
+    t =     0.24s Open com.cnxluc.spine
+    t =     0.24s     Launch com.cnxluc.spine
+    t =     0.25s         Terminate com.cnxluc.spine:41171
+    t =     3.17s         Setting up automation session
+    t =     5.38s         Wait for com.cnxluc.spine to idle
+    t =     9.55s Terminate com.cnxluc.spine:41854
+    t =    11.61s Setting device orientation to Portrait
+    t =    11.62s     Wait for com.apple.springboard to idle
+    t =    11.63s Open com.cnxluc.spine
+    t =    11.63s     Launch com.cnxluc.spine
+    t =    12.64s         Setting up automation session
+    t =    14.39s         Wait for com.cnxluc.spine to idle
+    t =    17.51s Waiting 30.0s for "Share" Button to exist
+    t =    18.64s     Checking `Expect predicate `existsNoRetry == 1` for object "Share" Button`
+    t =    18.64s         Checking existence of `"Share" Button`
+    t =    22.06s Checking existence of `"Settings" Button`
+    t =    22.84s Waiting 20.0s for Any (First Match) to exist
+    t =    23.88s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    23.88s         Checking existence of `Any (First Match)`
+    t =    24.69s Added attachment named 'ShareLinkJourney 01 the essay, with Share'
+    t =    24.71s Tap "Share" Button
+    t =    24.71s     Wait for com.cnxluc.spine to idle
+    t =    24.72s     Find the "Share" Button
+    t =    25.20s     Check for interrupting elements affecting "square.and.arrow.up" Button
+    t =    25.44s     Synthesize event
+    t =    25.84s     Wait for com.cnxluc.spine to idle
+    t =    28.56s Waiting 10.0s for "Who’s it from?" Alert to exist
+    t =    29.64s     Checking `Expect predicate `existsNoRetry == 1` for object "Who’s it from?" Alert`
+    t =    29.64s         Checking existence of `"Who’s it from?" Alert`
+    t =    30.74s Tap TextField (First Match)
+    t =    30.74s     Wait for com.cnxluc.spine to idle
+    t =    30.74s     Find the TextField (First Match)
+    t =    30.94s     Check for interrupting elements affecting "Your name" TextField
+    t =    31.34s     Synthesize event
+    t =    31.67s     Wait for com.cnxluc.spine to idle
+    t =    32.41s Type 'Ada' into TextField (First Match)
+    t =    32.41s     Wait for com.cnxluc.spine to idle
+    t =    32.42s     Find the TextField (First Match)
+    t =    32.71s     Check for interrupting elements affecting "Your name" TextField
+    t =    33.10s     Synthesize event
+    t =    33.44s     Wait for com.cnxluc.spine to idle
+    t =    34.43s Added attachment named 'ShareLinkJourney 02 who it's from'
+    t =    34.43s Tap "Continue" Button
+    t =    34.43s     Wait for com.cnxluc.spine to idle
+    t =    34.44s     Find the "Continue" Button
+    t =    35.19s     Check for interrupting elements affecting "Continue" Button
+    t =    35.48s     Synthesize event
+    t =    35.87s     Wait for com.cnxluc.spine to idle
+    t =    36.64s Waiting 20.0s for "ActivityListView" Other to exist
+    t =    37.68s     Checking `Expect predicate `existsNoRetry == 1` for object "ActivityListView" Other`
+    t =    37.69s         Checking existence of `"ActivityListView" Other`
+    t =    41.19s         Capturing element debug description
+    t =    41.69s     Checking `Expect predicate `existsNoRetry == 1` for object "ActivityListView" Other`
+    t =    41.69s         Checking existence of `"ActivityListView" Other`
+    t =    46.91s         Capturing element debug description
+    t =    47.65s     Checking `Expect predicate `existsNoRetry == 1` for object "ActivityListView" Other`
+    t =    47.65s         Checking existence of `"ActivityListView" Other`
+    t =    48.34s Waiting 20.0s for Any (First Match) to exist
+    t =    49.39s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    49.39s         Checking existence of `Any (First Match)`
+    t =    50.34s Added attachment named 'ShareLinkJourney 03 the share sheet'
+    t =    50.34s Tap Target Application 'com.cnxluc.spine'[0.50, 0.30]
+    t =    50.34s     Wait for com.cnxluc.spine to idle
+    t =    50.35s     Find the Target Application 'com.cnxluc.spine'
+    t =    50.64s     Check for interrupting elements affecting "Spine" Application
+    t =    50.88s     Synthesize event
+    t =    50.92s         Find the Target Application 'com.cnxluc.spine'
+    t =    51.09s         Find the Target Application 'com.cnxluc.spine'
+    t =    51.35s         Find the Target Application 'com.cnxluc.spine'
+    t =    51.93s     Wait for com.cnxluc.spine to idle
+    t =    52.01s Waiting 10.0s for "ActivityListView" Other to not exist
+    t =    53.02s     Checking `Expect predicate `existsNoRetry == 0` for object "ActivityListView" Other`
+    t =    53.02s         Checking existence of `"ActivityListView" Other`
+    t =    53.45s Tap "square.and.arrow.up" Button
+    t =    53.45s     Wait for com.cnxluc.spine to idle
+    t =    53.45s     Find the "square.and.arrow.up" Button
+    t =    53.84s     Check for interrupting elements affecting "square.and.arrow.up" Button
+    t =    54.08s     Synthesize event
+    t =    54.49s     Wait for com.cnxluc.spine to idle
+    t =    55.32s Waiting 20.0s for "ActivityListView" Other to exist
+    t =    56.32s     Checking `Expect predicate `existsNoRetry == 1` for object "ActivityListView" Other`
+    t =    56.32s         Checking existence of `"ActivityListView" Other`
+    t =    56.83s Waiting 20.0s for Any (First Match) to exist
+    t =    57.87s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    57.87s         Checking existence of `Any (First Match)`
+    t =    58.84s Added attachment named 'ShareLinkJourney 04 the share sheet, the second time'
+    t =    58.84s Tap Target Application 'com.cnxluc.spine'[0.50, 0.30]
+    t =    58.84s     Wait for com.cnxluc.spine to idle
+    t =    58.85s     Find the Target Application 'com.cnxluc.spine'
+    t =    59.08s     Check for interrupting elements affecting "Spine" Application
+    t =    59.30s     Synthesize event
+    t =    59.33s         Find the Target Application 'com.cnxluc.spine'
+    t =    59.53s         Find the Target Application 'com.cnxluc.spine'
+    t =    59.82s         Find the Target Application 'com.cnxluc.spine'
+    t =    60.37s     Wait for com.cnxluc.spine to idle
+    t =    60.86s Waiting 10.0s for "ActivityListView" Other to not exist
+    t =    61.87s     Checking `Expect predicate `existsNoRetry == 0` for object "ActivityListView" Other`
+    t =    61.87s         Checking existence of `"ActivityListView" Other`
+    t =    62.29s Tap "More" Button
+    t =    62.29s     Wait for com.cnxluc.spine to idle
+    t =    62.29s     Find the "More" Button
+    t =    62.64s     Check for interrupting elements affecting "More" Button
+    t =    62.81s     Synthesize event
+    t =    63.16s     Wait for com.cnxluc.spine to idle
+    t =    64.60s Waiting 10.0s for "Stop sharing" Button to exist
+    t =    65.61s     Checking `Expect predicate `existsNoRetry == 1` for object "Stop sharing" Button`
+    t =    65.61s         Checking existence of `"Stop sharing" Button`
+    t =    66.47s Added attachment named 'ShareLinkJourney 05 the menu'
+    t =    66.47s Tap "Stop sharing" Button
+    t =    66.47s     Wait for com.cnxluc.spine to idle
+    t =    66.47s     Find the "Stop sharing" Button
+    t =    66.88s     Check for interrupting elements affecting "xmark.circle" Button
+    t =    67.09s     Synthesize event
+    t =    67.45s     Wait for com.cnxluc.spine to idle
+    t =    68.78s Waiting 10.0s for "Stop sharing?" Alert to exist
+    t =    69.81s     Checking `Expect predicate `existsNoRetry == 1` for object "Stop sharing?" Alert`
+    t =    69.81s         Checking existence of `"Stop sharing?" Alert`
+    t =    70.25s Tap "Stop sharing" Button
+    t =    70.26s     Wait for com.cnxluc.spine to idle
+    t =    70.26s     Find the "Stop sharing" Button
+    t =    70.71s     Check for interrupting elements affecting "Stop sharing" Button
+    t =    70.95s     Synthesize event
+    t =    71.28s     Wait for com.cnxluc.spine to idle
+    t =    71.62s Waiting 15.0s for Any (First Match) to exist
+    t =    72.65s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    72.65s         Checking existence of `Any (First Match)`
+    t =    72.90s Added attachment named 'ShareLinkJourney 06 the link is deleted'
+    t =    72.91s Tear Down
+Test Case '-[SpineUITests.ShareLinkJourney testAPieceIsSharedAndStopped]' passed (73.295 seconds).
+Test Suite 'ShareLinkJourney' passed at 2026-12-22 15:21:04.006.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 168.971 (168.979) seconds
+Test Suite 'SignedInNotesJourney' started at 2026-12-22 15:21:04.006.
+Test Case '-[SpineUITests.SignedInNotesJourney testPairingIsVisibleFromTheLibraryAndTheReader]' started.
+    t =     0.00s Start Test at 2026-12-22 15:21:04.007
+    t =     0.09s Set Up
+    t =     0.09s Setting device orientation to Portrait
+    t =     0.10s     Wait for com.cnxluc.spine to idle
+    t =     0.10s Open com.cnxluc.spine
+    t =     0.10s     Launch com.cnxluc.spine
+    t =     0.10s         Terminate com.cnxluc.spine:42109
+    t =     2.22s         Setting up automation session
+    t =     4.36s         Wait for com.cnxluc.spine to idle
+    t =     7.26s Terminate com.cnxluc.spine:43727
+    t =     9.30s Setting device orientation to Portrait
+    t =     9.31s     Wait for com.apple.springboard to idle
+    t =     9.32s Open com.cnxluc.spine
+    t =     9.32s     Launch com.cnxluc.spine
+    t =    10.11s         Setting up automation session
+    t =    11.55s         Wait for com.cnxluc.spine to idle
+    t =    13.76s Waiting 20.0s for StaticText (First Match) to exist
+    t =    14.82s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    14.82s         Checking existence of `StaticText (First Match)`
+    t =    15.47s Added attachment named 'SignedInNotesJourney 01 Settings button in the library'
+    t =    15.47s Waiting 10.0s for Button (First Match) to exist
+    t =    16.50s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    16.50s         Checking existence of `Button (First Match)`
+    t =    16.59s Checking existence of `Button (First Match)`
+    t =    16.65s Tap Button (First Match)
+    t =    16.65s     Wait for com.cnxluc.spine to idle
+    t =    16.66s     Find the Button (First Match)
+    t =    16.70s     Check for interrupting elements affecting "Settings" Button
+    t =    16.77s     Synthesize event
+    t =    17.14s     Wait for com.cnxluc.spine to idle
+    t =    18.34s Waiting 10.0s for "Pair this iPhone" Button to exist
+    t =    19.35s     Checking `Expect predicate `existsNoRetry == 1` for object "Pair this iPhone" Button`
+    t =    19.35s         Checking existence of `"Pair this iPhone" Button`
+    t =    19.54s Find the "Pair this iPhone" Button
+    t =    19.66s Find the "Pair this iPhone" Button
+    t =    19.78s Find the Window (First Match)
+    t =    19.80s Find the SecureTextField (First Match)
+    t =    20.42s Added attachment named 'SignedInNotesJourney 02 Pairing from the library'
+    t =    20.42s Waiting 10.0s for Button (First Match) to exist
+    t =    21.45s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    21.45s         Checking existence of `Button (First Match)`
+    t =    21.59s Checking existence of `Button (First Match)`
+    t =    21.80s Tap Button (First Match)
+    t =    21.80s     Wait for com.cnxluc.spine to idle
+    t =    21.81s     Find the Button (First Match)
+    t =    21.95s     Check for interrupting elements affecting "Done" Button
+    t =    22.06s     Synthesize event
+    t =    22.38s     Wait for com.cnxluc.spine to idle
+    t =    23.13s Waiting 5.0s for "Pair this iPhone" Button to not exist
+    t =    24.16s     Checking `Expect predicate `existsNoRetry == 0` for object "Pair this iPhone" Button`
+    t =    24.16s         Checking existence of `"Pair this iPhone" Button`
+    t =    24.23s Tap StaticText (First Match)
+    t =    24.23s     Wait for com.cnxluc.spine to idle
+    t =    24.23s     Find the StaticText (First Match)
+    t =    24.44s     Check for interrupting elements affecting "Self-Reliance" StaticText
+    t =    24.51s     Synthesize event
+    t =    24.82s     Wait for com.cnxluc.spine to idle
+    t =    25.54s Waiting 15.0s for "Appearance" Button to exist
+    t =    26.55s     Checking `Expect predicate `existsNoRetry == 1` for object "Appearance" Button`
+    t =    26.56s         Checking existence of `"Appearance" Button`
+    t =    27.70s Added attachment named 'SignedInNotesJourney 03 Settings button in the reader'
+    t =    27.70s Waiting 10.0s for Button (First Match) to exist
+    t =    28.75s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    28.75s         Checking existence of `Button (First Match)`
+    t =    29.15s Checking existence of `Button (First Match)`
+    t =    29.23s Tap Button (First Match)
+    t =    29.23s     Wait for com.cnxluc.spine to idle
+    t =    29.23s     Find the Button (First Match)
+    t =    29.72s     Check for interrupting elements affecting "gearshape" Button
+    t =    29.95s     Synthesize event
+    t =    30.32s     Wait for com.cnxluc.spine to idle
+    t =    31.34s Waiting 10.0s for "Pair this iPhone" Button to exist
+    t =    32.38s     Checking `Expect predicate `existsNoRetry == 1` for object "Pair this iPhone" Button`
+    t =    32.38s         Checking existence of `"Pair this iPhone" Button`
+    t =    32.92s Find the "Pair this iPhone" Button
+    t =    33.37s Find the "Pair this iPhone" Button
+    t =    33.88s Find the Window (First Match)
+    t =    33.91s Find the SecureTextField (First Match)
+    t =    34.87s Added attachment named 'SignedInNotesJourney 04 Pairing from the reader'
+    t =    34.87s Waiting 10.0s for Button (First Match) to exist
+    t =    35.91s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    35.91s         Checking existence of `Button (First Match)`
+    t =    36.07s Checking existence of `Button (First Match)`
+    t =    36.20s Tap Button (First Match)
+    t =    36.20s     Wait for com.cnxluc.spine to idle
+    t =    36.20s     Find the Button (First Match)
+    t =    36.33s     Check for interrupting elements affecting "Done" Button
+    t =    36.63s     Synthesize event
+    t =    36.97s     Wait for com.cnxluc.spine to idle
+    t =    37.76s Waiting 5.0s for "Pair this iPhone" Button to not exist
+    t =    38.81s     Checking `Expect predicate `existsNoRetry == 0` for object "Pair this iPhone" Button`
+    t =    38.81s         Checking existence of `"Pair this iPhone" Button`
+    t =    39.33s Find the "Appearance" Button
+    t =    39.92s Tear Down
+Test Case '-[SpineUITests.SignedInNotesJourney testPairingIsVisibleFromTheLibraryAndTheReader]' passed (40.268 seconds).
+Test Case '-[SpineUITests.SignedInNotesJourney testTheNotesOpenWithTheirLastButtonWhole]' started.
+    t =     0.00s Start Test at 2026-12-22 15:21:44.276
+    t =     0.03s Set Up
+    t =     0.04s Setting device orientation to Portrait
+    t =     0.04s     Wait for com.cnxluc.spine to idle
+    t =     0.05s Open com.cnxluc.spine
+    t =     0.05s     Launch com.cnxluc.spine
+    t =     0.05s         Terminate com.cnxluc.spine:43972
+    t =     1.58s         Setting up automation session
+    t =     3.52s         Wait for com.cnxluc.spine to idle
+    t =     6.22s Terminate com.cnxluc.spine:45194
+    t =     7.25s Setting device orientation to Portrait
+    t =     7.26s     Wait for com.apple.springboard to idle
+    t =     7.26s Open com.cnxluc.spine
+    t =     7.26s     Launch com.cnxluc.spine
+    t =     8.13s         Setting up automation session
+    t =     9.41s         Wait for com.cnxluc.spine to idle
+    t =    11.48s Waiting 20.0s for Button (First Match) to exist
+    t =    12.50s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    12.50s         Checking existence of `Button (First Match)`
+    t =    13.03s Checking existence of `Button (First Match)`
+    t =    13.10s Tap Button (First Match)
+    t =    13.10s     Wait for com.cnxluc.spine to idle
+    t =    13.10s     Find the Button (First Match)
+    t =    13.16s     Check for interrupting elements affecting "Settings" Button
+    t =    13.29s     Synthesize event
+    t =    13.60s     Wait for com.cnxluc.spine to idle
+    t =    14.81s Waiting 15.0s for Button (First Match) to exist
+    t =    15.86s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    15.86s         Checking existence of `Button (First Match)`
+    t =    16.42s Checking existence of `"Once you sign in, Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else." StaticText`
+    t =    16.54s Find the "Once you sign in, Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else." StaticText
+    t =    16.66s Find the Button (First Match)
+    t =    17.19s Get number of matches for: Elements matching predicate 'label CONTAINS "Spine sends"'
+    t =    17.43s Added attachment named 'SignedInNotesJourney 01 Settings, signed out'
+    t =    17.44s Waiting 15.0s for Button (First Match) to exist
+    t =    18.44s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    18.45s         Checking existence of `Button (First Match)`
+    t =    18.73s Checking existence of `Button (First Match)`
+    t =    19.01s Tap Button (First Match)
+    t =    19.01s     Wait for com.cnxluc.spine to idle
+    t =    19.01s     Find the Button (First Match)
+    t =    19.37s     Check for interrupting elements affecting "Continue with ChatGPT" Button
+    t =    19.48s     Synthesize event
+    t =    19.50s         Scroll element to visible
+    t =    19.51s         Find the "Continue with ChatGPT" Button
+    t =    19.99s         Computed hit point {201, 592.33333333333326} after scrolling to visible
+    t =    20.28s     Wait for com.cnxluc.spine to idle
+    t =    20.52s Waiting 20.0s for Alert (First Match) to exist
+    t =    21.58s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    21.58s         Checking existence of `Alert (First Match)`
+    t =    21.94s         Capturing element debug description
+    t =    22.57s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    22.58s         Checking existence of `Alert (First Match)`
+    t =    22.99s Added attachment named 'SignedInNotesJourney 02 iOS asks to sign in'
+    t =    22.99s Checking existence of `"Continue" Button`
+    t =    23.11s Tap "Continue" Button
+    t =    23.11s     Wait for com.apple.springboard to idle
+    t =    23.12s     Find the "Continue" Button
+    t =    23.17s     Check for interrupting elements affecting "Continue" Button
+    t =    23.66s     Synthesize event
+    t =    24.23s     Wait for com.apple.springboard to idle
+    t =    24.65s Waiting 45.0s for "Got it" Button to exist
+    t =    25.70s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    25.70s         Checking existence of `"Got it" Button`
+    t =    26.54s         Capturing element debug description
+    t =    26.72s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    26.72s         Checking existence of `"Got it" Button`
+    t =    27.41s         Capturing element debug description
+    t =    27.65s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    27.66s         Checking existence of `"Got it" Button`
+    t =    29.35s         Capturing element debug description
+    t =    29.66s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    29.66s         Checking existence of `"Got it" Button`
+    t =    29.86s         Capturing element debug description
+    t =    30.65s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    30.65s         Checking existence of `"Got it" Button`
+    t =    30.98s Ignoring failure to get hierarchy for remote element in process 45965 (Error getting main window kAXErrorInvalidUIElement)
+    t =    30.99s Ignoring failure to get hierarchy for remote element in process 45965 (Error getting main window kAXErrorInvalidUIElement)
+    t =    30.99s         Capturing element debug description
+    t =    31.71s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    31.71s         Checking existence of `"Got it" Button`
+    t =    31.98s Tap "Got it" Button
+    t =    31.98s     Wait for com.cnxluc.spine to idle
+    t =    32.07s     Find the "Got it" Button
+    t =    32.25s     Check for interrupting elements affecting "Got it" Button
+    t =    32.39s     Synthesize event
+    t =    32.71s     Wait for com.cnxluc.spine to idle
+    t =    33.14s Waiting 30.0s for "Sign out of ChatGPT" Button to exist
+    t =    34.17s     Checking `Expect predicate `existsNoRetry == 1` for object "Sign out of ChatGPT" Button`
+    t =    34.17s         Checking existence of `"Sign out of ChatGPT" Button`
+    t =    34.46s Added attachment named 'SignedInNotesJourney 03 Settings, signed in'
+    t =    34.46s Checking existence of `StaticText (First Match)`
+    t =    34.84s Swipe up Target Application 'com.cnxluc.spine'
+    t =    34.84s     Wait for com.cnxluc.spine to idle
+    t =    34.84s     Find the Target Application 'com.cnxluc.spine'
+    t =    34.94s     Check for interrupting elements affecting "Spine" Application
+    t =    35.07s     Synthesize event
+    t =    35.57s     Wait for com.cnxluc.spine to idle
+    t =    37.55s Checking existence of `StaticText (First Match)`
+    t =    38.13s Find the StaticText (First Match)
+    t =    38.45s Waiting 5.0s for StaticText (First Match) to exist
+    t =    39.50s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    39.50s         Checking existence of `StaticText (First Match)`
+    t =    39.99s Get number of matches for: Elements matching predicate 'label BEGINSWITH "Spine sends"'
+    t =    40.35s Added attachment named 'SignedInNotesJourney 04 Reading and ChatGPT disclosure'
+    t =    40.35s Waiting 10.0s for Button (First Match) to exist
+    t =    41.37s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    41.37s         Checking existence of `Button (First Match)`
+    t =    41.44s Checking existence of `Button (First Match)`
+    t =    41.50s Tap Button (First Match)
+    t =    41.50s     Wait for com.cnxluc.spine to idle
+    t =    41.51s     Find the Button (First Match)
+    t =    41.58s     Check for interrupting elements affecting "Done" Button
+    t =    41.71s     Synthesize event
+    t =    42.04s     Wait for com.cnxluc.spine to idle
+    t =    42.79s Waiting 15.0s for StaticText (First Match) to exist
+    t =    43.82s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    43.82s         Checking existence of `StaticText (First Match)`
+    t =    43.93s Tap StaticText (First Match)
+    t =    43.93s     Wait for com.cnxluc.spine to idle
+    t =    43.93s     Find the StaticText (First Match)
+    t =    44.01s     Check for interrupting elements affecting "Self-Reliance" StaticText
+    t =    44.08s     Synthesize event
+    t =    44.41s     Wait for com.cnxluc.spine to idle
+    t =    44.91s Waiting 15.0s for Button (First Match) to exist
+    t =    46.00s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    46.00s         Checking existence of `Button (First Match)`
+    t =    46.09s Checking existence of `Button (First Match)`
+    t =    46.16s Tap Button (First Match)
+    t =    46.16s     Wait for com.cnxluc.spine to idle
+    t =    46.16s     Find the Button (First Match)
+    t =    46.27s     Check for interrupting elements affecting "sparkles" Button
+    t =    46.63s     Synthesize event
+    t =    47.32s     Wait for com.cnxluc.spine to idle
+    t =    48.13s Waiting 10.0s for "Ask ChatGPT to read it" Button to exist
+    t =    49.17s     Checking `Expect predicate `existsNoRetry == 1` for object "Ask ChatGPT to read it" Button`
+    t =    49.17s         Checking existence of `"Ask ChatGPT to read it" Button`
+    t =    50.83s Added attachment named 'SignedInNotesJourney 05 the reading notes'
+    t =    50.83s Find the Window (First Match)
+    t =    50.85s Find the "Ask ChatGPT to read it" Button
+    t =    51.18s Tear Down
+Test Case '-[SpineUITests.SignedInNotesJourney testTheNotesOpenWithTheirLastButtonWhole]' passed (51.975 seconds).
+Test Suite 'SignedInNotesJourney' passed at 2026-12-22 15:22:36.252.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 92.243 (92.245) seconds
+Test Suite 'SmokeJourney' started at 2026-12-22 15:22:36.253.
+Test Case '-[SpineUITests.SmokeJourney testNewInstallOpensTheSampleEssay]' started.
+    t =     0.00s Start Test at 2026-12-22 15:22:36.254
+    t =     0.06s Set Up
+    t =     0.06s Setting device orientation to Portrait
+    t =     0.06s     Wait for com.cnxluc.spine to idle
+    t =     0.07s Open com.cnxluc.spine
+    t =     0.07s     Launch com.cnxluc.spine
+    t =     0.07s         Terminate com.cnxluc.spine:45292
+    t =     2.02s         Setting up automation session
+    t =     3.46s         Wait for com.cnxluc.spine to idle
+    t =     6.82s Terminate com.cnxluc.spine:46991
+    t =     7.86s Setting device orientation to Portrait
+    t =     7.95s     Wait for com.apple.springboard to idle
+    t =     8.16s Open com.cnxluc.spine
+    t =     8.16s     Launch com.cnxluc.spine
+    t =     8.83s         Setting up automation session
+    t =    10.46s         Wait for com.cnxluc.spine to idle
+    t =    13.04s Waiting 15.0s for StaticText (First Match) to exist
+    t =    14.10s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    14.10s         Checking existence of `StaticText (First Match)`
+    t =    14.72s Added attachment named 'SmokeJourney 01 library'
+    t =    14.72s Tap StaticText (First Match)
+    t =    14.72s     Wait for com.cnxluc.spine to idle
+    t =    14.72s     Find the StaticText (First Match)
+    t =    14.92s     Check for interrupting elements affecting "Self-Reliance" StaticText
+    t =    14.99s     Synthesize event
+    t =    15.35s     Wait for com.cnxluc.spine to idle
+    t =    15.85s Waiting 20.0s for StaticText (First Match) to exist
+    t =    16.86s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    16.86s         Checking existence of `StaticText (First Match)`
+    t =    17.48s Waiting 15.0s for "Opening…" StaticText to not exist
+    t =    18.50s     Checking `Expect predicate `existsNoRetry == 0` for object "Opening…" StaticText`
+    t =    18.50s         Checking existence of `"Opening…" StaticText`
+    t =    20.15s Added attachment named 'SmokeJourney 02 sample essay'
+    t =    20.15s Tear Down
+Test Case '-[SpineUITests.SmokeJourney testNewInstallOpensTheSampleEssay]' passed (20.423 seconds).
+Test Case '-[SpineUITests.SmokeJourney testTheChatGPTPageNamesNoPictureByItsFile]' started.
+    t =     0.00s Start Test at 2026-12-22 15:22:56.676
+    t =     0.04s Set Up
+    t =     0.04s Setting device orientation to Portrait
+    t =     0.05s     Wait for com.cnxluc.spine to idle
+    t =     0.05s Open com.cnxluc.spine
+    t =     0.05s     Launch com.cnxluc.spine
+    t =     0.05s         Terminate com.cnxluc.spine:47282
+    t =     2.04s         Setting up automation session
+    t =     3.69s         Wait for com.cnxluc.spine to idle
+    t =     6.25s Terminate com.cnxluc.spine:47848
+    t =     7.25s Setting device orientation to Portrait
+    t =     7.26s     Wait for com.apple.springboard to idle
+    t =     7.27s Open com.cnxluc.spine
+    t =     7.27s     Launch com.cnxluc.spine
+    t =     7.78s         Setting up automation session
+    t =     9.30s         Wait for com.cnxluc.spine to idle
+    t =    11.58s Waiting 30.0s for "Continue" Button to exist
+    t =    12.67s     Checking `Expect predicate `existsNoRetry == 1` for object "Continue" Button`
+    t =    12.67s         Checking existence of `"Continue" Button`
+    t =    14.57s Tap "Continue" Button
+    t =    14.57s     Wait for com.cnxluc.spine to idle
+    t =    14.58s     Find the "Continue" Button
+    t =    14.85s     Check for interrupting elements affecting "Continue" Button
+    t =    15.03s     Synthesize event
+    t =    15.36s     Wait for com.cnxluc.spine to idle
+    t =    15.43s Waiting 15.0s for Any (First Match) to exist
+    t =    16.50s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    16.50s         Checking existence of `Any (First Match)`
+    t =    16.68s Added attachment named 'SmokeJourney 01 the ChatGPT page'
+    t =    16.68s Get all elements bound by index for: Descendants matching type Image
+    t =    16.75s Find the Image (Element at index 0)
+    t =    16.80s Find the Image (Element at index 1)
+    t =    16.85s Find the Image (Element at index 2)
+    t =    16.91s Tear Down
+Test Case '-[SpineUITests.SmokeJourney testTheChatGPTPageNamesNoPictureByItsFile]' passed (17.280 seconds).
+Test Case '-[SpineUITests.SmokeJourney testTheContentsOpenAtTheChapterBeingRead]' started.
+    t =     0.00s Start Test at 2026-12-22 15:23:13.957
+    t =     0.04s Set Up
+    t =     0.04s Setting device orientation to Portrait
+    t =     0.04s     Wait for com.cnxluc.spine to idle
+    t =     0.05s Open com.cnxluc.spine
+    t =     0.05s     Launch com.cnxluc.spine
+    t =     0.05s         Terminate com.cnxluc.spine:47938
+    t =     1.64s         Setting up automation session
+    t =     3.15s         Wait for com.cnxluc.spine to idle
+    t =     5.34s Terminate com.cnxluc.spine:48363
+    t =     6.43s Setting device orientation to Portrait
+    t =     6.44s     Wait for com.apple.springboard to idle
+    t =     6.44s Open com.cnxluc.spine
+    t =     6.44s     Launch com.cnxluc.spine
+    t =     7.25s         Setting up automation session
+    t =     8.40s         Wait for com.cnxluc.spine to idle
+    t =    10.61s Waiting 20.0s for Button (First Match) to exist
+    t =    11.64s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    11.64s         Checking existence of `Button (First Match)`
+    t =    13.76s         Capturing element debug description
+    t =    14.64s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    14.64s         Checking existence of `Button (First Match)`
+    t =    15.07s Waiting 10.0s for Button (First Match) to exist
+    t =    16.14s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    16.14s         Checking existence of `Button (First Match)`
+    t =    17.27s Checking `Expect predicate `isHittable == 1` for object Button (First Match)`
+    t =    17.27s     Find the Button (First Match)
+    t =    17.61s Added attachment named 'SmokeJourney 01 contents near the end'
+    t =    17.61s Tear Down
+Test Case '-[SpineUITests.SmokeJourney testTheContentsOpenAtTheChapterBeingRead]' passed (17.902 seconds).
+Test Case '-[SpineUITests.SmokeJourney testTheContentsOpenAtTheChaptersHeadingAtTheLargestTextSize]' started.
+    t =     0.00s Start Test at 2026-12-22 15:23:31.860
+    t =     0.04s Set Up
+    t =     0.04s Setting device orientation to Portrait
+    t =     0.05s     Wait for com.cnxluc.spine to idle
+    t =     0.05s Open com.cnxluc.spine
+    t =     0.05s     Launch com.cnxluc.spine
+    t =     0.06s         Terminate com.cnxluc.spine:48565
+    t =     1.88s         Setting up automation session
+    t =     3.23s         Wait for com.cnxluc.spine to idle
+    t =     5.96s Terminate com.cnxluc.spine:48878
+    t =     7.02s Setting device orientation to Portrait
+    t =     7.03s     Wait for com.apple.springboard to idle
+    t =     7.03s Open com.cnxluc.spine
+    t =     7.03s     Launch com.cnxluc.spine
+    t =     7.40s         Setting up automation session
+    t =     9.02s         Wait for com.cnxluc.spine to idle
+    t =    11.56s Waiting 30.0s for Button (First Match) to exist
+    t =    12.57s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    12.59s         Checking existence of `Button (First Match)`
+    t =    17.06s         Capturing element debug description
+    t =    17.63s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    17.63s         Checking existence of `Button (First Match)`
+    t =    19.33s Added attachment named 'SmokeJourney 01 contents at the largest text size'
+    t =    19.33s Checking existence of `ScrollView (First Match)`
+    t =    19.46s Find the Button (First Match)
+    t =    19.58s Find the ScrollView (First Match)
+    t =    19.69s Find the "Suggested chapter, Society is a wave, 5 min, Society never advances; what it gains in arts it loses in instinct, and no greater men are now than ever were. Reliance on property, numbers and fortune is the want of self-reliance. Only he who stands alone is strong. Nothing can bring you peace but yourself." Button
+    t =    19.85s Find the ScrollView at {{8.0, 415.0}, {386.0, 451.0}}
+    t =    19.96s Tear Down
+Test Case '-[SpineUITests.SmokeJourney testTheContentsOpenAtTheChaptersHeadingAtTheLargestTextSize]' passed (20.254 seconds).
+Test Suite 'SmokeJourney' passed at 2026-12-22 15:23:52.114.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 75.858 (75.861) seconds
+Test Suite 'UnreachablePageJourney' started at 2026-12-22 15:23:52.114.
+Test Case '-[SpineUITests.UnreachablePageJourney testAPageSpineCantReachSaysSo]' started.
+    t =     0.00s Start Test at 2026-12-22 15:23:52.115
+    t =     0.05s Set Up
+    t =     0.05s Setting device orientation to Portrait
+    t =     0.07s     Wait for com.cnxluc.spine to idle
+    t =     0.08s Open com.cnxluc.spine
+    t =     0.08s     Launch com.cnxluc.spine
+    t =     0.08s         Terminate com.cnxluc.spine:48900
+    t =     2.01s         Setting up automation session
+    t =     3.58s         Wait for com.cnxluc.spine to idle
+    t =     6.24s Waiting 30.0s for "Couldn’t open this page" StaticText to exist
+    t =     7.29s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =     7.29s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =     8.42s Added attachment named 'UnreachablePageJourney 01 couldn't open the page'
+    t =     8.42s Tap "Try again" Button
+    t =     8.42s     Wait for com.cnxluc.spine to idle
+    t =     8.43s     Find the "Try again" Button
+    t =     8.53s     Check for interrupting elements affecting "Try again" Button
+    t =     8.67s     Synthesize event
+    t =     8.97s     Wait for com.cnxluc.spine to idle
+    t =     8.97s Waiting 2.0s for "Finding the article…" StaticText to exist
+    t =    10.01s     Checking `Expect predicate `existsNoRetry == 1` for object "Finding the article…" StaticText`
+    t =    10.02s         Checking existence of `"Finding the article…" StaticText`
+    t =    10.27s Added attachment named 'UnreachablePageJourney 02 trying again'
+    t =    10.27s Waiting 20.0s for "Couldn’t open this page" StaticText to exist
+    t =    11.33s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    11.33s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    11.39s         Capturing element debug description
+    t =    12.32s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    12.32s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    12.41s         Capturing element debug description
+    t =    13.34s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    13.35s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    13.42s         Capturing element debug description
+    t =    14.35s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    14.35s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    14.43s         Capturing element debug description
+    t =    15.28s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    15.28s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    15.37s         Capturing element debug description
+    t =    16.32s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    16.32s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    16.39s         Capturing element debug description
+    t =    17.33s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    17.33s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    17.45s Tap "Reading notes" Button
+    t =    17.45s     Wait for com.cnxluc.spine to idle
+    t =    17.45s     Find the "Reading notes" Button
+    t =    17.54s     Check for interrupting elements affecting "sparkles" Button
+    t =    17.61s     Synthesize event
+    t =    17.95s     Wait for com.cnxluc.spine to idle
+    t =    18.75s Waiting 10.0s for "Spine couldn’t open this page, so there’s nothing for ChatGPT to read." StaticText to exist
+    t =    19.78s     Checking `Expect predicate `existsNoRetry == 1` for object "Spine couldn’t open this page, so there’s nothing for ChatGPT to read." StaticText`
+    t =    19.78s         Checking existence of `"Spine couldn’t open this page, so there’s nothing for ChatGPT to read." StaticText`
+    t =    20.08s Added attachment named 'UnreachablePageJourney 03 the reading notes'
+    t =    20.08s Get all elements bound by index for: Descendants matching type Image
+    t =    20.15s Find the Image (Element at index 0)
+    t =    20.21s Terminate com.cnxluc.spine:49179
+    t =    22.26s Setting device orientation to Portrait
+    t =    22.27s     Wait for com.apple.springboard to idle
+    t =    22.27s Open com.cnxluc.spine
+    t =    22.27s     Launch com.cnxluc.spine
+    t =    22.95s         Setting up automation session
+    t =    25.54s         Wait for com.cnxluc.spine to idle
+    t =    27.88s Waiting 15.0s for Button (First Match) to exist
+    t =    28.93s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    28.93s         Checking existence of `Button (First Match)`
+    t =    29.71s Added attachment named 'UnreachablePageJourney 04 the library'
+    t =    29.71s Find the Button (First Match)
+    t =    29.95s Get number of matches for: Elements matching predicate 'label == "127.0.0.1"'
+    t =    30.04s Tear Down
+Test Case '-[SpineUITests.UnreachablePageJourney testAPageSpineCantReachSaysSo]' passed (30.402 seconds).
+Test Suite 'UnreachablePageJourney' passed at 2026-12-22 15:24:22.517.
+	 Executed 1 test, with 0 failures (0 unexpected) in 30.402 (30.403) seconds
+Test Suite 'SpineUITests.xctest' passed at 2026-12-22 15:24:22.517.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 900.666 (900.698) seconds
+Test Suite 'All tests' passed at 2026-12-22 15:24:22.518.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 900.666 (900.700) seconds
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/spine/spine/build/UITests.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
