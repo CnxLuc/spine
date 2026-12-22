@@ -114,16 +114,20 @@ export function area(name) {
     async updateHighlights(marks, clock, update) {
       // One transaction keeps the read and write atomic even in browsers
       // without Web Locks. Queue the writes in the final read callback.
+      let changed = false;
       await inStore('kv', 'readwrite', store => {
         const items = store.get(prefix + marks);
         const time = store.get(prefix + clock);
         time.onsuccess = () => {
           const next = update(items.result, time.result);
+          if (!next) return;
+          changed = true;
           store.put(next[marks], prefix + marks);
-          store.put(next[clock], prefix + clock);
+          if (clock in next) store.put(next[clock], prefix + clock);
         };
       });
-      notifyHighlights([marks]);
+      if (changed) notifyHighlights([marks]);
+      return changed;
     },
     async get(keys = null) {
       const defaults = keys && typeof keys === 'object' && !Array.isArray(keys) ? keys : {};

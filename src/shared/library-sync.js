@@ -22,6 +22,14 @@ const visible = marks => Object.entries(marks ?? {}).filter(([, m]) => alive(m))
 const contentID = entry => isBookEntry(entry) ? entry.manifest : entry?.body;
 const unreadable = () => Object.assign(new Error('Missing local content.'), { status: 413 });
 
+// A quote is a copy of the text the parts cover, not an edit. Whichever edit
+// wins, keep the quote if either side has it for the same parts.
+function withQuote(mark, ...others) {
+  if (!alive(mark) || mark.quote) return mark;
+  const quote = others.find(other => other?.quote && same(other.parts, mark.parts))?.quote;
+  return quote ? { ...mark, quote } : mark;
+}
+
 function mergeMarks(row, remote) {
   const known = row.base?.marks ?? {};
   const marks = { ...remote };
@@ -31,11 +39,14 @@ function mergeMarks(row, remote) {
     const key = markID(raw);
     const previous = known[key];
     present.add(key);
-    if (alive(previous) && ['color', 'note', 'chapter', 'quote'].every(field => previous[field] === mark[field])
-        && same(previous.parts, mark.parts) && !mark.removed) continue;
+    if (alive(previous) && ['color', 'note', 'chapter'].every(field => previous[field] === mark[field])
+        && same(previous.parts, mark.parts) && !mark.removed) {
+      if (marks[key]) marks[key] = withQuote(marks[key], mark);
+      continue;
+    }
     mark.at ??= row.marksAt || row.added;
     if (previous && mark.at === previous.at && row.marksAt > mark.at) mark.at = row.marksAt;
-    marks[key] = latest(marks[key], mark);
+    marks[key] = withQuote(latest(marks[key], mark), marks[key], mark);
   }
   for (const [key, mark] of Object.entries(known)) {
     if (!mark.removed && !present.has(key)) {

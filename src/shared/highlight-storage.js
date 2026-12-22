@@ -34,6 +34,19 @@ export function persistHighlights(local, key, items, delta) {
       const index = latest.findIndex(mark => markID(mark) === delta.item.id);
       updated = latest.slice();
       updated[index < 0 ? updated.length : index] = delta.item;
+    } else if (delta?.action === 'quote') {
+      // Filling in a quote isn't an edit. Leave the clock alone, and never
+      // bring back a highlight that another tab has removed.
+      let changed = false;
+      const quotes = delta.quotes;
+      const next = latest.map(mark => {
+        const id = markID(mark);
+        const quote = !mark.quote && quotes && Object.hasOwn(quotes, id) && typeof quotes[id] === 'string' && quotes[id];
+        if (!quote) return mark;
+        changed = true;
+        return { ...mark, quote };
+      });
+      return changed ? { [marks]: next } : null;
     } else if (chapter) {
       updated = [...latest.filter(mark => mark.chapter !== chapter), ...items.filter(mark => mark.chapter === chapter)];
     } else updated = items;
@@ -42,6 +55,8 @@ export function persistHighlights(local, key, items, delta) {
   return withHighlightLock(url, async () => {
     if (local.updateHighlights) return local.updateHighlights(marks, clock, update);
     const data = await local.get([marks, clock]);
-    await local.set(update(data[marks], data[clock]));
+    const next = update(data[marks], data[clock]);
+    if (next) await local.set(next);
+    return Boolean(next);
   });
 }

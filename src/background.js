@@ -92,7 +92,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.type === 'spine:save-highlights') {
     if (sender.tab?.incognito) return false;
     persistHighlights(chrome.storage.local, message.url, message.items, message.delta)
-      .then(() => reply({ ok: true }), () => reply({ ok: false }));
+      .then(changed => reply({ ok: true, changed }), () => reply({ ok: false }));
     return true;
   }
   if (message?.type === 'spine:sync-edit') {

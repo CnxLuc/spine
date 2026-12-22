@@ -91,7 +91,7 @@ Backwards-compatible with existing article `marks`:
     "parts": [{ "n": 12, "frag": 0, "start": 0, "end": 42, "hash": "..." }],
     "note": "Optional user margin note text",
     "chapter": "ch-001",
-    "quote": "Optional plain-text excerpt for book highlights drawer & export",
+    "quote": "Optional plain-text copy of the highlighted text",
     "at": 1734500000000,
     "removed": false
   }
@@ -99,10 +99,15 @@ Backwards-compatible with existing article `marks`:
 ```
 - `chapter` is omitted on article highlights and required (`string`) on book highlights.
 - `note` is optional (`string`, trimmed, max 4000 chars); `quote` is optional (`string`, max 1000 chars).
+- `quote` is stored on every new article and book highlight. It holds the text the `parts` cover, with a blank line between paragraphs. It leaves out folded text and footnote markers.
+- An older article highlight has no `quote` until a reader opens the article and every part still matches its `hash`. Filling it in is not an edit, so `at` stays the same. If any part no longer matches, `quote` stays absent. The iPhone reader saves the ones it fills in with the next highlight edit.
+- When marks merge, the winning edit keeps a `quote` that either side has for the same `parts`.
 - Editing a highlight's color or `note` bumps `at` and merges cleanly with last-write-wins per `markId`.
 
 ### 2.5 Sync Index (`sync/v1/<id>/index`) — Backwards-Compatible v1 Extension
 `index` keeps `{ v: 1, items: { [url]: entry } }` so existing libraries upgrade seamlessly without re-pairing!
+
+The index moves to `v: 2` before it holds anything a v1 writer would discard: books, AI notes, margin notes or chapter marks. A `quote` on an article mark does not move it. A v1 writer keeps the quote unless it recolours that highlight, and the quote can be filled in again.
 
 **Article entry** (`!entry.kind || entry.kind === "article"`):
 ```json

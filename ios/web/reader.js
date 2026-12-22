@@ -318,7 +318,10 @@ export class MobileReader {
     } else if (article.meta.preview) article.root.querySelector('.doc-foot')?.prepend(previewNote(article.meta));
     this.watchImages(article);
 
-    this.highlighter = new Highlighter(this, highlights, items => {
+    this.highlighter = new Highlighter(this, highlights, (items, delta) => {
+      // Swift replaces the whole list, which could undo a sync that lands while
+      // the article opens. Quotes filled in here are saved with the next edit.
+      if (delta.action === 'quote') return;
       native.post('highlights', { articleID, ...this.chapterTag(), items });
     });
     this.outline = new TouchOutline(article, this);

@@ -1,9 +1,9 @@
 // The reader already splits each sentence at links and emphasis. Keep offsets
 // inside those fragments so reflow, wrapping and folds cannot move a highlight.
-// A short quotation lets a closed chapter appear in the highlights drawer.
+// A short quotation lets other views show a highlight without the article.
 import { markID } from '../shared/highlight-storage.js';
 import { icon } from './icons.js';
-import { fingerprint } from './text.js';
+import { fingerprint, squash } from './text.js';
 
 const colors = ['yellow', 'mint', 'blue', 'pink'];
 const checksum = (sentence, span) => fingerprint(sentence.text + '\n' + span.textContent);
@@ -52,6 +52,33 @@ function selectedParts(article, range) {
     }
   }
   return parts;
+}
+
+// The words the parts cover, or nothing if any of them no longer fits the
+// article. The selection itself also holds folded text and footnote numbers,
+// and runs paragraphs together.
+function quoteOf(article, parts) {
+  const paragraphs = [];
+  let block, last;
+  for (const { n, frag, start, end, hash } of parts) {
+    const sentence = article.byId.get('s' + n);
+    const span = sentence?.frags[frag];
+    if (!span || checksum(sentence, span) !== hash) return '';
+    if (sentence.block !== block) paragraphs.push('');
+    else {
+      const gap = document.createRange();
+      gap.setStartAfter(last);
+      gap.setEndBefore(span);
+      const between = gap.cloneContents();
+      for (const skip of between.querySelectorAll('sup.fn, .pill, .anchor, .s, ul, ol, figure, pre, table')) skip.remove();
+      if (/\s/.test(between.textContent) || between.querySelector('br')) paragraphs.push(paragraphs.pop() + ' ');
+    }
+    paragraphs.push(paragraphs.pop() + span.textContent.slice(start, end));
+    block = sentence.block;
+    last = span;
+  }
+  // Don't leave half an emoji at the cut. Swift can't read one back from JSON.
+  return paragraphs.map(squash).filter(Boolean).join('\n\n').slice(0, 1000).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
 }
 
 // Draw only inside the reader's own text spans. Overlapping strokes keep
@@ -201,6 +228,20 @@ export class Highlighter {
     window.addEventListener('resize', reposition, { signal });
     window.visualViewport?.addEventListener('resize', reposition, { signal });
     this.draw();
+    this.fillQuotes();
+  }
+
+  // Article highlights made before Spine kept their text.
+  fillQuotes() {
+    if (this.article.meta.chapterId) return;
+    const quotes = {};
+    this.items = this.items.map(item => {
+      const quote = !item.quote && !item.chapter && quoteOf(this.article, item.parts);
+      if (!quote) return item;
+      quotes[markID(item)] = quote;
+      return { ...item, quote };
+    });
+    if (Object.keys(quotes).length) this.save(this.items, { action: 'quote', quotes });
   }
 
   show(rect, index = null, link = null) {
@@ -272,9 +313,9 @@ export class Highlighter {
       const parts = selectedParts(this.article, range);
       if (!parts.length) return false;
       const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-      const quote = range.toString().trim().slice(0, 1000).trimEnd();
+      const quote = quoteOf(this.article, parts);
       const chapter = this.article.meta.chapterId;
-      this.items.push({ id, at: Date.now(), color, parts, ...(chapter && { chapter, ...(quote && { quote }) }), ...(note && { note }) });
+      this.items.push({ id, at: Date.now(), color, parts, ...(chapter && { chapter }), ...(quote && { quote }), ...(note && { note }) });
       delta = { action: 'upsert', item: this.items.at(-1) };
     } else if (color) {
       const item = { ...this.items[index], id: markID(this.items[index]) };
@@ -303,6 +344,7 @@ export class Highlighter {
     else if (editing) this.dismiss();
     this.items = items;
     this.draw();
+    this.fillQuotes();
   }
 
   draw() {

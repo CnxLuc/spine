@@ -9,10 +9,12 @@ export function checkIndexVersion(index) {
 
 // A v1 writer reconstructs articles from a fixed list of fields. Upgrade
 // before exposing any data it would discard, and never downgrade on deletion.
+// A quote alone doesn't need this. A v1 writer keeps it unless it recolours
+// that highlight, and current readers can put it back from the text.
 export function indexForWrite(index, items = index.items) {
   const needsV2 = item => item.kind === 'book' || item.notes || item.bookMap || item.chapterNotes ||
     item.chapterProgress || item.bookMode || Object.values(item.marks ?? {}).some(mark =>
-      mark.note != null || mark.chapter != null || mark.quote != null);
+      mark.note != null || mark.chapter != null);
   return { ...index, items, v: index.v === 2 || Object.values(items).some(needsV2) ? 2 : 1 };
 }
 
