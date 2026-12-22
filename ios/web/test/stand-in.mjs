@@ -117,6 +117,18 @@ function bridgesFor(input) {
   return { bridges };
 }
 
+// Book Chat asks in plain text. Its instructions say which chapter the reader
+// is in and list the ones it may cite: “Ch. 3: Title”.
+function chatFor(instructions) {
+  const here = Number(instructions.match(/^The reader is in Ch\. (\d+)\.$/m)?.[1] ?? 1);
+  const cites = [...instructions.matchAll(/^Ch\. (\d+): /gm)].map(match => Number(match[1])).filter(number => number <= here);
+  const first = cites[0] ?? here;
+  const opening = `The claim is narrower than it first looks: the setting limits what people can do, but never decides it [Ch. ${first}].`;
+  return here === first
+    ? `${opening} Watch the verbs. The author says “allows” where a bolder writer would say “makes”.`
+    : `${opening} By this chapter the limit has become a habit of mind, and that is harder to escape [Ch. ${here}].\n\nThe weak point is the evidence: it shows the pattern, not the cause.`;
+}
+
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, issuer);
   const send = (status, value, type = 'application/json', headers = {}) => {
@@ -183,8 +195,9 @@ const server = createServer(async (request, response) => {
   if (url.pathname === '/v1/responses' && request.method === 'POST') {
     const payload = JSON.parse(await body(request));
     const name = payload.text?.format?.name;
-    const input = payload.input?.[0]?.content ?? '';
-    log('responses', name, payload.model, `${input.length} chars`, `effort ${payload.reasoning?.effort}`);
+    const chat = !name;
+    const input = chat ? `${payload.instructions}${payload.input?.map(item => item.content).join('')}` : payload.input?.[0]?.content ?? '';
+    log('responses', name ?? `chat, ${payload.input?.length} turn(s)`, payload.model, `${input.length} chars`, `effort ${payload.reasoning?.effort}`);
     if (!bearer) return send(401, { error: { code: 'invalid_api_key' } });
     if (ineligible) return send(403, { error: { code: 'subscription_sharing_user_not_eligible', message: 'Not eligible.' } });
     if (limit) return send(429, { error: { code: 'subscription_sharing_usage_limit_exceeded', message: 'Usage limit reached.' } });
@@ -192,8 +205,8 @@ const server = createServer(async (request, response) => {
     if (payload.store !== false || payload.stream !== true || unsupported || payload.input?.some(item => item.role === 'system')) {
       return send(400, { error: { code: 'subscription_sharing_unsupported_capability', param: unsupported ?? 'request' } });
     }
-    const reply = name === 'notes' ? notesFor(input) : name === 'lists' ? listsFor(input) : bridgesFor(input);
-    const text = JSON.stringify(reply);
+    const text = chat ? chatFor(payload.instructions ?? '')
+      : JSON.stringify(name === 'notes' ? notesFor(input) : name === 'lists' ? listsFor(input) : bridgesFor(input));
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const event = value => response.write(`event: ${value.type}\ndata: ${JSON.stringify(value)}\n\n`);
     event({ type: 'response.created', response: { model: payload.model } });
@@ -206,7 +219,7 @@ const server = createServer(async (request, response) => {
       await new Promise(done => setTimeout(done, fast ? 2 : 12));
     }
     event({ type: 'response.completed', response: { model: payload.model, usage: { input_tokens: Math.round(input.length / 4), output_tokens: Math.round(text.length / 4) } } });
-    log('done', name, `${text.length} chars`);
+    log('done', name ?? 'chat', `${text.length} chars`);
     return response.end();
   }
 

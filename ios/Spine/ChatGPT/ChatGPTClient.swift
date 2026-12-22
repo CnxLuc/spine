@@ -70,7 +70,15 @@ nonisolated struct ReadError: LocalizedError {
     }
 }
 
-/// One read on the reader's plan, through OpenAI's Responses API: the reply
+/// One turn of a conversation. OpenAI takes only these two roles on a
+/// reader's plan.
+nonisolated struct ChatTurn: Codable, Sendable, Equatable {
+    enum Role: String, Codable, Sendable { case user, assistant }
+    let role: Role
+    let content: String
+}
+
+/// One request on the reader's plan, through OpenAI's Responses API: the reply
 /// streams back as text, then completes or fails.
 enum ChatGPTClient {
     static let session: URLSession = {
@@ -93,25 +101,49 @@ enum ChatGPTClient {
         let model: String
     }
 
+    /// One request in the extension's words, answered in the shape it asks for.
+    static func read(kind: String, user: String, account: ChatGPTAccount = .shared, session: URLSession = ChatGPTClient.session,
+                     onDelta: @escaping (String) -> Void) async throws -> Reply {
+        guard let system = Prompts.shared.systems[kind], let schema = Prompts.shared.schemas[kind] else {
+            throw ReadError(code: "request", message: "Spine doesn’t know that kind of request.")
+        }
+        return try await stream([
+            "instructions": system,
+            "input": [["role": "user", "content": user]],
+            "text": ["format": ["type": "json_schema", "name": kind, "schema": schema, "strict": true]],
+            "reasoning": ["effort": effort(for: kind)],
+        ], account: account, session: session, onDelta: onDelta)
+    }
+
+    /// A conversation, answered in plain text: with no format, OpenAI replies
+    /// in prose. What ChatGPT should know and how it should answer go in the
+    /// instructions, as OpenAI takes no system message on a reader's plan. It
+    /// keeps nothing between requests, so each one carries the turns so far.
+    static func converse(instructions: String, messages: [ChatTurn], effort: String = "low", account: ChatGPTAccount = .shared,
+                         session: URLSession = ChatGPTClient.session, onDelta: @escaping (String) -> Void) async throws -> Reply {
+        try await stream([
+            "instructions": instructions,
+            "input": messages.map { ["role": $0.role.rawValue, "content": $0.content] },
+            "reasoning": ["effort": effort],
+        ], account: account, session: session, onDelta: onDelta)
+    }
+
     /// Once OpenAI says the plan can't be used in apps like Spine, it asks
     /// apps not to send the same request again: Spine sends none until the
     /// reader signs in again.
-    static func read(kind: String, user: String, account: ChatGPTAccount = .shared, session: URLSession = ChatGPTClient.session,
-                     onDelta: @escaping (String) -> Void) async throws -> Reply {
+    private static func stream(_ request: [String: Any], account: ChatGPTAccount, session: URLSession,
+                               onDelta: @escaping (String) -> Void) async throws -> Reply {
         if account.planRefused { throw ReadError.notEligible }
         do {
-            return try await ask(kind: kind, user: user, account: account, session: session, onDelta: onDelta)
+            return try await send(request, account: account, session: session, onDelta: onDelta)
         } catch let error as ReadError where error.code == ReadError.notEligible.code {
             account.refusePlan()
             throw error
         }
     }
 
-    private static func ask(kind: String, user: String, account: ChatGPTAccount, session: URLSession,
-                            onDelta: @escaping (String) -> Void) async throws -> Reply {
-        guard let system = Prompts.shared.systems[kind], let schema = Prompts.shared.schemas[kind] else {
-            throw ReadError(code: "request", message: "Spine doesn’t know that kind of request.")
-        }
+    private static func send(_ request: [String: Any], account: ChatGPTAccount, session: URLSession,
+                             onDelta: @escaping (String) -> Void) async throws -> Reply {
         guard var access = try await account.token() else {
             throw account.lapsed ? ReadError.signInAgain : ReadError(code: "chatgpt-signin", message: "Sign in to ChatGPT to keep reading.")
         }
@@ -120,15 +152,7 @@ enum ChatGPTClient {
         }
         // Asking for the models may have renewed the access token.
         access = try await account.token() ?? access
-        let body: [String: Any] = [
-            "model": model.slug,
-            "instructions": system,
-            "input": [["role": "user", "content": user]],
-            "text": ["format": ["type": "json_schema", "name": kind, "schema": schema, "strict": true]],
-            "reasoning": ["effort": effort(for: kind)],
-            "store": false,
-            "stream": true,
-        ]
+        let body = request.merging(["model": model.slug, "store": false, "stream": true]) { _, new in new }
         let payload = try JSONSerialization.data(withJSONObject: body)
 
         var bytes: URLSession.AsyncBytes

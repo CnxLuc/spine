@@ -201,6 +201,29 @@ nonisolated enum BookText {
         }
     }
 
+    /// A chapter's sentences, near enough for an excerpt. The page's own
+    /// numbers differ: never use these to find the reader's place exactly.
+    static func sentences(_ chapter: BookChapterContent) -> [String] {
+        var result: [String] = []
+        for text in chapter.blocks.map(plain) {
+            text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { sentence, _, _, _ in
+                if let sentence = sentence?.trimmingCharacters(in: .whitespacesAndNewlines), !sentence.isEmpty { result.append(sentence) }
+            }
+        }
+        return result
+    }
+
+    static func match(_ term: String, in text: String) -> Range<String.Index>? {
+        text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive])
+    }
+
+    /// The words around a match, with an ellipsis where the paragraph goes on.
+    static func snippet(_ text: String, around match: Range<String.Index>, before: Int = 65, after: Int = 95) -> String {
+        let start = text.index(match.lowerBound, offsetBy: -before, limitedBy: text.startIndex) ?? text.startIndex
+        let end = text.index(match.upperBound, offsetBy: after, limitedBy: text.endIndex) ?? text.endIndex
+        return (start == text.startIndex ? "" : "…") + text[start..<end] + (end == text.endIndex ? "" : "…")
+    }
+
     private static let tags = try! NSRegularExpression(pattern: #"<[^>]*>"#)
     private static let spaces = try! NSRegularExpression(pattern: #"\s+"#)
     private static let entities = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ",

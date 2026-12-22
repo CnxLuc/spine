@@ -22,6 +22,7 @@ struct BookImportConflictError: LocalizedError {
 ///   Articles/<id>/notes.json       ChatGPT's notes, in the extension's shape
 ///   Articles/<id>/highlights.json  the reader’s own highlights
 ///   Articles/<id>/position.json    where the reader left off
+///   Articles/<id>/chat.json        the reader's chat with a book, on this device only
 ///   Articles/links.json            the Spine links made on this device
 ///   Articles/device.json           what lets it change and stop them
 @Observable
@@ -662,7 +663,7 @@ final class Library {
             return
         }
         finishRemoving()
-        if record.isBook { BookMapRunner.shared.cancel(bookID: id) }
+        if record.isBook { stopAsking(about: id) }
         articles.removeAll { $0.id == id }
         removed = record
         if LibrarySync.shared.connected {
@@ -1055,7 +1056,7 @@ extension Library {
         if item["removed"] != nil {
             if unpairedBook { try preserveLocalBook(id) }
             if existing != nil {
-                if existing?.isBook == true { BookMapRunner.shared.cancel(bookID: id) }
+                if existing?.isBook == true { stopAsking(about: id) }
                 articles.removeAll { $0.id == id }
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true))
                 saveNow()
@@ -1087,9 +1088,9 @@ extension Library {
         }
         if existing?.isBook == true {
             if unpairedBook { try preserveLocalBook(id) }
-            BookMapRunner.shared.cancel(bookID: id)
+            stopAsking(about: id)
             for name in ["manifest.json", "chapters", "cover.jpg", "cover.png", "book-map.json", "chapter-progress.json",
-                         "book-mode.json", "notes", "position.json"] { try discard(id, name) }
+                         "book-mode.json", "notes", "position.json", "chat.json"] { try discard(id, name) }
         }
         if let notes = change["notes"] as? [String: Any] {
             try write(JSONSerialization.data(withJSONObject: notes), id, "notes.json")
@@ -1341,7 +1342,7 @@ extension Library {
         let bodies = Dictionary(chapters.map { ($0.chapterId, $0) }, uniquingKeysWith: { a, _ in a })
         try replaceBook(id) { stage in
             if replacing {
-                for path in ["notes", "book-map.json", "position.json", "chapter-progress.json", "highlights.json", "book-mode.json"] {
+                for path in ["notes", "book-map.json", "position.json", "chapter-progress.json", "highlights.json", "book-mode.json", "chat.json"] {
                     try discard(stage, path)
                 }
             }
@@ -1364,7 +1365,7 @@ extension Library {
         }
         reclaim(id)
         clearSyncRemoval(url)
-        if replacing { BookMapRunner.shared.cancel(bookID: id) }
+        if replacing { stopAsking(about: id) }
         else if let prior = record(id) { book.addedAt = prior.addedAt }
         book.hasCover = bookCoverImageData(id) != nil
         book.hasBookMap = self.bookMap(id) != nil
@@ -1398,6 +1399,25 @@ extension Library {
             try write(localNoteData(notes, id, path), id, path)
             LibrarySync.shared.schedule()
         } catch { log.error("Couldn’t save chapter notes: \(error.localizedDescription)") }
+    }
+
+    /// A book that goes or changes takes its map and chat under way with it.
+    private func stopAsking(about id: String) {
+        BookMapRunner.shared.cancel(bookID: id)
+        BookChatSession.forget(id)
+    }
+
+    func bookChat(_ id: String) -> BookChatThread { decode(id, "chat.json") ?? BookChatThread() }
+
+    func saveBookChat(_ id: String, _ thread: BookChatThread) {
+        guard record(id)?.isBook == true else { return }
+        do { try write(JSONEncoder().encode(thread), id, "chat.json") }
+        catch { log.error("Couldn’t save book chat: \(error.localizedDescription)") }
+    }
+
+    func clearBookChat(_ id: String) {
+        do { try discard(id, "chat.json") }
+        catch { log.error("Couldn’t clear book chat: \(error.localizedDescription)") }
     }
 
     func chapterProgress(_ id: String) -> [String: ChapterProgressState] { decode(id, "chapter-progress.json") ?? [:] }
@@ -1587,12 +1607,14 @@ extension Library {
             var sync: [String: Any] = ["session": syncSession, "item": item]
             sync["resetAt"] = item["resetAt"]
             sync["mapCreatedAt"] = json(target, "book-map.json")?["createdAt"]
+            // The chat is about the edition it cites; a kept local copy keeps it.
+            if resetting { try discard(target, "chat.json") }
             try write(JSONSerialization.data(withJSONObject: sync), target, "sync.json")
             if collision { try preserveLocalBook(id) }
         }
         if resetting || replacement != nil || !chapters.isEmpty { try replaceBook(id, writeFiles: apply) }
         else { try apply(to: id) }
-        if resetting { BookMapRunner.shared.cancel(bookID: id) }
+        if resetting { stopAsking(about: id) }
         book.hasBookMap = bookMap(id) != nil
         book.hasCover = bookCoverImageData(id) != nil
         book.bookMode = bookMode(id)
@@ -1640,18 +1662,15 @@ extension Library {
             var number = 0
             for (index, block) in chapter.blocks.enumerated() {
                 for (part, text) in BookText.searchableParagraphs(block).enumerated() {
-                    let match = text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive])
+                    let match = BookText.match(term, in: text)
                     var sentence = number + 1
                     text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences, .substringNotRequired]) { _, range, _, _ in
                         number += 1
                         if let match, range.contains(match.lowerBound) { sentence = number }
                     }
                     guard let match else { continue }
-                    let start = text.index(match.lowerBound, offsetBy: -65, limitedBy: text.startIndex) ?? text.startIndex
-                    let end = text.index(match.upperBound, offsetBy: 95, limitedBy: text.endIndex) ?? text.endIndex
-                    let snippet = (start == text.startIndex ? "" : "…") + text[start..<end] + (end == text.endIndex ? "" : "…")
                     hits.append(BookSearchHit(id: "\(entry.id):\(index):\(part)", chapterId: entry.id, chapterIndex: entry.index,
-                        chapterTitle: entry.title, sentenceN: sentence, snippet: String(snippet)))
+                        chapterTitle: entry.title, sentenceN: sentence, snippet: BookText.snippet(text, around: match)))
                 }
             }
         }

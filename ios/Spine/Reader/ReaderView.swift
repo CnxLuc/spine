@@ -9,13 +9,14 @@ enum ReaderSheet: String, Identifiable {
 /// promote seamlessly into the Left Companion Split Pane across the physical
 /// fold on unfolded iPhone Duo.
 enum ReaderPanel: Equatable, Identifiable {
-    case bookMap, contents, highlights, search, notes
+    case bookMap, contents, chat, highlights, search, notes
     case footnote(Footnote)
     case regroup(RegroupChoice)
 
     var id: String {
         switch self {
         case .bookMap: "bookMap"
+        case .chat: "chat"
         case .highlights: "highlights"
         case .search: "search"
         case .contents: "contents"
@@ -27,17 +28,18 @@ enum ReaderPanel: Equatable, Identifiable {
 }
 
 enum CompanionTab: String, Identifiable {
-    case bookMap = "Map", contents = "Contents", highlights = "Marks", search = "Search", notes = "Notes"
+    case bookMap = "Map", contents = "Contents", chat = "Chat", highlights = "Marks", search = "Search", notes = "Notes"
     var id: String { rawValue }
 
     static func options(isBook: Bool) -> [Self] {
-        isBook ? [.bookMap, .contents, .highlights, .search] : [.contents, .notes]
+        isBook ? [.bookMap, .contents, .chat, .highlights, .search] : [.contents, .notes]
     }
 
     var panel: ReaderPanel {
         switch self {
         case .bookMap: .bookMap
         case .contents: .contents
+        case .chat: .chat
         case .highlights: .highlights
         case .search: .search
         case .notes: .notes
@@ -743,8 +745,20 @@ struct ReaderView: View {
                     .symbolEffect(.pulse, options: .repeating, isActive: controller.ai.working)
             }
             .accessibilityLabel("Reading notes")
+            chatButton
             shareButton
             moreMenu
+        }
+    }
+
+    /// Opens the chat with a book, where an article has Share.
+    @ViewBuilder
+    private var chatButton: some View {
+        if record?.isBook == true {
+            Button { togglePanel(.chat) } label: { Image(systemName: "bubble.left.and.bubble.right") }
+                .accessibilityLabel("Chat with book")
+                .keyboardShortcut("l", modifiers: .command)
+                .disabled(!controller.isBook)
         }
     }
 
@@ -811,6 +825,7 @@ struct ReaderView: View {
             if controller.isBook {
                 Button { togglePanel(.bookMap) } label: { Label("Book Map", systemImage: "map") }
                     .keyboardShortcut("m", modifiers: [])
+                Button { togglePanel(.chat) } label: { Label("Chat with book", systemImage: "bubble.left.and.bubble.right") }
                 Button { togglePanel(.search) } label: { Label("Search book", systemImage: "magnifyingglass") }
                     .keyboardShortcut("f", modifiers: .command)
                 Button { togglePanel(.highlights) } label: { Label("Highlights & notes", systemImage: "highlighter") }
@@ -1142,7 +1157,7 @@ struct ReaderView: View {
 
             Group {
                 switch activePanel {
-                case .bookMap, .highlights, .search:
+                case .bookMap, .chat, .highlights, .search:
                     bookPanel(activePanel)
                 case .contents where controller.isBook:
                     bookPanel(activePanel)
@@ -1192,6 +1207,12 @@ struct ReaderView: View {
                 }
             case .contents:
                 BookContentsView(bookID: id, manifest: manifest, controller: controller, navigate: navigate)
+            case .chat:
+                BookChatView(record: record, controller: controller, manifest: manifest, navigate: navigate,
+                             onSignIn: {
+                                 if !showsCompanionPane(latestGeometry) { panel = nil }
+                                 signIn()
+                             }, onConsent: agree, onSettings: { showingSettings = true })
             case .highlights:
                 BookHighlightsView(bookID: id, manifest: manifest, controller: controller, navigate: navigate)
             case .search:
@@ -1203,9 +1224,9 @@ struct ReaderView: View {
     }
 
     private func companionHeader(_ activePanel: ReaderPanel) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             switch activePanel {
-            case .bookMap, .contents, .highlights, .search, .notes:
+            case .bookMap, .contents, .chat, .highlights, .search, .notes:
                 let book = controller.isBook
                 let tabBinding = Binding<CompanionTab>(
                     get: { CompanionTab.selected(activePanel, isBook: book) ?? .notes },
@@ -1217,14 +1238,15 @@ struct ReaderView: View {
                     Text(tab.rawValue).font(.footnote.weight(.semibold))
                         .lineLimit(1).minimumScaleFactor(0.75)
                 }
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                // Five tabs leave a book's less room to grow.
+                .dynamicTypeSize(...(book ? DynamicTypeSize.xLarge : .xxxLarge))
                 .frame(maxWidth: book ? .infinity : 220)
             case .footnote(let note):
                 Text(note.label.isEmpty ? "Footnote" : "Footnote \(note.label)").kicker()
             case .regroup:
                 Text("Group this list").kicker()
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
             Button {
                 Haptics.selection()
                 withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = nil }
@@ -1246,7 +1268,7 @@ struct ReaderView: View {
     @ViewBuilder
     private func modalPanelSheet(_ activePanel: ReaderPanel) -> some View {
         switch activePanel {
-        case .bookMap, .highlights, .search:
+        case .bookMap, .chat, .highlights, .search:
             companionPane(panel ?? activePanel, geometry: latestGeometry)
                 .padding(.top, 12)
                 .presentationDetents([.large])

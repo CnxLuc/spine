@@ -54,7 +54,7 @@ Reading counts toward your plan's usage limits, like any other use. To see or li
 
 ## What leaves your iPhone
 
-With sync enabled, Spine sends encrypted copies of rebuilt articles, their notes, highlights and reading progress to its sync server. When you share an article, Spine puts its text, its notes and the name you gave on a page that anyone with the link can read. It shows the share server a random id with each link, so that nobody else can change or delete yours. When you use ChatGPT, Spine sends the article text to OpenAI. Your ChatGPT sign-in stays in the iPhone's Keychain and only goes to OpenAI. The reader's web view never sees it. Notes are saved on the iPhone, so opening an article again is instant and uses none of your plan.
+With sync enabled, Spine sends encrypted copies of rebuilt articles, their notes, highlights and reading progress to its sync server. When you share an article, Spine puts its text, its notes and the name you gave on a page that anyone with the link can read. It shows the share server a random id with each link, so that nobody else can change or delete yours. When you use ChatGPT, Spine sends the article text to OpenAI. When you ask a book something, it sends your question, the conversation so far, your highlights and notes in that book, and passages from it. Chats stay on the device: sync and sharing leave them out. Your ChatGPT sign-in stays in the iPhone's Keychain and only goes to OpenAI. The reader's web view never sees it. Notes are saved on the iPhone, so opening an article again is instant and uses none of your plan.
 
 ## How it works
 

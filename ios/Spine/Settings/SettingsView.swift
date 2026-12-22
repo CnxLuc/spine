@@ -76,7 +76,7 @@ struct SettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                             // Signing in here agrees to sending, so the
                             // reader's card that asks never shows.
-                            Text("Once you sign in, Spine sends OpenAI’s ChatGPT the text of the articles you open, and nothing else.")
+                            Text("Once you sign in, Spine sends OpenAI’s ChatGPT the text you open. Book chats also send your questions and marks.")
                                 .font(.subheadline)
                                 .foregroundStyle(palette.ink2)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -241,8 +241,8 @@ struct ReadingSettingsSection: View {
         if !consent { return "Spine sends nothing to ChatGPT until you give permission." }
         if !settings.autoRead { return "Spine sends articles or book text to ChatGPT only when you ask." }
         return bookMapConsent
-            ? "Spine sends ChatGPT the articles and chapters you open, plus excerpts from each chapter to map books you import or open."
-            : "Spine sends ChatGPT articles you open. Allow book mapping to send chapter excerpts on import and chapter text as you read."
+            ? "Spine sends ChatGPT the articles and chapters you open, plus excerpts from each chapter to map books you import or open. Book chats also send your questions and marks."
+            : "Spine sends ChatGPT articles you open. Allow book mapping to send chapter excerpts on import and chapter text as you read. Book chats also send your questions and marks."
     }
 }
 
