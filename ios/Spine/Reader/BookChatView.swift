@@ -129,8 +129,16 @@ struct BookChatView: View {
     }
 
     private var whereabouts: String {
-        if controller.bookMode == .fiction { return "Ch. \(chapter + 1) · \(session.wholeBook ? "Whole book" : "Spoiler-free")" }
-        return "Ch. \(chapter + 1) of \(manifest.chapters.count)" + (controller.bookMap == nil ? "" : " · Mapped")
+        let folio = controller.spread.folioLabel
+        var parts = ["Ch. \(chapter + 1)"]
+        if !folio.isEmpty { parts.append(folio) }
+        if controller.bookMode == .fiction {
+            parts.append(session.wholeBook ? "Whole book" : "Spoiler-free")
+        } else if folio.isEmpty {
+            parts[0] += " of \(manifest.chapters.count)"
+            if controller.bookMap != nil { parts.append("Mapped") }
+        }
+        return parts.joined(separator: " · ")
     }
 
     /// Signed out, not agreed yet, or on a plan OpenAI turned down.
@@ -295,16 +303,16 @@ struct BookChatView: View {
         session.ask(question, chapterIndex: chapter, place: place)
     }
 
-    /// The reader's place once the page has said where it is.
+    /// The reader's place, with what the page shows as the question goes.
     private func place() async -> BookChatPlace {
         let asked = chapter
-        await controller.command("save")
-        let sentences = await controller.currentChapterSentences()
-        // Turned to another chapter meanwhile: these aren't its sentences.
-        guard controller.articleID == record.id, let place = controller.currentPlace, place.chapterIndex == asked else {
+        let page = await controller.currentVisiblePage()
+        // Turned to another chapter meanwhile: that isn't the page asked about.
+        guard controller.articleID == record.id, let saved = controller.currentPlace, saved.chapterIndex == asked else {
             return BookChatPlace(chapterIndex: asked)
         }
-        return BookChatPlace(chapterIndex: asked, sentenceN: place.n, ratio: place.ratio, sentences: sentences)
+        // The page didn't say: its saved place, without the text on it.
+        return page ?? BookChatPlace(chapterIndex: asked, sentenceN: saved.n, ratio: saved.ratio, bookRatio: controller.bookRatio)
     }
 
     private func open(_ chapter: BookChapterEntry) {

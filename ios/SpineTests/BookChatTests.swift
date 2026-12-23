@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import XCTest
 @testable import Spine
 
@@ -121,7 +121,183 @@ final class BookChatTests: XCTestCase {
         for spoiler in ahead { XCTAssertFalse(text.contains(spoiler), "Gave away: \(spoiler)") }
     }
 
+    // MARK: The page on the screen
+
+    private let screenStart = "\n[currently on the reader’s screen]\n"
+    private let screenEnd = "\n[/currently on the reader’s screen]"
+
+    /// The same chapter with some of it on the screen. Nothing has been saved,
+    /// as when a chapter has just been opened.
+    private func showing(_ range: ClosedRange<Int>?, ratio: Double = 0) -> BookChatPlace {
+        BookChatPlace(chapterIndex: 2, visibleRange: range, ratio: ratio, sentences: sentences)
+    }
+
+    /// The text before the page on the screen, the page, and all that follows.
+    private func parts(_ text: String) throws -> (before: String, page: String, after: String) {
+        let start = try XCTUnwrap(text.range(of: screenStart), "No page is marked")
+        let end = try XCTUnwrap(text.range(of: screenEnd), "The marked page never ends")
+        return (String(text[..<start.lowerBound]), String(text[start.upperBound..<end.lowerBound]), String(text[end.upperBound...]))
+    }
+
+    func testNonfictionMarksThePageOnTheScreen() async throws {
+        var place = showing(2...3, ratio: 0.5)
+        place.bookRatio = 0.625
+        place.folio = "p. 5–6 / 14"
+        place.lens = .skim
+        let text = try await instructions(.nonfiction, "Explain this page", place: place)
+        let (before, page, after) = try parts(text)
+        XCTAssertEqual(page, "Mara climbed the lighthouse stair. She found the lamp smashed.")
+        XCTAssertTrue(before.hasSuffix("around the reader’s place\nThe storm broke at dusk."), before)
+        XCTAssertTrue(after.hasPrefix("\nTomas had smashed it.\n"), after)
+        XCTAssertTrue(text.contains("\nPosition: Ch. 3 of 4 (The storm) · p. 5–6 / 14 · 50% of chapter · 63% of book · Lens: Skim\n"), text)
+        XCTAssertTrue(text.contains("anchor your answer there"))
+        XCTAssertFalse(text.contains("[the reader is here]"))
+        XCTAssertFalse(text.contains("omitted]"))
+    }
+
+    func testFictionReadsToTheFootOfThePage() async throws {
+        // The first page of a chapter just opened: no place saved, none of it
+        // behind the reader, all of it in front of them.
+        let question = "Who smashed the lighthouse lamp, and does Tomas confess in chapter 4 by the drowned bell?"
+        let text = try await instructions(.fiction, question, place: showing(1...3))
+        let (before, page, after) = try parts(text)
+        XCTAssertEqual(page, "The storm broke at dusk. Mara climbed the lighthouse stair. She found the lamp smashed.")
+        XCTAssertTrue(before.hasSuffix("as far as the reader has read"), before)
+        for spoiler in ahead.filter({ $0 != "smashed" }) + ["Tomas had smashed it"] { XCTAssertFalse(text.contains(spoiler), "Gave away: \(spoiler)") }
+        XCTAssertFalse(text.contains("nothing of it has been read yet"))
+        XCTAssertFalse(after.contains("later text"), "It said there was more to come")
+        XCTAssertTrue(text.contains("\nPosition: Ch. 3 of 4 (The storm)\n"), "It made up how far the reader is")
+        XCTAssertTrue(text.contains("No spoilers"))
+
+        // Further on, what came before the page is there, outside the marks.
+        let later = try parts(try await instructions(.fiction, question, place: showing(3...3, ratio: 0.6)))
+        XCTAssertTrue(later.before.hasSuffix("\nThe storm broke at dusk. Mara climbed the lighthouse stair."), later.before)
+        XCTAssertEqual(later.page, "She found the lamp smashed.")
+        XCTAssertFalse(later.after.contains("Tomas had smashed it"))
+    }
+
+    func testFictionHoldsMarksAndPassagesToTheFootOfThePage() {
+        func text(_ range: ClosedRange<Int>) -> String {
+            let place = showing(range)
+            let marks = [(3, "She found the lamp smashed.", "Who did?"), (4, "Tomas had smashed it.", "Betrayal at last")].map {
+                BookHighlightRecord(id: "\($0.0)", chapter: "ch-2", color: "blue", quote: $0.1, note: $0.2, sentenceN: $0.0, at: 0)
+            }
+            let hits = [(2, "…found the lamp smashed.…"), (2, "…Tomas had smashed it."), (3, "Tomas confessed beside the lighthouse.")].map {
+                BookSearchHit(id: $0.1, chapterId: "ch-\($0.0)", chapterIndex: $0.0, chapterTitle: "", sentenceN: 1, snippet: $0.1)
+            }
+            return BookChatContextBuilder.instructions(BookChatContext(manifest: manifest, mode: .fiction, chapterIndex: 2, sentences: sentences,
+                read: place.read, visibleRange: place.visibleRange, map: map, highlights: marks, passages: hits))
+        }
+        let third = text(2...3)
+        XCTAssertTrue(third.contains("Who did?"), "A mark on the page was left out")
+        for spoiler in ["Betrayal", "Tomas had smashed it", "Tomas confessed"] { XCTAssertFalse(third.contains(spoiler), "Gave away: \(spoiler)") }
+        let last = text(4...4)
+        XCTAssertTrue(last.contains("Betrayal at last"), "A mark on the page was left out")
+        XCTAssertFalse(last.contains("Tomas confessed"), "Gave away the next chapter")
+    }
+
+    /// A cover, or a picture alone on its page: no sentence to go by, and a
+    /// share of the page would be a guess.
+    func testFictionShowsNothingOfAChapterItCantPlace() async throws {
+        for ratio in [0, 0.5] {
+            let text = try await instructions(.fiction, "What broke the lamp?", place: showing(nil, ratio: ratio))
+            for spoiler in ahead + ["storm broke", "currently on the reader’s screen"] { XCTAssertFalse(text.contains(spoiler), "Gave away: \(spoiler)") }
+            XCTAssertTrue(text.contains("nothing of it has been read yet"))
+        }
+        // At the chapter's end there is nothing left to give away.
+        let end = try await instructions(.fiction, "What broke the lamp?", place: showing(nil, ratio: 1))
+        XCTAssertTrue(end.contains("Tomas had smashed it."))
+        // Nonfiction can guess.
+        let guess = try await instructions(.nonfiction, "What broke the lamp?", place: showing(nil, ratio: 0.5))
+        XCTAssertTrue(guess.contains("[the reader is here]"))
+        XCTAssertFalse(guess.contains("currently on the reader’s screen"))
+    }
+
+    /// Without the page's own sentences, its numbers mean nothing.
+    func testARoughCutOfTheTextMarksNoPage() async throws {
+        let text = try await instructions(.nonfiction, "What broke the lamp?", place: BookChatPlace(chapterIndex: 2, visibleRange: 1...2, ratio: 0.5))
+        XCTAssertFalse(text.contains("currently on the reader’s screen"))
+        XCTAssertTrue(text.contains("[the reader is here]"))
+    }
+
+    func testThePageOnTheScreenAlwaysFits() throws {
+        let long = (0..<4000).map { "Sentence number \($0) of a very long chapter." }
+        for ahead in [true, false] {
+            let window = BookChatContextBuilder.window(long, at: 2060, onScreen: 60, limit: 14_000, ahead: ahead)
+            XCTAssertLessThan(window.lowerBound, 2000, "Nothing from before the page")
+            XCTAssertEqual(window.upperBound > 2060, ahead)
+            XCTAssertLessThanOrEqual(long[window].joined(separator: " ").count, 14_000)
+            XCTAssertGreaterThan(long[window].joined(separator: " ").count, 13_900)
+            // More than fits, as where a lens folds text away between two
+            // sentences on the screen: the page alone.
+            XCTAssertEqual(BookChatContextBuilder.window(long, at: 2060, onScreen: 1000, limit: 14_000, ahead: ahead), 1060..<2060)
+        }
+        let text = BookChatContextBuilder.instructions(BookChatContext(manifest: manifest, mode: .nonfiction, chapterIndex: 2, sentences: long,
+                                                                       read: 2060, visibleRange: 2001...2060))
+        let (before, page, after) = try parts(text)
+        XCTAssertEqual(page, long[2000..<2060].joined(separator: " "))
+        XCTAssertTrue(before.contains("[earlier text omitted]") && before.hasSuffix(long[1999]))
+        XCTAssertTrue(after.hasPrefix("\n" + long[2060]) && after.contains("[later text omitted]"))
+    }
+
+    /// The reader's own web view, from a chapter just opened to what ChatGPT
+    /// is told of it.
+    func testThePageSaysWhatItShows() async throws {
+        let library = Library.shared
+        let manifest = BookManifest(meta: BookMeta(url: "https://example.org/books/\(UUID().uuidString)", title: "A River", sourceFormat: "markdown",
+                                                   bookMode: .fiction, words: 1000, chapterCount: 2),
+            chapters: ["Spring", "Sea"].enumerated().map { BookChapterEntry(id: "ch-\($0.offset)", index: $0.offset, title: $0.element, words: 500) })
+        let lines = (1...120).map { "Boat \($0) came in." }
+        let record = try library.saveBook(manifest: manifest, chapters: manifest.chapters.map {
+            BookChapterContent(bookUrl: manifest.meta.url, chapterId: $0.id, index: $0.index, title: $0.title, words: 500, blocks: lines.map { "<p>\($0)</p>" })
+        })
+        defer { library.remove(record.id) }
+        var settings = ReaderSettings.shared.web(.light)
+        settings["autoRead"] = false
+        let controller = ReaderController()
+        let nothing = await controller.currentVisiblePage()
+        XCTAssertNil(nothing)
+        for mode in [DuoReadingMode.scroll.webMode, ReaderWebLayout.onePage] {
+            let opened = await controller.openBookChapter(record, manifest: manifest, index: 1, settings: settings,
+                access: ["ready": false, "consent": false], insets: EdgeInsets(top: 107, leading: 0, bottom: 108, trailing: 0),
+                layout: ReaderWebLayout(top: 107, bottom: 108, left: 0, right: 0, mode: mode, hingeX: 0, hingeGap: 0, canvas: .compact))
+            XCTAssertTrue(opened)
+            XCTAssertNil(controller.currentPlace?.n, "A place was saved before the reader moved")
+            let page = await controller.currentVisiblePage()
+            let first = try XCTUnwrap(page)
+            let range = try XCTUnwrap(first.visibleRange, "Nothing on the first page")
+            XCTAssertEqual(first.sentences, lines)
+            XCTAssertEqual(first.chapterIndex, 1)
+            XCTAssertEqual(first.lens, .read)
+            XCTAssertEqual(first.ratio, 0)
+            XCTAssertEqual(first.bookRatio, 0.5, accuracy: 0.001)
+            XCTAssertEqual(range.lowerBound, 1)
+            XCTAssertTrue((3..<60).contains(range.upperBound), "\(range)")
+            XCTAssertEqual(first.read, range.upperBound)
+            XCTAssertNil(controller.currentPlace?.n, "Asking saved a place")
+
+            let context = await BookChatContextBuilder.context(bookID: record.id, messages: asked("What’s on this page?"), place: first,
+                                                              wholeBook: false, library: library)
+            let text = BookChatContextBuilder.instructions(try XCTUnwrap(context))
+            XCTAssertEqual(try parts(text).page, lines[..<range.upperBound].joined(separator: " "))
+            XCTAssertFalse(text.contains(lines[range.upperBound]), "Gave away the next page")
+
+            guard mode == ReaderWebLayout.onePage else { XCTAssertNil(first.folio); continue }
+            XCTAssertTrue(try XCTUnwrap(first.folio).hasPrefix("p. 1 / "))
+            XCTAssertTrue(text.contains("Position: Ch. 2 of 2 (Sea) · p. 1 / "))
+            await controller.command("turnPage", ["delta": 1])
+            let turned = await controller.currentVisiblePage()
+            XCTAssertEqual(turned?.visibleRange?.lowerBound, range.upperBound + 1)
+            XCTAssertTrue(try XCTUnwrap(turned?.folio).hasPrefix("p. 2 / "))
+        }
+        await controller.close()
+    }
+
     func testPlaceCountsWhatIsBehindTheReader() {
+        // The foot of the page on the screen, whatever was saved.
+        XCTAssertEqual(showing(1...3).read, 3)
+        XCTAssertEqual(BookChatPlace(chapterIndex: 0, sentenceN: 1, visibleRange: 2...4, ratio: 0.1, sentences: sentences).read, 4)
+        XCTAssertEqual(showing(2...9).read, 4)
         XCTAssertEqual(place.read, 2)
         XCTAssertEqual(BookChatPlace(chapterIndex: 0, ratio: 0.5, sentences: sentences).read, 2)
         XCTAssertEqual(BookChatPlace(chapterIndex: 0, sentenceN: 9, sentences: sentences).read, 4)

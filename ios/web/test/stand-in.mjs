@@ -117,10 +117,17 @@ function bridgesFor(input) {
   return { bridges };
 }
 
+// Asked about “this page”, the page Spine says is on the screen, read back.
+function pageFor({ instructions = '', input = [] }) {
+  if (!/this page/i.test(input.at(-1)?.content ?? '')) return null;
+  const page = instructions.match(/\n\[currently on the reader’s screen\]\n([^]*?)\n\[\/currently on the reader’s screen\]/)?.[1];
+  return `On the screen: ${page ?? 'nothing'}`;
+}
+
 // Book Chat asks in plain text. Its instructions say which chapter the reader
 // is in and list the ones it may cite: “Ch. 3: Title”.
 function chatFor(instructions) {
-  const here = Number(instructions.match(/^The reader is in Ch\. (\d+)\.$/m)?.[1] ?? 1);
+  const here = Number(instructions.match(/^Position: Ch\. (\d+) of /m)?.[1] ?? 1);
   const cites = [...instructions.matchAll(/^Ch\. (\d+): /gm)].map(match => Number(match[1])).filter(number => number <= here);
   const first = cites[0] ?? here;
   const opening = `The claim is narrower than it first looks: the setting limits what people can do, but never decides it [Ch. ${first}].`;
@@ -205,7 +212,7 @@ const server = createServer(async (request, response) => {
     if (payload.store !== false || payload.stream !== true || unsupported || payload.input?.some(item => item.role === 'system')) {
       return send(400, { error: { code: 'subscription_sharing_unsupported_capability', param: unsupported ?? 'request' } });
     }
-    const text = chat ? chatFor(payload.instructions ?? '')
+    const text = chat ? pageFor(payload) ?? chatFor(payload.instructions ?? '')
       : JSON.stringify(name === 'notes' ? notesFor(input) : name === 'lists' ? listsFor(input) : bridgesFor(input));
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const event = value => response.write(`event: ${value.type}\ndata: ${JSON.stringify(value)}\n\n`);

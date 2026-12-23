@@ -1,7 +1,7 @@
 import SwiftUI
 import Observation
 
-enum Lens: String, CaseIterable, Identifiable, Codable {
+nonisolated enum Lens: String, CaseIterable, Identifiable, Codable {
     case read, skim, supercut, outline
 
     var id: String { rawValue }

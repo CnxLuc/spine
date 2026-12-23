@@ -50,6 +50,7 @@ const commands = {
   export: ({ kind }) => reader.exportText(kind),
   capabilities: () => reader.capabilities(),
   save: () => reader.savePositionNow(),
+  visiblePage: () => reader.visiblePage(),
   regroupPick: ({ list, index }) => reader.pickGrouping(list, index),
   upNext: next => reader.setUpNext(next),
   // For screenshots: somewhere down the page, as a share of its height.

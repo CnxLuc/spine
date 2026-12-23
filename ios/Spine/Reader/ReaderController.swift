@@ -929,6 +929,30 @@ extension ReaderController {
         return result as? [String] ?? []
     }
 
+    /// What the page shows now, asked of the page itself. The saved place is
+    /// only its top line, and there is none until the reader moves. Nil if the
+    /// page doesn't answer, or is still on another chapter.
+    func currentVisiblePage() async -> BookChatPlace? {
+        guard let page = await command("visiblePage") as? [String: Any], let manifest,
+              let chapter = page["chapterId"] as? String, chapter == currentChapterID else { return nil }
+        let sentences = page["sentences"] as? [String] ?? []
+        var place = BookChatPlace(chapterIndex: currentChapterIndex, sentenceN: currentSentenceN, sentences: sentences)
+        if let first = (page["firstSentence"] as? NSNumber)?.intValue, let last = (page["lastSentence"] as? NSNumber)?.intValue,
+           1 <= first, first <= last, last <= sentences.count {
+            place.visibleRange = first...last
+        }
+        place.ratio = (page["chapterRatio"] as? NSNumber)?.doubleValue ?? chapterRatio
+        place.bookRatio = manifest.ratio(index: currentChapterIndex, through: place.ratio)
+        place.lens = (page["lens"] as? String).flatMap(Lens.init(rawValue:))
+        if let folio = page["folio"] as? [String: Any] {
+            func number(_ key: String) -> Int { (folio[key] as? NSNumber)?.intValue ?? 0 }
+            let label = SpreadState(active: true, spread: number("spread"), spreads: number("spreads"), leftPage: number("leftPage"),
+                                    rightPage: number("rightPage"), totalPages: number("totalPages")).folioLabel
+            place.folio = label.isEmpty ? nil : label
+        }
+        return place
+    }
+
     func updateBookContext() {
         guard let id = articleID, let manifest else { return }
         bookMap = Library.shared.bookMap(id)

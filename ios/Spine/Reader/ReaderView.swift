@@ -497,12 +497,12 @@ struct ReaderView: View {
             // navigation bar height; cache the resolved top inset so hiding chrome never
             // double-counts the 44 pt nav bar or shifts the page.
             stableTopInset = max(proxy.safeAreaInsets.top, 64) + 4
-            stableBottomSafe = proxy.safeAreaInsets.bottom
+            stableBottomSafe = bottomSafe(proxy)
         } else if resized || railChanged || isFirst {
             // Fresh resize/fold while chrome is hidden: `proxy.safeAreaInsets.top` excludes
             // the hidden 44 pt nav bar, so reserve room for it once.
             stableTopInset = max(proxy.safeAreaInsets.top, 20) + 44 + 4
-            stableBottomSafe = proxy.safeAreaInsets.bottom
+            stableBottomSafe = bottomSafe(proxy)
         }
 
         lastContainerSize = geometry.size
@@ -528,6 +528,16 @@ struct ReaderView: View {
         if controller.isOpen {
             controller.setLayout(webLayout)
         }
+    }
+
+    /// The page keeps its foot while a question is typed over it: `proxy` counts the
+    /// keyboard as safe area, the window doesn't. A margin note is typed on the page
+    /// itself, so there the page still makes room.
+    private func bottomSafe(_ proxy: GeometryProxy) -> CGFloat {
+        let bottom = proxy.safeAreaInsets.bottom
+        let webView = controller.webView
+        guard let window = webView.window, !webView.holdsFirstResponder else { return bottom }
+        return min(bottom, window.safeAreaInsets.bottom)
     }
 
     // MARK: Opening
@@ -1677,5 +1687,11 @@ extension View {
         accessibilityElement(children: .contain)
             .accessibilityHidden(covered)
             .environment(\.coveredBySheet, covered)
+    }
+}
+
+private extension UIView {
+    var holdsFirstResponder: Bool {
+        isFirstResponder || subviews.contains { $0.holdsFirstResponder }
     }
 }

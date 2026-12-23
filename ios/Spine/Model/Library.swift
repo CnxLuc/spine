@@ -1482,7 +1482,10 @@ private extension BookManifest {
             return a.body != nil && a.body == b.body
         }
     }
+}
 
+extension BookManifest {
+    /// How far through the book a place in one of its chapters is.
     func ratio(index: Int, through fraction: Double) -> Double {
         let total = chapters.reduce(0.0) { $0 + Double($1.words) }
         guard total > 0 else { return 0 }

@@ -59,6 +59,9 @@ const INTERACTIVE = [
   '.spine[data-lens="outline"] .back-matter .sec-title',
 ].join(', ');
 
+// Text laid out under a folded section's note: the outline shows the note.
+const FOLDED = '[aria-hidden="true"], .spine[data-lens="outline"] .sec.foldable:not(.open) .sec-body';
+
 // The outline, with a section opening smoothly instead of at once, and folding
 // again from its heading.
 class TouchOutline extends Outline {
@@ -673,13 +676,16 @@ export class MobileReader {
     if (!this.article) return { atTop: true, n: null, ratio: 0 };
     if (this.isSpread()) {
       if (this.spread === 0) return { atTop: true, n: null, ratio: 0 };
-      const ratio = this.spreads > 1 ? Math.min(1, Math.max(0, this.spread / (this.spreads - 1))) : 0;
-      return { atTop: false, ...this.topPlace(), ratio };
-    }
-    if (scrollY < 10) return { atTop: true, n: null, ratio: 0 };
-    const max = document.scrollingElement.scrollHeight - innerHeight;
-    const ratio = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
-    return { atTop: false, ...this.topPlace(), ratio };
+    } else if (scrollY < 10) return { atTop: true, n: null, ratio: 0 };
+    return { atTop: false, ...this.topPlace(), ratio: this.pageRatio() };
+  }
+
+  // How far through the article the page is, from 0 to 1.
+  pageRatio() {
+    const [at, max] = this.isSpread()
+      ? [this.spread, this.spreads - 1]
+      : [scrollY, document.scrollingElement.scrollHeight - innerHeight];
+    return max > 0 ? Math.min(1, Math.max(0, at / max)) : 0;
   }
 
   recordLiveAnchor() {
@@ -821,17 +827,21 @@ export class MobileReader {
     this.spreadRail = null;
   }
 
+  // The numbers of the pages that show, the same one twice for a single page.
+  folio() {
+    return {
+      spread: this.spread,
+      spreads: this.spreads,
+      leftPage: Math.min(this.totalPages, this.spread * this.pagesPerSpread + 1),
+      rightPage: Math.min(this.totalPages, (this.spread + 1) * this.pagesPerSpread),
+      totalPages: this.totalPages,
+    };
+  }
+
   emitSpread(force = false) {
     const active = this.isSpread() && Boolean(this.article);
     const payload = active
-      ? {
-          active: true,
-          spread: this.spread,
-          spreads: this.spreads,
-          leftPage: Math.min(this.totalPages, this.spread * this.pagesPerSpread + 1),
-          rightPage: Math.min(this.totalPages, (this.spread + 1) * this.pagesPerSpread),
-          totalPages: this.totalPages,
-        }
+      ? { active: true, ...this.folio() }
       : {
           active: false,
           spread: 0,
@@ -2319,14 +2329,54 @@ export class MobileReader {
   savePositionNow() {
     clearTimeout(this.positionTimer);
     if (!this.article || this.placed || this.leaving) return;
-    let ratio;
-    if (this.isSpread()) {
-      ratio = this.spreads > 1 ? Math.min(1, Math.max(0, this.spread / (this.spreads - 1))) : 0;
-    } else {
-      const max = document.scrollingElement.scrollHeight - innerHeight;
-      ratio = max > 0 ? Math.min(1, scrollY / max) : 0;
+    native.post('position', { ...this.chapterTag(), ...this.topPlace(), ratio: this.pageRatio(), moved: this.moves > 0 });
+  }
+
+  // What the page shows right now, for the chat: the first and last sentences
+  // with a line on the screen, the chapter's text they are numbered in, and
+  // where that is. It only looks. Her place stays as it was, and a chapter
+  // just opened answers before she has moved.
+  visiblePage() {
+    if (!this.article) return null;
+    const { sentences, root } = this.article;
+    const spread = this.isSpread();
+    // While a page turns, the folio is already the next one's and the scroller
+    // still the last one's, so pages are measured from the folio's.
+    const left = spread ? root.getBoundingClientRect().left + this.spread * this.spreadWidth : this.insets.left;
+    const right = left + this.usableWidth();
+    let top = this.insets.top;
+    let bottom = innerHeight - this.insets.bottom;
+    if (bottom - top < 80) [top, bottom] = [0, innerHeight];
+    // Closer than this to an edge, no part of a letter shows.
+    const edge = 2;
+    const meets = (rect, box) =>
+      rect.right > box.left + edge && rect.left < box.right - edge && rect.bottom > box.top + edge && rect.top < box.bottom - edge;
+    let first = Infinity;
+    let last = 0;
+    // Not the sentences' own spans alone: a list shown as cards or in other
+    // groups is a copy, with the author's hidden. Supercut's folds take no
+    // room, so they have no boxes to find.
+    for (const span of root.querySelectorAll('.s')) {
+      const boxes = [...span.getClientRects()].filter(
+        rect => rect.width > 0.5 && rect.height > 0.5 && meets(rect, { left, right, top, bottom }),
+      );
+      if (!boxes.length || span.closest(FOLDED)) continue;
+      const track = span.closest('.carousel-track')?.getBoundingClientRect();
+      if (track && !boxes.some(rect => meets(rect, track))) continue;
+      const n = Number(span.dataset.s);
+      first = Math.min(first, n);
+      last = Math.max(last, n);
     }
-    native.post('position', { ...this.chapterTag(), ...this.topPlace(), ratio, moved: this.moves > 0 });
+    return {
+      chapterId: this.book?.chapterId ?? null,
+      sentences: sentences.map(sentence => sentence.text),
+      firstSentence: last ? first : null,
+      lastSentence: last || null,
+      lens: this.lens,
+      layout: this.layout.mode,
+      folio: spread ? this.folio() : null,
+      chapterRatio: this.pageRatio(),
+    };
   }
 
   // Her place, saved before the reader moves the page away from it.

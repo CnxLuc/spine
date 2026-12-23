@@ -107,14 +107,41 @@ final class BookChatJourney: Journey {
         XCTAssertTrue(composer.waitForExistence(timeout: 5), "Agreeing didn’t open the chat")
     }
 
+    /// The keyboard comes up over the chat, not over the page it is about: the
+    /// page laid itself out again above the keyboard, so by the time a question
+    /// was typed “this page” was another one.
+    @MainActor
+    func testThePageStaysPutWhileAQuestionIsTyped() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "Beside the chat, an iPad's page scrolls")
+        try openTheBook(["-compactLayout", "book"])
+        openTheChat()
+        signIn()
+        openTheChat()
+        let folio = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Ch. 1 · p. 1 / ")).firstMatch
+        XCTAssertTrue(folio.waitForExistence(timeout: 10), "The chat doesn’t say which page it is about")
+        let before = folio.label
+
+        composer.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        composer.typeText("What’s on this page?")
+        sleep(1)
+        shot("typing over the page")
+        XCTAssertEqual(folio.label, before, "The keyboard laid the page out again")
+        app.buttons["Send"].firstMatch.tap()
+        let answer = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "On the screen: When I wrote")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 20), "ChatGPT wasn’t told what is on the screen")
+        XCTAssertTrue(answer.label.contains("the bravery of minks and muskrats"), "The foot of the page was left out: \(answer.label)")
+        shot("the page read back")
+    }
+
     // MARK: Pieces
 
     @MainActor
-    private func openTheBook() throws {
+    private func openTheBook(_ arguments: [String] = []) throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "Walden.md")
         try walden.write(to: file, atomically: true, encoding: .utf8)
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
-        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineImport", file.path])
+        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineImport", file.path] + arguments)
         if pad { XCUIDevice.shared.orientation = .landscapeLeft }
         XCTAssertTrue(app.buttons["Chat with book"].firstMatch.waitForExistence(timeout: 30), "The book never opened")
         waitFor("I lived alone, in the woods", timeout: 20)
