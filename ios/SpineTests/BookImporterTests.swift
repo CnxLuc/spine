@@ -145,6 +145,35 @@ final class BookImporterTests: XCTestCase {
         }
     }
 
+    /// Books write accented letters and symbols as HTML names. The words around
+    /// them must survive, under the XHTML 1.1 doctype and the HTML5 one alike.
+    func testNamedHTMLEntitiesKeepTheirCharacters() throws {
+        let doctypes = [
+            #"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">"#,
+            "<!DOCTYPE html>"
+        ]
+        for doctype in doctypes {
+            let page = """
+                \(doctype)<html><body><h1>Caf&eacute; &Eacute;lys&eacute;e</h1>
+                <p>Zo&euml; paid &pound;5 &times; 3 &rarr; &euro;17&frac12;, na&iuml;ve &alpha; &hearts;.</p>
+                <p>Fish &amp; chips &lt;b&gt; &madeup; caf&#233; &mdash; co&shy;operate&nbsp;now.</p></body></html>
+                """
+            let data = try zip([
+                ("META-INF/container.xml", Data("<container><rootfile full-path=\"book.opf\"/></container>".utf8)),
+                ("book.opf", Data("""
+                    <package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Names</dc:title></metadata>
+                    <manifest><item id="ch" href="ch.xhtml"/></manifest><spine><itemref idref="ch"/></spine></package>
+                    """.utf8)),
+                ("ch.xhtml", Data(page.utf8))
+            ], wide: false)
+            let chapter = try XCTUnwrap(BookImporter.importFile(at: file(data, name: "names.epub")).chapters.first)
+            XCTAssertEqual(chapter.title, "Café Élysée")
+            let html = chapter.blocks.joined()
+            XCTAssertTrue(html.contains("Zoë paid £5 × 3 → €17½, naïve α ♥."), html)
+            XCTAssertTrue(html.contains("Fish &amp; chips &lt;b&gt; &amp;madeup; café — cooperate now."), html)
+        }
+    }
+
     func testMalformedArchiveAndTraversal() throws {
         let bad = try zip([("../escaped", Data("invalid".utf8))], wide: false)
         for data in [bad, Data(count: 10), Data(try epub(nav: true).dropLast())] {
