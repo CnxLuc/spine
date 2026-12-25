@@ -1031,6 +1031,57 @@ final class LibraryTests: XCTestCase {
         ))
     }
 
+    private func sitePage(_ title: String) -> String {
+        let paragraphs = (1...8).map { i in
+            "<p>\(title), paragraph \(i): the keeper comes up again here, with names, dates and numbers, so that the piece reads as a piece and each paragraph stays its own.</p>"
+        }
+        return "<html><head><title>\(title)</title></head><body><main><article><h1>\(title)</h1>\(paragraphs.joined())</article></main></body></html>"
+    }
+
+    /// Following a link from a preview to another full article left the second
+    /// one's words in the first one's record, under its highlights and notes.
+    func testSiteBrowserKeepsAnotherArticleOutOfTheRecordItOpenedFrom() async throws {
+        let library = Library.shared
+        let first = URL(string: "https://news.example/first-\(UUID().uuidString)")!
+        let second = URL(string: "https://news.example/second-\(UUID().uuidString)")!
+        let preview = try content(#"{"html":"<p>Opening of the first.</p>","words":4,"meta":{"title":"The first article","preview":true}}"#)
+        let id = library.addCaptured(url: first, html: "<html></html>", content: preview).id
+        let secondID = ArticleRecord.id(for: second)
+        defer { library.remove(id); library.remove(secondID); library.saveNow() }
+
+        let browser = SiteBrowserModel(target: SiteBrowserTarget(url: first, recordID: id, previewWords: 4))
+        defer { browser.teardown() }
+        browser.webView.loadHTMLString(sitePage("The second article"), baseURL: second)
+        // Longer than both automatic looks.
+        try await Task.sleep(for: .seconds(4))
+        XCTAssertEqual(library.record(id)?.title, "The first article")
+        XCTAssertFalse(browser.captured, "Only the article it opened from saves by itself")
+
+        await browser.captureManually()
+        XCTAssertTrue(browser.captured, browser.statusNote ?? "")
+        XCTAssertEqual(library.record(id)?.title, "The first article")
+        XCTAssertEqual(library.record(id)?.isPreview, true)
+        XCTAssertEqual(library.record(secondID)?.title, "The second article")
+    }
+
+    /// A short link's article has another address. It's still the one she opened.
+    func testSiteBrowserFillsTheRecordFromTheAddressItsLinkLeadsTo() async throws {
+        let library = Library.shared
+        let short = URL(string: "https://short.invalid/\(UUID().uuidString)")!
+        let id = library.addCaptured(url: short, html: "<html></html>", content: try content(
+            #"{"html":"<p>Opening.</p>","words":1,"meta":{"title":"Preview","preview":true}}"#)).id
+        defer { library.remove(id); library.saveNow() }
+
+        let browser = SiteBrowserModel(target: SiteBrowserTarget(url: short, recordID: id, previewWords: 1))
+        defer { browser.teardown() }
+        browser.loadInitial()
+        browser.webView.loadHTMLString(sitePage("The whole article"), baseURL: URL(string: "https://short.invalid/2026/the-whole-article")!)
+        for _ in 0..<60 where !browser.captured { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertTrue(browser.captured)
+        XCTAssertEqual(library.record(id)?.title, "The whole article")
+        XCTAssertEqual(library.record(id)?.isPreview, false)
+    }
+
     /// FT's hard barrier page ("Subscribe to read") is never saved as a fake
     /// pricing-table article; Spine recovers the real headline and prompts sign-in.
     func testFTBarrierPageIsFlaggedForSignInWithRealHeadline() async throws {

@@ -251,6 +251,11 @@ final class SiteBrowserModel: NSObject {
     /// iOS Universal Links or looping.
     @ObservationIgnored private var programmaticURL: URL?
     @ObservationIgnored private var recentBounces: [URL: ContinuousClock.Instant] = [:]
+    /// Set while the target's own address loads, through its redirects and any
+    /// sign-in, until it lands on a page or the reader follows a link.
+    @ObservationIgnored private var openingTarget = false
+    /// Where the target's address led, such as a short link's article.
+    @ObservationIgnored private var landedID: String?
 
     init(target: SiteBrowserTarget) {
         self.target = target
@@ -286,7 +291,28 @@ final class SiteBrowserModel: NSObject {
         loadedInitial = true
         currentURL = target.url
         if SiteSession.isAuthURL(target.url) { visitedAuth = true }
+        openTarget()
+    }
+
+    private func openTarget() {
+        openingTarget = true
         loadProgrammatically(target.url)
+    }
+
+    /// Whether a page is the article the browser opened for, by its address or
+    /// the one it gives itself. Any other article must stay out of that record,
+    /// which holds the reader's highlights and notes.
+    private func isTarget(_ url: URL, _ content: ArticleContent) -> Bool {
+        let pages = [url, content.string("url").flatMap(URL.init(string:))].compactMap { $0 }.map(ArticleRecord.id(for:))
+        return pages.contains { $0 == target.recordID || $0 == ArticleRecord.id(for: target.url) || $0 == landedID }
+    }
+
+    /// A link or form on a page of the site leaves the target behind. One on a
+    /// sign-in page is still on the way to it.
+    private func followed(_ type: WKNavigationType) {
+        guard type == .linkActivated || type == .formSubmitted else { return }
+        if let page = webView.url, SiteSession.isAuthURL(page) { return }
+        openingTarget = false
     }
 
     func goBack() { webView.goBack() }
@@ -370,7 +396,7 @@ final class SiteBrowserModel: NSObject {
         do {
             switch try await Extractor.shared.extractOutcome(html: html, url: url) {
             case .article(let content):
-                if content.isPreview, target.recordID != nil,
+                if content.isPreview, target.recordID != nil, isTarget(url, content),
                    let existing = target.previewWords, content.words <= existing {
                     statusNote = "This page is still only a preview. Sign in first, then save."
                     return
@@ -428,7 +454,7 @@ final class SiteBrowserModel: NSObject {
             returnedToTarget = true
             statusNote = "Signed in. Returning to the article…"
             SiteSession.shared.recordSignIn(site: targetKey)
-            loadProgrammatically(target.url)
+            openTarget()
             return
         }
 
@@ -452,17 +478,17 @@ final class SiteBrowserModel: NSObject {
     }
 
     private func tryAutoCapture() async -> Bool {
-        guard let targetID = target.recordID, let url = webView.url, !SiteSession.isAuthURL(url) else { return false }
+        guard target.recordID != nil, let url = webView.url, !SiteSession.isAuthURL(url) else { return false }
         guard let html = try? await webView.callAsyncJavaScript(SiteSession.captureScript, contentWorld: .defaultClient) as? String,
               !html.isEmpty else { return false }
         guard let outcome = try? await Extractor.shared.extractOutcome(html: html, url: url) else { return false }
-        guard case .article(let content) = outcome, !content.isPreview else { return false }
+        guard case .article(let content) = outcome, !content.isPreview, isTarget(url, content) else { return false }
         if let existing = target.previewWords, content.words <= existing { return false }
-        completeCapture(id: targetID, url: url, html: html, content: content)
+        completeCapture(url: url, html: html, content: content)
         return true
     }
 
-    private func completeCapture(id: String? = nil, url: URL, html: String, content: ArticleContent) {
+    private func completeCapture(url: URL, html: String, content: ArticleContent) {
         // Don't falsely mark a non-subscriber as "Signed in" when they merely
         // opened a friend's gift link without signing in.
         if !target.isGiftLink || visitedAuth {
@@ -470,7 +496,7 @@ final class SiteBrowserModel: NSObject {
             SiteSession.shared.recordSignIn(for: target.url)
         }
         let saved: ArticleRecord?
-        if let recordID = id ?? target.recordID {
+        if let recordID = target.recordID, isTarget(url, content) {
             saved = Library.shared.applyCaptured(id: recordID, html: html, url: url, content: content)
         } else {
             saved = Library.shared.addCaptured(url: url, html: html, content: content)
@@ -493,6 +519,10 @@ extension SiteBrowserModel: WKNavigationDelegate, WKUIDelegate {
         recentBounces.removeAll()
         guard let url = webView.url else { return }
         currentURL = url
+        if openingTarget, !SiteSession.isAuthURL(url), !isHomePage(url) {
+            openingTarget = false
+            landedID = ArticleRecord.id(for: url)
+        }
         scheduleAutoCheck(for: url)
     }
 
@@ -513,6 +543,7 @@ extension SiteBrowserModel: WKNavigationDelegate, WKUIDelegate {
         }
 
         let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        if isMainFrame { followed(navigationAction.navigationType) }
         let current = webView.url ?? currentURL
         let now = ContinuousClock.now
         let recentlyBounced = recentBounces[url].map { now - $0 < .seconds(3) } ?? false

@@ -238,8 +238,9 @@ struct ReaderView: View {
                 SafariView(url: url, tint: palette.accent).ignoresSafeArea()
             }
             .fullScreenCover(item: $siteBrowser) { target in
-                SiteBrowser(target: target) { _ in
-                    reloadAfterCapture()
+                SiteBrowser(target: target) { saved in
+                    // Another article saved on the way goes to the library.
+                    if saved.id == target.recordID { reloadAfterCapture() }
                 }
                 .environment(\.palette, palette)
                 .preferredColorScheme(palette.colorScheme)
