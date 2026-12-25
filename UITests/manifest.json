@@ -1,0 +1,584 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "2CD32D15-8B5D-405B-9C80-8E1BA599ED38.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "AddLinkJourney 03 largest text hint, with Add in reach_0_7BB0D865-445A-4774-A86A-2C4DF866897A.jpg",
+        "timestamp" : 1798172164.457
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "4545C5ED-41D3-4C7B-A562-DDB56377D070.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "AddLinkJourney 02 largest text scrolled to Add_0_CDBD92E2-89ED-45BC-8A36-6FA2A517085E.jpg",
+        "timestamp" : 1798172159.994
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "7C2E1C54-27EE-4D14-B598-25E926BE476D.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "AddLinkJourney 01 largest text hello typed_0_4EA6B3CE-F121-4F6B-9918-ECCFA717B85F.jpg",
+        "timestamp" : 1798172157.825
+      }
+    ],
+    "testIdentifier" : "AddLinkJourney/testTheHintAndAddStayInReachAtTheLargestTextSize()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/AddLinkJourney/testTheHintAndAddStayInReachAtTheLargestTextSize"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "C1F5570F-617D-4ADF-8737-FC2353C8CE1F.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "AddLinkJourney 02 usual text hint, with Add in reach_0_9BC760BB-1B01-4751-BC49-43ABE3E4DD4C.jpg",
+        "timestamp" : 1798172209.643
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "DD931F73-55C8-4F35-BD27-5F46DFD5BF02.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "AddLinkJourney 01 usual text hello typed_0_3445F35A-DF2A-41F7-9212-4B38B3FB794E.jpg",
+        "timestamp" : 1798172205.102
+      }
+    ],
+    "testIdentifier" : "AddLinkJourney/testTheHintShowsAtTheUsualTextSize()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/AddLinkJourney/testTheHintShowsAtTheUsualTextSize"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "3526373E-4A86-40BA-84CA-700CA31EC405.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 08 Supercut, from Read in Who is the Trustee?_0_E4DDF66C-C91F-4E20-AD3C-4BE70DC6D83F.jpg",
+        "timestamp" : 1798172362.564
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "0470A79C-48D6-4F84-91E0-701C10B779DA.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 07 Read, after choosing Who is the Trustee?_0_E9BF2632-ED11-4524-94A0-8905EA2DC4B2.jpg",
+        "timestamp" : 1798172355.637
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "FB99799D-9F04-4687-A5B1-6C09BD055AE2.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 06 Outline, from Read in Insist on yourself; never imitate_0_2E1D4EA3-9F28-49EB-B7E6-5BE40AB6E264.jpg",
+        "timestamp" : 1798172332.112
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "B0970403-C39F-4A23-81F0-DAF0DAFEC449.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 05 Read, after choosing Insist on yourself; never imitate_0_F18B5FCA-73A7-4221-8BC0-2B92EBF57AC5.jpg",
+        "timestamp" : 1798172325.629
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "9C3E2091-C6BF-432C-AFD9-C057C029AA37.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 04 Supercut, from Skim in Insist on yourself; never imitate_0_D2CEA77E-E6B5-4A67-B5DD-2DA7E9291380.jpg",
+        "timestamp" : 1798172306.093
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "0A3512F9-3D1F-4680-9E7E-444114218788.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 03 Skim, after choosing Insist on yourself; never imitate_0_1A4F81CA-A52E-4A7C-B210-12A3BC64DE85.jpg",
+        "timestamp" : 1798172299.317
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "9E78EE79-0D55-4C4D-9915-678CBE4FD5FC.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 02 Outline, from Skim in Who is the Trustee?_0_ED125810-DE43-4F6F-ACC1-7C856C7621E5.jpg",
+        "timestamp" : 1798172274.538
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "B528AA57-158B-4794-8678-A01F1845D79B.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 01 Skim, after choosing Who is the Trustee?_0_73A06D4E-01F1-439D-80E9-94454914E78A.jpg",
+        "timestamp" : 1798172267.424
+      }
+    ],
+    "testIdentifier" : "ChapterThenLensJourney/testAtTheUsualSize()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/ChapterThenLensJourney/testAtTheUsualSize"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "D4D42F57-5718-40BB-B8CB-1F4AF507A4EA.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 03 Continue reading, in Outline_0_9C607DF4-40C1-4805-ABE0-1BF4B374D890.jpg",
+        "timestamp" : 1798172420.693
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "D9B4360A-D559-415C-BD14-90647851283C.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 02 the library, with Continue reading_0_73CD921F-D8D9-424D-81E6-9DAC3D67DE57.jpg",
+        "timestamp" : 1798172414.478
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "51282E7E-343C-4DAF-BF87-AF576B6A5FBE.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 01 Outline, after choosing Who is the Trustee?_0_9C5EE194-C070-4831-9867-D1F94488987A.jpg",
+        "timestamp" : 1798172408.018
+      }
+    ],
+    "testIdentifier" : "ChapterThenLensJourney/testContinueReadingInOutline()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/ChapterThenLensJourney/testContinueReadingInOutline"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "48D5DFA2-D602-4DFE-8CE3-D0B1E2ABA92C.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 09 Supercut, from Read in Who is the Trustee?_0_15E80C33-9658-46F2-AC86-158C346909C3.jpg",
+        "timestamp" : 1798172583.729
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "34C0225D-5F5E-48A6-8C43-D693E4BC69E3.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 08 Read, after choosing Who is the Trustee?_0_3DE0B128-BB66-4C2B-AD2D-4D6DC2E92FD9.jpg",
+        "timestamp" : 1798172577.103
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "8CBD2682-C1DC-48C5-AD9D-5DA8083DB83C.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 07 Outline, from Read in Insist on yourself; never imitate_0_DEFFBBEB-A784-4B88-A94B-DA1A7706094C.jpg",
+        "timestamp" : 1798172552.447
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "387DC624-BE54-42BD-8419-5FD19C75EC0F.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 06 Read, after choosing Insist on yourself; never imitate_0_65B55DBE-C4FC-4D49-BE2C-9F3CC24857C4.jpg",
+        "timestamp" : 1798172545.575
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "937A87DA-210C-40BC-8ACD-B54E06AA807D.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 05 Supercut, from Skim in Insist on yourself; never imitate_0_AC8CF118-F710-4A76-AAE3-2C6FE716EAA8.jpg",
+        "timestamp" : 1798172523.662
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "71D030D6-8FAA-4A25-8558-E2FFF9995054.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 04 Skim, after choosing Insist on yourself; never imitate_0_52D81627-395C-47D3-AE49-AADC7F2E093F.jpg",
+        "timestamp" : 1798172517.236
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "D810D80C-1504-4D6E-B320-1685390499BA.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 03 Outline, from Skim in Who is the Trustee?_0_B511DD80-B983-43CF-BA56-0E352E7F335D.jpg",
+        "timestamp" : 1798172494.286
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "57AB7CB2-CF66-4FB2-B779-BF2B52C68149.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 02 Skim, after choosing Who is the Trustee?_0_21FB9F48-3244-4E02-97CB-18DB6D128066.jpg",
+        "timestamp" : 1798172487.751
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "79A4611B-40BA-407E-8176-7929B760322C.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ChapterThenLensJourney 01 Night, two sizes larger_0_B8291A39-81D4-4589-BAA0-11A9A57F3DBF.jpg",
+        "timestamp" : 1798172463.58
+      }
+    ],
+    "testIdentifier" : "ChapterThenLensJourney/testInNightTwoSizesLarger()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/ChapterThenLensJourney/testInNightTwoSizesLarger"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "E798000D-9D37-42B2-8F0C-F26A6F7DD664.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ShareLinkJourney 02 the library_0_89B144F6-DDE2-444C-A2F6-1F779E3C9682.jpg",
+        "timestamp" : 1798172642.373
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "1304E9CA-1856-4FE9-B041-94A81C266093.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ShareLinkJourney 01 a piece from Ada_0_71BB679C-64D3-46D1-AAB6-8D405E3E5E1E.jpg",
+        "timestamp" : 1798172638.553
+      }
+    ],
+    "testIdentifier" : "ShareLinkJourney/testALinkOpensWithItsSenderAndNotes()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/ShareLinkJourney/testALinkOpensWithItsSenderAndNotes"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "61324B1E-8A45-43AD-8E96-441C13F2F832.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ShareLinkJourney 01 a link that's gone_0_496D3147-6E8C-453C-B729-978D877B96F5.jpg",
+        "timestamp" : 1798172651.51
+      }
+    ],
+    "testIdentifier" : "ShareLinkJourney/testALinkThatStoppedWorkingSaysSo()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/ShareLinkJourney/testALinkThatStoppedWorkingSaysSo"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "AE118D4C-DD3C-4E94-9944-FEC0D867E2E8.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ShareLinkJourney 02 the welcome, the next time_0_934D7926-C368-4556-8431-CA121B4FE8CC.jpg",
+        "timestamp" : 1798172673.95
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "F94FCDD3-E4FE-4A3E-8E15-F64DB364A45E.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ShareLinkJourney 01 the piece, before the welcome_0_4AFFE96A-D755-4E21-ACF2-3F52EFC02072.jpg",
+        "timestamp" : 1798172666.379
+      }
+    ],
+    "testIdentifier" : "ShareLinkJourney/testANewcomerGetsThePieceBeforeTheWelcome()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/ShareLinkJourney/testANewcomerGetsThePieceBeforeTheWelcome"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "4DD354A0-9F27-414C-BA37-0B0C841C1386.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ShareLinkJourney 06 the link is deleted_0_09778603-EB35-4C2B-9135-7DBD535A2A17.jpg",
+        "timestamp" : 1798172743.509
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "F224F3F0-019F-42B5-B67C-310622128239.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ShareLinkJourney 05 the menu_0_02F780DE-C960-4DE0-91D5-16A335FE5771.jpg",
+        "timestamp" : 1798172736.607
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "A1FB31B5-2978-43B8-A622-6041CEC5DD50.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ShareLinkJourney 04 the share sheet, the second time_0_7FA88BFD-4A35-4618-A0C2-39C70FBFD46E.jpg",
+        "timestamp" : 1798172728.654
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "3846436D-BC27-42B3-B9E8-36C6FC274743.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ShareLinkJourney 03 the share sheet_0_6AF4019A-9A14-4651-B57E-8EEA17C2B1AC.jpg",
+        "timestamp" : 1798172718.34
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "DDB860F5-3A3A-4DC7-9275-25482F2CEA91.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ShareLinkJourney 02 who it's from_0_55A61109-3D3E-47C8-B424-D7E5318A85BC.jpg",
+        "timestamp" : 1798172708.461
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "03E27446-2B54-40C9-8184-722B9754660E.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "ShareLinkJourney 01 the essay, with Share_0_4CDFFA78-2F0B-4D4A-8A3E-CB62725FE320.jpg",
+        "timestamp" : 1798172701.571
+      }
+    ],
+    "testIdentifier" : "ShareLinkJourney/testAPieceIsSharedAndStopped()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/ShareLinkJourney/testAPieceIsSharedAndStopped"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "743EE13F-45B9-4810-A7A7-0F58A7B18A47.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SignedInNotesJourney 04 Pairing from the reader_0_08E11635-58C5-4D33-93F2-AC04E247D2D4.jpg",
+        "timestamp" : 1798172784.424
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "250EACCC-7AFF-48FE-B380-A07F6A7D6DB7.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SignedInNotesJourney 03 Settings button in the reader_0_B82A79C4-A543-4EA4-9BB0-7133D113955D.jpg",
+        "timestamp" : 1798172776.55
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "90005BC4-EDDF-487B-BAEE-44154DFBDA2A.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SignedInNotesJourney 02 Pairing from the library_0_8A7323C3-BC3A-4F0E-A4F3-00451CCE802B.jpg",
+        "timestamp" : 1798172764.696
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "FBA5C535-A4FF-4997-A74C-9BA0072DECD3.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SignedInNotesJourney 01 Settings button in the library_0_58F0DE4B-EA16-4454-B93A-F253F9FAD93E.jpg",
+        "timestamp" : 1798172759.921
+      }
+    ],
+    "testIdentifier" : "SignedInNotesJourney/testPairingIsVisibleFromTheLibraryAndTheReader()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/SignedInNotesJourney/testPairingIsVisibleFromTheLibraryAndTheReader"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "481CDF64-DE4B-4ECD-A5E1-6F18DAF6C9EC.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SignedInNotesJourney 05 the reading notes_0_D492055B-27E2-4A20-97F8-27A73E31E8FA.jpg",
+        "timestamp" : 1798172844.369
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "4A97B158-5F64-4388-A081-232DD128A884.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SignedInNotesJourney 04 Reading and ChatGPT disclosure_0_8F862446-B715-4063-9651-515A4D832948.jpg",
+        "timestamp" : 1798172833.12
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "E749CE9B-9ABF-4653-AB85-D850CAC28631.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SignedInNotesJourney 03 Settings, signed in_0_5F913F99-837D-4E02-B38D-4BEB87B1D594.jpg",
+        "timestamp" : 1798172826.959
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "88DC89AA-AA11-42C1-BFA2-02952B822BE5.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SignedInNotesJourney 02 iOS asks to sign in_0_F058E688-946F-4CBB-A99E-D813F991E68E.jpg",
+        "timestamp" : 1798172813.764
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "D21E5534-C51B-4D7D-9897-E0D05F06F414.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SignedInNotesJourney 01 Settings, signed out_0_D3062788-BF2E-4868-8FBF-11A7F5621C11.jpg",
+        "timestamp" : 1798172808.059
+      }
+    ],
+    "testIdentifier" : "SignedInNotesJourney/testTheNotesOpenWithTheirLastButtonWhole()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/SignedInNotesJourney/testTheNotesOpenWithTheirLastButtonWhole"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "DF8F12F2-F2B4-4DCA-9934-B48E2DD0BFB6.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SmokeJourney 02 sample essay_0_670EF37F-9ACE-40B4-B652-C750B588406D.jpg",
+        "timestamp" : 1798172865.33
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "C8AC49E8-45AB-4BE1-94E6-ABAD832E321C.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SmokeJourney 01 library_0_92849D8E-442A-4349-9DC1-C1577C9E72B0.jpg",
+        "timestamp" : 1798172859.5
+      }
+    ],
+    "testIdentifier" : "SmokeJourney/testNewInstallOpensTheSampleEssay()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/SmokeJourney/testNewInstallOpensTheSampleEssay"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "98A4DFF3-88C2-46F0-A3EE-D9F0199010CE.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SmokeJourney 01 the ChatGPT page_0_C02CD03D-BB50-4027-A54D-C802C2DF2AD1.jpg",
+        "timestamp" : 1798172883.751
+      }
+    ],
+    "testIdentifier" : "SmokeJourney/testTheChatGPTPageNamesNoPictureByItsFile()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/SmokeJourney/testTheChatGPTPageNamesNoPictureByItsFile"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "DB588C66-F302-4DA8-9C95-9A15484F7DA7.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SmokeJourney 01 contents near the end_0_587C3F7E-C5B3-4714-B251-F0164B436C6E.jpg",
+        "timestamp" : 1798172903.704
+      }
+    ],
+    "testIdentifier" : "SmokeJourney/testTheContentsOpenAtTheChapterBeingRead()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/SmokeJourney/testTheContentsOpenAtTheChapterBeingRead"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "E3711621-2AD3-4DE7-A7BC-BC136D0A90D3.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "SmokeJourney 01 contents at the largest text size_0_BCC38D17-3650-4F88-9EE5-9C3A36BEA196.jpg",
+        "timestamp" : 1798172926.073
+      }
+    ],
+    "testIdentifier" : "SmokeJourney/testTheContentsOpenAtTheChaptersHeadingAtTheLargestTextSize()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/SmokeJourney/testTheContentsOpenAtTheChaptersHeadingAtTheLargestTextSize"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "EED59EE7-1447-4F65-BBE0-72DBD1BFC441.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UnreachablePageJourney 04 the library_0_262C303A-D7E5-4203-90BB-BEE9A1098E49.jpg",
+        "timestamp" : 1798172957.871
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "5BAC680D-D33E-4007-869E-5A9A9FD6D508.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UnreachablePageJourney 03 the reading notes_0_5B2C4013-CCC2-400B-99D1-6484F26BB683.jpg",
+        "timestamp" : 1798172946.628
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "9F191B0D-A58B-4688-B044-D7B13051A1CE.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UnreachablePageJourney 02 trying again_0_B922964C-6FAF-48F2-BA2E-8A0AC89547A7.jpg",
+        "timestamp" : 1798172936.769
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F",
+        "deviceName" : "iPhone 17 Pro",
+        "exportedFileName" : "734ED9BF-77FC-4DC1-983D-6121AD48F6F6.jpg",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "UnreachablePageJourney 01 couldn't open the page_0_846CEC6A-8886-4420-A8BA-8015E37055AC.jpg",
+        "timestamp" : 1798172934.956
+      }
+    ],
+    "testIdentifier" : "UnreachablePageJourney/testAPageSpineCantReachSaysSo()",
+    "testIdentifierURL" : "test://com.apple.xcode/Spine/SpineUITests/UnreachablePageJourney/testAPageSpineCantReachSaysSo"
+  }
+]
