@@ -37,12 +37,35 @@ concurrency:
   group: iphone-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 jobs:
+  # Three Macs share the tests, because one took 25 minutes. With duo below and
+  # the Mac in test.yml that is five, the most GitHub runs at once for us.
+  # A new UI test runs in "rest" unless its class is named in another suite;
+  # name it there too when you do, or it runs twice.
   test:
+    # A push to a branch of this repository already ran these tests on the same
+    # commit, so its pull request does not run them again. A fork's does.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: lenses
+            ui: -only-testing:SpineUITests/ChapterThenLensJourney
+          - suite: links
+            ui: >-
+              -only-testing:SpineUITests/AddLinkJourney
+              -only-testing:SpineUITests/ShareLinkJourney
+              -only-testing:SpineUITests/SignedInNotesJourney
+          - suite: rest
+            unit: true
+            ui: >-
+              -only-testing:SpineUITests
+              -skip-testing:SpineUITests/ChapterThenLensJourney
+              -skip-testing:SpineUITests/AddLinkJourney
+              -skip-testing:SpineUITests/ShareLinkJourney
+              -skip-testing:SpineUITests/SignedInNotesJourney
     runs-on: macos-26
     timeout-minutes: 45
-    # Write, only to publish the screenshots and logs to a ci-evidence/ branch.
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,7 +75,8 @@ jobs:
       - name: Test the App Store Connect tool
         run: node --test ios/tools/asc.test.mjs
       # Booted by its identifier first: a destination by name sometimes finds
-      # no simulator at all on a fresh runner.
+      # no simulator at all on a fresh runner. It finishes starting while Xcode
+      # builds; the tests wait for it.
       - name: Boot an iPhone 17 Pro simulator on iOS 26.5
         run: |
           udid=$(xcrun simctl list devices available -j | node -e '
@@ -69,7 +93,7 @@ jobs:
             exit 1
           fi
           xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
           echo "SIM_DESTINATION=id=$udid" >> "$GITHUB_ENV"
       - name: Build Spine and its tests for the simulator
         id: build
@@ -84,7 +108,10 @@ jobs:
             | { grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED)" || true; }
       - name: Check the app holds what App Store Connect needs
         run: ios/tools/check-app.sh build/DerivedData/Build/Products/Debug-iphonesimulator/Spine.app
+      - name: Wait for the simulator
+        run: xcrun simctl bootstatus "$SIM_UDID" -b
       - name: Unit tests
+        if: matrix.unit
         run: |
           set -o pipefail
           xcodebuild test-without-building \
@@ -118,25 +145,21 @@ jobs:
           xcodebuild test-without-building \
             -project ios/Spine.xcodeproj -scheme Spine \
             -destination "$SIM_DESTINATION" -derivedDataPath build/DerivedData \
-            -only-testing:SpineUITests -resultBundlePath build/UITests.xcresult \
-            | tee build/ui-tests.log \
+            ${{ matrix.ui }} -resultBundlePath build/UITests-${{ matrix.suite }}.xcresult \
+            | tee build/ui-tests-${{ matrix.suite }}.log \
             | { grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* TEST EXECUTE (SUCCEEDED|FAILED)" || true; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: spine-iphone-${{ github.run_id }}
+          name: spine-iphone-${{ matrix.suite }}-${{ github.run_id }}
           path: |
             build/*.log
             build/*.xcresult
           retention-days: 14
-      # The same evidence as plain files on a branch, so anyone can read the
-      # screenshots with git alone: git fetch origin ci-evidence/<branch>.
-      # Each push replaces the branch's one commit.
-      - name: Publish screenshots and logs to ci-evidence/${{ github.ref_name }}
+      # Only a Mac can take the screenshots out of a result bundle. The evidence
+      # job below publishes them.
+      - name: Take out the screenshots and logs
         if: ${{ always() && github.event_name == 'push' }}
-        env:
-          TOKEN: ${{ github.token }}
-          OUTCOME: ${{ job.status }}
         run: |
           mkdir -p build/evidence
           for bundle in build/*.xcresult; do
@@ -148,8 +171,48 @@ jobs:
           find build/evidence -name '*.png' | while read -r png; do
             sips -Z 1400 -s format jpeg -s formatOptions 70 "$png" --out "${png%.png}.jpg" > /dev/null && rm "$png"
           done
-          [ -f build/evidence/UITests/manifest.json ] && sed -i '' 's/\.png"/.jpg"/g' build/evidence/*/manifest.json || true
-          cp build/*.log build/evidence/ 2>/dev/null || true
+          for manifest in build/evidence/*/manifest.json; do
+            [ -f "$manifest" ] && sed -i '' 's/\.png"/.jpg"/g' "$manifest"
+          done
+          for log in build/*.log; do
+            [ -f "$log" ] || continue
+            # Every suite writes the same build log and stand-in logs.
+            case "$log" in
+              *tests*) cp "$log" build/evidence/ ;;
+              *) cp "$log" "build/evidence/$(basename "$log" .log)-${{ matrix.suite }}.log" ;;
+            esac
+          done
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && github.event_name == 'push' }}
+        with:
+          name: spine-evidence-${{ matrix.suite }}-${{ github.run_id }}
+          path: build/evidence
+          if-no-files-found: ignore
+          retention-days: 1
+
+  # The same evidence as plain files on a branch, so anyone can read the
+  # screenshots with git alone: git fetch origin ci-evidence/<branch>.
+  # Each push replaces the branch's one commit.
+  evidence:
+    needs: test
+    if: ${{ always() && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Write, only to publish the screenshots and logs to a ci-evidence/ branch.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: spine-evidence-*-${{ github.run_id }}
+          path: build/evidence
+          merge-multiple: true
+      - name: Publish screenshots and logs to ci-evidence/${{ github.ref_name }}
+        env:
+          TOKEN: ${{ github.token }}
+          OUTCOME: ${{ needs.test.result }}
+        run: |
+          mkdir -p build/evidence
           # GitHub refuses a file over 100 MB, and one long test's screen
           # recording reached 198 MB, so nothing was published. Leave such a
           # file out and name it in LEFT-OUT: the run's artifact keeps it.
@@ -165,6 +228,9 @@ jobs:
           git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" "evidence:refs/heads/ci-evidence/$GITHUB_REF_NAME"
 
   duo:
+    # A push to a branch of this repository already ran these tests on the same
+    # commit, so its pull request does not run them again. A fork's does.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -192,7 +258,7 @@ jobs:
             exit 1
           fi
           xcrun simctl boot "$udid" || true
-          xcrun simctl bootstatus "$udid" -b
+          echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
           echo "SIM_DESTINATION=id=$udid" >> "$GITHUB_ENV"
       - name: Build Spine and its tests with Xcode 27
         run: |
@@ -206,6 +272,8 @@ jobs:
             | { grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED)" || true; }
       - name: Check the app holds what App Store Connect needs
         run: ios/tools/check-app.sh build/DerivedData/Build/Products/Debug-iphonesimulator/Spine.app
+      - name: Wait for the simulator
+        run: xcrun simctl bootstatus "$SIM_UDID" -b
       - name: Unit tests on iPhone Duo
         run: |
           set -o pipefail
