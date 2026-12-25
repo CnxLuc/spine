@@ -195,6 +195,22 @@ final class BookImporterTests: XCTestCase {
         }
     }
 
+    /// A name can hold hyphens, underscores, dots, colons and letters of any script. One the
+    /// book never explains stays as written: it is not dropped, and the book still opens.
+    func testUnknownNamesOfEveryShapeStayAsWritten() throws {
+        let names = ["foo-bar", "foo_bar", "foo.bar", "foo:bar", "_foo", "eacute-x", "amp-x", "\u{e9}t\u{e9}", "\u{540d}\u{524d}"]
+        for doctype in doctypes {
+            for name in names {
+                let html = try chapters("""
+                    \(doctype)<html><body><h1>Names</h1><p>a&\(name);b &eacute;&#233;&#xe9; &amp; &lt; <![CDATA[&\(name);]]>
+                    <a href="https://example.com/?a=&\(name);">c</a></p><!-- &\(name); --></body></html>
+                    """).flatMap(\.blocks).joined()
+                XCTAssertTrue(html.contains("a&amp;\(name);b \u{e9}\u{e9}\u{e9} &amp; &lt; &amp;\(name);"), "\(name): \(html)")
+                XCTAssertTrue(html.contains(#"?a=&amp;\#(name);""#), "\(name): \(html)")
+            }
+        }
+    }
+
     func testAttributeValuesAreDecodedAndDoNotHideTheTextAfterThem() throws {
         let html = try chapters("""
             <!DOCTYPE html [ <!-- don't > --> <!ATTLIST p class CDATA "a>b"> ]><html><body><h1>Links</h1>

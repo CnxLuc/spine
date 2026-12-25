@@ -511,9 +511,10 @@ private nonisolated enum HTMLEntities {
                     if inTag { quote = quote == nil ? byte : quote == byte ? nil : quote }
                 case UInt8(ascii: "&") where !inTag || quote != nil:
                     var end = index + 1
-                    while end < bytes.count, isName(bytes[end]) { end += 1 }
+                    while end < bytes.count, bytes[end] >= 0x80 || isName(UnicodeScalar(bytes[end])) { end += 1 }
                     guard end > index + 1, end < bytes.count, bytes[end] == UInt8(ascii: ";") else { break }
                     let name = String(decoding: bytes[(index + 1)..<end], as: UTF8.self)
+                    guard name.unicodeScalars.allSatisfy(isName) else { break }
                     if !xml.contains(name) {
                         result.append(contentsOf: bytes[copied..<index])
                         result.append(contentsOf: (named[name] ?? "&amp;\(name);").utf8)
@@ -529,10 +530,14 @@ private nonisolated enum HTMLEntities {
         }
     }
 
-    private static func isName(_ byte: UInt8) -> Bool {
-        switch byte {
-        case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
-             UInt8(ascii: "0")...UInt8(ascii: "9"): true
+    /// The characters XML allows in a name. Stopping short of one leaves the parser a
+    /// reference it drops or refuses.
+    private static func isName(_ scalar: UnicodeScalar) -> Bool {
+        switch scalar {
+        case "a"..."z", "A"..."Z", "0"..."9", "-", ".", "_", ":", "\u{B7}", "\u{C0}"..."\u{D6}", "\u{D8}"..."\u{F6}",
+             "\u{F8}"..."\u{37D}", "\u{37F}"..."\u{1FFF}", "\u{200C}"..."\u{200D}", "\u{203F}"..."\u{2040}",
+             "\u{2070}"..."\u{218F}", "\u{2C00}"..."\u{2FEF}", "\u{3001}"..."\u{D7FF}", "\u{F900}"..."\u{FDCF}",
+             "\u{FDF0}"..."\u{FFFD}", "\u{10000}"..."\u{EFFFF}": true
         default: false
         }
     }
