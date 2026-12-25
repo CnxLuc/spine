@@ -45,7 +45,7 @@ final class Library {
     @ObservationIgnored private var importedInboxArticles: [String: String] = [:]
     @ObservationIgnored private var importedInboxBooks: [UUID: String] = [:]
     /// The text of the book searched last, for the next letters typed.
-    @ObservationIgnored private var searched: (id: String, stamp: [Int], passages: [Passage])?
+    @ObservationIgnored private var searched: (id: String, stamp: [[Int]], passages: [Passage])?
 
     private let folder: URL
     private var saveTask: Task<Void, Never>?
@@ -1641,15 +1641,21 @@ extension Library {
     private func passages(_ id: String) -> [Passage] {
         // Each file is written by renaming a new one into place, which gives
         // the manifest a new file and moves the time of the chapters' folder.
-        let stamp = ["manifest.json", "chapters"].flatMap { name -> [Int] in
+        let files = ["manifest.json", "chapters"]
+        let stamp = files.compactMap { name -> [Int]? in
             var info = stat()
-            guard stat(folder.appendingPathComponent(id).appendingPathComponent(name).path, &info) == 0 else { return [0] }
+            guard stat(folder.appendingPathComponent(id).appendingPathComponent(name).path, &info) == 0 else { return nil }
             return [Int(info.st_ino), info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec, info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec]
         }
-        if let searched, searched.id == id, searched.stamp == stamp { return searched.passages }
+        var whole = stamp.count == files.count
+        if whole, let searched, searched.id == id, searched.stamp == stamp { return searched.passages }
+        // Kept only once all of it is read. A file that fails to open can look
+        // the same when it opens again, so the next search has to try it.
+        searched = nil
+        guard let manifest = bookManifest(id) else { return [] }
         var passages: [Passage] = []
-        for entry in bookManifest(id)?.chapters ?? [] {
-            guard let chapter = bookChapter(id, chapterId: entry.id) else { continue }
+        for entry in manifest.chapters {
+            guard let chapter = bookChapter(id, chapterId: entry.id) else { whole = false; continue }
             var number = 0
             for (index, block) in chapter.blocks.enumerated() {
                 for (part, text) in BookText.searchableParagraphs(block).enumerated() {
@@ -1658,7 +1664,7 @@ extension Library {
                 }
             }
         }
-        searched = (id, stamp, passages)
+        if whole { searched = (id, stamp, passages) }
         return passages
     }
 

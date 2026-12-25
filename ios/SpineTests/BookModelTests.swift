@@ -8,8 +8,10 @@ final class BookModelTests: XCTestCase {
     private let cover = Data([0x89, 0x50, 0x4e, 0x47])
     private let note: [String: Any] = ["fingerprint": "abc", "createdAt": 1700000000123.0, "notes": ["keySentences": ["s1"]]]
 
-    private func library() throws -> Library {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    private var emptyFolder: URL { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true) }
+
+    private func library(in given: URL? = nil) throws -> Library {
+        let folder = given ?? emptyFolder
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("[]".utf8).write(to: folder.appendingPathComponent("index.json"))
         addTeardownBlock { try FileManager.default.removeItem(at: folder) }
@@ -253,6 +255,29 @@ final class BookModelTests: XCTestCase {
         _ = try library.saveBook(manifest: manifest, chapters: bodies)
         XCTAssertEqual(library.searchBook(id, query: "harbour").map(\.sentenceN), [1])
         XCTAssertEqual(library.searchBook(id, query: "cafe").map(\.chapterId), ["ch-001", "ch-001"])
+    }
+
+    /// A file can fail to open for a moment and look the same afterwards. The
+    /// next search must find what this one couldn't read.
+    func testBookSearchFindsWhatItCouldNotReadBefore() throws {
+        let folder = emptyFolder
+        let library = try library(in: folder)
+        let id = try library.saveBook(manifest: manifest, chapters: chapters).id
+        let book = folder.appendingPathComponent(id, isDirectory: true)
+        func whileClosed(_ url: URL, _ search: () -> Void) throws {
+            let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions])
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+            defer { XCTAssertNoThrow(try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)) }
+            search()
+        }
+
+        try whileClosed(book.appendingPathComponent("chapters/ch-002.json")) {
+            XCTAssertEqual(library.searchBook(id, query: "river").map(\.chapterId), ["ch-001"])
+        }
+        XCTAssertEqual(library.searchBook(id, query: "river").map(\.chapterId), ["ch-001", "ch-002"])
+
+        try whileClosed(book) { XCTAssertEqual(library.searchBook(id, query: "river").count, 0) }
+        XCTAssertEqual(library.searchBook(id, query: "river").map(\.chapterId), ["ch-001", "ch-002"])
     }
 
     func testSearchAndExport() throws {
