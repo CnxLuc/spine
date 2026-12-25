@@ -532,3 +532,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (Object.keys(changes).some(key => /^(shelf|book|bookManifest|pos):/.test(key))) void drawLibrary();
 });
 await Promise.all([drawSync(), drawLibrary()]);
+// Show other devices' changes on opening the library and each minute while it
+// is in view, as the web app does. The background alarm is much slower.
+const refresh = async () => {
+  if (document.hidden || !(await chrome.storage.local.get('syncEnabled')).syncEnabled) return;
+  await libraryAction('sync').catch(() => {});
+};
+if (!inPane) {
+  document.addEventListener('visibilitychange', refresh);
+  setInterval(refresh, 60000);
+  void refresh();
+}

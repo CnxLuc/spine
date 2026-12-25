@@ -31,6 +31,7 @@ try {
   await settings.getByText('Start a new library', { exact: true }).click();
   await settings.getByText('Copy pairing code', { exact: true }).waitFor();
   const code = await worker.evaluate(async () => (await chrome.storage.local.get('librarySync')).librarySync.code);
+  assert.equal(await worker.evaluate(async () => (await chrome.alarms.get('library')).periodInMinutes), 15);
   const remote = await connect(server.origin, code);
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
@@ -105,7 +106,7 @@ try {
   await phone.locator('mark[data-highlight]').tap();
   await phone.locator('.highlight-bar [data-color="pink"]').tap();
   await until(async () => Object.values((await remote.read()).value.items[url].marks)[0].color === 'pink');
-  // Neither device presses Sync now. Wait for the extension's actual browser alarm.
+  // Neither device presses Sync now. The open library page checks each minute.
   await page.locator('mark[data-color="pink"]').waitFor({ timeout: 85000 });
   await until(() => worker.evaluate(async url => (await chrome.storage.local.get('pos:' + url))['pos:' + url]?.ratio < 0.03, url));
   await settings.locator('#synced-articles button').first().click();

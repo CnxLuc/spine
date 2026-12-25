@@ -85,7 +85,7 @@ Permission justifications:
 | --- | --- |
 | activeTab | Spine reads the article on the tab where the user opens it, only when they select Spine’s button, use its shortcut or choose Read with Spine from the right-click menu. |
 | sidePanel | Opens library sync and reading settings beside the article when the reader selects Settings. |
-| alarms | Checks for library changes each minute while paired. |
+| alarms | Checks for library changes every 15 minutes while paired, and once more soon after a failed check. |
 | Host permission for https://read-with-spine.vercel.app/* | Syncs the encrypted library when paired and manages share links on request. |
 | scripting | Adds Spine’s reader to the current tab when the user opens it there. Spine does not run on any page until the user asks. |
 | storage | Keeps the user’s settings, their Anthropic API key, the notes written for articles they read, and their place in each, in the browser. |
