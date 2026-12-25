@@ -234,6 +234,27 @@ final class BookModelTests: XCTestCase {
         XCTAssertEqual(try Library.decodeIndex(Library.encodeIndex([long])), [long])
     }
 
+    func testBookSearchIgnoresCaseAndAccentsAndSeesEdits() throws {
+        let library = try library()
+        let texts = ["Café Zürich — a “naïve” plan.", "CAFE\u{301} again, in Straße 9.", "The ﬁnal word\u{2060}join.", "東京 and Ελλάδα.", "Plain text only."]
+        var bodies = chapters
+        bodies[0].blocks = texts.map { "<p>\($0)</p>" }
+        bodies[1].blocks = ["<p>One. Two. The café, three.</p>"]
+        let id = try library.saveBook(manifest: manifest, chapters: bodies).id
+        // Each search finds the paragraphs that Apple's own comparison does, whether or not the bytes are checked first.
+        for term in ["cafe", "CAFÉ", "cafe\u{301}", "zurich", "naïve", "“", "—", "strasse", "straße", "final", "ﬁnal", "wordjoin", "\u{2060}", "東京", "ελλαδα", "plain", "e", "zz"] {
+            let expected = texts.indices.filter { texts[$0].range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+            let hits = library.searchBook(id, query: term).filter { $0.chapterId == "ch-001" }
+            XCTAssertEqual(hits.map(\.id), expected.map { "ch-001:\($0):0" }, term)
+        }
+        XCTAssertEqual(library.searchBook(id, query: "cafe").last?.sentenceN, 3)
+        // The text of the last book searched is kept, so a change to the book must replace it.
+        bodies[1].blocks = ["<p>The harbour.</p>"]
+        _ = try library.saveBook(manifest: manifest, chapters: bodies)
+        XCTAssertEqual(library.searchBook(id, query: "harbour").map(\.sentenceN), [1])
+        XCTAssertEqual(library.searchBook(id, query: "cafe").map(\.chapterId), ["ch-001", "ch-001"])
+    }
+
     func testSearchAndExport() throws {
         let library = try library()
         let id = try library.saveBook(manifest: manifest, chapters: chapters, bookMap: map).id
