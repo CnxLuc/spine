@@ -49,8 +49,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
-      - name: Test the App Store Connect tool
-        run: node --test ios/tools/asc.test.mjs
+      - name: Test the App Store Connect and evidence tools
+        run: node --test ios/tools/asc.test.mjs ios/tools/ci-evidence.test.mjs
       # Booted by its identifier first: a destination by name sometimes finds
       # no simulator at all on a fresh runner.
       - name: Boot an iPhone 17 Pro simulator on iOS 26.5

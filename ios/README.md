@@ -82,6 +82,7 @@ node ios/web/test/look.mjs <url> [name]               # the reader in WebKit, at
 node ios/web/test/stand-in.mjs --notes=<saved.json>   # a stand-in for OpenAI, for the simulator
 node test/share-server.mjs 8769                       # a share server on this computer, after node share/build.mjs --test
 node --test ios/tools/asc.test.mjs                    # the App Store Connect tool, against a fake
+node --test ios/tools/ci-evidence.test.mjs            # the tool that fetches CI's screenshots, against a local repository
 ios/tools/check-app.sh <Spine.app or .xcarchive>      # what App Store Connect checks for
 ios/tools/typecheck.sh                                # the Swift, on a Mac without Xcode's iOS platform
 ios/tools/typecheck-unit-tests.sh                     # the unit tests, the same way
@@ -92,7 +93,7 @@ xcodebuild -project ios/Spine.xcodeproj -scheme Spine \
 
 Debug builds take launch arguments for testing in the simulator, such as `-SpineOpenAIIssuer http://127.0.0.1:8765` and `-SpineOpenAIAPI http://127.0.0.1:8765/v1` to use the stand-in. `Debug` in `ios/Spine/App/SpineApp.swift` lists them all.
 
-GitHub's Macs build and test Spine for every push that changes `ios/`, `src/`, `share/` or the npm packages, through `.github/workflows/ios.yml`. They run the App Store Connect tool's tests, build Spine for an iPhone 17 Pro simulator, check the built app with `check-app.sh`, then run the unit tests and the UI test. Each run keeps its logs and test results:
+GitHub's Macs build and test Spine for every push that changes `ios/`, `src/`, `share/` or the npm packages, through `.github/workflows/ios.yml`. They run the tests of the App Store Connect and evidence tools, build Spine for an iPhone 17 Pro simulator, check the built app with `check-app.sh`, then run the unit tests and the UI test. Each run keeps its logs and test results:
 
 ```sh
 gh run list --workflow iPhone --branch <branch>
