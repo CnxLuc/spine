@@ -489,21 +489,92 @@ private nonisolated enum HTMLEntities {
         return table
     }()
 
-    /// Replaces each name with its character. A name Spine does not know stays
-    /// as text: the parser would drop it, or refuse the whole book.
-    static func decode(_ source: String) -> String {
-        let parts = source.unicodeScalars.split(separator: "&", omittingEmptySubsequences: false)
-        var result = String(parts[0])
-        for part in parts.dropFirst() {
-            let name = String(part.prefix { $0.isASCII && $0.properties.isAlphabetic || ("0"..."9").contains($0) })
-            let rest = part.dropFirst(name.unicodeScalars.count)
-            guard !name.isEmpty, rest.first == ";", !xml.contains(name) else {
-                result += "&" + String(part)
-                continue
+    /// Replaces each name in text and attribute values with its character, in one pass.
+    /// A name Spine does not know stays as text: the parser would drop it, or refuse the
+    /// whole book. XML's own names and numbers are left for the parser.
+    static func decode(_ source: String) -> Data {
+        var source = source
+        return source.withUTF8 { bytes in
+            var result = Data(capacity: bytes.count)
+            var copied = 0, index = 0
+            var inTag = false
+            var quote: UInt8?
+            while index < bytes.count {
+                let byte = bytes[index]
+                switch byte {
+                case UInt8(ascii: "<") where !inTag:
+                    if let end = literalEnd(bytes, from: index) { index = end; continue }
+                    inTag = true
+                case UInt8(ascii: ">") where quote == nil:
+                    inTag = false
+                case UInt8(ascii: "\""), UInt8(ascii: "'"):
+                    if inTag { quote = quote == nil ? byte : quote == byte ? nil : quote }
+                case UInt8(ascii: "&") where !inTag || quote != nil:
+                    var end = index + 1
+                    while end < bytes.count, isName(bytes[end]) { end += 1 }
+                    guard end > index + 1, end < bytes.count, bytes[end] == UInt8(ascii: ";") else { break }
+                    let name = String(decoding: bytes[(index + 1)..<end], as: UTF8.self)
+                    if !xml.contains(name) {
+                        result.append(contentsOf: bytes[copied..<index])
+                        result.append(contentsOf: (named[name] ?? "&amp;\(name);").utf8)
+                        copied = end + 1
+                    }
+                    index = end
+                default: break
+                }
+                index += 1
             }
-            result += (named[name] ?? "&amp;\(name);") + String(rest.dropFirst())
+            result.append(contentsOf: bytes[copied...])
+            return result
         }
-        return result
+    }
+
+    private static func isName(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
+             UInt8(ascii: "0")...UInt8(ascii: "9"): true
+        default: false
+        }
+    }
+
+    /// Where the comment, CDATA section, processing instruction or doctype at `start` ends.
+    /// "&eacute;" means nothing inside one, and a quote or ">" there closes nothing outside it.
+    private static func literalEnd(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int? {
+        func starts(_ text: StaticString, at index: Int) -> Bool {
+            index + text.utf8CodeUnitCount <= bytes.count
+                && memcmp(bytes.baseAddress! + index, text.utf8Start, text.utf8CodeUnitCount) == 0
+        }
+        func end(of close: StaticString, after index: Int) -> Int {
+            var index = index
+            while index < bytes.count, !starts(close, at: index) { index += 1 }
+            return min(index + close.utf8CodeUnitCount, bytes.count)
+        }
+        if starts("<!--", at: start) { return end(of: "-->", after: start + 4) }
+        if starts("<![CDATA[", at: start) { return end(of: "]]>", after: start + 9) }
+        if starts("<?", at: start) { return end(of: "?>", after: start + 2) }
+        guard starts("<!", at: start) else { return nil }
+        // A doctype can hold declarations of its own, each with quotes and comments.
+        var index = start + 2, depth = 1
+        while index < bytes.count, depth > 0 {
+            switch bytes[index] {
+            case UInt8(ascii: "\""): index = end(of: "\"", after: index + 1)
+            case UInt8(ascii: "'"): index = end(of: "'", after: index + 1)
+            case UInt8(ascii: "<"):
+                if starts("<!--", at: index) {
+                    index = end(of: "-->", after: index + 4)
+                } else if starts("<?", at: index) {
+                    index = end(of: "?>", after: index + 2)
+                } else {
+                    depth += 1
+                    index += 1
+                }
+            case UInt8(ascii: ">"):
+                depth -= 1
+                index += 1
+            default: index += 1
+            }
+        }
+        return index
     }
 }
 
@@ -524,9 +595,8 @@ private nonisolated final class BookXML: NSObject, XMLParserDelegate {
             throw BookImportError.archive
         }
         source = source.sub(#"^\s*<\?xml[^>]*\?>"#)
-        source = HTMLEntities.decode(source)
         let delegate = BookXML()
-        let parser = XMLParser(data: Data(source.utf8))
+        let parser = XMLParser(data: HTMLEntities.decode(source))
         parser.shouldResolveExternalEntities = false
         parser.externalEntityResolvingPolicy = .never
         parser.delegate = delegate
