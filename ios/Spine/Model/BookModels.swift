@@ -201,6 +201,37 @@ nonisolated enum BookText {
         }
     }
 
+    /// Accented Latin letters that are one plain letter and its marks.
+    private static let accented: [Unicode.Scalar: UInt8] = Dictionary(uniqueKeysWithValues: (UInt32(0xC0)...0x17F).compactMap { value in
+        guard let scalar = Unicode.Scalar(value) else { return nil }
+        let parts = Array(String(scalar).decomposedStringWithCanonicalMapping.unicodeScalars)
+        guard parts.count > 1, parts[0].properties.isAlphabetic, parts[0].isASCII,
+              parts.dropFirst().allSatisfy({ (0x300...0x36F).contains($0.value) }) else { return nil }
+        return (scalar, UInt8(parts[0].value) | 0x20)
+    })
+
+    /// The text with case and accents taken off, one byte a character. A search
+    /// that ignores both can only match where these bytes do. Nil when the text
+    /// has a character this doesn't cover, such as a ligature or a mark of its own.
+    static func folded(_ text: String) -> [UInt8]? {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(text.utf8.count)
+        for scalar in text.unicodeScalars {
+            switch scalar.value {
+            case 0x41...0x5A: bytes.append(UInt8(scalar.value) | 0x20)
+            case 0x20...0x7E: bytes.append(UInt8(scalar.value))
+            // The word joiner is invisible: a match never needs one to be there.
+            case 0x2060: continue
+            // Dashes, curly quotes and the ellipsis match only themselves.
+            case 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2026: bytes.append(UInt8(scalar.value & 0x7F) | 0x80)
+            default:
+                guard let letter = accented[scalar] else { return nil }
+                bytes.append(letter)
+            }
+        }
+        return bytes
+    }
+
     private static let tags = try! NSRegularExpression(pattern: #"<[^>]*>"#)
     private static let spaces = try! NSRegularExpression(pattern: #"\s+"#)
     private static let entities = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ",

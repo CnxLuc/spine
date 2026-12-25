@@ -8,8 +8,10 @@ final class BookModelTests: XCTestCase {
     private let cover = Data([0x89, 0x50, 0x4e, 0x47])
     private let note: [String: Any] = ["fingerprint": "abc", "createdAt": 1700000000123.0, "notes": ["keySentences": ["s1"]]]
 
-    private func library() throws -> Library {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    private var emptyFolder: URL { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true) }
+
+    private func library(in given: URL? = nil) throws -> Library {
+        let folder = given ?? emptyFolder
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("[]".utf8).write(to: folder.appendingPathComponent("index.json"))
         addTeardownBlock { try FileManager.default.removeItem(at: folder) }
@@ -232,6 +234,50 @@ final class BookModelTests: XCTestCase {
         long.words = 238 * 260
         XCTAssertEqual(long.estimatedHoursText, "4h 20m")
         XCTAssertEqual(try Library.decodeIndex(Library.encodeIndex([long])), [long])
+    }
+
+    func testBookSearchIgnoresCaseAndAccentsAndSeesEdits() throws {
+        let library = try library()
+        let texts = ["Café Zürich — a “naïve” plan.", "CAFE\u{301} again, in Straße 9.", "The ﬁnal word\u{2060}join.", "東京 and Ελλάδα.", "Plain text only."]
+        var bodies = chapters
+        bodies[0].blocks = texts.map { "<p>\($0)</p>" }
+        bodies[1].blocks = ["<p>One. Two. The café, three.</p>"]
+        let id = try library.saveBook(manifest: manifest, chapters: bodies).id
+        // Each search finds the paragraphs that Apple's own comparison does, whether or not the bytes are checked first.
+        for term in ["cafe", "CAFÉ", "cafe\u{301}", "zurich", "naïve", "“", "—", "strasse", "straße", "final", "ﬁnal", "wordjoin", "\u{2060}", "東京", "ελλαδα", "plain", "e", "zz"] {
+            let expected = texts.indices.filter { texts[$0].range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+            let hits = library.searchBook(id, query: term).filter { $0.chapterId == "ch-001" }
+            XCTAssertEqual(hits.map(\.id), expected.map { "ch-001:\($0):0" }, term)
+        }
+        XCTAssertEqual(library.searchBook(id, query: "cafe").last?.sentenceN, 3)
+        // The text of the last book searched is kept, so a change to the book must replace it.
+        bodies[1].blocks = ["<p>The harbour.</p>"]
+        _ = try library.saveBook(manifest: manifest, chapters: bodies)
+        XCTAssertEqual(library.searchBook(id, query: "harbour").map(\.sentenceN), [1])
+        XCTAssertEqual(library.searchBook(id, query: "cafe").map(\.chapterId), ["ch-001", "ch-001"])
+    }
+
+    /// A file can fail to open for a moment and look the same afterwards. The
+    /// next search must find what this one couldn't read.
+    func testBookSearchFindsWhatItCouldNotReadBefore() throws {
+        let folder = emptyFolder
+        let library = try library(in: folder)
+        let id = try library.saveBook(manifest: manifest, chapters: chapters).id
+        let book = folder.appendingPathComponent(id, isDirectory: true)
+        func whileClosed(_ url: URL, _ search: () -> Void) throws {
+            let mode = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions])
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+            defer { XCTAssertNoThrow(try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)) }
+            search()
+        }
+
+        try whileClosed(book.appendingPathComponent("chapters/ch-002.json")) {
+            XCTAssertEqual(library.searchBook(id, query: "river").map(\.chapterId), ["ch-001"])
+        }
+        XCTAssertEqual(library.searchBook(id, query: "river").map(\.chapterId), ["ch-001", "ch-002"])
+
+        try whileClosed(book) { XCTAssertEqual(library.searchBook(id, query: "river").count, 0) }
+        XCTAssertEqual(library.searchBook(id, query: "river").map(\.chapterId), ["ch-001", "ch-002"])
     }
 
     func testSearchAndExport() throws {

@@ -44,6 +44,8 @@ final class Library {
     @ObservationIgnored private var inboxBookImports: [UUID: Task<String?, Never>] = [:]
     @ObservationIgnored private var importedInboxArticles: [String: String] = [:]
     @ObservationIgnored private var importedInboxBooks: [UUID: String] = [:]
+    /// The text of the book searched last, for the next letters typed.
+    @ObservationIgnored private var searched: (id: String, stamp: [[Int]], passages: [Passage])?
 
     private let folder: URL
     private var saveTask: Task<Void, Never>?
@@ -1631,31 +1633,60 @@ extension Library {
         }
     }
 
-    func searchBook(_ id: String, query: String) -> [BookSearchHit] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty, let manifest = bookManifest(id) else { return [] }
-        var hits: [BookSearchHit] = []
+    /// A paragraph of a book, with the number of sentences before it in its chapter.
+    private struct Passage {
+        let entry: BookChapterEntry, id: String, text: String, folded: [UInt8]?, sentences: Int
+    }
+
+    private func passages(_ id: String) -> [Passage] {
+        // Each file is written by renaming a new one into place, which gives
+        // the manifest a new file and moves the time of the chapters' folder.
+        let files = ["manifest.json", "chapters"]
+        let stamp = files.compactMap { name -> [Int]? in
+            var info = stat()
+            guard stat(folder.appendingPathComponent(id).appendingPathComponent(name).path, &info) == 0 else { return nil }
+            return [Int(info.st_ino), info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec, info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec]
+        }
+        var whole = stamp.count == files.count
+        if whole, let searched, searched.id == id, searched.stamp == stamp { return searched.passages }
+        // Kept only once all of it is read. A file that fails to open can look
+        // the same when it opens again, so the next search has to try it.
+        searched = nil
+        guard let manifest = bookManifest(id) else { return [] }
+        var passages: [Passage] = []
         for entry in manifest.chapters {
-            guard let chapter = bookChapter(id, chapterId: entry.id) else { continue }
+            guard let chapter = bookChapter(id, chapterId: entry.id) else { whole = false; continue }
             var number = 0
             for (index, block) in chapter.blocks.enumerated() {
                 for (part, text) in BookText.searchableParagraphs(block).enumerated() {
-                    let match = text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive])
-                    var sentence = number + 1
-                    text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences, .substringNotRequired]) { _, range, _, _ in
-                        number += 1
-                        if let match, range.contains(match.lowerBound) { sentence = number }
-                    }
-                    guard let match else { continue }
-                    let start = text.index(match.lowerBound, offsetBy: -65, limitedBy: text.startIndex) ?? text.startIndex
-                    let end = text.index(match.upperBound, offsetBy: 95, limitedBy: text.endIndex) ?? text.endIndex
-                    let snippet = (start == text.startIndex ? "" : "…") + text[start..<end] + (end == text.endIndex ? "" : "…")
-                    hits.append(BookSearchHit(id: "\(entry.id):\(index):\(part)", chapterId: entry.id, chapterIndex: entry.index,
-                        chapterTitle: entry.title, sentenceN: sentence, snippet: String(snippet)))
+                    passages.append(Passage(entry: entry, id: "\(entry.id):\(index):\(part)", text: text, folded: BookText.folded(text), sentences: number))
+                    text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences, .substringNotRequired]) { _, _, _, _ in number += 1 }
                 }
             }
         }
-        return hits
+        if whole { searched = (id, stamp, passages) }
+        return passages
+    }
+
+    func searchBook(_ id: String, query: String) -> [BookSearchHit] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return [] }
+        let folded = BookText.folded(term)
+        return passages(id).compactMap { passage in
+            let text = passage.text, entry = passage.entry
+            if let folded, !folded.isEmpty, let bytes = passage.folded, memmem(bytes, bytes.count, folded, folded.count) == nil { return nil }
+            guard let match = text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) else { return nil }
+            var number = passage.sentences, sentence = number + 1
+            text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences, .substringNotRequired]) { _, range, _, _ in
+                number += 1
+                if range.contains(match.lowerBound) { sentence = number }
+            }
+            let start = text.index(match.lowerBound, offsetBy: -65, limitedBy: text.startIndex) ?? text.startIndex
+            let end = text.index(match.upperBound, offsetBy: 95, limitedBy: text.endIndex) ?? text.endIndex
+            let snippet = (start == text.startIndex ? "" : "…") + text[start..<end] + (end == text.endIndex ? "" : "…")
+            return BookSearchHit(id: passage.id, chapterId: entry.id, chapterIndex: entry.index,
+                chapterTitle: entry.title, sentenceN: sentence, snippet: String(snippet))
+        }
     }
 
     private func sectionNotes(_ id: String, chapterId: String) -> [String] {
