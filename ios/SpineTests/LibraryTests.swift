@@ -1111,8 +1111,9 @@ final class LibraryTests: XCTestCase {
         let site = try await LocalSite()
         site.pages["/login"] = .init(html: "<p>Sign in</p>")
         site.pages["/unrelated"] = .init(html: sitePage("Today’s top story"))
-        for (landing, saves) in [("/unrelated", false), ("%@?login=email", true), ("%@", true)] {
-            let article = site.url("/a/\(UUID().uuidString)")
+        for (landing, saves) in [("/unrelated", false), ("%@?id=1&login=email", true), ("%@?id=1", true),
+                                 ("%@?id=1&id=2", false), ("%@?id=2&id=1", false), ("%@?id=1&article=2", false)] {
+            let article = site.url("/a/\(UUID().uuidString)?id=1")
             site.pages[article.path()] = .init(redirect: site.url("/login"))
             let (browser, id) = try browser(over: article)
             browser.loadInitial()
@@ -1125,7 +1126,7 @@ final class LibraryTests: XCTestCase {
             if saves {
                 XCTAssertEqual(Library.shared.record(id)?.title, "The whole article", landing)
             } else {
-                XCTAssertEqual(browser.webView.url?.path(), landing)
+                XCTAssertEqual(browser.webView.url, site.url(next))
                 assertUntouched(id)
             }
         }
@@ -1151,16 +1152,28 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Library.shared.record(id)?.isPreview, false)
     }
 
-    func testOnlyAddedParametersKeepAnAddressTheSameArticle() {
+    func testOnlySignInParametersKeepAnAddressTheSameArticle() {
+        let known = "https://news.example/read?id=1"
         func same(_ url: String, _ known: String) -> Bool {
-            SiteBrowserModel.addsOnlyParameters(URL(string: url)!, to: URL(string: known)!)
+            SiteBrowserModel.addsOnlySignIn(URL(string: url)!, to: URL(string: known)!)
+        }
+        for url in ["\(known)&login=email", "\(known)&login=email&auth=login-email", "\(known)&token=x&returnUrl=%2Fread",
+                    "https://news.example/read?login=email&id=1", "https://News.example/read?id=1&utm_source=mail&fbclid=x&ref=home", known] {
+            XCTAssertTrue(same(url, known), url)
         }
         XCTAssertTrue(same("https://news.example/a?login=email", "https://news.example/a"))
-        XCTAssertTrue(same("https://News.example/a?id=1&login=email", "https://news.example/a?id=1"))
-        XCTAssertFalse(same("https://news.example/a?id=2&login=email", "https://news.example/a?id=1"))
-        XCTAssertFalse(same("https://news.example/a", "https://news.example/a?id=1"))
-        XCTAssertFalse(same("https://news.example/b", "https://news.example/a"))
-        XCTAssertFalse(same("https://other.example/a", "https://news.example/a"))
+        for url in ["\(known)&id=2", "https://news.example/read?id=2&id=1", "\(known)&id=1", "\(known)&ID=2", "\(known)&article=2",
+                    "\(known)&page=2&login=email", "https://news.example/read?id=2&login=email", "https://news.example/read?login=email",
+                    "https://news.example/other?id=1", "https://news.example/re%2Fad?id=1", "https://other.example/read?id=1",
+                    "http://news.example/read?id=1", "https://news.example:8443/read?id=1"] {
+            XCTAssertFalse(same(url, known), url)
+        }
+        // An address that needs its token stays with that one.
+        let shared = "https://news.example/share?token=a"
+        XCTAssertTrue(same("\(shared)&login=email", shared))
+        XCTAssertFalse(same("\(shared)&token=b", shared))
+        XCTAssertFalse(same("https://news.example/share?token=b", shared))
+        XCTAssertFalse(same("https://news.example/re%2Fad", "https://news.example/re/ad"))
     }
 
     /// The site's own script can move on while the article's address still

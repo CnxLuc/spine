@@ -316,14 +316,24 @@ final class SiteBrowserModel: NSObject {
         return id == target.recordID || targetURLs.contains { ArticleRecord.id(for: $0) == id }
     }
 
-    /// Whether an address is a known one with nothing but parameters added, as
-    /// in "?login=email", which some sites add on the way back from sign-in.
-    nonisolated static func addsOnlyParameters(_ url: URL, to known: URL) -> Bool {
-        guard let new = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let old = URLComponents(url: known, resolvingAgainstBaseURL: false) else { return false }
-        let items = new.queryItems ?? []
-        return new.host?.lowercased() == old.host?.lowercased() && new.port == old.port && new.path == old.path
-            && (old.queryItems ?? []).allSatisfy(items.contains)
+    /// What sites add to an article's address on the way back from sign-in, as
+    /// in "?login=email". Any other parameter can choose a different article.
+    private static func isSignIn(_ parameter: String) -> Bool {
+        ["login", "auth", "token"].contains(parameter.lowercased()) || parameter.lowercased().hasPrefix("return")
+    }
+
+    /// Whether an address is a known one with nothing added but sign-in or
+    /// tracking parameters. One it had already must be there once, unchanged:
+    /// "?id=1&id=2" shows either article, depending on the site.
+    static func addsOnlySignIn(_ url: URL, to known: URL) -> Bool {
+        guard let new = URLComponents(url: Canonical.url(url), resolvingAgainstBaseURL: false),
+              let old = URLComponents(url: Canonical.url(known), resolvingAgainstBaseURL: false) else { return false }
+        let had = old.queryItems ?? []
+        let kept = (new.queryItems ?? []).filter { item in
+            !isSignIn(item.name) || had.contains { $0.name.lowercased() == item.name.lowercased() }
+        }
+        return new.scheme?.lowercased() == old.scheme?.lowercased() && new.host?.lowercased() == old.host?.lowercased()
+            && new.port == old.port && new.percentEncodedPath == old.percentEncodedPath && kept == had
     }
 
     func goBack() { webView.goBack() }
@@ -560,7 +570,7 @@ extension SiteBrowserModel: WKNavigationDelegate, WKUIDelegate {
             guard !onSignInPage, !isHomePage(url) else { return }
             targetURLs.append(url)
             landing = (opening, webView.backForwardList.currentItem)
-        } else if backFromSignIn, targetURLs.contains(where: { Self.addsOnlyParameters(url, to: $0) }) {
+        } else if backFromSignIn, targetURLs.contains(where: { Self.addsOnlySignIn(url, to: $0) }) {
             targetURLs.append(url)
         }
     }
