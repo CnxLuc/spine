@@ -377,19 +377,20 @@ final class Library {
     }
 
     /// Adds (or updates) an article captured directly from Spine's site browser
-    /// when browsing from Settings rather than from a specific library record.
+    /// when browsing from Settings, or away from the record it opened over. The
+    /// address it was read at picks the record. The one a page gives as its
+    /// canonical address can be another article's, highlights and all.
     @discardableResult
     func addCaptured(url: URL, html: String, content: ArticleContent) -> ArticleRecord {
-        let canonical = content.string("url").flatMap(URL.init(string:)) ?? url
-        let id = ArticleRecord.id(for: canonical)
+        let id = ArticleRecord.id(for: url)
         reclaim(id)
-        clearSyncRemoval(canonical)
+        clearSyncRemoval(url)
         if record(id) == nil {
-            articles.append(ArticleRecord.placeholder(for: canonical, title: content.string("title")))
+            articles.append(ArticleRecord.placeholder(for: url, title: content.string("title")))
         }
-        return applyCaptured(id: id, html: html, url: canonical, content: content)
+        return applyCaptured(id: id, html: html, url: url, content: content)
             ?? record(id)
-            ?? ArticleRecord.placeholder(for: canonical, title: content.string("title"))
+            ?? ArticleRecord.placeholder(for: url, title: content.string("title"))
     }
 
     /// Fetches the page (unless Safari sent it), finds the article in it, and
