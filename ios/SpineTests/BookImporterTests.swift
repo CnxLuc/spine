@@ -145,6 +145,92 @@ final class BookImporterTests: XCTestCase {
         }
     }
 
+    /// Imports an EPUB whose only page is exactly `page`.
+    private func chapters(_ page: String) throws -> [ImportedChapter] {
+        let data = try zip([
+            ("META-INF/container.xml", Data("<container><rootfile full-path=\"book.opf\"/></container>".utf8)),
+            ("book.opf", Data("""
+                <package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Names</dc:title></metadata>
+                <manifest><item id="ch" href="ch.xhtml"/></manifest><spine><itemref idref="ch"/></spine></package>
+                """.utf8)),
+            ("ch.xhtml", Data(page.utf8))
+        ], wide: false)
+        return try BookImporter.importFile(at: file(data, name: "names.epub")).chapters
+    }
+
+    private let doctypes = [
+        #"<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">"#,
+        "<!DOCTYPE html>"
+    ]
+
+    /// Books write accented letters and symbols as HTML names. The words around
+    /// them must survive, under the XHTML 1.1 doctype and the HTML5 one alike.
+    func testNamedHTMLEntitiesKeepTheirCharacters() throws {
+        for doctype in doctypes {
+            let chapter = try XCTUnwrap(chapters("""
+                \(doctype)<html><body><h1>Caf&eacute; &Eacute;lys&eacute;e</h1>
+                <p>Zo&euml; paid &pound;5 &times; 3 &rarr; &euro;17&frac12;, na&iuml;ve &alpha; &hearts;.</p>
+                <p>Fish &amp; chips &lt;b&gt; &madeup; caf&#233; &mdash; co&shy;operate&nbsp;now.</p></body></html>
+                """).first)
+            XCTAssertEqual(chapter.title, "Café Élysée")
+            let html = chapter.blocks.joined()
+            XCTAssertTrue(html.contains("Zoë paid £5 × 3 → €17½, naïve α ♥."), html)
+            XCTAssertTrue(html.contains("Fish &amp; chips &lt;b&gt; &amp;madeup; café — cooperate now."), html)
+        }
+    }
+
+    /// In a CDATA section "&eacute;" is eight characters, not a letter: a book
+    /// about HTML shows it as written. Text right beside it is still decoded.
+    func testLiteralSectionsKeepTheirAmpersands() throws {
+        for doctype in doctypes {
+            let html = try chapters("""
+                \(doctype)<html><body><h1>Names</h1>
+                <p>Caf&eacute;: <![CDATA[&eacute; &madeup; &amp; <b> it's]]>&eacute;t&eacute; &madeup;</p>
+                <!-- don't read &eacute; or <![CDATA[ or <p title=" in here -->
+                <?note it's &eacute; > "?><p>Apr&egrave;s, <![CDATA[a]] ]> b]]> &ccedil;a.</p></body></html>
+                """).flatMap(\.blocks).joined()
+            XCTAssertTrue(html.contains("Café: &amp;eacute; &amp;madeup; &amp;amp; &lt;b&gt; it"), html)
+            XCTAssertTrue(html.contains("été &amp;madeup;</p>"), html)
+            XCTAssertTrue(html.contains("Après, a]] ]&gt; b ça."), html)
+        }
+    }
+
+    /// A name can hold hyphens, underscores, dots, colons and letters of any script. One the
+    /// book never explains stays as written: it is not dropped, and the book still opens.
+    func testUnknownNamesOfEveryShapeStayAsWritten() throws {
+        let names = ["foo-bar", "foo_bar", "foo.bar", "foo:bar", "_foo", "eacute-x", "amp-x", "\u{e9}t\u{e9}", "\u{540d}\u{524d}"]
+        for doctype in doctypes {
+            for name in names {
+                let html = try chapters("""
+                    \(doctype)<html><body><h1>Names</h1><p>a&\(name);b &eacute;&#233;&#xe9; &amp; &lt; <![CDATA[&\(name);]]>
+                    <a href="https://example.com/?a=&\(name);">c</a></p><!-- &\(name); --></body></html>
+                    """).flatMap(\.blocks).joined()
+                XCTAssertTrue(html.contains("a&amp;\(name);b \u{e9}\u{e9}\u{e9} &amp; &lt; &amp;\(name);"), "\(name): \(html)")
+                XCTAssertTrue(html.contains(#"?a=&amp;\#(name);""#), "\(name): \(html)")
+            }
+        }
+    }
+
+    func testAttributeValuesAreDecodedAndDoNotHideTheTextAfterThem() throws {
+        let html = try chapters("""
+            <!DOCTYPE html [ <!-- don't > --> <!ATTLIST p class CDATA "a>b"> ]><html><body><h1>Links</h1>
+            <p title="it's 2 > 1 &madeup;" class='say "hi" &eacute;'>L'&eacute;t&eacute;:
+            <a href="https://example.com/caf&eacute;?a=1&amp;b=&#50;&amp;c=&madeup;">ici</a> &agrave; <br/>No&euml;l.</p></body></html>
+            """).flatMap(\.blocks).joined()
+        XCTAssertTrue(html.contains(#"href="https://example.com/café?a=1&amp;b=2&amp;c=&amp;madeup;""#), html)
+        XCTAssertTrue(html.contains("été:"), html)
+        XCTAssertTrue(html.contains("Noël."), html)
+    }
+
+    /// A long chapter written almost entirely in names, as some converters do.
+    func testLongChapterFullOfNames() throws {
+        let line = "<p>&eacute;&agrave;&ccedil; <![CDATA[&eacute;]]> &madeup; &amp; &#233; &mdash;</p>"
+        let html = try chapters("\(doctypes[1])<html><body><h1>Long</h1>"
+            + String(repeating: line, count: 12_000) + "</body></html>").flatMap(\.blocks).joined()
+        let expected = "<p>éàç &amp;eacute; &amp;madeup; &amp; é —</p>"
+        XCTAssertEqual(html.components(separatedBy: expected).count - 1, 12_000)
+    }
+
     func testMalformedArchiveAndTraversal() throws {
         let bad = try zip([("../escaped", Data("invalid".utf8))], wide: false)
         for data in [bad, Data(count: 10), Data(try epub(nav: true).dropLast())] {
