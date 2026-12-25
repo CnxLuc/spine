@@ -1,0 +1,770 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project ios/Spine.xcodeproj -scheme Spine -destination id=8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F -derivedDataPath build/DerivedData "-only-testing:SpineTests" -resultBundlePath build/UnitTests.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/spine/spine/build/UnitTests.xcresult
+
+2026-12-25 03:56:46.684826+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:47.331806+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:47.333318+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:47.771811+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:47.773091+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:48.438811+0000 Spine[14001:45040] [Process] WebContent process (0x1111080c0) took 1.876671 seconds to launch
+2026-12-25 03:56:48.458887+0000 Spine[14001:45040] [Process] GPU process (0x11113c1e0) took 1.823014 seconds to launch
+2026-12-25 03:56:49.439127+0000 Spine[14001:45040] [ResourceLoadStatistics] Failed to request storage access quirks from WebPrivacy.
+2026-12-25 03:56:49.439354+0000 Spine[14001:45040] [ResourceLoadStatistics] Failed to request storage access user agent string quirks from WebPrivacy.
+2026-12-25 03:56:49.439597+0000 Spine[14001:45040] [ResourceLoadStatistics] Failed to request known fingerprinting scripts from WebPrivacy: Error Domain=WebPrivacyErrorDomain Code=1001 "List data not found" UserInfo={NSLocalizedDescription=List data not found}
+2026-12-25 03:56:50.043409+0000 Spine[14001:45040] [Process] WebContent process (0x111108680) took 2.741392 seconds to launch
+2026-12-25 03:56:50.079740+0000 Spine[14001:45040] [Process] WebContent process (0x111108c40) took 2.752961 seconds to launch
+2026-12-25 03:56:50.095194+0000 Spine[14001:46519] [default] Failed to resolve host network app id to config: bundleID: com.apple.WebKit.Networking instance ID: Optional([_EXExtensionInstanceIdentifier: 15203C73-CA4A-449B-82CD-C4F2E79E9BC2])
+2026-12-25 03:56:50.219956+0000 Spine[14001:46546] Failed to delete history during <_NSConcreteDateInterval: 0x1362ccca0> (Start Date) 0001-01-01 00:00:00 +0000 + (Duration) 63933940608.373276 seconds = (End Date) 2026-12-25 03:56:48 +0000 with error: Error Domain=NSCocoaErrorDomain Code=4099 "The connection to service named com.apple.coreduetd.knowledge was invalidated: Connection init failed at lookup with error 3 - No such process." UserInfo={NSDebugDescription=The connection to service named com.apple.coreduetd.knowledge was invalidated: Connection init failed at lookup with error 3 - No such process.}
+2026-12-25 03:56:51.808591+0000 Spine[14001:45040] [Process] 0x1111080c0 - [PID=14609] WebProcessProxy::didBecomeUnresponsive:
+2026-12-25 03:56:51.808761+0000 Spine[14001:45040] [Process] 0x105f88e18 - [pageProxyID=5, webPageID=6, PID=14609] WebPageProxy::processDidBecomeUnresponsive:
+2026-12-25 03:56:51.809929+0000 Spine[14001:45040] [Process] WebContent process (0x11110a340) took 3.598278 seconds to launch
+2026-12-25 03:56:51.813620+0000 Spine[14001:45040] [Process] Networking process (0x111198190) took 3.507916 seconds to launch
+Test Suite 'All tests' started at 2026-12-25 03:56:51.881.
+Test Suite 'SpineTests.xctest' started at 2026-12-25 03:56:51.882.
+Test Suite 'BookImporterTests' started at 2026-12-25 03:56:51.882.
+Test Case '-[SpineTests.BookImporterTests testBookInbox]' started.
+2026-12-25 03:56:51.893431+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:51.896540+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:51.897553+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:51.898578+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:51.900764+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:51.970538+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:51.972841+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:51.986800+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:51.991219+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:51.994544+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:51.997052+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:52.000137+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:52.093294+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:52.094404+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+Test Case '-[SpineTests.BookImporterTests testBookInbox]' passed (0.218 seconds).
+Test Case '-[SpineTests.BookImporterTests testEPUB2And3]' started.
+2026-12-25 03:56:52.119969+0000 Spine[14001:45040] [Spine] handle_error:268: IDAT: CRC error
+2026-12-25 03:56:52.120869+0000 Spine[14001:45040] [Spine] imagePNG_error_break:384: *** ERROR: imagePNG_error_break
+2026-12-25 03:56:52.121038+0000 Spine[14001:45040] [Spine] handle_error:268: IDAT: CRC error
+2026-12-25 03:56:52.121130+0000 Spine[14001:45040] [Spine] imagePNG_error_break:384: *** ERROR: imagePNG_error_break
+2026-12-25 03:56:52.192423+0000 Spine[14001:45040] [Unknown process name] img_image: Bad image source
+2026-12-25 03:56:52.207444+0000 Spine[14001:45040] [Spine] handle_error:268: IDAT: CRC error
+2026-12-25 03:56:52.207700+0000 Spine[14001:45040] [Spine] imagePNG_error_break:384: *** ERROR: imagePNG_error_break
+2026-12-25 03:56:52.207823+0000 Spine[14001:45040] [Spine] handle_error:268: IDAT: CRC error
+2026-12-25 03:56:52.207925+0000 Spine[14001:45040] [Spine] imagePNG_error_break:384: *** ERROR: imagePNG_error_break
+2026-12-25 03:56:52.207996+0000 Spine[14001:45040] [Unknown process name] img_image: Bad image source
+2026-12-25 03:56:52.221068+0000 Spine[14001:45040] [Spine] handle_error:268: IDAT: CRC error
+2026-12-25 03:56:52.221312+0000 Spine[14001:45040] [Spine] imagePNG_error_break:384: *** ERROR: imagePNG_error_break
+2026-12-25 03:56:52.221416+0000 Spine[14001:45040] [Spine] handle_error:268: IDAT: CRC error
+2026-12-25 03:56:52.221512+0000 Spine[14001:45040] [Spine] imagePNG_error_break:384: *** ERROR: imagePNG_error_break
+2026-12-25 03:56:52.221572+0000 Spine[14001:45040] [Unknown process name] img_image: Bad image source
+2026-12-25 03:56:52.222764+0000 Spine[14001:45040] [Spine] handle_error:268: IDAT: CRC error
+2026-12-25 03:56:52.222971+0000 Spine[14001:45040] [Spine] imagePNG_error_break:384: *** ERROR: imagePNG_error_break
+2026-12-25 03:56:52.223051+0000 Spine[14001:45040] [Spine] handle_error:268: IDAT: CRC error
+2026-12-25 03:56:52.223130+0000 Spine[14001:45040] [Spine] imagePNG_error_break:384: *** ERROR: imagePNG_error_break
+2026-12-25 03:56:52.223188+0000 Spine[14001:45040] [Unknown process name] img_image: Bad image source
+Test Case '-[SpineTests.BookImporterTests testEPUB2And3]' passed (0.195 seconds).
+Test Case '-[SpineTests.BookImporterTests testLargePlainParagraphPreservesWordsAcrossChapters]' started.
+Test Case '-[SpineTests.BookImporterTests testLargePlainParagraphPreservesWordsAcrossChapters]' passed (0.306 seconds).
+Test Case '-[SpineTests.BookImporterTests testMalformedArchiveAndTraversal]' started.
+Test Case '-[SpineTests.BookImporterTests testMalformedArchiveAndTraversal]' passed (0.010 seconds).
+Test Case '-[SpineTests.BookImporterTests testMarkdownAndText]' started.
+Test Case '-[SpineTests.BookImporterTests testMarkdownAndText]' passed (0.064 seconds).
+Test Case '-[SpineTests.BookImporterTests testPDFRejectsEncryptedAndScannedDocuments]' started.
+Test Case '-[SpineTests.BookImporterTests testPDFRejectsEncryptedAndScannedDocuments]' passed (2.328 seconds).
+Test Case '-[SpineTests.BookImporterTests testPDFWithAndWithoutBookmarks]' started.
+2026-12-25 03:56:55.018158+0000 Spine[14001:45040] attributedStringScaled count: 1
+2026-12-25 03:56:55.018434+0000 Spine[14001:45040] attributedStringScaled i: 0
+2026-12-25 03:56:55.023824+0000 Spine[14001:45040] attributedStringScaled count: 1
+2026-12-25 03:56:55.024267+0000 Spine[14001:45040] attributedStringScaled i: 0
+2026-12-25 03:56:55.048531+0000 Spine[14001:45040] attributedStringScaled count: 1
+2026-12-25 03:56:55.048753+0000 Spine[14001:45040] attributedStringScaled i: 0
+2026-12-25 03:56:55.050333+0000 Spine[14001:45040] attributedStringScaled count: 1
+2026-12-25 03:56:55.050490+0000 Spine[14001:45040] attributedStringScaled i: 0
+Test Case '-[SpineTests.BookImporterTests testPDFWithAndWithoutBookmarks]' passed (0.054 seconds).
+Test Case '-[SpineTests.BookImporterTests testTextTitleAndParagraphBoundaries]' started.
+Test Case '-[SpineTests.BookImporterTests testTextTitleAndParagraphBoundaries]' passed (0.257 seconds).
+Test Suite 'BookImporterTests' passed at 2026-12-25 03:56:55.321.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 3.433 (3.439) seconds
+Test Suite 'BookModelTests' started at 2026-12-25 03:56:55.322.
+Test Case '-[SpineTests.BookModelTests testArticleNotesSync]' started.
+Test Case '-[SpineTests.BookModelTests testArticleNotesSync]' passed (0.260 seconds).
+Test Case '-[SpineTests.BookModelTests testBookPromptsAndSampling]' started.
+2026-12-25 03:56:55.587249+0000 Spine[14001:45040] [Process] 0x111108680 - [PID=14612] WebProcessProxy::didBecomeUnresponsive:
+2026-12-25 03:56:55.587488+0000 Spine[14001:45040] [Process] 0x136124018 - [pageProxyID=17, webPageID=18, PID=14612] WebPageProxy::processDidBecomeUnresponsive:
+2026-12-25 03:56:55.587932+0000 Spine[14001:45040] [Process] 0x111108c40 - [PID=14616] WebProcessProxy::didBecomeUnresponsive:
+2026-12-25 03:56:55.588493+0000 Spine[14001:45040] [Process] 0x136124e18 - [pageProxyID=28, webPageID=29, PID=14616] WebPageProxy::processDidBecomeUnresponsive:
+2026-12-25 03:56:55.589159+0000 Spine[14001:45040] [Process] 0x11110a340 - [PID=14653] WebProcessProxy::didBecomeUnresponsive:
+2026-12-25 03:56:55.589266+0000 Spine[14001:45040] [Process] 0x13fe3c718 - [pageProxyID=72, webPageID=73, PID=14653] WebPageProxy::processDidBecomeUnresponsive:
+Test Case '-[SpineTests.BookModelTests testBookPromptsAndSampling]' passed (0.097 seconds).
+Test Case '-[SpineTests.BookModelTests testBookSearchFindsWhatItCouldNotReadBefore]' started.
+Test Case '-[SpineTests.BookModelTests testBookSearchFindsWhatItCouldNotReadBefore]' passed (0.151 seconds).
+Test Case '-[SpineTests.BookModelTests testBookSearchIgnoresCaseAndAccentsAndSeesEdits]' started.
+Test Case '-[SpineTests.BookModelTests testBookSearchIgnoresCaseAndAccentsAndSeesEdits]' passed (0.112 seconds).
+Test Case '-[SpineTests.BookModelTests testBookStorageAndProgress]' started.
+Test Case '-[SpineTests.BookModelTests testBookStorageAndProgress]' passed (0.118 seconds).
+Test Case '-[SpineTests.BookModelTests testBookSyncRoundTripAndStaleRevision]' started.
+Test Case '-[SpineTests.BookModelTests testBookSyncRoundTripAndStaleRevision]' passed (0.151 seconds).
+Test Case '-[SpineTests.BookModelTests testCanonicalURL]' started.
+Test Case '-[SpineTests.BookModelTests testCanonicalURL]' passed (0.005 seconds).
+Test Case '-[SpineTests.BookModelTests testFailedShareRetainedUntilRetryOrRemoval]' started.
+2026-12-25 03:56:56.253609+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.257224+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.259184+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.304301+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.306396+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.307498+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.308479+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.351847+0000 Spine[14001:45040] [ResourceLoadStatistics] Failed to request query parameters from WebPrivacy.
+2026-12-25 03:56:56.360681+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.366456+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.367224+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.367628+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.368666+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.369430+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.382812+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.383877+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.386128+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.389232+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:56:56.391723+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+Test Case '-[SpineTests.BookModelTests testFailedShareRetainedUntilRetryOrRemoval]' passed (0.175 seconds).
+Test Case '-[SpineTests.BookModelTests testFirstPairingPreservesLocalEditionWithItsState]' started.
+Test Case '-[SpineTests.BookModelTests testFirstPairingPreservesLocalEditionWithItsState]' passed (0.066 seconds).
+Test Case '-[SpineTests.BookModelTests testFutureFictionAndFootnotePresentation]' started.
+Test Case '-[SpineTests.BookModelTests testFutureFictionAndFootnotePresentation]' passed (0.001 seconds).
+Test Case '-[SpineTests.BookModelTests testImportCollisionKeepsBothAndReusesIdenticalImports]' started.
+2026-12-25 03:56:56.493858+0000 Spine[14001:48006] [ResourceLoadStatistics] WebContent[14653] Unable to filter tracking query parameters (missing data)
+2026-12-25 03:56:56.495964+0000 Spine[14001:48006] [ResourceLoadStatistics] WebContent[14616] Unable to filter tracking query parameters (missing data)
+2026-12-25 03:56:56.498313+0000 Spine[14001:48006] [ResourceLoadStatistics] WebContent[14612] Unable to filter tracking query parameters (missing data)
+2026-12-25 03:56:56.506119+0000 Spine[14001:48006] [ResourceLoadStatistics] WebContent[14609] Unable to filter tracking query parameters (missing data)
+Test Case '-[SpineTests.BookModelTests testImportCollisionKeepsBothAndReusesIdenticalImports]' passed (0.074 seconds).
+Test Case '-[SpineTests.BookModelTests testMalformedReplacementKeepsPreviousBook]' started.
+Test Case '-[SpineTests.BookModelTests testMalformedReplacementKeepsPreviousBook]' passed (0.018 seconds).
+Test Case '-[SpineTests.BookModelTests testMappingRequiresEveryPermission]' started.
+Test Case '-[SpineTests.BookModelTests testMappingRequiresEveryPermission]' passed (0.032 seconds).
+Test Case '-[SpineTests.BookModelTests testNotesUseLatestTimestampAndAdvanceOnEdit]' started.
+Test Case '-[SpineTests.BookModelTests testNotesUseLatestTimestampAndAdvanceOnEdit]' passed (0.011 seconds).
+Test Case '-[SpineTests.BookModelTests testNumberedSearchAndChapterSectionExport]' started.
+Test Case '-[SpineTests.BookModelTests testNumberedSearchAndChapterSectionExport]' passed (0.011 seconds).
+Test Case '-[SpineTests.BookModelTests testSearchAndExport]' started.
+Test Case '-[SpineTests.BookModelTests testSearchAndExport]' passed (0.011 seconds).
+Test Case '-[SpineTests.BookModelTests testSpoilerBoundaryAndRecap]' started.
+2026-12-25 03:56:56.635137+0000 Spine[14001:48006] [ResourceLoadStatisticsTest Case '-[SpineTests.BookModelTests testSpoilerBoundaryAndRecap]' passed (0.019 seconds).
+] WebContent[14616] Unable to hide query parameters from script (missing data)
+2026-12-25 03:56:56.684845+0000 Spine[14001:48006] [ResourceLoadStatistics] WebContent[14612] Unable to hide query parameters from script (missing data)
+Test Case '-[SpineTests.BookModelTests testSyncResetPrunesOldStateAndKeepsNewChapterProgress]' started.
+2026-12-25 03:56:56.686790+0000 Spine[14001:48006] [ResourceLoadStatistics] WebContent[14609] Unable to hide query parameters from script (missing data)
+2026-12-25 03:56:56.688665+0000 Spine[14001:48006] [ResourceLoadStatistics] WebContent[14653] Unable to hide query parameters from script (missing data)
+Test Case '-[SpineTests.BookModelTests testSyncResetPrunesOldStateAndKeepsNewChapterProgress]' passed (0.044 seconds).
+Test Case '-[SpineTests.BookModelTests testTwoStageMappingAndCancellation]' started.
+2026-12-25 03:56:56.753873+0000 Spine[14001:45040] [ResourceLoadStatistics] Failed to request allowed query parameters from WebPrivacy.
+Test Case '-[SpineTests.BookModelTests testTwoStageMappingAndCancellation]' passed (0.057 seconds).
+Test Suite 'BookModelTests' passed at 2026-12-25 03:56:56.788.
+	 Executed 19 tests, with 0 failures (0 unexpected) in 1.413 (1.467) seconds
+Test Suite 'DuoLayoutTests' started at 2026-12-25 03:56:56.789.
+Test Case '-[SpineTests.DuoLayoutTests testBookReaderOpensNumberedSentencesAndRestoresChapterLens]' started.
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+2026-12-25 03:56:57.041989+0000 Spine[14001:45040] fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-25 03:56:57.812498+0000 Spine[14001:45040] fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-25 03:56:57.828278+0000 Spine[14001:45040] [error] building pipeline plane_color-ca16feba4 took 0.786161 seconds
+2026-12-25 03:56:57.888682+0000 Spine[14001:46540] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 14653 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 14653 does not exist}>
+2026-12-25 03:56:57.894127+0000 Spine[14001:46540] [ProcessSuspension] 0x1111c0780 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=14653, error: (null)
+2026-12-25 03:56:57.895818+0000 Spine[14001:46540] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 14653 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 14653 does not exist}>
+2026-12-25 03:56:57.896534+0000 Spine[14001:46540] [ProcessSuspension] 0x1111c0840 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=14653, error: (null)
+2026-12-25 03:56:57.898425+0000 Spine[14001:45040] [ResourceLoadStatistics] Failed to request restricted opener domains from WebPrivacy
+2026-12-25 03:56:57.900468+0000 Spine[14001:45040] [Process] WebContent process (0x111109200) took 1.092486 seconds to launch
+2026-12-25 03:56:58.016587+0000 Spine[14001:48006] [ResourceLoadStatistics] WebContent[15241] Unable to hide query parameters from script (missing data)
+2026-12-25 03:56:58.022711+0000 Spine[14001:48006] [ResourceLoadStatistics] WebContent[15240] Unable to hide query parameters from script (missing data)
+2026-12-25 03:56:58.415797+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15241] 0x10f060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:56:58.452263+0000 Spine[14001:46549] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15241 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15241 does not exist}>
+2026-12-25 03:56:58.453712+0000 Spine[14001:46549] [ProcessSuspension] 0x1111c0840 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15241, error: (null)
+2026-12-25 03:56:58.471690+0000 Spine[14001:46549] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15241 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15241 does not exist}>
+2026-12-25 03:56:58.471890+0000 Spine[14001:46549] [ProcessSuspension] 0x1111c0a80 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15241, error: (null)
+2026-12-25 03:56:58.506865+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15240] 0x10f060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+Test Case '-[SpineTests.DuoLayoutTests testBookReaderOpensNumberedSentencesAndRestoresChapterLens]' passed (1.739 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testBookStatusUsesChapterMinutesAndBookPercentage]' started.
+Test Case '-[SpineTests.DuoLayoutTests testBookStatusUsesChapterMinutesAndBookPercentage]' passed (0.001 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testCompanionTabsFollowDocumentKind]' started.
+Test Case '-[SpineTests.DuoLayoutTests testCompanionTabsFollowDocumentKind]' passed (0.001 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testDisplayZoomInnerBookGeometryAndHingeClearance]' started.
+Test Case '-[SpineTests.DuoLayoutTests testDisplayZoomInnerBookGeometryAndHingeClearance]' passed (0.001 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testDuoLayoutSettingPersistsAndResets]' started.
+Test Case '-[SpineTests.DuoLayoutTests testDuoLayoutSettingPersistsAndResets]' passed (0.021 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testInnerBookLandscapeGeometryAndHingeClearance]' started.
+Test Case '-[SpineTests.DuoLayoutTests testInnerBookLandscapeGeometryAndHingeClearance]' passed (0.001 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testInnerSplitViewPaneGeometry]' started.
+Test Case '-[SpineTests.DuoLayoutTests testInnerSplitViewPaneGeometry]' passed (0.001 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testInnerUprightPortraitGeometry]' started.
+Test Case '-[SpineTests.DuoLayoutTests testInnerUprightPortraitGeometry]' passed (0.001 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testIPadLandscapeBookCanvasProportionsAndCompanionWidth]' started.
+Test Case '-[SpineTests.DuoLayoutTests testIPadLandscapeBookCanvasProportionsAndCompanionWidth]' passed (0.001 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testIPadPortraitAndMultitaskingGeometry]' started.
+Test Case '-[SpineTests.DuoLayoutTests testIPadPortraitAndMultitaskingGeometry]' passed (0.001 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testJumpHistoryKeepsSeparatePlacesWithinOneChapterAndResetsOnClose]' started.
+Test Case '-[SpineTests.DuoLayoutTests testJumpHistoryKeepsSeparatePlacesWithinOneChapterAndResetsOnClose]' passed (0.009 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testOuterLandscapeWithLateralRail]' started.
+Test Case '-[SpineTests.DuoLayoutTests testOuterLandscapeWithLateralRail]' passed (0.003 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testOuterPortraitAndDisplayZoomWithLateralRail]' started.
+Test Case '-[SpineTests.DuoLayoutTests testOuterPortraitAndDisplayZoomWithLateralRail]' passed (0.001 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testReaderControllerLocksScrollViewInBookSpreadMode]' started.
+Test Case '-[SpineTests.DuoLayoutTests testReaderControllerLocksScrollViewInBookSpreadMode]' passed (0.012 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testReaderSessionReopensSameArticleAfterClose]' started.
+2026-12-25 03:56:58.612466+0000 Spine[14001:46546] [assertion] Error acquiring assertion: <Error Domain=RBSServiceErrorDomain Code=1 "((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))" UserInfo={NSLocalizedFailureReason=((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))}>
+2026-12-25 03:56:58.632909+0000 Spine[14001:46546] [ProcessSuspension] 0x1111c0c00 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15240, error: (null)
+2026-12-25 03:56:59.925447+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15250] 0x10d060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:56:59.930671+0000 Spine[14001:46628] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15250 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15250 does not exist}>
+2026-12-25 03:56:59.931144+0000 Spine[14001:46628] [ProcessSuspension] 0x1111c0a80 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15250, error: (null)
+2026-12-25 03:56:59.932362+0000 Spine[14001:46628] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15250 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15250 does not exist}>
+2026-12-25 03:56:59.932559+0000 Spine[14001:46628] [ProcessSuspension] 0x1111c0c00 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15250, error: (null)
+Test Case '-[SpineTests.DuoLayoutTests testReaderSessionReopensSameArticleAfterClose]' passed (1.760 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testSlabIPhoneLandscapeNeverMisclassifiesAsBookCanvas]' started.
+Test Case '-[SpineTests.DuoLayoutTests testSlabIPhoneLandscapeNeverMisclassifiesAsBookCanvas]' passed (0.001 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testSpreadStateFolioFormatting]' started.
+Test Case '-[SpineTests.DuoLayoutTests testSpreadStateFolioFormatting]' passed (0.000 seconds).
+Test Case '-[SpineTests.DuoLayoutTests testStandardIPhoneGeometry]' started.
+Test Case '-[SpineTests.DuoLayoutTests testStandardIPhoneGeometry]' passed (0.001 seconds).
+Test Suite 'DuoLayoutTests' passed at 2026-12-25 03:57:00.356.
+	 Executed 18 tests, with 0 failures (0 unexpected) in 3.554 (3.567) seconds
+Test Suite 'LibraryTests' started at 2026-12-25 03:57:00.357.
+Test Case '-[SpineTests.LibraryTests testAFinishedRowHasNoBar]' started.
+Test Case '-[SpineTests.LibraryTests testAFinishedRowHasNoBar]' passed (0.003 seconds).
+Test Case '-[SpineTests.LibraryTests testAListOfPreviewsReadToTheirEndIsAllRead]' started.
+Test Case '-[SpineTests.LibraryTests testAListOfPreviewsReadToTheirEndIsAllRead]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testAnIndexSavedBeforeStillLoads]' started.
+Test Case '-[SpineTests.LibraryTests testAnIndexSavedBeforeStillLoads]' passed (0.002 seconds).
+Test Case '-[SpineTests.LibraryTests testAnIndexSpineCantReadIsKeptAside]' started.
+2026-12-25 03:57:00.372168+0000 Spine[14001:45040] [app] The library index couldn’t be read, so it was kept as index-unreadable-2026-12-25T035700.json: The data couldn’t be read because it is missing.
+Test Case '-[SpineTests.LibraryTests t2026-12-25 03:57:00.381370+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15251] 0x10d060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+estAnIndexSpineCantReadIsKeptAside]' passed (0.007 seconds).
+Test Case '-[SpineTests.LibraryTests testAPageSpineCantReachSaysSo]' started.
+Test Case '-[SpineTests.LibraryTests testAPageSpineCantReachSaysSo]' passed (0.007 seconds).
+Test Case '-[SpineTests.LibraryTests testAPieceLeftOnItsLastScreenIsStillUnderWay]' started.
+Test Case '-[SpineTests.LibraryTests testAPieceLeftOnItsLastScreenIsStillUnderWay]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testAPieceSharedAgainFromAPageWithNoArticleStaysAsItWas]' started.
+2026-12-25 03:57:00.496877+0000 Spine[14001:46628] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15251 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15251 does not exist}>
+2026-12-25 03:57:00.726165+0000 Spine[14001:46628] [ProcessSuspension] 0x1111c00c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15251, error: (null)
+2026-12-25 03:57:00.727091+0000 Spine[14001:46628] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15251 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15251 does not exist}>
+2026-12-25 03:57:00.727267+0000 Spine[14001:46628] [ProcessSuspension] 0x1111c03c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15251, error: (null)
+2026-12-25 03:57:01.393532+0000 Spine[14001:46628] [connection] nw_socket_handle_socket_event [C2:2] Socket SO_ERROR [61: Connection refused]
+2026-12-25 03:57:01.394112+0000 Spine[14001:46628] [connection] nw_endpoint_flow_failed_with_error [C2 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-25 03:57:01.394556+0000 Spine[14001:46628] [Default] Connection 2: received failure notification
+2026-12-25 03:57:01.395265+0000 Spine[14001:46628] [Default] Connection 2: failed to connect 1:61, reason -1
+2026-12-25 03:57:01.395984+0000 Spine[14001:46628] [Default] Connection 2: encountered error(1:61)
+2026-12-25 03:57:01.396402+0000 Spine[14001:46628] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C2] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:01.396982+0000 Spine[14001:46628] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C2] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:01.408651+0000 Spine[14001:46628] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C2] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2026-12-25 03:57:01.410148+0000 Spine[14001:46628] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C2] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2026-12-25 03:57:01.411913+0000 Spine[14001:46628] [Default] Task <FD3723B0-8E69-4200-B103-34F519627792>.<2> HTTP load failed, 0/0 bytes (error code: -1004 [1:61])
+2026-12-25 03:57:01.450780+0000 Spine[14001:46628] [Default] Task <FD3723B0-8E69-4200-B103-34F519627792>.<2> finished with error [-1004] Error Domain=NSURLErrorDomain Code=-1004 "Could not connect to the server." UserInfo={_kCFStreamErrorCodeKey=61, NSUnderlyingError=0x160d8fe40 {Error Domain=kCFErrorDomainCFNetwork Code=-1004 "(null)" UserInfo={_NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: lo0, _kCFStreamErrorCodeKey=61, _kCFStreamErrorDomainKey=1}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <FD3723B0-8E69-4200-B103-34F519627792>.<2>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <FD3723B0-8E69-4200-B103-34F519627792>.<2>"
+), NSLocalizedDescription=Could not connect to the server., NSErrorFailingURLStringKey=http://127.0.0.1:9/favicon.ico, NSErrorFailingURLKey=http://127.0.0.1:9/favicon.ico, _kCFStreamErrorDomainKey=1}
+2026-12-25 03:57:01.451374+0000 Spine[14001:48150] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15257 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15257 does not exist}>
+2026-12-25 03:57:01.484996+0000 Spine[14001:48150] [ProcessSuspension] 0x1111c0c00 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15257, error: (null)
+2026-12-25 03:57:01.486673+0000 Spine[14001:48150] [assertion] Error acquiring a2026-12-25 03:57:01.497573+0000 Spine[14001:45040] [app] The site refused the fetch (403), rendering instead
+ssertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15257 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15257 does not exist}>
+2026-12-25 03:57:01.500997+0000 Spine[14001:48150] [ProcessSuspension] 0x1111c0cc0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15257, error: (null)
+2026-12-25 03:57:02.208664+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15262] 0x111060100 - [sessionID=2] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:02.238821+0000 Spine[14001:46546] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15262 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15262 does not exist}>
+2026-12-25 03:57:02.239901+0000 Spine[14001:46546] [ProcessSuspension] 0x1111c0f00 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15262, error: (null)
+2026-12-25 03:57:02.249624+0000 Spine[14001:46606] [connection] nw_socket_handle_socket_event [C3:2] Socket SO_ERROR [61: Connection refused]
+2026-12-25 03:57:02.250878+0000 Spine[14001:46606] [connection] nw_endpoint_flow_failed_with_error [C3 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+22026-12-25 03:57:02.274676+0000 Spine[14001:46549] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15261 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15261 does not exist}>
+026-12-25 03:57:02.252079+0000 Spine[14001:46606] [Default] Connection 3: received failure notification
+2026-12-25 03:57:02.297229+0000 Spine[14001:46549] [ProcessSuspension] 0x1111c0fc0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15261, error: (null)
+2026-12-25 03:57:02.297984+0000 Spine[14001:46549] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15261 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15261 does not exist}>
+2026-12-25 03:57:02.298655+0000 Spine[14001:46549] [ProcessSuspension] 0x1111c1080 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15261, error: (null)
+2026-12-25 03:57:02.297340+0000 Spine[14001:46606] [Default] Connection 3: failed to connect 1:61, reason -1
+2026-12-25 03:57:02.381847+0000 Spine[14001:46606] [Default] Connection 3: encountered error(1:61)
+2026-12-25 03:57:02.382468+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C3] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:02.382560+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C3] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:02.382682+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C3] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2026-12-25 03:57:02.382723+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C3] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2026-12-25 03:57:02.389888+0000 Spine[14001:46606] [Default] Task <C29885A9-A026-4A29-B4B8-30E30EA746BF>.<3> HTTP load failed, 0/0 bytes (error code: -1004 [1:61])
+2026-12-25 03:57:02.401214+0000 Spine[14001:48249] [Default] Task <C29885A9-A026-4A29-B4B8-30E30EA746BF>.<3> finished with error [-1004] Error Domain=NSURLErrorDomain Code=-1004 "Could not connect to the server." UserInfo={_kCFStreamErrorCodeKey=61, NSUnderlyingError=0x1619c59b0 {Error Domain=kCFErrorDomainCFNetwork Code=-1004 "(null)" UserInfo={_NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: lo0, _kCFStreamErrorCodeKey=61, _kCFStreamErrorDomainKey=1}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <C29885A9-A026-4A29-B4B8-30E30EA746BF>.<3>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <C29885A9-A026-4A29-B4B8-30E30EA746BF>.<3>"
+), NSLocalizedDescription=Could not connect to the server., NSErrorFailingURLStringKey=http://127.0.0.1:9/favicon.ico, NSErrorFailingURLKey=http://127.0.0.1:9/favicon.ico, _k2026-12-25 03:57:02.406327+0000 Spine[14001:45040] [app] The fetch found no page (This page doesn’t exist any more.), so no article
+CFStreamErrorDomainKey=1}
+2026-12-25 03:57:02.404374+0000 Spine[14001:46606] [connection] nw_socket_handle_socket_event [C4:2] Socket SO_ERROR [61: Connection refused]
+2026-12-25 03:57:02.512874+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:02.515490+0000 Spine[14001:46606] [connection] nw_endpoint_flow_failed_with_error [C4 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-25 03:57:02.535448+0000 Spine[14001:46606] [Default] Connection 4: received failure notification
+2026-12-25 03:57:02.536108+0000 Spine[14001:46606] [Default] Connection 4: failed to connect 1:61, reason -1
+2026-12-25 03:57:02.537747+0000 Spine[14001:46606] [Default] Connection 4: encountered error(1:61)
+2026-12-25 03:57:02.539102+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C4] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:02.625527+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C4] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:02.625619+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C4] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2026-12-25 03:57:02.625675+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C4] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2026-12-25 03:57:02.626593+0000 Spine[14001:45040] [app] Finding http://127.0.0.1:9/keepers-log-C62F7C71-A088-4DCA-97CB-97878D98504C failed: This page doesn’t exist any more.
+2026-12-25 03:57:02.626857+0000 Spine[14001:46606] [Default] Task <32C36126-5793-4D8B-9E6F-72436FB29844>.<4> HTTP load failed, 0/0 bytes (error code: -1004 [1:61])
+2026-12-25 03:57:02.629487+0000 Spine[14001:46549] [Default] Task <32C36126-5793-4D8B-9E6F-72436FB29844>.<4> finished with error [-1004] Error Domain=NSURLErrorDomain Code=-1004 "Could not connect to the server." UserInfo={_kCFStreamErrorCodeKey=61, NSUnderlyingError=0x161b89c50 {Error Domain=kCFErrorDomainCFNetwork Code=-1004 "(null)" UserInfo={_NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: lo0, _kCFStreamErrorCodeKey=61, _kCFStreamErrorDomainKey=1}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <32C36126-5793-4D8B-9E6F-72436FB29844>.<4>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <32C36126-5793-4D8B-9E6F-72436FB29844>.<4>"
+), NSLocalizedDescription=Could not connect to the server., NSErrorFailingURLStringKey=http://127.0.0.1:9/favicon.ico, NSErrorFailingURLKey=http://127.0.0.1:9/favicon.ico, _kCFStreamErrorDomainKey=1}
+2026-12-25 03:57:02.631186+0000 Spine[14001:46606] [connection] nw_socket_handle_socket_event [C5:2] Socket SO_ERROR [61: Connection refused]
+2026-12-25 03:57:02.710714+0000 Spine[14001:46606] [connection] nw_endpoint_flow_failed_with_error [C5 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-25 03:57:02.711328+0000 Spine[14001:46606] [connection] nw_socket_handle_socket_event [C6:2] Socket SO_ERROR [61: Connection refused]
+2026-12-25 03:57:02.714732+0000 Spine[14001:46606] [Default] Connection 5: received failure notification
+2026-12-25 03:57:02.718574+0000 Spine[14001:46606] [Default] Connection 5: failed to connect 1:61, reason -1
+2026-12-25 03:57:02.720986+0000 Spine[14001:46606] [Default] Connection 5: encountered error(1:61)
+2026-12-25 03:57:02.721316+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C5] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:02.722448+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C5] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:02.722610+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C5] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2026-12-25 03:57:02.722727+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C5] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2026-12-25 03:57:02.723246+0000 Spine[14001:46606] [connection] nw_endpoint_flow_failed_with_error [C6 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-25 03:57:02.726069+0000 Spine[14001:46606] [Default] Task <4FF3509C-8F00-4589-9095-3842D6E4E340>.<5> HTTP load failed, 0/0 bytes (error code: -1004 [Test Case '-[SpineTests.LibraryTests testAPieceSharedAgainFromAPageWithNoArticleStaysAsItWas]' passed (2.352 seconds).
+1:61])
+Test Case '-[SpineTests.LibraryTests testApplyCapturedReplacesBarrierAndPreviewWithFullArticle]' started.
+2026-12-25 03:57:02.805388+0000 Spine[14001:46606] [Default] Connection 6: received failure notification
+2026-12-25 03:57:02.806223+0000 Spine[14001:46546] [Default] Task <4FF3509C-8F00-4589-9095-3842D6E4E340>.<5> finished with error [-1004] Error Domain=NSURLErrorDomain Code=-1004 "Could not connect to the server." UserInfo={_kCFStreamErrorCodeKey=61, NSUnderlyingError=0x1619c5f20 {Error Domain=kCFErrorDomainCFNetwork Code=-1004 "(null)" UserInfo={_NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: lo0, _kCFStreamErrorCodeKey=61, _kCFStreamErrorDomainKey=1}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <4FF3509C-8F00-4589-9095-3842D6E4E340>.<5>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <4FF3509C-8F00-4589-9095-3842D6E4E340>.<5>"
+), NSLocalizedDescription=Could not connect to the server., NSErrorFailingURLStringKey=http://127.0.0.1:9/favicon.ico, NSErrorFailingURLKey=http://127.0.0.1:9/favicon.ico, _kCFStreamErrorDomainKey=1}
+Test Case '-[SpineTests.LibraryTests testApplyCapturedReplacesBarrierAndPreviewWithFullArticle]' passed (0.044 seconds).
+2026-12-25 03:57:02.806300+0000 Spine[14001:46606] [Default] Connection 6: failed to connect 1:61, reason -1
+2026-12-25 03:57:02.860827+0000 Spine[14001:46606] [Default] Connection 6: encountered error(1:61)
+Test Case '-[SpineTests.LibraryTests testAPreviewIsNeverMarkedFinished]' started.
+2026-12-25 03:57:02.861279+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C6] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:02.861459+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invokTest Case '-[SpineTests.LibraryTests testAPreviewIsNeverMarkedFinished]' passed (0.003 seconds).
+Test Case '-[SpineTests.LibraryTests testAPreviewReadAsFarAsItGoesIsntAPieceToRead]' started.
+Test Case '-[SpineTests.LibraryTests testAPreviewReadAsFarAsItGoesIsntAPieceToRead]' passed (0.002 seconds).
+Test Case '-[SpineTests.LibraryTests testAPreviewSharedAgainFromAPageWithNoArticleSaysSo]' started.
+e [C6] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:02.994410+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C6] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2026-12-25 03:57:02.994519+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C6] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2026-12-25 03:57:03.019866+0000 Spine[14001:46606] [connection] nw_socket_handle_socket_event [C7:2] Socket SO_ERROR [61: Connection refused]
+2026-12-25 03:57:03.179831+0000 Spine[14001:46606] [Default] Task <E8631E85-69C6-44B2-9C83-AD76BFA0376D>.<6> HTTP load failed, 0/0 bytes (error code: -1004 [1:61])
+2026-12-25 03:57:03.189844+0000 Spine[14001:46606] [connection] nw_endpoint_flow_failed_with_error [C7 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-25 03:57:03.190119+0000 Spine[14001:46606] [Default] Connection 7: received failure notification
+2026-12-25 03:57:03.195456+0000 Spine[14001:46606] [Default] Connection 7: failed to connect 1:61, reason -1
+2026-12-25 03:57:03.204900+0000 Spine[14001:46606] [Default] Connection 7: encountered error(1:61)
+2026-12-25 03:57:03.218273+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C7] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:03.414829+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C7] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:03.414918+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C7] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2026-12-25 03:57:03.414974+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C7] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2026-12-25 03:57:03.415469+0000 Spine[14001:46606] [Default] Task <E5B4B499-460E-42AE-A969-CD613454487C>.<7> HTTP load failed, 0/0 bytes (error code: -1004 [1:61])
+2026-12-25 03:57:03.461824+0000 Spine[14001:45040] [app] The fetch found no page (This page doesn’t exist any more.), so no article
+2026-12-25 03:57:03.461620+0000 Spine[14001:46606] [connection] nw_socket_handTest Case '-[SpineTests.LibraryTests testAPreviewSharedAgainFromAPageWithNoArticleSaysSo]' passed (0.621 seconds).
+Test Case '-[SpineTests.LibraryTests testARowNamesTheSiteOnce]' started.
+Test Case '-[SpineTests.LibraryTests testARowNamesTheSiteOnce]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testASharedPageWhoseAddressIsGoneIsntRendered]' started.
+le_socket_event [C8:2] Socket SO_ERROR [61: Connection refused]
+2026-12-25 03:57:03.773893+0000 Spine[14001:46606] [connection] nw_endpoint_flow_failed_with_error [C8 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-25 03:57:03.782118+0000 Spine[14001:46606] [Default] Connection 8: received failure notification
+2026-12-25 03:57:03.782243+0000 Spine[14001:46606] [Default] Connection 8: failed to connect 1:61, reason -1
+2026-12-25 03:57:03.782316+0000 Spine[14001:46606] [Default] Connection 8: encountered error(1:61)
+2026-12-25 03:57:03.912098+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C8] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:03.912211+0000 Spine[14001:46606] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C8] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:03.912295+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C8] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2026-12-25 03:57:03.912553+0000 Spine[14001:46606] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C8] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2026-12-25 03:57:03.913746+0000 Spine[14001:46606] [Default] Task <5B62BAB0-7A2C-4CA0-9D44-70D7F4109AFC>.<8> HTTP load failed, 0/0 bytes (error code2026-12-25 03:57:03.914396+0000 Spine[14001:45040] [app] The fetch found no page (This page doesn’t exist any more.), so no article
+: -1004 [1:61])
+2026-12-25 03:57:03.943763+0000 Spine[14001:46606] [Default] Task <5B62BAB0-7A2C-4CA0-9D44-70D7F4109AFC>.<8> finished with error [-1004] Error Domain=NSURLErrorDomain Code=-1004 "Could not connect to the server." UserInfo={_kCFStreamErrorCodeKey=61, NSUnderlyingError=0x161b89f80 {Error Domain=kCFErrorDomainCFNetwork Code=-1004 "(null)" UserInfo={_NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: lo0, _kCFStreamErrorCodeKey=61, _kCFStreamErrorDomainKey=1}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <5B62BAB0-7A2C-4CA0-9D44-70D7F4109AFC>.<8>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <5B62BAB0-7A2C-4CA0-9D44-70D7F4109AFC>.<8>"
+), NSLocalizedDescription=Could not connect to the server., NSErrorFailingURLStringKey=http://127.0.0.1:9/favicon.ico, NSErrorFailingURLKey=http://127.0.0.1:9/favicon.ico, _kCFStreamErrorDomainKey=1}
+2026-12-25 03:57:04.363591+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:04.421445+0000 Spine[14001:45040] [app] The fetch found no page (This page doesn’t exist any more.), so no article
+2026-12-25 03:57:04.804702+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:04.894104+0000 Spine[14001:45040] [app] The fetch found no page (The site answered with an error (400). Try again later.), so no article
+2026-12-25 03:57:05.140290+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:05.227023+0000 Spine[14001:45040] [app] The fetch found no page (This link isn’t a web page Spine can read.), so no article
+2026-12-25 03:57:05.486700+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:05.617946+0000 Spine[14001:45040] [app] The fetch found no page (Spine reads web pages. PDFs aren’t supported yet.), so no article
+2026-12-25 03:57:05.861965+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:05.963604+0000 Spine[14001:45040] [app] The fetch found no page (This page came back empty.), so no article
+2026-12-25 03:57:06.205435+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:06.340348+0000 Spine[14001:45040] [app] The site refused the fetch (403), rendering instead
+2026-12-25 03:57:07.392814+0000 Spine[14001:45040] [Process] WebContent process (0x11110a900) took 1.047060 seconds to launch
+2026-12-25 03:57:07.516384+0000 Spine[14001:48006] [Sandbox] WebContent[15258] Could not create a sandbox extension for '/Users/runner/Library/Developer/CoreSimulator/Devices/8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F/data/Containers/Bundle/Application/D9FD480F-FF9D-463F-AFA6-3391AE064EB4/Spine.app/Web/null/favicon.ico'
+2026-12-25 03:57:07.526226+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:07.546379+0000 Spine[14001:46546] [Default] Task <99899D07-51E9-4390-8F9A-FD4392AD3EE0>.<9> finished with error [-1002] Error Domain=NSURLErrorDomain Code=-1002 "unsupported URL" UserInfo={NSLocalizedDescription=unsupported URL, NSErrorFailingURLStringKey=null/favicon.ico, NSErrorFailingURLKey=null/favicon.ico, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <99899D07-51E9-4390-8F9A-FD4392AD3EE0>.<9>"
+), _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <99899D07-51E9-4390-8F9A-FD4392AD3EE0>.<9>, NSUnderlyingError=0x1618a1e60 {Error Domain=kCFErrorDomainCFNetwork Code=-1002 "(null)"}}
+2026-12-25 03:57:07.592601+0000 Spine[14001:46628] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15297 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15297 does not exist}>
+2026-12-25 03:57:07.592921+0000 Spine[14001:46628] [ProcessSuspension] 0x1111c1140 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15297, error: (null)
+2026-12-25 03:57:07.594237+0000 Spine[14001:46628] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15297 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15297 does not exist}>
+2026-12-25 03:57:07.595041+0000 Spine[14001:46628] [ProcessSuspension] 0x1111c1200 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15297, error: (null)
+Test Case '-[SpineTests.LibraryTests testASharedPageWhoseAddressIsGoneIsntRendered]' passed (3.887 seconds).
+Test Case '-[SpineTests.LibraryTests testASharedPageWithNoArticleSaysSoWhateverTheFetchMeets]' started.
+2026-12-25 03:57:07.822371+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:07.823338+0000 Spine[14001:45040] [app] The site refused the fetch (403), rendering instead
+2026-12-25 03:57:08.894660+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15309] 0x111060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:08.899807+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15311] 0x10d060100 - [sessionID=2] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:08.927307+0000 Spine[14001:48150] [assertion] Error acquiring assertion: <Error Domain=RBSServiceErrorDomain Code=1 "((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))" UserInfo={NSLocalizedFailureReason=((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))}>
+2026-12-25 03:57:08.927496+0000 Spine[14001:48150] [ProcessSuspension] 0x1111c0cc0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15309, error: (null)
+2026-12-25 03:57:08.928369+0000 Spine[14001:48150] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15309 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15309 does not exist}>
+2026-12-25 03:57:08.929446+0000 Spine[14001:48150] [ProcessSuspension] 0x1111c0f00 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15309, error: (null)
+2026-12-25 03:57:08.951587+0000 Spine[14001:48249] [assertion] Error acquiring assertion: <Error Domain=RBSServiceErrorDomain Code=1 "((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))" UserInfo={NSLocalizedFailureReason=((target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.rendering AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.networking AND target is not running or doesn't have entitlement com.apple.developer.web-browser-engine.webcontent))}>
+2026-12-25 03:57:08.990961+0000 Spine[14001:48249] [ProcessSuspension] 0x1111c1080 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15311, error: (null)
+2026-12-25 03:57:08.992078+0000 Spine[14001:48249] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15311 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15311 does not exist}>
+2026-12-25 03:57:08.992298+0000 Spine[14001:48249] [ProcessSuspension] 0x1111c1200 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15311, error: (null)
+2026-12-25 03:57:09.143860+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:09.145748+0000 Spine[14001:45040] [app] The site refused the fetch (429), rendering instead
+2026-12-25 03:57:10.106025+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15325] 0x111060100 - [sessionID=2] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:10.133733+0000 Spine[14001:46630] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15325 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15325 does not exist}>
+2026-12-25 03:57:10.134178+0000 Spine[14001:46630] [ProcessSuspension] 0x1111c1380 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15325, error: (null)
+2026-12-25 03:57:10.175877+0000 Spine[14001:46628] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15324 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15324 does not exist}>
+2026-12-25 03:57:10.176348+0000 Spine[14001:46628] [ProcessSuspension] 0x1111c1440 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15324, error: (null)
+2026-12-25 03:57:10.179113+0000 Spine[14001:46628] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15324 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15324 does not exist}>
+2026-12-25 03:57:10.179321+0000 Spine[14001:46628] [ProcessSuspension] 0x1111c1500 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15324, error: (null)
+2026-12-25 03:57:10.308935+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:10.311530+0000 Spine[14001:45040] [app] The site refused the fetch (503), rendering instead
+2026-12-25 03:57:11.222251+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15335] 0x111060100 - [sessionID=2] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:11.236597+0000 Spine[14001:46630] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15335 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15335 does not exist}>
+2026-12-25 03:57:11.236899+0000 Spine[14001:46630] [ProcessSuspension] 0x1111c0f00 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15335, error: (null)
+2026-12-25 03:57:11.240094+0000 Spine[14001:46630] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15335 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15335 does not exist}>
+2026-12-25 03:57:11.240285+0000 Spine[14001:46630] [ProcessSuspension] 0x1111c1200 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15335, error: (null)
+2026-12-25 03:57:11.266517+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15332] 0x10d060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:11.272455+0000 Spine[14001:46631] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15332 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15332 does not exist}>
+2026-12-25 03:57:11.292440+0000 Spine[14001:46631] [ProcessSuspension] 0x1111c1380 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15332, error: (null)
+2026-12-25 03:57:11.293606+0000 Spine[14001:46631] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15332 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15332 does not exist}>
+2026-12-25 03:57:11.293772+0000 Spine[14001:46631] [ProcessSuspension] 0x1111c1500 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15332, error: (null)
+2026-12-25 03:57:11.397691+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:11.405088+0000 Spine[14001:45040] [app] The fetch found no page (This page doesn’t exist any more.), so no article
+2026-12-25 03:57:11.625004+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:11.685229+0000 Spine[14001:45040] [app] The fetch found no page (The site answered with an error (400). Try again later.), so no article
+2026-12-25 03:57:11.923278+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:12.312821+0000 Spine[14001:48006] [ProcessSuspension] WebContent[14609] 0x111060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:12.313728+0000 Spine[14001:48006] [ProcessSuspension] WebContent[14616] 0x111060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:12.611981+0000 Spine[14001:45040] [app] The fetch found no page (This link isn’t a web page Spine can read.), so no article
+2026-12-25 03:57:13.048005+0000 Spine[14001:45040] [app] The site refused the fetch (403), rendering instead
+2026-12-25 03:57:14.243557+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15387] 0x10d060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:14.262359+0000 Spine[14001:48150] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15389 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15389 does not exist}>
+2026-12-25 03:57:14.262839+0000 Spine[14001:48150] [ProcessSuspension] 0x1111c1200 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15389, error: (null)
+2026-12-25 03:57:14.287087+0000 Spine[14001:48150] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15387 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15387 does not exist}>
+2026-12-25 03:57:14.287249+0000 Spine[14001:48150] [ProcessSuspension] 0x1111c1500 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15387, error: (null)
+2026-12-25 03:57:14.309507+0000 Spine[14001:48150] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15387 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15387 does not exist}>
+2026-12-25 03:57:14.310032+0000 Spine[14001:48150] [ProcessSuspension] 0x1111c15c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15387, error: (null)
+2026-12-25 03:57:14.394705+0000 Spine[14001:45040] [app] Finding http://127.0.0.1:9/linked-404 failed: This page doesn’t exist any more.
+Test Case '-[SpineTests.LibraryTests testASharedPageWithNoArticleSaysSoWhateverTheFetchMeets]' passed (6.877 seconds).
+Test Case '-[SpineTests.LibraryTests testFTBarrierPageIsFlaggedForSignInWithRealHeadline]' started.
+2026-12-25 03:57:14.699441+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:15.907697+0000 Spine[14001:46631] Failed to delete history during <_NSConcreteDateInterval: 0x161b444c0> (Start Date) 0001-01-01 00:00:00 +0000 + (Duration) 63933940634.630722 seconds = (End Date) 2026-12-25 03:57:14 +0000 with error: Error Domain=NSCocoaErrorDomain Code=4099 "The connection to service named com.apple.coreduetd.knowledge was invalidated: Connection init failed at lookup with error 3 - No such process." UserInfo={NSDebugDescription=The connection to service named com.apple.coreduetd.knowledge was invalidated: Connection init failed at lookup with error 3 - No such process.}
+2026-12-25 03:57:15.944689+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+Test Case '-[SpineTests.LibraryTests testFTBarrierPageIsFlaggedForSignInWithRealHeadline]' passed (1.541 seconds).
+Test Case '-[SpineTests.LibraryTests testFTShareParametersCollapseToOneArticleID]' started.
+Test Case '-[SpineTests.LibraryTests testFTShareParametersCollapseToOneArticleID]' passed (0.142 seconds).
+Test Case '-[SpineTests.LibraryTests testGiftLinkDetectionCoversFTAndOtherPublications]' started.
+Test Case '-[SpineTests.LibraryTests testGiftLinkDetectionCoversFTAndOtherPublications]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testGiftLinkReplacesTokenlessURLOnFailedRecordAndIngestsWithoutSignIn]' started.
+2026-12-25 03:57:16.480119+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:17.091680+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+Test Case '-[SpineTests.LibraryTests testGiftLinkReplacesTokenlessURLOnFailedRecordAndIngestsWithoutSignIn]' passed (1.059 seconds).
+Test Case '-[SpineTests.LibraryTests testHighlightsStayWithTheirArticleAndCanBeCleared]' started.
+2026-12-25 03:57:17.302210+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+Test Case '-[SpineTests.LibraryTests testHighlightsStayWithTheirArticleAndCanBeCleared]' passed (0.010 seconds).
+Test Case '-[SpineTests.LibraryTests testLinksThatFailedArentPiecesToRead]' started.
+Test Case '-[SpineTests.LibraryTests testLinksThatFailedArentPiecesToRead]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testNotFinishedKeepsThePlaceTheReaderOpensAt]' started.
+Test Case '-[SpineTests.LibraryTests testNotFinishedKeepsThePlaceTheReaderOpensAt]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testPiecesAddedTogetherKeepTheirOrderWhenSpineOpensAgain]' started.
+Test Case '-[SpineTests.LibraryTests testPiecesAddedTogetherKeepTheirOrderWhenSpineOpensAgain]' passed (0.002 seconds).
+Test Case '-[SpineTests.LibraryTests testReadNowImportsAndOpensQueuedBook]' started.
+2026-12-25 03:57:17.397487+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.403386+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.405470+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.407086+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.409324+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.649425+0000 Spine[14001:46631] Failed to delete history during <_NSConcreteDateInterval: 0x1617569c0> (Start Date) 0001-01-01 00:00:00 +0000 + (Duration) 63933940636.392639 seconds = (End Date) 2026-12-25 03:57:16 +0000 with error: Error Domain=NSCocoaErrorDomain Code=4099 "The connection to service named com.apple.coreduetd.knowledge was invalidated: Connection init failed at lookup with error 3 - No such process." UserInfo={NSDebugDescription=The connection to service named com.apple.coreduetd.knowledge was invalidated: Connection init failed at lookup with error 3 - No such process.}
+2026-12-25 03:57:17.662158+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.670805+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.672136+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.762398+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.764154+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.764711+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.765342+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.765961+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.766366+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.766724+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.819881+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.823044+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.824995+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+Test Case '-[SpineTests.LibraryTests testReadNowImportsAndOpensQueuedBook]' passed (0.520 seconds).
+Test Case '-[SpineTests.LibraryTests testReadNowPreservesSafariPageWhetherInboxImportsBeforeOrDuringOpen]' started.
+2026-12-25 03:57:17.830195+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.834900+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.836739+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.839949+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.840983+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:17.964028+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:18.030724+0000 Spine[14001:48247] [connection] nw_socket_handle_socket_event [C10:2] Socket SO_ERROR [61: Connection refused]
+2026-12-25 03:57:18.033490+0000 Spine[14001:48247] [connection] nw_en2026-12-25 03:57:18.099367+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+dpoint_flow_failed_with_error [C10 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-25 03:57:18.153699+0000 Spine[14001:48247] [Default] Connection 10: received failure notification
+2026-12-25 03:57:18.153874+0000 Spine[14001:48247] [Default] Connection 10: failed to connect 1:61, reason -1
+2026-12-25 03:57:18.153921+0000 Spine[14001:48247] [Default] Connection 10: encountered error(1:61)
+2026-12-25 03:57:18.155726+0000 Spine[14001:48247] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C10] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:18.156559+0000 Spine[14001:48247] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C10] Client called nw_connection_copy_protocol_metadata_internal2026-12-25 03:57:18.156727+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+ on unconnected nw_connection
+2026-12-25 03:57:18.160551+0000 Spine[14001:48247] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C10] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2026-12-25 03:57:18.160636+0000 Spine[14001:48247] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C10] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2026-12-25 03:57:18.161838+0000 Spine[14001:48247] [Default] Task <CB4B76FA-1368-4CD3-8797-53C8F044CDB7>.<13> HTTP load failed, 0/0 bytes (error code: -1004 [1:61])
+2026-12-25 03:57:18.162257+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:18.163391+0000 Spine[14001:48247] [Default] Task <CB4B76FA-1368-4CD3-8792026-12-25 03:57:18.164788+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+7-53C8F044CDB7>.<13> finished with error [-1004] Error Domain=NSURLErrorDomain Code=-1004 "Could not connect to the server." UserInfo={_kCFStreamErrorCodeKey=61, NSUnderlyingError=0x161b8bc30 {Error Domain=kCFErrorDomainCFNetwork Code=-1004 "(null)" UserInfo={_NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: lo0, _kCFStreamErrorCodeKey=61, _kCFStreamErrorDomainKey=1}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <CB4B76FA-1368-4CD3-8797-53C8F044CDB7>.<13>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <CB4B76FA-1368-4CD3-8797-53C8F044CDB7>.<13>"
+), NSLocalizedDescription=Could not connect to the server., NSErrorFailingURLStringKey=http://127.0.0.1:9/favicon.ico, NSErrorFailingURLKey=http://127.0.0.1:9/favicon.ico, _kCFStreamErrorDomainKey=1}
+2026-12-25 03:57:18.167287+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:18.176182+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:18.178209+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:18.179694+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:18.180322+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:18.303836+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:18.941794+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+2026-12-25 03:57:18.943893+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+Test Case '-[SpineTests.LibraryTests testReadNowPreservesSafariPageWhetherInboxImportsBeforeOrDuringOpen]' passed (1.142 seconds).
+Test Case '-[SpineTests.LibraryTests testReadPreviewsComeAfterThePiecesStillToRead]' started.
+Test Case '-[SpineTests.LibraryTests testReadPreviewsComeAfterThePiecesStillToRead]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testSiteBrowserReissuesCrossHostAndAuthExitRedirectsProgrammatically]' started.
+Test Case '-[SpineTests.LibraryTests testSiteBrowserReissuesCrossHostAndAuthExitRedirectsProgrammatically]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testSiteSessionNormalizesSubdomains]' started.
+Test Case '-[SpineTests.LibraryTests testSiteSessionNormalizesSubdomains]' passed (0.000 seconds).
+Test Case '-[SpineTests.LibraryTests testSpineDeepLinkRoundTripsArticlesBooksAndSpecialCharacters]' started.
+Test Case '-[SpineTests.LibraryTests testSpineDeepLinkRoundTripsArticlesBooksAndSpecialCharacters]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testSyncImportsTheSavedCopyAndProtectsEditsDuringDownload]' started.
+2026-12-25 03:57:18.994159+0000 Spine[14001:46549] [connection] nw_socket_handle_socket_event [C11:2] Socket SO_ERROR [61: Connection refused]
+Test Case '-[SpineTests.LibraryTests testSyncImportsTheSavedCopyAndProtectsEditsDuringDownload]' passed (0.119 seconds).
+Test Case '-[SpineTests.LibraryTests testSyncReplacesTheBodyAndClearsAPlaceAfterReAdding]' started.
+2026-12-25 03:57:19.087756+0000 Spine[14001:46549] [connection] nw_endpoint_flow_failed_with_error [C11 127.0.0.1:9 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-25 03:57:19.098377+0000 Spine[14001:46549] [Default] Connection 11: received failure notification
+Test Case '-[SpineTests.LibraryTests testSyncReplacesTheBodyAndClearsAPlaceAfterReAdding]' passed (0.016 seconds).
+Test Case '-[SpineTests.LibraryTests testTheNotesSayWhyThereIsNothingToRead]' started.
+Test Case '-[SpineTests.LibraryTests testTheNotesSayWhyThereIsNothingToRead]' passed (0.026 seconds).
+Test Case '-[SpineTests.LibraryTests testThePlaceInsideASentenceIsKept]' started.
+2026-12-25 03:57:19.112588+0000 Spine[14001:46549] [Default] Connection 11: failed to connect 1:61, reason -1
+2026-12-25 03:57:19.139024+0000 Spine[14001:46549] [Default] Connection 11: encountered error(1:61)
+2026-12-25 03:57:19.139421+0000 Spine[14001:46549] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C11] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:19.139829+0000 Spine[14001:46549] [connection] nw_connection_copy_protocol_metadata_internal_block_invoke [C11] Client called nw_connection_copy_protocol_metadata_internal on unconnected nw_connection
+2026-12-25 03:57:19.141512+0000 Spine[14001:45040] [unspecified] container_create_or_lookup_app_group_path_by_app_group_identifier: client is not entitled
+Test Case '-[SpineTests.LibraryTests testThePlaceInsideASentenceIsKept]' passed (0.373 seconds).
+Test Case '-[SpineTests.LibraryTests testTheRendererFailsWhenWebKitWontLoadThePage]' started.
+2026-12-25 03:57:19.141593+0000 Spine[14001:46549] [connection] nw_connection_copy_connected_local_endpoint_block_invoke [C11] Client called nw_connection_copy_connected_local_endpoint on unconnected nw_connection
+2026-12-25 03:57:19.518804+0000 Spine[14001:46549] [connection] nw_connection_copy_connected_remote_endpoint_block_invoke [C11] Client called nw_connection_copy_connected_remote_endpoint on unconnected nw_connection
+2026-12-25 03:57:19.591742+0000 Spine[14001:46549] [Default] Task <6FEC460D-FFFA-4D1A-9C38-92E1232019C2>.<14> HTTP load failed, 0/0 bytes (error code: -1004 [1:61])
+2026-12-25 03:57:19.615052+0000 Spine[14001:46549] [Default] Task <6FEC460D-FFFA-4D1A-9C38-92E1232019C2>.<14> finished with error [-1004] Error Domain=NSURLErrorDomain Code=-1004 "Could not connect to the server." UserInfo={_kCFStreamErrorCodeKey=61, NSUnderlyingError=0x1618a3180 {Error Domain=kCFErrorDomainCFNetwork Code=-1004 "(null)" UserInfo={_NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: lo0, _kCFStreamErrorCodeKey=61, _kCFStreamErrorDomainKey=1}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <6FEC460D-FFFA-4D1A-9C38-92E1232019C2>.<14>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <6FEC460D-FFFA-4D1A-9C38-92E1232019C2>.<14>"
+), NSLocalizedDescription=Could not connect to the server., NSErrorFailingURLStringKey=http://127.0.0.1:9/favicon.ico, NSErrorFailingURLKey=http://127.0.0.1:9/favicon.ico, _kCFStreamErrorDomainKey=1}
+2026-12-25 03:57:21.192411+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15252] 0x111060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:21.429669+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15490] 0x10d060100 - [sessionID=2] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+Test Case '-[SpineTests.LibraryTests testTheRendererFailsWhenWebKitWontLoadThePage]' passed (1.920 seconds).
+Test Case '-[SpineTests.LibraryTests testTheTopBarNeverSaysNoMinutesLeftBeforeTheEnd]' started.
+Test Case '-[SpineTests.LibraryTests testTheTopBarNeverSaysNoMinutesLeftBeforeTheEnd]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testTheTopBarSaysWhereAPreviewEnds]' started.
+Test Case '-[SpineTests.LibraryTests testTheTopBarSaysWhereAPreviewEnds]' passed (0.000 seconds).
+Test Case '-[SpineTests.LibraryTests testTheWholePieceKeepsTheReadersPlaceInStep]' started.
+2026-12-25 03:57:21.438541+0000 Spine[14001:46606] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15490 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15490 does not exist}>
+2026-12-25 03:57:21.440248+0000 Spine[14001:46606] [ProcessSuspension] 0x1111c1680 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15490, error: (null)
+2026-12-25 03:57:21.442042+0000 Spine[14001:46606] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15490 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15490 does not exist}>
+2026-12-25 03:57:21.442362+0000 Spine[14001:46606] [ProcessSuspension] 0x1111c1740 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15490, error: (null)
+2026-12-25 03:57:21.494269+0000 Spine[14001:46549] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15485 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15485 does not exist}>
+2026-12-25 03:57:21.494889+0000 Spine[14001:46549] [ProcessSuspension] 0x1111c1800 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=15485, error: (null)
+2026-12-25 03:57:21.496456+0000 Spine[14001:46549] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 15485 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 15485 does not exist}>
+2026-12-25 03:57:21.496955+0000 Spine[14001:46549] [ProcessSuspension] 0x1111c18c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=15485, error: (null)
+2026-12-25 03:57:21.583003+0000 Spine[14002026-12-25 03:57:21.784966+0000 Spine[14001:48248] [Default] Connection 12: received failure notification
+1:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:22.847934+0000 Spine[14001:48248] [Default] Connection 12: failed to connect 12:8, reason -1
+2026-12-25 03:57:22.848463+0000 Spine[14001:48248] [Default] Connection 12: encountered error(12:8)
+2026-12-25 03:57:22.849998+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:22.853092+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:22.856915+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:22.859281+0000 Spine[14001:48248] [Default] Task <DE88C467-F3C5-4D90-B61D-193657A132D6>.<15> HTTP load failed, 0/0 bytes (error code: -1003 [12:8])
+2026-12-25 03:57:23.101347+0000 Spine[14001:48248] [Default] Connection 13: received failure notification
+2026-12-25 03:57:23.101572+0000 Spine[14001:48248] [Default] Connection 13: failed to connect 12:8, reason -1
+2026-12-25 03:57:23.101675+0000 Spine[14001:48248] [Default] Connection 13: encountered error(12:8)
+2026-12-25 03:57:23.101996+0000 Spine[14001:48248] [Default] Task <C93EFEBC-72E6-472A-8DA8-DB524DF8970D>.<19> HTTP load failed, 0/0 bytes (error code: -1003 [12:8])
+2026-12-25 03:57:23.103047+0000 Spine[14001:48248] [Default] Task <C93EFEBC-72E6-472A-8DA8-DB524DF8970D>.<19> finished with error [-1003] Error Domain=NSURLErrorDomain Code=-1003 "A server with the specified hostname could not be found." UserInfo={_kCFStreamErrorCodeKey=8, NSUnderlyingError=0x163940d80 {Error Domain=kCFErrorDomainCFNetwork Code=-1003 "(null)" UserInfo={_kCFStreamErrorDomainKey=12, _kCFStreamErrorCodeKey=8, _NSURLErrorNWResolutionReportKey=Resolved 0 endpoints in 2ms using unknown from cache, _NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: en0}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <C93EFEBC-72E6-472A-8DA8-DB524DF8970D>.<19>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <C93EFEBC-72E6-472A-8DA8-DB524DF8970D>.<19>"
+), NSLocalizedDescription=A server with the specified hostname could not be found., NSErrorFailingURLStringKey=https://city.example/favicon.ico, NSErrorFailingURLKey=https://city.example/favicon.ico, _kCFStreamErrorDomainKey=12}
+2026-12-25 03:57:23.425423+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:23.987064+0000 Spine[14001:48248] [Default] Connection 14: received failure notification
+2026-12-25 03:57:23.987832+0000 Spine[14001:48248] [Default] Connection 14: failed to connect 12:8, reason -1
+2026-12-25 03:57:23.988016+0000 Spine[14001:48248] [Default] Connection 14: encountered error(12:8)
+2026-12-25 03:57:23.988817+00002026-12-25 03:57:24.051097+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+ Spine[14001:48248] [Default] Task <81210B24-959F-4329-9A30-D2502DB07D98>.<20> HTTP load failed, 0/0 bytes (error code: -1003 [12:8])
+2026-12-25 03:57:24.811663+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:24.841269+0000 Spine[14001:48248] [Default] Connection 15: received failure notification
+2026-12-25 03:57:24.841653+0000 Spine[14001:48248] [Default] Connection 15: failed to connect 12:8, reason -1
+2026-12-25 03:57:24.841978+0000 Spine[14001:48248] [Default] Connection 15: encountered error(12:8)
+2026-12-25 03:57:24.844241+0000 Spine[14001:48248] [Default] Task <C9980F6E-922A-4674-9D2B-FA80AB0CFAB5>.<21> HTTP load failed, 0/0 bytes (error code: -1003 [12:8])
+2026-12-25 03:57:24.845037+0000 Spine[14001:46549] [Default] Task <C9980F6E-922A-4674-9D2B-FA80AB0CFAB5>.<21> finished with error [-1003] Error Domain=NSURLErrorDomain Code=-1003 "A server with the specified hostname could not be found." UserInfo={_kCFStreamErrorCodeKey=8, NSUnderlyingError=0x1639412f0 {Error Domain=kCFErrorDomainCFNetwork Code=-1003 "(null)" UserInfo={_kCFStreamErrorDomainKey=12, _kCFStreamErrorCodeKey=8, _NSURLErrorNWResolutionReportKey=Resolved 0 endpoints in 0ms using unknown from cache, _NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: en0}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <C9980F6E-922A-4674-9D2B-FA80AB0CFAB5>.<21>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <C9980F6E-922A-4674-9D2B-FA80AB0CFAB5>.<21>"
+), NSLocalizedDescription=A server with the specified hostname could not be found., NSErrorFailingURLStringKey=https://city.example/favicon.ico, NSErrorFailingURLKey=https://city.example/favicon.ico, _kCFStreamErrorDomainKey=12}
+2026-12-25 03:57:25.620178+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:26.299338+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:26.679736+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:26.714096+0000 Spine[14001:46628] [Default] Connection 16: received failure notification
+2026-12-25 03:57:26.766372+0000 Spine[14001:46628] [Default] Connection 16: failed to connect 12:8, reason -1
+2026-12-25 03:57:26.781981+0000 Spine[14001:46628] [Default] Connection 16: encountered error(12:8)
+2026-12-25 03:57:26.790292+0000 Spine[14001:46628] [Default] Task <618B4708-D9B8-45B9-9CDD-87B41A2CF160>.<22> HTTP load failed, 0/0 bytes (error code: -1003 [12:8])
+2026-12-25 03:57:26.986460+0000 Spine[14001:46549] [Default] Task <618B4708-D9B8-45B9-9CDD-87B41A2CF160>.<22> finished with error [-1003] Error Domain=NSURLErrorDomain Code=-1003 "A server with the specified hostname could not be found." UserInfo={_kCFStreamErrorCodeKey=8, NSUnderlyingError=0x1639438a0 {Error Domain=kCFErrorDomainCFNetwork Code=-1003 "(null)" UserInfo={_kCFStreamErrorDomainKey=12, _kCFStreamErrorCodeKey=8, _NSURLErrorNWResolutionReportKey=Resolved 0 endpoints in 29ms using unknown from cache, _NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: en0}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <618B4708-D9B8-45B9-9CDD-87B41A2CF160>.<22>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <618B4708-D9B8-45B9-9CDD-87B41A2CF160>.<22>"
+), NSLocalizedDescription=A server with the specified hostname could not be found., NSErrorFailingURLStringKey=https://city.example/favicon.ico, NSErrorFailingURLKey=https://city.example/favicon.ico, _kCFStreamErrorDomainKey=12}
+2026-12-25 03:57:27.265477+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:27.620659+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15258] 0x114060100 - [sessionID=9223372036854775810] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-25 03:57:27.752035+0000 Spine[14001:48248] [Default] Connection 17: received failure notification
+2026-12-25 03:57:27.752216+0000 Spine[14001:48248] [Default] Connection 17: failed to connect 12:8, reason -1
+2026-12-25 03:57:27.752340+0000 Spine[14001:48248] [Default] Connection 17: encountered error(12:8)
+2026-12-25 03:57:27.753203+0000 Spine[14001:48248] [Default] Task <7AD1B82E-F278-4CBA-8023-E5F948D4EB8E>.<23> HTTP load failed, 0/0 bytes (error code: -1003 [12:8])
+2026-12-25 03:57:27.754257+0000 Spine[14001:48248] [Default] Task <7AD1B82E-F278-4CBA-8023-E5F948D4EB8E>.<23> finished with error [-1003] Error Domain=NSURLErr2026-12-25 03:57:27.864879+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:28.674163+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:28.674862+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 orDomain Code=-1003 "A server with the specified hostname could not be found." UserInfo={_kCFStreamErrorCodeKey=8, NSUnderlyingError=0x163943120 {Error Domain=kCFErrorDomainCFNetwork Code=-1003 "(null)" UserInfo={_kCFStreamErrorDomainKey=12, _kCFStreamErrorCodeKey=8, _NSURLErrorNWResolutionReportKey=Resolved 0 endpoints in 1ms using unknown from cache, _NSURLErrorNWPathKey=satisfied (Path is satisfied), interface: en0}}, _NSURLErrorFailingURLSessionTaskErrorKey=LocalDownloadTask <7AD1B82E-F278-4CBA-8023-E5F948D4EB8E>.<23>, _NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDownloadTask <7AD1B82E-F278-4CBA-8023-E5F948D4EB8E>.<23>"
+), NSLocalizedDescription=A server with the specified hostname could not be found., NSErrorFailingURLStringKey=https://city.example/favicon.ico, NSErrorFailingURLKey=https://city.example/favicon.ico, _kCFStreamErrorDomainKey=12}
+"Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:28.768457+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:28.769990+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:28.770775+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+Test Case '-[SpineTests.LibraryTests testTheWholePieceKeepsTheReadersPlaceInStep]' passed (7.486 seconds).
+Test Case '-[SpineTests.LibraryTests testTheWholePieceStartsWhereItsPreviewLeftOff]' started.
+Test Case '-[SpineTests.LibraryTests testTheWholePieceStartsWhereItsPreviewLeftOff]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testUndoPutsAPieceBackWhereItWas]' started.
+Test Case '-[SpineTests.LibraryTests testUndoPutsAPieceBackWhereItWas]' passed (0.001 seconds).
+Test Case '-[SpineTests.LibraryTests testUpNextGivesTheTimeLeftOfAPieceAlreadyBegun]' started.
+Test Case '-[SpineTests.LibraryTests testUpNextGivesTheTimeLeftOfAPieceAlreadyBegun]' passed (0.001 seconds).
+Test Suite 'LibraryTests' passed at 2026-12-25 03:57:28.925.
+	 Executed 39 tests, with 0 failures (0 unexpected) in 28.173 (28.568) seconds
+Test Suite 'SpineLinkTests' started at 2026-12-25 03:57:29.092.
+Test Case '-[SpineTests.SpineLinkTests testADeviceAppleCantVouchForSaysSo]' started.
+2026-12-25 03:57:29.146853+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+Test Case '-[SpineTests.SpineLinkTests testADeviceAppleCantVouchForSaysSo]' passed (0.656 seconds).
+Test Case '-[SpineTests.SpineLinkTests testALinkAlreadyMadeIsSharedWithoutAConnection]' started.
+2026-12-25 03:57:29.826074+0000 Spine[14001:48903] [Default] Task <0BEAB4C3-2547-4369-BF3F-50A2026-12-25 03:57:29.928935+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+5423AA20B>.<1> finished with error [-1009] Error Domain=NSURLErrorDomain Code=-1009 "(null)" UserInfo={_NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDataTask <0BEAB4C3-2547-4369-BF3F-50A5423AA20B>.<1>"
+), _NSURLErrorFailingURLSessionTaskErrorKey=LocalDataTask <0BEAB4C3-2547-4369-BF3F-50A5423AA20B>.<1>}
+2026-12-25 03:57:29.979315+0000 Spine[14001:48247] [Default] Task <D3639CD8-BF14-44D9-BEAE-0AAC795C6C83>.<2> finished with error [-1009] Error Domain=NSURLErrorDomain Code=-1009 "(null)" UserInfo={_NSURLErrorRelatedURLSessionTaskErrorKey=(
+    "LocalDataTask <D3639CD8-BF14-44D9-BEAE-0AAC795C6C83>.<2>"
+), _NSURLErrorFailingURLSessionTaskErrorKey=LocalDataTask <D3639CD8-BF14-44D9-BEAE-0AAC795C6C83>.<2>}
+Test Case '-[SpineTests.SpineLinkTests testALinkAlreadyMadeIsSharedWithoutAConnection]' passed (0.634 seconds).
+Test Case '-[SpineTests.SpineLinkTests testALinkBringsTheArticleWithItsNotes]' started.
+Test Case '-[SpineTests.SpineLinkTests testALinkBringsTheArticleWithItsNotes]' passed (0.046 seconds).
+Test Case '-[SpineTests.SpineLinkTests testALinkCarriesTheArticleAndItsNotesAndNothingPrivate]' started.
+2026-12-25 03:57:30.444489+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+Test Case '-[SpineTests.SpineLinkTests testALinkCarriesTheArticleAndItsNotesAndNothingPrivate]' passed (0.021 seconds).
+Test Case '-[SpineTests.SpineLinkTests testALinkDeletedOnItsWayStaysDeleted]' started.
+Test Case '-[SpineTests.SpineLinkTests testALinkDeletedOnItsWayStaysDeleted]' passed (0.059 seconds).
+Test Case '-[SpineTests.SpineLinkTests testALinkIsKnownHoweverItOpensTheApp]' started.
+Test Case '-[SpineTests.SpineLinkTests testALinkIsKnownHoweverItOpensTheApp]' passed (0.029 seconds).
+Test Case '-[SpineTests.SpineLinkTests testALinkMadeElsewhereIsntSaidToBeDeleted]' started.
+Test Case '-[SpineTests.SpineLinkTests testALinkMadeElsewhereIsntSaidToBeDeleted]' passed (0.027 seconds).
+Test Case '-[SpineTests.SpineLinkTests testALinkThatStoppedWorkingSaysSo]' started.
+2026-12-25 03:57:30.621254+0000 Spine[14001:45040] [app] Finding https://read-with-spine.vercel.app/AAAAAAAA failed: This link doesn’t work any more. Whoever shared it may have stopped sharing it.
+2026-12-25 03:57:30.645180+0000 Spine[14001:45040] [app] Finding https://read-with-spine.vercel.app/BBBBBBBB failed: This link needs a newer Spine. Update it in TestFlight, then try again.
+Test Case '-[SpineTests.SpineLinkTests testALinkThatStoppedWorkingSaysSo]' passed (0.062 seconds).
+Test Case '-[SpineTests.SpineLinkTests testAnArticleKeepsItsLink]' started.
+Test Case '-[SpineTests.SpineLinkTests testAnArticleKeepsItsLink]' passed (0.034 seconds).
+Test Case '-[SpineTests.SpineLinkTests testAPieceSheHasKeepsWhatSheDidWithIt]' started.
+Test Case '-[SpineTests.SpineLinkTests testAPieceSheHasKeepsWhatSheDidWithIt]' passed (0.036 seconds).
+Test Case '-[SpineTests.SpineLinkTests testAPieceWithoutNotesGetsTheLinks]' started.
+Test Case '-[SpineTests.SpineLinkTests testAPieceWithoutNotesGetsTheLinks]' passed (0.042 seconds).
+Test Case '-[SpineTests.SpineLinkTests testAPieceWithoutNotesIsSharedAsItIs]' started.
+Test Case '-[SpineTests.SpineLinkTests testAPieceWithoutNotesIsSharedAsItIs]' passed (0.012 seconds).
+Test Case '-[SpineTests.SpineLinkTests testAPreviewInALinkDoesntReplaceTheWholePiece]' started.
+Test Case '-[SpineTests.SpineLinkTests testAPreviewInALinkDoesntReplaceTheWholePiece]' passed (0.035 seconds).
+Test Case '-[SpineTests.SpineLinkTests testATurnedDownDeviceIsSignedForAgain]' started.
+Test Case '-[SpineTests.SpineLinkTests testATurnedDownDeviceIsSignedForAgain]' passed (0.032 seconds).
+Test Case '-[SpineTests.SpineLinkTests testMyOwnLinkDoesntSayItsFromMe]' started.
+Test Case '-[SpineTests.SpineLinkTests testMyOwnLinkDoesntSayItsFromMe]' passed (0.051 seconds).
+Test Case '-[SpineTests.SpineLinkTests testNoLinkIsMadeWithoutApplesWord]' started.
+Test Case '-[SpineTests.SpineLinkTests testNoLinkIsMadeWithoutApplesWord]' passed (0.035 seconds).
+Test Case '-[SpineTests.SpineLinkTests testOnlyTheShareServersPagesAreSpineLinks]' started.
+Test Case '-[SpineTests.SpineLinkTests testOnlyTheShareServersPagesAreSpineLinks]' passed (0.008 seconds).
+Test Case '-[SpineTests.SpineLinkTests testStoppingALinkForgetsItEvenIfItsGone]' started.
+Test Case '-[SpineTests.SpineLinkTests testStoppingALinkForgetsItEvenIfItsGone]' passed (0.033 seconds).
+Test Case '-[SpineTests.SpineLinkTests testTheFirstLinkSetsThisDeviceUp]' started.
+Test Case '-[SpineTests.SpineLinkTests testTheFirstLinkSetsThisDeviceUp]' passed (0.071 seconds).
+Test Suite 'SpineLinkTests' passed at 2026-12-25 03:57:31.067.
+	 Executed 19 tests, with 0 failures (0 unexpected) in 1.923 (1.975) seconds
+Test Suite 'SpineTests' started at 2026-12-25 03:57:31.067.
+Test Case '-[SpineTests.SpineTests testALensSaysItNeedsAnotherPlanOnceOpenAITurnedItDown]' started.
+Test Case '-[SpineTests.SpineTests testALensSaysItNeedsAnotherPlanOnceOpenAITurnedItDown]' passed (0.003 seconds).
+Test Case '-[SpineTests.SpineTests testAnUnavailablePlanIsATemporaryProblem]' started.
+Test Case '-[SpineTests.SpineTests testAnUnavailablePlanIsATemporaryProblem]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testAPlanThatCantBeUsedSaysWhichCan]' started.
+Test Case '-[SpineTests.SpineTests testAPlanThatCantBeUsedSaysWhichCan]' passed (0.005 seconds).
+Test Case '-[SpineTests.SpineTests testAPlanTurnedDownIsNotAskedAgain]' started.
+Test Case '-[SpineTests.SpineTests testAPlanTurnedDownIsNotAskedAgain]' passed (0.009 seconds).
+Test Case '-[SpineTests.SpineTests testAPreviewReadAsFarAsItGoesLooksRead]' started.
+2026-12-25 03:57:31.529981+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+Test Case '-[SpineTests.SpineTests testAPreviewReadAsFarAsItGoesLooksRead]' passed (1.515 seconds).
+Test Case '-[SpineTests.SpineTests testButtonPalettesKeepStrongContrastInEveryTheme]' started.
+Test Case '-[SpineTests.SpineTests testButtonPalettesKeepStrongContrastInEveryTheme]' passed (0.002 seconds).
+Test Case '-[SpineTests.SpineTests testCanonicalAddressDropsTrackingAndFragment]' started.
+Test Case '-[SpineTests.SpineTests testCanonicalAddressDropsTrackingAndFragment]' passed (0.007 seconds).
+Test Case '-[SpineTests.SpineTests testFormEncodingEscapesReservedCharacters]' started.
+Test Case '-[SpineTests.SpineTests testFormEncodingEscapesReservedCharacters]' passed (0.002 seconds).
+Test Case '-[SpineTests.SpineTests testIDTokenSignaturesAreChecked]' started.
+2026-12-25 03:57:32.757388+0000 Spine[14001:45040] [seckey] SecKeyVerifySignature failed: Error Domain=NSOSStatusErrorDomain Code=-67808 "RSA signature verification failed, no match" UserInfo={numberOfErrorsDeep=0, NSDescription=RSA signature verification failed, no match}
+Test Case '-[SpineTests.SpineTests testIDTokenSignaturesAreChecked]' passed (0.131 seconds).
+Test Case '-[SpineTests.SpineTests testLinksAreFoundInSharedText]' started.
+Test Case '-[SpineTests.SpineTests testLinksAreFoundInSharedText]' passed (0.078 seconds).
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenRenewalEndsTheSignIn]' started.
+2026-12-25 03:57:32.841532+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:32.843640+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenRenewalEndsTheSignIn]' passed (0.051 seconds).
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenTurnedDownTwice]' started.
+Test Case '-[SpineTests.SpineTests testModelsAskToSignInAgainWhenTurnedDownTwice]' passed (0.011 seconds).
+Test Case '-[SpineTests.SpineTests testModelsExplainOtherFailures]' started.
+Test Case '-[SpineTests.SpineTests testModelsExplainOtherFailures]' passed (0.022 seconds).
+Test Case '-[SpineTests.SpineTests testModelsRenewOnceAfterA401]' started.
+Test Case '-[SpineTests.SpineTests testModelsRenewOnceAfterA401]' passed (0.006 seconds).
+Test Case '-[SpineTests.SpineTests testOneMinuteIsSpokenInTheSingular]' started.
+Test Case '-[SpineTests.SpineTests testOneMinuteIsSpokenInTheSingular]' passed (0.002 seconds).
+Test Case '-[SpineTests.SpineTests testOnlyTerminalRefreshErrorsSignOut]' started.
+Test Case '-[SpineTests.SpineTests testOnlyTerminalRefreshErrorsSignOut]' passed (0.035 seconds).
+Test Case '-[SpineTests.SpineTests testPagesDecodeInTheirDeclaredEncoding]' started.
+Test Case '-[SpineTests.SpineTests testPagesDecodeInTheirDeclaredEncoding]' passed (0.002 seconds).
+Test Case '-[SpineTests.SpineTests testPKCEChallengeIsBase64URLWithoutPadding]' started.
+Test Case '-[SpineTests.SpineTests testPKCEChallengeIsBase64URLWithoutPadding]' passed (0.005 seconds).
+Test Case '-[SpineTests.SpineTests testReadingSizesFollowThePhonesTextSize]' started.
+Test Case '-[SpineTests.SpineTests testReadingSizesFollowThePhonesTextSize]' passed (0.003 seconds).
+Test Case '-[SpineTests.SpineTests testRSAKeysFromJWKMatchSecurity]' started.
+Test Case '-[SpineTests.SpineTests testRSAKeysFromJWKMatchSecurity]' passed (0.054 seconds).
+Test Case '-[SpineTests.SpineTests testSettingsSendNothingOnAPlanOpenAITurnedDown]' started.
+Test Case '-[SpineTests.SpineTests testSettingsSendNothingOnAPlanOpenAITurnedDown]' passed (4.047 seconds).
+Test Case '-[SpineTests.SpineTests testTheLineAboveTheLensesReadsNoPicture]' started.
+2026-12-25 03:57:38.262960+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:38.264519+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:38.902582+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:38.932692+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+Test Case '-[SpineTests.SpineTests testTheLineAboveTheLensesReadsNoPicture]' passed (2.024 seconds).
+Test Case '-[SpineTests.SpineTests testTheNotesOfferNoReadingOnAPlanOpenAITurnedDown]' started.
+2026-12-25 03:57:39.164940+0000 Spine[14001:48006] [AXRuntimeCommon] WebContent[14612] Could not register system wide server: -25204
+2026-12-25 03:57:39.165225+0000 Spine[14001:48006] [AXRuntimeCommon] WebContent[14612] _AXAddToElementCache was called even though the element was in the cache: <WKAccessibilityWebPageObject: 0x1030c4e50>
+2026-12-25 03:57:40.933799+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:40.936088+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+objc[14001]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x164b74310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x165230398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+2026-12-25 03:57:42.033340+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:42.082182+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:44.247567+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:44.265640+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+Test Case '-[SpineTests.SpineTests testTheNotesOfferNoReadingOnAPlanOpenAITurnedDown]' passed (6.901 seconds).
+Test Case '-[SpineTests.SpineTests testThePhoneRegistersAsSpineForIPhone]' started.
+Test Case '-[SpineTests.SpineTests testThePhoneRegistersAsSpineForIPhone]' passed (0.001 seconds).
+Test Case '-[SpineTests.SpineTests testTheReaderOffersNoReadingOnAPlanOpenAITurnedDown]' started.
+2026-12-25 03:57:51.047265+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:52.082230+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:57:52.084363+0000 Spine[14001:45040] [general] Failed to terminate process: Error Domain=com.apple.extensionKit.errorDomain Code=18 "(null)" UserInfo={NSUnderlyingError=0x163943f30 {Error Domain=RBSServiceErrorDomain Code=1 "Client not entitled" UserInfo={RBSEntitlement=com.apple.runningboard.terminateprocess, NSLocalizedFailureReason=Client not entitled, RBSPermanent=true}}}
+2026-12-25 03:58:17.674401+0000 Spine[14001:48006] [ProcessSuspension] WebContent[15644] 0x111060100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+Test Case '-[SpineTests.SpineTests testTheReaderOffersNoReadingOnAPlanOpenAITurnedDown]' passed (33.831 seconds).
+Test Case '-[SpineTests.SpineTests testTheSignInListenerComesBackOnTheSamePort]' started.
+2026-12-25 03:58:19.866859+0000 Spine[14001:48248] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2026-12-25 03:58:20.065935+0000 Spine[14001:46540] [] nw_listener_socket_inbox_create_socket setsockopt SO_NECP_LISTENUUID failed [2: No such file or directory]
+2026-12-25 03:58:20.078832+0000 Spine[14001:46631] [connection] [C19 127.0.0.1:54224 tcp, local: 127.0.0.1:58287, definite, attribution: developer, server, prohibit joining protocols] is already cancelled, ignoring cancel
+2026-12-25 03:58:20.079269+0000 Spine[14001:46631] [connection] [C21 127.0.0.1:54228 tcp, local: 127.0.0.1:58287, definite, attribution: developer, server, prohibit joining protocols] is already cancelled, ignoring cancel
+Test Case '-[SpineTests.SpineTests testTheSignInListenerComesBackOnTheSamePort]' passed (0.234 seconds).
+Test Case '-[SpineTests.SpineTests testTokenErrorsSayWhatWentWrong]' started.
+Test Case '-[SpineTests.SpineTests testTokenErrorsSayWhatWentWrong]' passed (0.014 seconds).
+Test Case '-[SpineTests.SpineTests testUsageLimitsAreExplained]' started.
+Test Case '-[SpineTests.SpineTests testUsageLimitsAreExplained]' passed (0.002 seconds).
+Test Case '-[SpineTests.SpineTests testWhatTheAppearanceSheetCoversIsOutOfVoiceOversReach]' started.
+Test Case '-[SpineTests.SpineTests testWhatTheAppearanceSheetCoversIsOutOfVoiceOversReach]' passed (0.640 seconds).
+Test Suite 'SpineTests' passed at 2026-12-25 03:58:20.739.
+	 Executed 29 tests, with 0 failures (0 unexpected) in 49.637 (49.672) seconds
+Test Suite 'SpineTests.xctest' passed at 2026-12-25 03:58:20.743.
+	 Executed 132 tests, with 0 failures (0 unexpected) in 88.133 (88.861) seconds
+Test Suite 'All tests' passed at 2026-12-25 03:58:20.744.
+	 Executed 132 tests, with 0 failures (0 unexpected) in 88.133 (88.863) seconds
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/spine/spine/build/UnitTests.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
