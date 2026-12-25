@@ -45,6 +45,7 @@ jobs:
     # A push to a branch of this repository already ran these tests on the same
     # commit, so its pull request does not run them again. A fork's does.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    name: test (${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
@@ -74,10 +75,10 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Test the App Store Connect tool
         run: node --test ios/tools/asc.test.mjs
-      # Booted by its identifier first: a destination by name sometimes finds
-      # no simulator at all on a fresh runner. It finishes starting while Xcode
-      # builds; the tests wait for it.
-      - name: Boot an iPhone 17 Pro simulator on iOS 26.5
+      # Found by its identifier: a destination by name sometimes finds no
+      # simulator at all on a fresh runner. Started only after the build, which
+      # a starting simulator slows down several times over.
+      - name: Find an iPhone 17 Pro simulator on iOS 26.5
         run: |
           udid=$(xcrun simctl list devices available -j | node -e '
             let text = "";
@@ -92,7 +93,6 @@ jobs:
             echo "::error title=No simulator::This runner has no iPhone 17 Pro on iOS 26.5."
             exit 1
           fi
-          xcrun simctl boot "$udid" || true
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
           echo "SIM_DESTINATION=id=$udid" >> "$GITHUB_ENV"
       - name: Build Spine and its tests for the simulator
@@ -108,7 +108,7 @@ jobs:
             | { grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED)" || true; }
       - name: Check the app holds what App Store Connect needs
         run: ios/tools/check-app.sh build/DerivedData/Build/Products/Debug-iphonesimulator/Spine.app
-      - name: Wait for the simulator
+      - name: Boot the simulator
         run: xcrun simctl bootstatus "$SIM_UDID" -b
       - name: Unit tests
         if: matrix.unit
@@ -241,7 +241,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Check Xcode 27 toolchain
         run: xcodebuild -version && xcodebuild -showsdks
-      - name: Boot an iPhone Duo simulator on iOS 27
+      - name: Find an iPhone Duo simulator on iOS 27
         run: |
           udid=$(xcrun simctl list devices available -j | node -e '
             let text = "";
@@ -257,7 +257,6 @@ jobs:
             echo "::error title=No iPhone Duo simulator::This runner has no iPhone Duo simulator on iOS 27."
             exit 1
           fi
-          xcrun simctl boot "$udid" || true
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
           echo "SIM_DESTINATION=id=$udid" >> "$GITHUB_ENV"
       - name: Build Spine and its tests with Xcode 27
@@ -272,7 +271,7 @@ jobs:
             | { grep -E "error:|\*\* TEST BUILD (SUCCEEDED|FAILED)" || true; }
       - name: Check the app holds what App Store Connect needs
         run: ios/tools/check-app.sh build/DerivedData/Build/Products/Debug-iphonesimulator/Spine.app
-      - name: Wait for the simulator
+      - name: Boot the simulator
         run: xcrun simctl bootstatus "$SIM_UDID" -b
       - name: Unit tests on iPhone Duo
         run: |
