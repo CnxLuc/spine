@@ -1,3 +1,4 @@
+import Network
 import WebKit
 import XCTest
 @testable import Spine
@@ -1031,6 +1032,213 @@ final class LibraryTests: XCTestCase {
         ))
     }
 
+    private func sitePage(_ title: String, paragraphs: Int = 8, head: String = "") -> String {
+        let text = (1...paragraphs).map { i in
+            "<p>\(title), paragraph \(i): the keeper comes up again here, with names, dates and numbers, so that the piece reads as a piece and each paragraph stays its own.</p>"
+        }
+        return "<html><head><title>\(title)</title>\(head)</head><body><main><article><h1>\(title)</h1>\(text.joined())</article></main></body></html>"
+    }
+
+    /// A preview in the library, and the browser as it opens over it.
+    private func browser(over url: URL) throws -> (SiteBrowserModel, String) {
+        let preview = try content(#"{"html":"<p>Opening of the first.</p>","words":4,"meta":{"title":"The preview","preview":true}}"#)
+        let id = Library.shared.addCaptured(url: url, html: "<html></html>", content: preview).id
+        let browser = SiteBrowserModel(target: SiteBrowserTarget(url: url, recordID: id, previewWords: 4))
+        addTeardownBlock { @MainActor in
+            browser.teardown()
+            Library.shared.remove(id)
+            Library.shared.saveNow()
+        }
+        return (browser, id)
+    }
+
+    private func wait(_ seconds: Double = 8, until done: () -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(seconds)
+        while !done(), ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    private func assertUntouched(_ id: String, line: UInt = #line) {
+        XCTAssertEqual(Library.shared.record(id)?.title, "The preview", line: line)
+        XCTAssertEqual(Library.shared.record(id)?.isPreview, true, line: line)
+    }
+
+    /// Following a link from a preview to another full article left the second
+    /// one's words in the first one's record, under its highlights and notes.
+    /// It did so again when the second page said it was the first.
+    func testSiteBrowserKeepsAnotherArticleOutOfTheRecordItOpenedFrom() async throws {
+        for claims in [false, true] {
+            let first = URL(string: "https://news.example/first-\(UUID().uuidString)")!
+            let second = URL(string: "https://news.example/second-\(UUID().uuidString)")!
+            let (browser, id) = try browser(over: first)
+            let secondID = ArticleRecord.id(for: second)
+            defer { Library.shared.remove(secondID) }
+            let head = claims ? #"<link rel="canonical" href="\#(first.absoluteString)">"# : ""
+            browser.webView.loadHTMLString(sitePage("The second article", head: head), baseURL: second)
+            // Longer than both automatic looks.
+            try await Task.sleep(for: .seconds(3))
+            assertUntouched(id)
+            XCTAssertFalse(browser.captured, "Only the article it opened from saves by itself")
+
+            await browser.captureManually()
+            XCTAssertTrue(browser.captured, browser.statusNote ?? "")
+            assertUntouched(id)
+            XCTAssertEqual(Library.shared.record(secondID)?.title, "The second article")
+        }
+    }
+
+    /// A short link's article has another address. It's still the one the
+    /// link opened, whether the site keeps its host, changes it, or tidies
+    /// the address once the page is up.
+    func testSiteBrowserFollowsARealShortLinkToItsArticle() async throws {
+        let site = try await LocalSite()
+        let tidy = "<script>history.replaceState(null, '', location.pathname + '/the-whole-article')</script>"
+        site.pages["/2026/whole"] = .init(html: sitePage("The whole article", head: tidy))
+        for host in ["127.0.0.1", "localhost"] {
+            let short = site.url("/s/\(UUID().uuidString)")
+            site.pages[short.path()] = .init(redirect: site.url("/2026/whole", host: host))
+            let (browser, id) = try browser(over: short)
+            browser.loadInitial()
+            try await wait { browser.captured }
+            XCTAssertTrue(browser.captured, host)
+            XCTAssertEqual(Library.shared.record(id)?.title, "The whole article", host)
+            XCTAssertEqual(Library.shared.record(id)?.isPreview, false, host)
+        }
+    }
+
+    /// The article asks for a sign-in. The page the site shows afterwards is
+    /// only the article if its address says so.
+    func testSiteBrowserTrustsOnlyTheArticlesAddressAfterSignIn() async throws {
+        let site = try await LocalSite()
+        site.pages["/login"] = .init(html: "<p>Sign in</p>")
+        site.pages["/unrelated"] = .init(html: sitePage("Today’s top story"))
+        for (landing, saves) in [("/unrelated", false), ("%@?id=1&login=email", true), ("%@?id=1", true),
+                                 ("%@?id=1&id=2", false), ("%@?id=2&id=1", false), ("%@?id=1&article=2", false)] {
+            let article = site.url("/a/\(UUID().uuidString)?id=1")
+            site.pages[article.path()] = .init(redirect: site.url("/login"))
+            let (browser, id) = try browser(over: article)
+            browser.loadInitial()
+            try await wait { browser.webView.url?.path() == "/login" && !browser.webView.isLoading }
+            site.pages[article.path()] = .init(html: sitePage("The whole article"))
+            let next = landing.replacingOccurrences(of: "%@", with: article.path())
+            _ = try? await browser.webView.evaluateJavaScript("location.assign('\(next)'); 0")
+            try await wait(3) { browser.captured }
+            XCTAssertEqual(browser.captured, saves, landing)
+            if saves {
+                XCTAssertEqual(Library.shared.record(id)?.title, "The whole article", landing)
+            } else {
+                XCTAssertEqual(browser.webView.url, site.url(next))
+                assertUntouched(id)
+            }
+        }
+    }
+
+    /// Signed in, but left on the home page: Spine goes back to the link by
+    /// itself, and what the link leads to is still the article.
+    func testSiteBrowserReturnsThroughTheShortLinkAfterSignIn() async throws {
+        let site = try await LocalSite()
+        site.pages["/login"] = .init(html: "<p>Sign in</p>")
+        site.pages["/home"] = .init(html: sitePage("Today’s top story"))
+        site.pages["/2026/whole"] = .init(html: sitePage("The whole article"))
+        let short = site.url("/s/\(UUID().uuidString)", host: "localhost")
+        site.pages[short.path()] = .init(redirect: site.url("/login", host: "localhost"))
+        let (browser, id) = try browser(over: short)
+        browser.loadInitial()
+        try await wait { browser.webView.url?.path() == "/login" && !browser.webView.isLoading }
+        site.pages[short.path()] = .init(redirect: site.url("/2026/whole", host: "localhost"))
+        _ = try? await browser.webView.evaluateJavaScript("location.assign('/home'); 0")
+        try await wait { browser.captured }
+        XCTAssertEqual(browser.webView.url?.path(), "/2026/whole")
+        XCTAssertEqual(Library.shared.record(id)?.title, "The whole article")
+        XCTAssertEqual(Library.shared.record(id)?.isPreview, false)
+    }
+
+    func testOnlySignInParametersKeepAnAddressTheSameArticle() {
+        let known = "https://news.example/read?id=1"
+        func same(_ url: String, _ known: String) -> Bool {
+            SiteBrowserModel.addsOnlySignIn(URL(string: url)!, to: URL(string: known)!)
+        }
+        for url in ["\(known)&login=email", "\(known)&login=email&auth=login-email", "\(known)&token=x&returnUrl=%2Fread",
+                    "https://news.example/read?login=email&id=1", "https://News.example/read?id=1&utm_source=mail&fbclid=x&ref=home", known] {
+            XCTAssertTrue(same(url, known), url)
+        }
+        XCTAssertTrue(same("https://news.example/a?login=email", "https://news.example/a"))
+        for url in ["\(known)&id=2", "https://news.example/read?id=2&id=1", "\(known)&id=1", "\(known)&ID=2", "\(known)&article=2",
+                    "\(known)&page=2&login=email", "https://news.example/read?id=2&login=email", "https://news.example/read?login=email",
+                    "https://news.example/other?id=1", "https://news.example/re%2Fad?id=1", "https://other.example/read?id=1",
+                    "http://news.example/read?id=1", "https://news.example:8443/read?id=1"] {
+            XCTAssertFalse(same(url, known), url)
+        }
+        // An address that needs its token stays with that one.
+        let shared = "https://news.example/share?token=a"
+        XCTAssertTrue(same("\(shared)&login=email", shared))
+        XCTAssertFalse(same("\(shared)&token=b", shared))
+        XCTAssertFalse(same("https://news.example/share?token=b", shared))
+        XCTAssertFalse(same("https://news.example/re%2Fad", "https://news.example/re/ad"))
+    }
+
+    /// The site's own script can move on while the article's address still
+    /// loads, as a home page does after sign-in. That isn't where the link led.
+    func testSiteBrowserIgnoresAPageThatCutsInWhileTheArticleLoads() async throws {
+        let site = try await LocalSite()
+        site.pages["/before"] = .init(html: "<p>Before</p>")
+        site.pages["/welcome"] = .init(html: sitePage("Welcome to your subscription"))
+        let article = site.url("/a/\(UUID().uuidString)")
+        site.pages[article.path()] = .init(html: sitePage("The whole article"), delay: 1.5)
+        let (browser, id) = try browser(over: article)
+        browser.webView.load(URLRequest(url: site.url("/before")))
+        try await wait { browser.webView.url?.path() == "/before" && !browser.webView.isLoading }
+        browser.loadInitial()
+        try await Task.sleep(for: .milliseconds(300))
+        _ = try? await browser.webView.evaluateJavaScript("location.assign('/welcome'); 0")
+        try await wait { browser.webView.url?.path() == "/welcome" && !browser.webView.isLoading }
+        try await Task.sleep(for: .seconds(2.5))
+        XCTAssertFalse(browser.captured)
+        assertUntouched(id)
+    }
+
+    /// While the next page loads, the web view already gives its address, over
+    /// the words of the page still on screen.
+    func testSiteBrowserNeverSavesOnePageUnderTheNextOnesAddress() async throws {
+        let site = try await LocalSite()
+        site.pages["/other"] = .init(html: sitePage("Another article"))
+        let article = site.url("/a/\(UUID().uuidString)")
+        site.pages[article.path()] = .init(html: sitePage("The whole article"), delay: 3)
+        let (browser, id) = try browser(over: article)
+        browser.webView.load(URLRequest(url: site.url("/other")))
+        try await wait { browser.webView.url?.path() == "/other" && !browser.webView.isLoading }
+        browser.webView.load(URLRequest(url: article))
+        await browser.captureManually()
+        assertUntouched(id)
+        XCTAssertFalse(browser.captured)
+        XCTAssertNotNil(browser.statusNote)
+        // The article itself still saves once it's there.
+        try await wait { browser.captured }
+        XCTAssertEqual(Library.shared.record(id)?.title, "The whole article")
+    }
+
+    /// Reading a long page takes a moment. If another has taken its place by
+    /// then, it isn't saved.
+    func testSiteBrowserDropsAPageLeftWhileItWasRead() async throws {
+        let site = try await LocalSite()
+        site.pages["/next"] = .init(html: "<p>Next</p>")
+        let article = site.url("/a/\(UUID().uuidString)")
+        site.pages[article.path()] = .init(html: "<p>Loading</p>")
+        let (browser, id) = try browser(over: article)
+        browser.loadInitial()
+        try await wait { browser.webView.url == article && !browser.webView.isLoading }
+        site.pages[article.path()] = .init(html: sitePage("The whole article", paragraphs: 12_000))
+        browser.webView.load(URLRequest(url: article))
+        try await wait { browser.webView.url == article && !browser.webView.isLoading }
+        let saving = Task { await browser.captureManually() }
+        try await wait { browser.capturing }
+        browser.webView.load(URLRequest(url: site.url("/next")))
+        await saving.value
+        XCTAssertEqual(browser.webView.url?.path(), "/next")
+        XCTAssertFalse(browser.captured)
+        XCTAssertNotNil(browser.statusNote)
+        assertUntouched(id)
+    }
+
     /// FT's hard barrier page ("Subscribe to read") is never saved as a fake
     /// pricing-table article; Spine recovers the real headline and prompts sign-in.
     func testFTBarrierPageIsFlaggedForSignInWithRealHeadline() async throws {
@@ -1115,5 +1323,56 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(upgraded.words, 1000)
         // 50% of 200 words becomes 10% of 1000 words.
         XCTAssertEqual(upgraded.progress, 0.1, accuracy: 0.001)
+    }
+}
+
+/// A small web site on this device, for redirects a web view can really follow.
+private final class LocalSite: @unchecked Sendable {
+    struct Page {
+        var html = ""
+        var redirect: URL?
+        var delay = 0.0
+    }
+
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "LocalSite")
+    private let lock = NSLock()
+    private var stored: [String: Page] = [:]
+    var pages: [String: Page] {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+
+    init() async throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredInterfaceType = .loopback
+        listener = try NWListener(using: parameters)
+        listener.newConnectionHandler = { [weak self, queue] connection in
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, _, _ in
+                let line = String(decoding: data ?? Data(), as: UTF8.self).split(separator: " ")
+                let path = line.dropFirst().first.map { String($0.prefix { $0 != "?" }) } ?? "/"
+                let page = self?.pages[path] ?? Page(html: "<p>Nothing here</p>")
+                let head = page.redirect.map { "302 Found\r\nLocation: \($0.absoluteString)" } ?? "200 OK\r\nContent-Type: text/html; charset=utf-8"
+                let reply = "HTTP/1.1 \(head)\r\nContent-Length: \(page.html.utf8.count)\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n\(page.html)"
+                queue.asyncAfter(deadline: .now() + page.delay) {
+                    connection.send(content: Data(reply.utf8), completion: .contentProcessed { _ in connection.cancel() })
+                }
+            }
+        }
+        await withCheckedContinuation { ready in
+            listener.stateUpdateHandler = { [listener] state in
+                guard state == .ready else { return }
+                listener.stateUpdateHandler = nil
+                ready.resume()
+            }
+            listener.start(queue: queue)
+        }
+    }
+
+    deinit { listener.cancel() }
+
+    func url(_ path: String, host: String = "127.0.0.1") -> URL {
+        URL(string: "http://\(host):\(listener.port!.rawValue)\(path)")!
     }
 }

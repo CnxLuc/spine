@@ -45,6 +45,8 @@ final class Library {
     @ObservationIgnored private var inboxBookImports: [UUID: Task<String?, Never>] = [:]
     @ObservationIgnored private var importedInboxArticles: [String: String] = [:]
     @ObservationIgnored private var importedInboxBooks: [UUID: String] = [:]
+    /// The text of the book searched last, for the next letters typed.
+    @ObservationIgnored private var searched: (id: String, stamp: [[Int]], passages: [Passage])?
 
     private let folder: URL
     private var saveTask: Task<Void, Never>?
@@ -378,19 +380,20 @@ final class Library {
     }
 
     /// Adds (or updates) an article captured directly from Spine's site browser
-    /// when browsing from Settings rather than from a specific library record.
+    /// when browsing from Settings, or away from the record it opened over. The
+    /// address it was read at picks the record. The one a page gives as its
+    /// canonical address can be another article's, highlights and all.
     @discardableResult
     func addCaptured(url: URL, html: String, content: ArticleContent) -> ArticleRecord {
-        let canonical = content.string("url").flatMap(URL.init(string:)) ?? url
-        let id = ArticleRecord.id(for: canonical)
+        let id = ArticleRecord.id(for: url)
         reclaim(id)
-        clearSyncRemoval(canonical)
+        clearSyncRemoval(url)
         if record(id) == nil {
-            articles.append(ArticleRecord.placeholder(for: canonical, title: content.string("title")))
+            articles.append(ArticleRecord.placeholder(for: url, title: content.string("title")))
         }
-        return applyCaptured(id: id, html: html, url: canonical, content: content)
+        return applyCaptured(id: id, html: html, url: url, content: content)
             ?? record(id)
-            ?? ArticleRecord.placeholder(for: canonical, title: content.string("title"))
+            ?? ArticleRecord.placeholder(for: url, title: content.string("title"))
     }
 
     /// Fetches the page (unless Safari sent it), finds the article in it, and
@@ -1656,28 +1659,57 @@ extension Library {
         }
     }
 
-    func searchBook(_ id: String, query: String) -> [BookSearchHit] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty, let manifest = bookManifest(id) else { return [] }
-        var hits: [BookSearchHit] = []
+    /// A paragraph of a book, with the number of sentences before it in its chapter.
+    private struct Passage {
+        let entry: BookChapterEntry, id: String, text: String, folded: [UInt8]?, sentences: Int
+    }
+
+    private func passages(_ id: String) -> [Passage] {
+        // Each file is written by renaming a new one into place, which gives
+        // the manifest a new file and moves the time of the chapters' folder.
+        let files = ["manifest.json", "chapters"]
+        let stamp = files.compactMap { name -> [Int]? in
+            var info = stat()
+            guard stat(folder.appendingPathComponent(id).appendingPathComponent(name).path, &info) == 0 else { return nil }
+            return [Int(info.st_ino), info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec, info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec]
+        }
+        var whole = stamp.count == files.count
+        if whole, let searched, searched.id == id, searched.stamp == stamp { return searched.passages }
+        // Kept only once all of it is read. A file that fails to open can look
+        // the same when it opens again, so the next search has to try it.
+        searched = nil
+        guard let manifest = bookManifest(id) else { return [] }
+        var passages: [Passage] = []
         for entry in manifest.chapters {
-            guard let chapter = bookChapter(id, chapterId: entry.id) else { continue }
+            guard let chapter = bookChapter(id, chapterId: entry.id) else { whole = false; continue }
             var number = 0
             for (index, block) in chapter.blocks.enumerated() {
                 for (part, text) in BookText.searchableParagraphs(block).enumerated() {
-                    let match = BookText.match(term, in: text)
-                    var sentence = number + 1
-                    text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences, .substringNotRequired]) { _, range, _, _ in
-                        number += 1
-                        if let match, range.contains(match.lowerBound) { sentence = number }
-                    }
-                    guard let match else { continue }
-                    hits.append(BookSearchHit(id: "\(entry.id):\(index):\(part)", chapterId: entry.id, chapterIndex: entry.index,
-                        chapterTitle: entry.title, sentenceN: sentence, snippet: BookText.snippet(text, around: match)))
+                    passages.append(Passage(entry: entry, id: "\(entry.id):\(index):\(part)", text: text, folded: BookText.folded(text), sentences: number))
+                    text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences, .substringNotRequired]) { _, _, _, _ in number += 1 }
                 }
             }
         }
-        return hits
+        if whole { searched = (id, stamp, passages) }
+        return passages
+    }
+
+    func searchBook(_ id: String, query: String) -> [BookSearchHit] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return [] }
+        let folded = BookText.folded(term)
+        return passages(id).compactMap { passage in
+            let text = passage.text, entry = passage.entry
+            if let folded, !folded.isEmpty, let bytes = passage.folded, memmem(bytes, bytes.count, folded, folded.count) == nil { return nil }
+            guard let match = BookText.match(term, in: text) else { return nil }
+            var number = passage.sentences, sentence = number + 1
+            text.enumerateSubstrings(in: text.startIndex..., options: [.bySentences, .substringNotRequired]) { _, range, _, _ in
+                number += 1
+                if range.contains(match.lowerBound) { sentence = number }
+            }
+            return BookSearchHit(id: passage.id, chapterId: entry.id, chapterIndex: entry.index,
+                chapterTitle: entry.title, sentenceN: sentence, snippet: BookText.snippet(text, around: match))
+        }
     }
 
     private func sectionNotes(_ id: String, chapterId: String) -> [String] {

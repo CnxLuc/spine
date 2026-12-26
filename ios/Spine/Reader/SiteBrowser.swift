@@ -217,7 +217,7 @@ struct SiteBrowser: View {
             if let key = SiteSession.siteKey(for: model.currentURL ?? target.url),
                SiteSession.shared.sites.contains(key) {
                 onSignedIn?(key)
-                if let recordID = target.recordID, !model.captured {
+                if let recordID = target.recordID, !model.filledTarget {
                     Library.shared.find(recordID)
                 }
             }
@@ -238,6 +238,8 @@ final class SiteBrowserModel: NSObject {
     var canGoForward = false
     var capturing = false
     var captured = false
+    /// The page saved was the article the browser opened for, not another one.
+    private(set) var filledTarget = false
     var statusNote: String?
 
     @ObservationIgnored var onCaptured: ((ArticleRecord) -> Void)?
@@ -251,9 +253,21 @@ final class SiteBrowserModel: NSObject {
     /// iOS Universal Links or looping.
     @ObservationIgnored private var programmaticURL: URL?
     @ObservationIgnored private var recentBounces: [URL: ContinuousClock.Instant] = [:]
+    /// Goes up each time another page takes the place of the one on screen.
+    @ObservationIgnored private var page = 0
+    /// The load of the target's own address. WebKit keeps the same navigation
+    /// through a server's redirects and starts another for anything else, so
+    /// the page this one brings up is where the reader's link leads.
+    @ObservationIgnored private var openingNavigation: WKNavigation?
+    /// That page, until it finishes loading.
+    @ObservationIgnored private var landing: (navigation: WKNavigation, entry: WKBackForwardListItem?)?
+    /// The addresses known to be the target's: its own, and where that led.
+    @ObservationIgnored private var targetURLs: [URL]
+    @ObservationIgnored private var onSignInPage = false
 
     init(target: SiteBrowserTarget) {
         self.target = target
+        targetURLs = [target.url]
         let configuration = SiteSession.shared.makeConfiguration()
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
@@ -286,23 +300,52 @@ final class SiteBrowserModel: NSObject {
         loadedInitial = true
         currentURL = target.url
         if SiteSession.isAuthURL(target.url) { visitedAuth = true }
-        loadProgrammatically(target.url)
+        openTarget()
+    }
+
+    private func openTarget() {
+        openingNavigation = loadProgrammatically(target.url)
+    }
+
+    /// Whether a page is the article the browser opened for. Only its address
+    /// says so: any page can name another as its canonical one. Any other
+    /// article must stay out of that record, which holds the reader's
+    /// highlights and notes.
+    private func isTarget(_ url: URL) -> Bool {
+        let id = ArticleRecord.id(for: url)
+        return id == target.recordID || targetURLs.contains { ArticleRecord.id(for: $0) == id }
+    }
+
+    /// What sites add to an article's address on the way back from sign-in, as
+    /// in "?login=email". Any other parameter can choose a different article.
+    private static func isSignIn(_ parameter: String) -> Bool {
+        ["login", "auth", "token"].contains(parameter.lowercased()) || parameter.lowercased().hasPrefix("return")
+    }
+
+    /// Whether an address is a known one with nothing added but sign-in or
+    /// tracking parameters. One it had already must be there once, unchanged:
+    /// "?id=1&id=2" shows either article, depending on the site.
+    static func addsOnlySignIn(_ url: URL, to known: URL) -> Bool {
+        guard let new = URLComponents(url: Canonical.url(url), resolvingAgainstBaseURL: false),
+              let old = URLComponents(url: Canonical.url(known), resolvingAgainstBaseURL: false) else { return false }
+        let had = old.queryItems ?? []
+        let kept = (new.queryItems ?? []).filter { item in
+            !isSignIn(item.name) || had.contains { $0.name.lowercased() == item.name.lowercased() }
+        }
+        return new.scheme?.lowercased() == old.scheme?.lowercased() && new.host?.lowercased() == old.host?.lowercased()
+            && new.port == old.port && new.percentEncodedPath == old.percentEncodedPath && kept == had
     }
 
     func goBack() { webView.goBack() }
     func goForward() { webView.goForward() }
     func reload() { webView.reload() }
 
-    private func loadProgrammatically(_ url: URL, referer: String? = nil) {
-        var request = URLRequest(url: url)
-        if let referer, !referer.isEmpty {
-            request.setValue(referer, forHTTPHeaderField: "Referer")
-        }
+    private func loadProgrammatically(_ url: URL) -> WKNavigation? {
         programmaticURL = url
-        webView.load(request)
+        return webView.load(URLRequest(url: url))
     }
 
-    private func scheduleProgrammaticLoad(_ url: URL, referer: String? = nil) {
+    private func scheduleProgrammaticLoad(_ url: URL, referer: String? = nil, opensTarget: Bool = false) {
         let now = ContinuousClock.now
         recentBounces = recentBounces.filter { now - $0.value < .seconds(3) }
         recentBounces[url] = now
@@ -316,7 +359,8 @@ final class SiteBrowserModel: NSObject {
         // load (which never hands off to external Universal Link apps like FT).
         Task { @MainActor [weak self] in
             guard let self, self.programmaticURL == url else { return }
-            self.webView.load(request)
+            let navigation = self.webView.load(request)
+            if opensTarget { self.openingNavigation = navigation }
         }
     }
 
@@ -355,27 +399,53 @@ final class SiteBrowserModel: NSObject {
         webView.uiDelegate = nil
     }
 
+    private struct PageOnScreen {
+        let html: String
+        let url: URL
+        let page: Int
+    }
+
+    /// The page on screen and its own address, read in one go. `webView.url`
+    /// won't do: it names the next page while this one still shows.
+    private func readPage() async -> PageOnScreen? {
+        let page = page
+        let script = "const url = location.href; const html = (() => { \(SiteSession.captureScript) })(); return { html, url };"
+        guard let read = try? await webView.callAsyncJavaScript(script, contentWorld: .defaultClient) as? [String: Any],
+              let html = read["html"] as? String, !html.isEmpty,
+              let url = (read["url"] as? String).flatMap(URL.init(string:)) else { return nil }
+        return PageOnScreen(html: html, url: url, page: page)
+    }
+
+    /// Whether that page is still the one on screen, at that address.
+    private func isOnScreen(_ read: PageOnScreen) -> Bool {
+        read.page == page && webView.url.map(ArticleRecord.id(for:)) == ArticleRecord.id(for: read.url)
+    }
+
     /// Saves the current page on explicit user tap.
     func captureManually() async {
-        guard !capturing, !captured, let url = webView.url ?? currentURL else { return }
+        guard !capturing, !captured else { return }
         capturing = true
         statusNote = nil
         defer { capturing = false }
 
-        guard let html = try? await webView.callAsyncJavaScript(SiteSession.captureScript, contentWorld: .defaultClient) as? String,
-              !html.isEmpty else {
+        guard let read = await readPage() else {
             statusNote = "Couldn’t read this page yet. Wait for it to finish loading."
             return
         }
         do {
-            switch try await Extractor.shared.extractOutcome(html: html, url: url) {
+            let outcome = try await Extractor.shared.extractOutcome(html: read.html, url: read.url)
+            guard isOnScreen(read) else {
+                statusNote = "The page changed before Spine could save it. Try again."
+                return
+            }
+            switch outcome {
             case .article(let content):
-                if content.isPreview, target.recordID != nil,
+                if content.isPreview, target.recordID != nil, isTarget(read.url),
                    let existing = target.previewWords, content.words <= existing {
                     statusNote = "This page is still only a preview. Sign in first, then save."
                     return
                 }
-                completeCapture(url: url, html: html, content: content)
+                completeCapture(read, content: content)
             case .barrier(let barrier):
                 statusNote = barrier.isChallenge
                     ? "Finish the security check first, then save."
@@ -428,7 +498,7 @@ final class SiteBrowserModel: NSObject {
             returnedToTarget = true
             statusNote = "Signed in. Returning to the article…"
             SiteSession.shared.recordSignIn(site: targetKey)
-            loadProgrammatically(target.url)
+            openTarget()
             return
         }
 
@@ -452,28 +522,28 @@ final class SiteBrowserModel: NSObject {
     }
 
     private func tryAutoCapture() async -> Bool {
-        guard let targetID = target.recordID, let url = webView.url, !SiteSession.isAuthURL(url) else { return false }
-        guard let html = try? await webView.callAsyncJavaScript(SiteSession.captureScript, contentWorld: .defaultClient) as? String,
-              !html.isEmpty else { return false }
-        guard let outcome = try? await Extractor.shared.extractOutcome(html: html, url: url) else { return false }
-        guard case .article(let content) = outcome, !content.isPreview else { return false }
+        guard target.recordID != nil, let read = await readPage(), isTarget(read.url), !SiteSession.isAuthURL(read.url),
+              let outcome = try? await Extractor.shared.extractOutcome(html: read.html, url: read.url),
+              case .article(let content) = outcome, !content.isPreview else { return false }
         if let existing = target.previewWords, content.words <= existing { return false }
-        completeCapture(id: targetID, url: url, html: html, content: content)
+        guard isOnScreen(read), !captured, !capturing else { return false }
+        completeCapture(read, content: content)
         return true
     }
 
-    private func completeCapture(id: String? = nil, url: URL, html: String, content: ArticleContent) {
+    private func completeCapture(_ read: PageOnScreen, content: ArticleContent) {
         // Don't falsely mark a non-subscriber as "Signed in" when they merely
         // opened a friend's gift link without signing in.
         if !target.isGiftLink || visitedAuth {
-            SiteSession.shared.recordSignIn(for: url)
+            SiteSession.shared.recordSignIn(for: read.url)
             SiteSession.shared.recordSignIn(for: target.url)
         }
         let saved: ArticleRecord?
-        if let recordID = id ?? target.recordID {
-            saved = Library.shared.applyCaptured(id: recordID, html: html, url: url, content: content)
+        if let recordID = target.recordID, isTarget(read.url) {
+            saved = Library.shared.applyCaptured(id: recordID, html: read.html, url: read.url, content: content)
+            filledTarget = saved != nil
         } else {
-            saved = Library.shared.addCaptured(url: url, html: html, content: content)
+            saved = Library.shared.addCaptured(url: read.url, html: read.html, content: content)
         }
         guard let saved else { return }
         captured = true
@@ -489,10 +559,36 @@ final class SiteBrowserModel: NSObject {
 }
 
 extension SiteBrowserModel: WKNavigationDelegate, WKUIDelegate {
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        page += 1
+        landing = nil
+        guard let url = webView.url else { return }
+        let backFromSignIn = onSignInPage
+        onSignInPage = SiteSession.isAuthURL(url)
+        if let opening = openingNavigation, opening === navigation {
+            openingNavigation = nil
+            guard !onSignInPage, !isHomePage(url) else { return }
+            targetURLs.append(url)
+            landing = (opening, webView.backForwardList.currentItem)
+        } else if backFromSignIn, targetURLs.contains(where: { Self.addsOnlySignIn(url, to: $0) }) {
+            targetURLs.append(url)
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if navigation === openingNavigation { openingNavigation = nil }
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         recentBounces.removeAll()
         guard let url = webView.url else { return }
         currentURL = url
+        // A site may tidy its article's address as it loads. A link followed
+        // inside the page adds to the history instead.
+        if let landing, landing.navigation === navigation, landing.entry === webView.backForwardList.currentItem, !isHomePage(url) {
+            targetURLs.append(url)
+        }
+        landing = nil
         scheduleAutoCheck(for: url)
     }
 
@@ -526,7 +622,10 @@ extension SiteBrowserModel: WKNavigationDelegate, WKUIDelegate {
                navigationType: navigationAction.navigationType,
                visitedAuth: visitedAuth
            ) {
-            scheduleProgrammaticLoad(url, referer: navigationAction.request.value(forHTTPHeaderField: "Referer"))
+            // Still loading, the target's address can only be redirecting:
+            // WebKit ends its navigation before it asks about any other.
+            scheduleProgrammaticLoad(url, referer: navigationAction.request.value(forHTTPHeaderField: "Referer"),
+                                     opensTarget: openingNavigation != nil && navigationAction.navigationType == .other)
             return .cancel
         }
         return .allow

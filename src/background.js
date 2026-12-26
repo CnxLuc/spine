@@ -8,6 +8,7 @@ import { ICONS } from './shared/lucide-icons.js';
 import * as chatgpt from './chatgpt.js';
 import { persistHighlights } from './shared/highlight-storage.js';
 import { browserSync } from './browser-sync.js';
+import { libraryAlarm } from './library-alarm.js';
 import * as shares from './shares.js';
 import { HOST, NAMES, PING, TOOLS, claudeReading, codexReading, describe, runRequest, unreachable } from './local.js';
 
@@ -73,20 +74,10 @@ async function openSettings(tab) {
 }
 
 const librarySync = browserSync(chrome.storage.local);
-// Browser alarms can disappear after an update or a restart. Repair a missing
-// one whenever the service worker wakes without postponing a pending check.
-async function ensureLibraryAlarm() {
-  if (await chrome.alarms.get('library')) return;
-  if (!(await chrome.storage.local.get('syncEnabled')).syncEnabled) return;
-  await chrome.alarms.create('library', { periodInMinutes: 1 });
-  await librarySync.sync();
-}
-void ensureLibraryAlarm();
+const alarm = libraryAlarm(chrome, librarySync);
+void alarm.ensure();
 chrome.runtime.onStartup.addListener(() => void librarySync.sync());
 chrome.runtime.onInstalled.addListener(() => void librarySync.sync());
-chrome.alarms.onAlarm.addListener(alarm => {
-  if (alarm.name === 'library') void librarySync.sync();
-});
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.type === 'spine:save-highlights') {
@@ -109,10 +100,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     const run = async () => {
       if (message.action === 'pair') {
         await librarySync.pair(message.code);
-        await chrome.alarms.create('library', { periodInMinutes: 1 });
+        await alarm.start();
       } else if (message.action === 'disconnect') {
         await librarySync.disconnect();
-        await chrome.alarms.clear('library');
+        await alarm.stop();
       } else if (message.action === 'remove') await librarySync.remove(message.url);
       else await librarySync.sync();
     };
