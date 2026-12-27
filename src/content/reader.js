@@ -5,6 +5,7 @@
 // (src/share/reader.js).
 import { extractArticle } from './extract.js';
 import { buildArticle } from './article.js';
+import { screenDetails } from '../shared/sync-transport.js';
 import { highlightURL } from '../shared/highlight-storage.js';
 import { Highlighter } from './highlights.js';
 import { Layer } from './layer.js';
@@ -92,7 +93,8 @@ export function snapshotOf(block) {
 export class Reader {
   // shared: what a share link carries, for a reader on a shared page.
   // onClose: what happens after closing, for a reader that is the whole app.
-  constructor({ shared = null, onClose = null, onSettings = null } = {}) {
+  constructor({ shared = null, onClose = null, onSettings = null, onPresence = null } = {}) {
+    this.onPresence = onPresence;
     this.shared = shared;
     this.onClose = onClose;
     this.layer = new Layer();
@@ -148,12 +150,16 @@ export class Reader {
     });
     layer.on('blur', () => this.setXray(false));
     layer.on('scroll', scrolling => {
-      if (scrolling) this.paceScrollStartedAt = performance.now();
+      if (scrolling) {
+        this.paceScrollStartedAt = performance.now();
+        if (this.layer.isOpen) clearTimeout(this.presenceTimer);
+      }
       this.updateSkim();
     });
     layer.on('rest', () => {
       this.savePositionSoon();
       this.trackPace();
+      if (this.layer.isOpen) this.schedulePresence();
     });
     layer.on('frame', (top, height, read) => this.onFrame(top, height, read));
     layer.on('panel', (name, panel) => this.fillPanel(name, panel));
@@ -175,7 +181,11 @@ export class Reader {
       if (changes['pos:' + key] && this.layer.isOpen && !this.moved && !this.layer.scrolling) void this.restorePosition();
     };
     if (!shared && !globalThis.chrome?.extension?.inIncognitoContext) globalThis.chrome?.storage?.onChanged?.addListener(this.syncUpdated);
-    this.onLeave = () => this.savePositionNow();
+    this.onLeave = () => {
+      this.savePositionNow();
+      clearTimeout(this.presenceTimer);
+      if (this.layer.isOpen) void this.sendPresence(false);
+    };
     window.addEventListener('pagehide', this.onLeave);
     this.buildDock();
     this.onboard = new Onboard(this);
@@ -214,6 +224,54 @@ export class Reader {
     this.captureForSync();
     this.refreshShare();
     await this.restorePosition();
+    this.schedulePresence();
+  }
+
+  screenContext() {
+    if (!this.article) return null;
+    const { meta, key } = this.article;
+    const { scroller } = this.layer;
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    return {
+      device: this.onClose ? 'web' : 'browser',
+      articleID: this.book?.id ?? key,
+      url: meta.url,
+      kind: this.book ? 'book' : 'article',
+      title: this.book ? this.book.manifest.meta.title : meta.title,
+      byline: meta.byline || '',
+      siteName: meta.siteName || '',
+      chapterId: this.book?.chapter.chapterId ?? null,
+      chapterIndex: this.book?.index ?? this.book?.ch?.index ?? null,
+      chapterTitle: this.book?.chapter.title ?? null,
+      lens: this.lens,
+      layout: 'scroll',
+      folio: null,
+      ratio: max > 0 ? Math.min(1, Math.max(0, scroller.scrollTop / max)) : 0,
+      ...screenDetails(this.article, this.lens, scroller.getBoundingClientRect()),
+    };
+  }
+
+  schedulePresence(open = true) {
+    clearTimeout(this.presenceTimer);
+    if (!this.article || this.shared || globalThis.chrome?.extension?.inIncognitoContext) return;
+    this.presenceTimer = setTimeout(() => {
+      if (open === this.layer.isOpen) void this.sendPresence(open);
+    }, 600);
+  }
+
+  async sendPresence(open) {
+    if (!this.article || this.shared || globalThis.chrome?.extension?.inIncognitoContext) return;
+    try {
+      const context = open ? this.screenContext() : {
+        device: this.onClose ? 'web' : 'browser',
+        url: this.article.meta.url,
+        kind: this.book ? 'book' : 'article',
+        chapterId: this.book?.chapter.chapterId ?? null,
+      };
+      const payload = { ...context, open, updatedAt: Date.now() };
+      if (this.onPresence) await this.onPresence(payload);
+      else await chrome.runtime.sendMessage({ type: 'spine:presence', payload });
+    } catch { /* A sleeping or reloaded worker must not interrupt reading. */ }
   }
 
   async captureForSync() {
@@ -241,6 +299,7 @@ export class Reader {
   async begin(extracted) {
     this.mount(extracted);
     this.layer.show();
+    this.schedulePresence();
     this.syncPause();
     this.refreshShare();
     await this.restorePosition();
@@ -257,11 +316,13 @@ export class Reader {
     this.stopPace();
     this.setXray(false);
     this.layer.hide();
+    this.schedulePresence(false);
     this.onClose?.();
   }
 
   // Leaves the page entirely, for a newer version of Spine to take over.
   destroy() {
+    clearTimeout(this.presenceTimer);
     window.removeEventListener('pagehide', this.onLeave);
     globalThis.chrome?.storage?.onChanged?.removeListener(this.syncUpdated);
     this.stopPace();
@@ -273,6 +334,7 @@ export class Reader {
   }
 
   teardown() {
+    clearTimeout(this.presenceTimer);
     this.stopPace();
     this.highlighter?.stop();
     this.highlighter = null;
@@ -512,6 +574,7 @@ export class Reader {
       saveSettings({ lens });
     }
     this.updateMeter();
+    if (this.layer.isOpen) this.schedulePresence();
   }
 
   stepLens(direction) {

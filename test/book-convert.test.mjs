@@ -462,7 +462,7 @@ test('failed publish cleans only guaranteed unpublished uploads', async t => {
   assert.equal((await callTool(remote, 'spine_get_book', { url, chapter: 2 })).text, 'The last light.');
 });
 
-test('MCP tool pagination and local-only file import interoperate with HTTP book retrieval', async t => {
+test('MCP tool discovery and local-only file import interoperate with HTTP book retrieval', async t => {
   const { code, key, syncStore, origin } = await library(t);
   const request = (method, params) => JSON.stringify({ id: 1, jsonrpc: '2.0', method, params });
   const rpc = async body => (await mcpRequest(new Request('https://example.org/api/mcp', {
@@ -473,9 +473,10 @@ test('MCP tool pagination and local-only file import interoperate with HTTP book
   }));
   assert.equal(invalid.result.isError, true);
   assert.match(invalid.result.content[0].text, /book map/);
-  const cursor = (await rpc(request('tools/list', {}))).result.nextCursor;
-  const list = request('tools/list', { cursor });
-  assert.deepEqual((await rpc(list)).result.tools.map(t => t.name), ['spine_add_book', 'spine_get_book']);
+  const list = request('tools/list', {});
+  const discovery = (await rpc(list)).result;
+  assert.equal(discovery.nextCursor, undefined);
+  assert.deepEqual(discovery.tools.map(t => t.name).filter(name => name.endsWith('_book')), ['spine_add_book', 'spine_get_book']);
   const file = join(await mkdtemp(join(tmpdir(), 'spine-book-test-')), 'book.md');
   await writeFile(file, '# Harbour\n## Morning\nA ship.');
   const add = request('tools/call', { name: 'spine_import_file', arguments: { path: file } });

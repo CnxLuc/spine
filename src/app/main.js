@@ -919,6 +919,10 @@ function showMap(book) {
 }
 
 class AppReader extends Reader {
+  constructor() {
+    super({ onClose: render, onSettings: showSettings, onPresence: payload => void sync.publishPresence(payload) });
+  }
+
   // A sheet over the text stops the reading clock.
   setModal(open) {
     this.layer.modalOpen = open;
@@ -1077,7 +1081,7 @@ async function openBook(book, requested, finished = false, { skipSave = false } 
     const base = data['libraryBase:' + id];
     const edition = { manifest: base?.manifest ?? null, resetAt: base?.resetAt ?? 0, chapterFp: manifest.chapters[index].fingerprint ?? null };
     await Promise.race([fonts, wait(1200)]);
-    reader ??= new AppReader({ onClose: render, onSettings: showSettings });
+    reader ??= new AppReader();
     reader.settings = await loadSettings();
     reader.settings.lens = progress[key]?.lens ?? (mode === 'fiction' ? 'read' : reader.settings.lens);
     if (!await connected()) reader.settings.autoRead = false;
@@ -1154,7 +1158,7 @@ async function openArticle(article) {
     return;
   }
   await Promise.race([fonts, wait(1200)]);
-  reader ??= new AppReader({ onClose: render, onSettings: showSettings });
+  reader ??= new AppReader();
   reader.settings = await loadSettings();
   if (!canReadWithAI) reader.settings.autoRead = false;
   if (SPINE_TEST) globalThis.__spineTest = reader;

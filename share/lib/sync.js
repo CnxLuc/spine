@@ -9,12 +9,15 @@ const headers = {
   'cache-control': 'private, no-store',
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
-  'access-control-allow-headers': 'authorization, content-type',
+  'access-control-allow-headers': 'authorization, content-type, if-none-match',
+  'access-control-expose-headers': 'etag',
   'access-control-max-age': '86400',
 };
 const json = (body, status = 200) => Response.json(body, { status, headers });
 const fileID = /^[0-9a-f]{32}$/;
-const limit = 4 * 1024 * 1024;
+const mutable = name => name === 'index' || name === 'presence';
+const limitFor = name => name === 'presence' ? 512 * 1024 : 4 * 1024 * 1024;
+const strong = version => version.replace(/^W\//, '');
 
 // The library a request is paired with, or null. A paired device can also make
 // share links, and this is how the share server knows which links are its own.
@@ -25,20 +28,20 @@ export const pairedLibrary = (request, key) => signedID(USE, request, key);
 export function libraryFiles(id, signature, key, store) {
   if (!signed(USE, id, signature, key)) throw new Error('Invalid pairing code.');
   const path = name => {
-    if (name !== 'index' && !fileID.test(name)) throw new Error('Invalid library file.');
+    if (!mutable(name) && !fileID.test(name)) throw new Error('Invalid library file.');
     return 'sync/v1/' + id + '/' + name;
   };
   return {
     read: name => store.read(path(name)),
     async write(name, payload) {
-      if (JSON.stringify(payload).length > limit) throw Object.assign(new Error('Too large.'), { status: 413 });
-      if (name !== 'index' && payload.version !== null) throw new Error('Invalid body write.');
-      if (!await store.write(path(name), payload.data, payload.version)) {
+      if (Buffer.byteLength(JSON.stringify(payload)) > limitFor(name)) throw Object.assign(new Error('Too large.'), { status: 413 });
+      if (!mutable(name) && payload.version !== null) throw new Error('Invalid body write.');
+      if (!await store.write(path(name), payload.data, payload.version, { overwrite: name === 'presence' })) {
         throw Object.assign(new Error('Conflict.'), { status: 409 });
       }
     },
     async remove(name) {
-      if (name === 'index') throw new Error('Cannot delete index.');
+      if (mutable(name)) throw new Error('Cannot delete ' + name + '.');
       await store.remove(path(name));
     },
   };
@@ -54,14 +57,14 @@ export function blobSyncStore({ get, put, del, BlobPreconditionFailedError }) {
       });
       if (!result || result.statusCode !== 200) return null;
       return {
-        version: result.blob.etag.replace(/^W\//, ''),
+        version: strong(result.blob.etag),
         data: await new Response(result.stream).text(),
       };
     },
-    async write(path, data, version) {
+    async write(path, data, version, { overwrite = false } = {}) {
       try {
         await put(path, data, {
-          access: 'private', addRandomSuffix: false, allowOverwrite: version !== null,
+          access: 'private', addRandomSuffix: false, allowOverwrite: overwrite || version !== null,
           ...(version === null ? {} : { ifMatch: version }),
         });
         return true;
@@ -97,26 +100,32 @@ export async function syncRequest(request, { key, setupKey, store }) {
   const library = pairedLibrary(request, key);
   if (!library) return json({}, 401);
   const name = query.get('file') ?? 'index';
-  if (name !== 'index' && !fileID.test(name)) return json({}, 400);
+  if (!mutable(name) && !fileID.test(name)) return json({}, 400);
   const path = 'sync/v1/' + library + '/' + name;
   try {
     if (request.method === 'GET') {
       const found = await store.read(path);
       if (!found) return json({ missing: true }, 404);
-      return json(found);
+      const etagHeaders = { ...headers, etag: found.version };
+      const match = request.headers.get('if-none-match') || query.get('ifNoneMatch');
+      if (mutable(name) && match && strong(match) === strong(found.version)) {
+        return new Response(null, { status: 304, headers: etagHeaders });
+      }
+      return Response.json(found, { headers: etagHeaders });
     }
-    if (request.method === 'DELETE' && name !== 'index') {
+    if (request.method === 'DELETE' && !mutable(name)) {
       await store.remove(path);
       return json({ ok: true });
     }
     if (request.method !== 'PUT') return json({}, 405);
+    const limit = limitFor(name);
     if (Number(request.headers.get('content-length')) > limit) return json({}, 413);
     const text = await request.text();
-    if (text.length > limit) return json({}, 413);
+    if (Buffer.byteLength(text) > limit) return json({}, 413);
     const { data, version } = JSON.parse(text);
     if (typeof data !== 'string' || !/^[A-Za-z0-9_-]{38,}$/.test(data)) return json({}, 400);
-    if (version !== null && (name !== 'index' || typeof version !== 'string' || !/^[\w".-]{1,160}$/.test(version))) return json({}, 400);
-    const written = await store.write(path, data, version);
+    if (version !== null && (!mutable(name) || typeof version !== 'string' || !/^[\w".-]{1,160}$/.test(version))) return json({}, 400);
+    const written = await store.write(path, data, version, { overwrite: name === 'presence' });
     return written ? json({ ok: true }) : json({}, 409);
   } catch (error) {
     return json({}, error instanceof SyntaxError ? 400 : 503);

@@ -19,6 +19,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 LibrarySyncSection()
+                AssistantSection()
                 SharingSection()
                 SiteSignInsSection()
 
@@ -337,6 +338,67 @@ private struct LibrarySyncSection: View {
     private func pair() {
         guard !trimmedCode.isEmpty, !sync.busy else { return }
         sync.pair(trimmedCode)
+    }
+}
+
+private struct AssistantSection: View {
+    @Environment(\.palette) private var palette
+    private let sync = LibrarySync.shared
+    private let address = "https://read-with-spine.vercel.app/api/mcp"
+    private enum CopyTarget { case address, code }
+    @State private var copied: CopyTarget?
+    @State private var feedbackID = 0
+
+    var body: some View {
+        @Bindable var presence = ReadingPresence.shared
+        Section {
+            Button {
+                UIPasteboard.general.string = address
+                confirm(.address)
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label(copied == .address ? "Copied" : "Copy MCP address",
+                          systemImage: copied == .address ? "checkmark" : "doc.on.doc")
+                    Text(verbatim: address)
+                        .font(.footnote)
+                        .foregroundStyle(palette.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, 3)
+            }
+            if sync.connected {
+                Toggle("Share open screen", isOn: $presence.sharingEnabled)
+                    .foregroundStyle(palette.ink)
+                Button {
+                    guard let code = sync.pairingCodeForCopy() else { return }
+                    UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: code]],
+                        options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+                    confirm(.code)
+                } label: {
+                    Label(copied == .code ? "Copied (expires in 2 min)" : "Copy pairing code",
+                          systemImage: copied == .code ? "checkmark" : "doc.on.doc")
+                }
+            } else {
+                Text("Turn on Library sync above to connect an assistant.")
+                    .font(.footnote)
+                    .foregroundStyle(palette.ink2)
+            }
+        } header: {
+            Text("Assistant (MCP)")
+        } footer: {
+            Text("Connect Claude, ChatGPT or another MCP assistant using the address above. When asked to sign in, paste your pairing code. Your assistant can see what’s on your screen, read your synced library and add highlights or notes.")
+        }
+        .task(id: feedbackID) {
+            guard copied != nil else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            copied = nil
+        }
+    }
+
+    private func confirm(_ target: CopyTarget) {
+        Haptics.tap("soft")
+        copied = target
+        feedbackID += 1
     }
 }
 

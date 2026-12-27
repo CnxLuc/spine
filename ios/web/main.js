@@ -54,6 +54,7 @@ const commands = {
   capabilities: () => reader.capabilities(),
   save: () => reader.savePositionNow(),
   visiblePage: () => reader.visiblePage(),
+  screenContext: () => reader.screenContext(),
   regroupPick: ({ list, index }) => reader.pickGrouping(list, index),
   upNext: next => reader.setUpNext(next),
   // For screenshots: somewhere down the page, as a share of its height.

@@ -40,7 +40,13 @@ export async function encryptedLibrary(code, transport) {
   const params = (name, iv) => ({ name: 'AES-GCM', iv, additionalData: utf8.encode('spine1/' + name) });
   return {
     async read(name = 'index') {
-      const response = await files.read(name);
+      let response;
+      try { response = await files.read(name); }
+      catch (error) {
+        // Older HTTP transports only translate a missing index into null.
+        if (name !== 'presence' || error.status !== 404) throw error;
+      }
+      if (!response && name === 'presence') return { version: null, value: null };
       if (!response && name !== 'index') throw new Error('Missing article.');
       if (!response) return { version: null, value: { v: 1, items: {} } };
       const bytes = decode(response.data);

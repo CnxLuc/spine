@@ -316,6 +316,7 @@ final class ReaderController: NSObject {
         }
         let words = (opened?["words"] as? NSNumber)?.intValue
         shownPreview = content.isPreview ? words ?? content.words : nil
+        if isOpen { ReadingPresence.shared.scheduleCapture(from: self, delay: .milliseconds(300)) }
         return words
     }
 
@@ -329,6 +330,7 @@ final class ReaderController: NSObject {
         updateBackgroundTask()
         lastSentLayout = nil
         guard isOpen else { return }
+        if LibrarySync.shared.reader === self { ReadingPresence.shared.markClosed() }
         _ = await command("save")
         _ = await command("close")
         isOpen = false
@@ -391,6 +393,22 @@ final class ReaderController: NSObject {
             log.error("Reader command \(name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
             return nil
         }
+    }
+
+    var canCaptureScreen: Bool {
+        isOpen && readingActive && articleID != nil && LibrarySync.shared.reader === self
+    }
+
+    func captureScreenContext() async -> [String: Any]? {
+        guard canCaptureScreen, var page = await command("screenContext") as? [String: Any],
+              canCaptureScreen, page["articleID"] as? String == articleID,
+              page["chapterId"] as? String == currentChapterID else { return nil }
+        // The saved address can differ from the publisher's canonical link in the article.
+        page["url"] = activeDocURL?.absoluteString
+        if let manifest, let ratio = (page["ratio"] as? NSNumber)?.doubleValue {
+            page["bookRatio"] = manifest.ratio(index: currentChapterIndex, through: ratio)
+        }
+        return page
     }
 
     func send(_ name: String, _ args: [String: Any] = [:]) {
@@ -512,6 +530,8 @@ final class ReaderController: NSObject {
     fileprivate func receive(_ body: [String: Any]) {
         guard let type = body["type"] as? String else { return }
         switch type {
+        case "screenChanged":
+            if canCaptureScreen { ReadingPresence.shared.scheduleCapture(from: self) }
         case "ready":
             isReady = true
             let waiters = readyWaiters
@@ -819,6 +839,7 @@ extension ReaderController: WKNavigationDelegate, WKUIDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // The phone reclaimed the reader's memory; load it again.
+        if LibrarySync.shared.reader === self { ReadingPresence.shared.markClosed() }
         reflowWatchdog?.cancel()
         reflowWatchdog = nil
         isReady = false

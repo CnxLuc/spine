@@ -4,12 +4,17 @@ import { cleanBlocks, IntakeError, readableText, redact } from './intake-blocks.
 import { checkIndexVersion, indexForWrite } from './encrypted-library.js';
 import { manifestFingerprint, validateBookMap } from './book-schema.js';
 import { buildBook, chapterBody } from './book-convert.js';
+import { screenTool } from './screen-mcp.js';
 import { markdownBlocks } from './intake-markdown.js';
 
 const string = { type: 'string' };
 const flag = { type: 'boolean', default: false };
 const url = { type: 'string', description: 'Original HTTP(S) source URL, without tracking parameters.' };
 const schema = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
+const include_images = { type: 'boolean', default: true };
+const sentence = { type: 'integer', minimum: 1 };
+const chapter = { oneOf: [string, sentence], description: 'Chapter ID or one-based chapter number.' };
+const passage = { url, chapter, sentence_start: sentence, sentence_end: sentence };
 export const tools = [
   {
     name: 'spine_add',
@@ -65,17 +70,30 @@ export const tools = [
       offset: { type: 'integer', minimum: 0 }, max_chars: { type: 'integer', minimum: 1, maximum: 100000 },
     }, ['url']),
   },
+  {
+    name: 'spine_screen',
+    description: 'See what the reader currently has open in Spine: the piece, visible text and images/charts on screen right now, plus full text for short pieces or Spine’s summaries/map for long pieces and books. Fast single call for voice or chat.',
+    inputSchema: schema({ include_images, detail: { type: 'string', enum: ['auto', 'full', 'map'], default: 'auto' } }),
+  },
+  {
+    name: 'spine_get_section',
+    description: 'Open the full text (and any charts/images) of a specific section, sentence range, or chapter in the open piece or a given URL.',
+    inputSchema: schema({ ...passage, include_images, section: {
+      oneOf: [{ type: 'integer', minimum: 0 }, string], description: 'Zero-based section index from the map, or heading.',
+    } }),
+  },
+  {
+    name: 'spine_highlight',
+    description: 'Highlight an exact passage and/or attach a margin note in Spine so it shows up just like one made by hand. Defaults to the currently open piece and chapter.',
+    inputSchema: schema({ ...passage, quote: string, note: string, highlight_id: string,
+      color: { type: 'string', enum: ['yellow', 'mint', 'blue', 'pink'], default: 'yellow' } }),
+  },
+  {
+    name: 'spine_remove_highlight',
+    description: 'Remove a highlight and its note by highlight_id so it disappears across paired devices.',
+    inputSchema: schema({ url, highlight_id: string }, ['highlight_id']),
+  },
 ];
-
-// Keep the original article tools on the first MCP page for older clients.
-export function pageTools(reply, text) {
-  const all = reply?.result?.tools;
-  if (!all) return reply;
-  const cursor = JSON.parse(text).params?.cursor;
-  if (cursor != null && cursor !== 'books') return { jsonrpc: '2.0', id: reply.id, error: { code: -32602, message: 'Invalid cursor.' } };
-  reply.result = cursor ? { tools: all.slice(4) } : { tools: all.slice(0, 4), nextCursor: 'books' };
-  return reply;
-}
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 function conforms(value, field) {
@@ -414,6 +432,9 @@ export async function callTool(remote, name, args = {}) {
     return mutate(remote, snapshot.meta.url, snapshot, args);
   }
   validate(name, args);
+  if (['spine_screen', 'spine_get_section', 'spine_highlight', 'spine_remove_highlight'].includes(name)) {
+    return screenTool(remote, name, args, { index, readArticle, readManifest, readChapter });
+  }
   if (name === 'spine_list') return list(remote, args);
   if (name === 'spine_import_file' && remote.importFile) return remote.importFile(args);
   if (name === 'spine_import_url' && remote.importURL) return remote.importURL(args);

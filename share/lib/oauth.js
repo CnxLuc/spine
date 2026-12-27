@@ -159,7 +159,7 @@ function authorizePage({ clientName, reqToken, error = '' }) {
 <body>
 <main>
   <h1>Connect ${escape(clientName)} to Spine</h1>
-  <p>Paste your Spine library pairing code from Settings &rarr; Library sync to allow <strong>${escape(clientName)}</strong> to read and save articles in your synced Spine library.</p>
+  <p>Paste your Spine library pairing code from Settings &rarr; Library sync to allow <strong>${escape(clientName)}</strong> to access your synced library, see what you’re reading (including visible text and images), and read, save or remove articles, books, highlights and notes.</p>
   ${errHtml}
   <form method="POST" action="/api/oauth?step=authorize">
     <input type="hidden" name="req" value="${escape(reqToken)}">
