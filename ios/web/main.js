@@ -31,6 +31,9 @@ const commands = {
   extract: args => extract(args),
   appearance: args => reader.setAppearance(args),
   ideas: args => reader.setIdeas(args),
+  readingSpeed: args => reader.setReadingSpeed(args),
+  // Whether the page is in front of her, with no sheet of the app's over it.
+  active: ({ active }) => reader.setReadingActive(Boolean(active)),
   lens: ({ lens }) => reader.setLens(lens),
   xray: ({ on }) => reader.setXray(on),
   read: ({ force }) => reader.read(Boolean(force)),
