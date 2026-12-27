@@ -3,6 +3,7 @@
 import { syncLibrary, syncURL } from './shared/library-sync.js';
 import { withHighlightLock } from './shared/highlight-storage.js';
 import { mergeProfiles } from './shared/reading-speed.js';
+import { persistReadingSpeed } from './shared/reading-speed-storage.js';
 import { UPDATE_REQUIRED } from '../share/lib/encrypted-library.js';
 import { connect, createCode } from './shared/sync-transport.js';
 import { SHARE_SERVER } from './shares.js';
@@ -129,7 +130,7 @@ export function browserSync(local, library = null, changed = () => {}) {
     readReadingSpeed: () => get('readingSpeed'),
     // The reader may have recorded a sample while the request was in flight.
     async applyReadingSpeed(profile) {
-      await local.set({ readingSpeed: mergeProfiles(await get('readingSpeed'), profile) });
+      await persistReadingSpeed(local, latest => mergeProfiles(latest, profile));
       return true;
     },
     apply: change => withHighlightLock(change.url, () => apply(change)),

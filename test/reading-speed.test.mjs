@@ -5,6 +5,7 @@ import {
   mergeProfiles, minutesLeft, readingMinutes, ReadingPaceTracker, recordSample, resetProfile, sanitizeProfile,
   sanitizeSample, scaleMinutes,
 } from '../src/shared/reading-speed.js';
+import { persistReadingSpeed } from '../src/shared/reading-speed-storage.js';
 
 const START = 1_735_300_000_000;
 const sample = (extra = {}) => ({ id: 'one', at: START, words: 200, seconds: 50, lens: 'read', weight: 1, ...extra });
@@ -130,16 +131,20 @@ test('a profile keeps its newest samples and only counts as data once it has som
   assert.equal(hasProfileData(resetProfile(5)), true);
 });
 
-test('a few distracted or skimmed stretches barely move a steady reader', () => {
+test('distracted and skimmed stretches at twice the usual pace leave a steady reader’s estimate alone', () => {
   const steady = reading(240, 30);
   const { wpm } = estimate(steady);
+  near(wpm, 240, 1);
   const later = { prefix: 'odd', from: START + 1e9 };
-  // Left open during a phone call: over 1.9 times the usual time a word is
-  // refused outright, so only the recency of the good samples shifts.
-  near(estimate([...steady, ...reading(75, 5, later)]).wpm, wpm, 1);
-  // Fast stretches can't sit as far from the median, since time a word stops
-  // at zero. They take little time, so they still can't pull it far.
-  near(estimate([...steady, ...reading(740, 2, later)]).wpm, wpm, wpm * 0.05);
+  for (const odd of [75, 100, 120, 480, 600, 740]) {
+    near(estimate([...steady, ...reading(odd, 5, later)]).wpm, wpm, 0.1);
+  }
+  near(estimate([...steady, ...reading(120, 5, later), ...reading(480, 5, { ...later, prefix: 'fast' })]).wpm, wpm, 0.1);
+  // Ordinary variation still counts, and counts the same in both directions.
+  const fast = estimate([...steady, ...reading(240 * 1.4, 5, later)]);
+  const slow = estimate([...steady, ...reading(240 / 1.4, 5, later)]);
+  assert.ok(fast.wpm > wpm + 5 && slow.wpm < wpm - 5);
+  assert.equal(fast.confidence, slow.confidence);
   // With too few samples to know what's usual, nothing is refused.
   assert.ok(estimate([...reading(240, 4), ...reading(75, 1, later)]).wpm < 220);
 });
@@ -169,6 +174,34 @@ test('a dense document slows its own estimate without dragging the account down'
   // Starts at the account's pace and leans further with each sample.
   const one = estimate([...usual, ...dense.slice(0, 1)], { doc });
   assert.ok(one.wpm < one.accountWpm && one.accountWpm - one.wpm < result.accountWpm - result.wpm);
+});
+
+test('a paper read at half the usual pace adapts step by step, and the account doesn’t', () => {
+  const doc = docHash('https://example.org/dense');
+  const usual = reading(240, 30, { doc: docHash('https://example.org/easy') });
+  const dense = reading(120, 20, { prefix: 'dense', from: START + 1e9, doc });
+  let last = 240;
+  for (let n = 1; n <= dense.length; n++) {
+    const { wpm, accountWpm } = estimate([...usual, ...dense.slice(0, n)], { doc });
+    near(accountWpm, 240, 1);
+    assert.ok(wpm < last && last - wpm < 45, `${n} samples: ${last} to ${wpm}`);
+    last = wpm;
+  }
+  near(last, 120, 15);
+});
+
+test('a document’s own outliers are judged against that document', () => {
+  const doc = docHash('https://example.org/dense');
+  const usual = reading(240, 30);
+  const dense = reading(120, 10, { prefix: 'dense', from: START + 1e9, doc });
+  const { wpm } = estimate([...usual, ...dense], { doc });
+  const later = { prefix: 'odd', from: START + 2e9, doc };
+  // The usual pace for the account is a skimmed stretch here. Refusing it only
+  // makes the good samples a little older. Counting it would add over 10.
+  near(estimate([...usual, ...dense, ...reading(240, 2, later)], { doc }).wpm, wpm, 2);
+  // Past 2.5 times the account's pace either way isn't reading this document.
+  const few = estimate([...usual, ...dense.slice(0, 3)], { doc }).wpm;
+  near(estimate([...usual, ...dense.slice(0, 3), ...reading(80, 1, later)], { doc }).wpm, few, 1);
 });
 
 test('profiles merge the same way in any order and any number of times', () => {
@@ -222,6 +255,47 @@ test('reading times follow the reader’s pace and survive nonsense', () => {
   assert.equal(minutesLeft(2380, -1), 10);
   assert.equal(minutesLeft(2380, NaN), 10);
   assert.equal(minutesLeft(2380, 2), 1);
+});
+
+// Storage slow enough for unprotected writes to overlap.
+function slowStore(data = {}) {
+  const tick = () => new Promise(done => setTimeout(done, Math.random() * 3));
+  return {
+    data,
+    async get(key) { const value = structuredClone(data[key]); await tick(); return { [key]: value }; },
+    async set(values) { await tick(); Object.assign(data, structuredClone(values)); },
+  };
+}
+
+test('samples, sync and resets saved at the same moment never lose one another', async () => {
+  const local = slowStore();
+  const samples = reading(240, 20);
+  const synced = { samples: reading(300, 10, { prefix: 'phone' }) };
+  const saved = await Promise.all([
+    ...samples.slice(0, 10).map(s => persistReadingSpeed(local, latest => recordSample(latest, s))),
+    persistReadingSpeed(local, latest => mergeProfiles(latest, synced)),
+    ...samples.slice(10).map(s => persistReadingSpeed(local, latest => recordSample(latest, s))),
+  ]);
+  assert.equal(local.data.readingSpeed.samples.length, 30);
+  assert.equal(saved[0].samples.length, 1);
+  assert.deepEqual(saved.at(-1), local.data.readingSpeed);
+  // One failed write doesn't hold up the next or damage what's stored.
+  const failed = persistReadingSpeed(local, () => { throw new Error('Broken'); });
+  const next = persistReadingSpeed(local, latest => recordSample(latest, sample({ id: 'next' })));
+  await assert.rejects(failed, /Broken/);
+  assert.equal((await next).samples.length, 31);
+  await persistReadingSpeed(local, () => resetProfile(START + 1e9));
+  assert.deepEqual(local.data.readingSpeed, resetProfile(START + 1e9));
+});
+
+test('browsers with Web Locks share one lock across tabs', async t => {
+  const names = [];
+  const locks = { request: (name, work) => { names.push(name); return work(); } };
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { locks }, configurable: true });
+  t.after(() => original ? Object.defineProperty(globalThis, 'navigator', original) : delete globalThis.navigator);
+  await persistReadingSpeed(slowStore(), latest => recordSample(latest, sample()));
+  assert.deepEqual(names, ['spine:reading-speed']);
 });
 
 const docKey = 'https://example.org/article';

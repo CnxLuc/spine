@@ -23,13 +23,15 @@ export const RECENCY_DECAY = 0.97;
 export const PERSONAL_MIN_WORDS = 250;
 export const PERSONAL_MIN_SAMPLES = 2;
 
-// Outliers are measured in robust standard deviations from the median pace.
-// The scale has a floor, or a very steady reader would reject normal variation.
+// Outliers are measured in robust standard deviations from the median, on a log
+// scale so that twice as fast is as far away as half as fast. The deviation has
+// a floor, or a very steady reader would reject normal variation. At the floor,
+// up to 1.43 times either way counts in full and twice either way not at all.
 export const MAD_MIN_SAMPLES = 6;
 export const MAD_SCALE = 1.4826;
-export const MAD_MIN_REL_SCALE = 0.20;
-export const HUBER_K = 2.5;
-export const HUBER_REJECT = 4.5;
+export const MAD_MIN_LOG_SCALE = 0.18;
+export const HUBER_K = 2.0;
+export const HUBER_REJECT = 3.8;
 
 export const LENS_WEIGHTS = { read: 1.0, supercut: 0.85, skim: 0.5 };
 
@@ -40,6 +42,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const within = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const sum = (items, value) => items.reduce((total, item, index) => total + value(item, index), 0);
 const wpmOf = (words, seconds) => 60 * words / seconds;
+const paceOf = ({ words, seconds }) => seconds / words;
 const validWpm = wpm => Number.isFinite(wpm) && wpm > 0 ? clamp(wpm, MIN_WPM, MAX_WPM) : DEFAULT_WPM;
 
 // randomUUID is missing outside secure contexts, getRandomValues isn't.
@@ -127,13 +130,21 @@ export const resetProfile = (now = Date.now()) => emptyProfile(Math.max(0, Math.
 
 function robustFactors(paces) {
   if (paces.length < MAD_MIN_SAMPLES) return paces.map(() => 1);
-  const center = median(paces);
-  const mad = median(paces.map(pace => Math.abs(pace - center))) * MAD_SCALE;
-  const scale = Math.max(mad, MAD_MIN_REL_SCALE * center);
-  return paces.map(pace => {
-    const z = Math.abs(pace - center) / scale;
+  const logs = paces.map(Math.log);
+  const center = median(logs);
+  const mad = median(logs.map(log => Math.abs(log - center))) * MAD_SCALE;
+  const scale = Math.max(mad, MAD_MIN_LOG_SCALE);
+  return logs.map(log => {
+    const z = Math.abs(log - center) / scale;
     return z <= HUBER_K ? 1 : z <= HUBER_REJECT ? HUBER_K / z : 0;
   });
+}
+
+// Samples come newest first. Each counts a little less than the one before it,
+// and outliers count less again or not at all.
+function weigh(samples) {
+  const factors = robustFactors(samples.map(paceOf));
+  return samples.map((sample, rank) => ({ ...sample, weight: sample.weight * RECENCY_DECAY ** rank * factors[rank] }));
 }
 
 // Total words over total time, with a starting pace mixed in as if the reader
@@ -150,18 +161,14 @@ function blend(samples, priorWords, priorWpm) {
 // document, while accountWpm stays their pace across everything.
 export function estimateReadingSpeed(profile, { doc = null } = {}) {
   const { samples } = sanitizeProfile(profile);
-  const paces = samples.map(({ words, seconds }) => seconds / words);
-  const factors = robustFactors(paces);
-  const weigh = (sample, rank, factor) => ({ ...sample, weight: sample.weight * RECENCY_DECAY ** rank * factor });
-
-  const account = blend(samples.map((sample, k) => weigh(sample, k, factors[k])), PRIOR_WORDS, DEFAULT_WPM);
+  const account = blend(weigh(samples), PRIOR_WORDS, DEFAULT_WPM);
   let { wpm } = account;
   if (doc) {
+    // Judge the document's samples against each other. A dense paper read at
+    // half the usual pace is an outlier for the account, but not for itself.
     const usual = 60 / account.wpm;
-    const own = samples.map((sample, k) => ({ sample, pace: paces[k], factor: factors[k] }))
-      .filter(({ sample }) => sample.doc === doc)
-      .map(({ sample, pace, factor }, j) => weigh(sample, j, within(pace, 0.4 * usual, 2.5 * usual) ? factor : 0));
-    if (own.length) wpm = blend(own, DOC_PRIOR_WORDS, account.wpm).wpm;
+    const own = samples.filter(sample => sample.doc === doc && within(paceOf(sample), 0.4 * usual, 2.5 * usual));
+    if (own.length) wpm = blend(weigh(own), DOC_PRIOR_WORDS, account.wpm).wpm;
   }
 
   const totalWords = sum(samples, sample => sample.words);

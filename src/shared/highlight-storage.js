@@ -10,8 +10,8 @@ export function markID(item) {
 // Serialize edits with the sync adapter's revision check and apply. The
 // extension routes all edits through its worker. Web Locks span app tabs.
 const pending = new Map();
-export function withHighlightLock(url, work) {
-  const name = 'spine-highlights:' + url;
+export const withHighlightLock = (url, work) => withLock('spine-highlights:' + url, work);
+export function withLock(name, work) {
   if (globalThis.navigator?.locks) return navigator.locks.request(name, work);
   const previous = pending.get(name) ?? Promise.resolve();
   const next = previous.catch(() => {}).then(work).finally(() => {
