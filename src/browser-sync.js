@@ -2,6 +2,7 @@
 // The normal reader still saves locally first, including while offline.
 import { syncLibrary, syncURL } from './shared/library-sync.js';
 import { withHighlightLock } from './shared/highlight-storage.js';
+import { mergeProfiles } from './shared/reading-speed.js';
 import { UPDATE_REQUIRED } from '../share/lib/encrypted-library.js';
 import { connect, createCode } from './shared/sync-transport.js';
 import { SHARE_SERVER } from './shares.js';
@@ -125,6 +126,12 @@ export function browserSync(local, library = null, changed = () => {}) {
     readBookChapter: ({ url }, id) => get(chapterKey(url, id)),
     readBookMap: ({ url }) => get('bookMap:' + url),
     readChapterNotes: ({ url }, id) => get(chapterNotesKey(url, id)),
+    readReadingSpeed: () => get('readingSpeed'),
+    // The reader may have recorded a sample while the request was in flight.
+    async applyReadingSpeed(profile) {
+      await local.set({ readingSpeed: mergeProfiles(await get('readingSpeed'), profile) });
+      return true;
+    },
     apply: change => withHighlightLock(change.url, () => apply(change)),
   };
 
