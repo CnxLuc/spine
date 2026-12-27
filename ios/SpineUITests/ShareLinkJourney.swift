@@ -71,7 +71,7 @@ final class ShareLinkJourney: Journey {
     func testANewcomerGetsThePieceBeforeTheWelcome() throws {
         let link = try XCTUnwrap(URL(string: "spine://open?url=\(server)/FromAda1"))
         launch(["-SpineShareServer", server])
-        let welcome = app.buttons["Continue"]
+        let welcome = app.buttons["Continue with ChatGPT"]
         XCTAssertTrue(welcome.waitForExistence(timeout: 15), "A new install shows no welcome screens")
         XCUIDevice.shared.system.open(link)
         waitFor("Ada shared this with you", timeout: 30)

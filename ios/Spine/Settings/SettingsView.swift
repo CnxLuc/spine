@@ -19,7 +19,6 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 LibrarySyncSection()
-                AssistantSection()
                 SharingSection()
                 SiteSignInsSection()
 
@@ -95,6 +94,8 @@ struct SettingsView: View {
                 }
 
                 ReadingSettingsSection(consent: $consent)
+
+                AssistantSection()
 
                 Section("Reading ideas") {
                     Toggle("Accent the key sentences", isOn: $settings.emphasis)
