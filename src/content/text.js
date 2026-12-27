@@ -93,10 +93,9 @@ export function breakAt(sentences, text, at) {
   return sentences.length;
 }
 
-// About how long a stretch takes to read, in minutes, at an unhurried pace for
-// nonfiction.
-export const WORDS_PER_MINUTE = 238;
-export const minutes = words => Math.max(1, Math.round(words / WORDS_PER_MINUTE));
+// About how long a stretch takes to read, in minutes: minutes(words) at an
+// unhurried pace for nonfiction, minutes(words, wpm) at the reader's own.
+export { DEFAULT_WPM as WORDS_PER_MINUTE, readingMinutes as minutes } from '../shared/reading-speed.js';
 
 // FNV-1a, enough to tell whether stored notes belong to this text.
 export function fingerprint(text) {
