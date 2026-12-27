@@ -110,6 +110,8 @@ final class ReaderSettings {
     var autoRead: Bool { didSet { save("autoRead", autoRead) } }
     /// Articles shorter than this aren't read unless you ask.
     var minWords: Int { didSet { save("minWords", minWords) } }
+    /// Time pieces at the reader's own pace, learned as they read.
+    var learnReadingSpeed: Bool { didSet { save("learnReadingSpeed", learnReadingSpeed) } }
     /// Who the pages you share say they're from: nil until Spine has asked,
     /// empty for nobody.
     var shareName: String? { didSet { store.set(shareName, forKey: "shareName") } }
@@ -139,6 +141,7 @@ final class ReaderSettings {
         cards = flag("cards", false)
         autoRead = flag("autoRead", true)
         minWords = store.object(forKey: "minWords") as? Int ?? 500
+        learnReadingSpeed = flag("learnReadingSpeed", true)
         shareName = store.string(forKey: "shareName")
     }
 
@@ -163,8 +166,9 @@ final class ReaderSettings {
         cards = false
         autoRead = true
         minWords = 500
+        learnReadingSpeed = true
         shareName = nil
-        for key in ["theme", "font", "size", "width", "leading", "lens", "duoLayout", "compactLayout", "emphasis", "bridges", "regroup", "cards", "autoRead", "minWords"] {
+        for key in ["theme", "font", "size", "width", "leading", "lens", "duoLayout", "compactLayout", "emphasis", "bridges", "regroup", "cards", "autoRead", "minWords", "learnReadingSpeed"] {
             store.removeObject(forKey: key)
         }
     }

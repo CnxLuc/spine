@@ -71,11 +71,11 @@ struct GallerySections {
 /// The few words a card has room for.
 enum GalleryText {
     /// Under a cover: the place in a book under way, or else who wrote it.
-    static func book(_ record: ArticleRecord) -> String {
+    static func book(_ record: ArticleRecord, wpm: Double = ReadingSpeed.defaultWPM) -> String {
         if record.inProgress {
             return "Ch. \((record.currentChapterIndex ?? 0) + 1) · \(Int((record.progress * 100).rounded()))%"
         }
-        return record.byline ?? record.bookProgressLabel ?? "Book"
+        return record.byline ?? record.bookProgressLabel(at: wpm) ?? "Book"
     }
 
     /// A headline with no picture fills its card: the shorter it is, the
@@ -109,6 +109,7 @@ enum GalleryText {
 struct BookGalleryCard: View {
     let record: ArticleRecord
     var selected = false
+    @Environment(ReadingSpeedStore.self) private var speeds
     @Environment(\.palette) private var palette
     @Environment(\.dynamicTypeSize) private var type
 
@@ -134,7 +135,7 @@ struct BookGalleryCard: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 5) {
-                    Text(GalleryText.book(record))
+                    Text(GalleryText.book(record, wpm: speeds.effectiveWPM(for: record.url)))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(palette.ink3)
                         .lineLimit(usually: 1)
@@ -217,6 +218,7 @@ struct FailedBookGalleryCard: View {
 struct ArticleGalleryCard: View {
     let record: ArticleRecord
     var selected = false
+    @Environment(ReadingSpeedStore.self) private var speeds
     @Environment(\.palette) private var palette
     @Environment(\.dynamicTypeSize) private var type
     @ScaledMetric(relativeTo: .headline) private var textScale: CGFloat = 1
@@ -227,6 +229,7 @@ struct ArticleGalleryCard: View {
         picture == nil ? GalleryText.posterSize(record.title, textScale: type.isAccessibilitySize ? 1 : textScale) : 16
     }
 
+    private var wpm: Double { speeds.effectiveWPM(for: record.url) }
     private var picture: URL? { pictureFailed ? nil : record.image }
 
     var body: some View {
@@ -297,11 +300,11 @@ struct ArticleGalleryCard: View {
             case .ready:
                 VStack(alignment: .leading, spacing: 8) {
                     AdaptiveStack(spacing: 5) {
-                        if let time = record.readingTime { Text(time) }
+                        if let time = record.readingTime(at: wpm) { Text(time) }
                         if record.isPreview {
                             Text("·").foregroundStyle(palette.ink4).separatorInLine()
                             Text("Preview")
-                        } else if let supercut = record.supercutMinutes {
+                        } else if let supercut = record.supercutMinutes(at: wpm) {
                             Text("·").foregroundStyle(palette.ink4).separatorInLine()
                             HStack(spacing: 2) {
                                 Image(systemName: "sparkle").font(.caption2.weight(.bold)).imageScale(.small)

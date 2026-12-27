@@ -13,6 +13,7 @@ struct BookMapView: View {
     let manifest: BookManifest
     let navigate: (BookDestination) -> Void
     let showNotes: () -> Void
+    @Environment(ReadingSpeedStore.self) private var speeds
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -96,8 +97,10 @@ struct BookMapView: View {
     }
 
     private func path(_ name: String, _ path: BookReadingPath) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("\(name) · \(path.minutes) min").font(.subheadline.weight(.semibold))
+        // ChatGPT worked these out at the average pace.
+        let minutes = ReadingSpeed.scaleMinutes(path.minutes, wpm: speeds.effectiveWPM(for: record.url))
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("\(name) · \(minutes) min").font(.subheadline.weight(.semibold))
             Text(path.note).foregroundStyle(palette.ink2)
             if let ids = path.chapters, !ids.isEmpty { chips(ids) }
         }

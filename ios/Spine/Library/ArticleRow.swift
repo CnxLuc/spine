@@ -6,7 +6,10 @@ struct ArticleRow: View {
     let record: ArticleRecord
     /// Subtle editorial selection marker when open in the split-view detail pane.
     var selected = false
+    @Environment(ReadingSpeedStore.self) private var speeds
     @Environment(\.palette) private var palette
+
+    private var wpm: Double { speeds.effectiveWPM(for: record.url) }
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
@@ -96,7 +99,7 @@ struct ArticleRow: View {
         case .ready:
             VStack(alignment: .leading, spacing: 8) {
                 AdaptiveStack(spacing: 6) {
-                    if let minutes = record.minutes {
+                    if let minutes = record.minutes(at: wpm) {
                         Text("\(minutes) min")
                     }
                     if let name = record.sharedBy {
@@ -108,7 +111,7 @@ struct ArticleRow: View {
                         Text("·").foregroundStyle(palette.ink4).separatorInLine()
                         Text("Preview").foregroundStyle(palette.ink2)
                     }
-                    if let supercut = record.supercutMinutes {
+                    if let supercut = record.supercutMinutes(at: wpm) {
                         Text("·").foregroundStyle(palette.ink4).separatorInLine()
                         HStack(spacing: 3) {
                             Image(systemName: "sparkle").font(.caption2.weight(.bold)).imageScale(.small)
@@ -122,7 +125,7 @@ struct ArticleRow: View {
                     } else if record.previewRead {
                         Text("·").foregroundStyle(palette.ink4).separatorInLine()
                         Text("Read as far as it goes")
-                    } else if record.inProgress, let left = record.minutesLeft {
+                    } else if record.inProgress, let left = record.minutesLeft(at: wpm) {
                         Text("·").foregroundStyle(palette.ink4).separatorInLine()
                         Text("\(left) min left")
                     }

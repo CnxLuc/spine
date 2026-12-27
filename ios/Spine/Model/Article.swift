@@ -69,24 +69,35 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     var currentChapterTitle: String?
     var hasBookMap: Bool?
     var hasCover: Bool?
+    /// The words the Supercut and the Outline keep, to time them at the
+    /// reader's own pace.
+    var supercutWords: Int?
+    var outlineWords: Int?
 
     var isBook: Bool { kind == .book }
 
-    var estimatedHoursText: String? {
-        guard let minutes else { return nil }
+    // How long things take. Each has a pace to work it out at: the reader's
+    // own comes from ReadingSpeedStore, and without one it's the average.
+
+    var estimatedHoursText: String? { estimatedHoursText(at: ReadingSpeed.defaultWPM) }
+
+    func estimatedHoursText(at wpm: Double) -> String? {
+        guard let minutes = minutes(at: wpm) else { return nil }
         if minutes < 60 { return "\(minutes) min" }
         return "\(minutes / 60)h" + (minutes % 60 == 0 ? "" : " \(minutes % 60)m")
     }
 
-    var bookProgressLabel: String? {
+    var bookProgressLabel: String? { bookProgressLabel(at: ReadingSpeed.defaultWPM) }
+
+    func bookProgressLabel(at wpm: Double) -> String? {
         guard isBook else { return nil }
         if isFinished { return "Finished" }
-        guard let count = chapterCount else { return estimatedHoursText }
+        guard let count = chapterCount else { return estimatedHoursText(at: wpm) }
         if inProgress {
             return "Ch. \((currentChapterIndex ?? 0) + 1) of \(count) · \(Int((progress * 100).rounded()))%"
         }
         let chapters = count == 1 ? "1 chapter" : "\(count) chapters"
-        return [chapters, estimatedHoursText].compactMap { $0 }.joined(separator: " · ")
+        return [chapters, estimatedHoursText(at: wpm)].compactMap { $0 }.joined(separator: " · ")
     }
 
     static func bookPlaceholder(from manifest: BookManifest) -> ArticleRecord {
@@ -112,7 +123,16 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     }
 
     /// About how long the whole piece takes, at an unhurried pace.
-    var minutes: Int? { words.map { max(1, Int((Double($0) / 238).rounded())) } }
+    var minutes: Int? { minutes(at: ReadingSpeed.defaultWPM) }
+
+    func minutes(at wpm: Double) -> Int? { words.map { ReadingSpeed.minutes(words: $0, wpm: wpm) } }
+
+    /// How long the Supercut takes. Notes saved before Spine kept its words
+    /// have only its minutes, at the average pace.
+    func supercutMinutes(at wpm: Double) -> Int? {
+        supercutWords.map { ReadingSpeed.minutes(words: $0, wpm: wpm) }
+            ?? supercutMinutes.map { ReadingSpeed.scaleMinutes($0, wpm: wpm) }
+    }
 
     var isPreview: Bool { preview == true }
 
@@ -144,17 +164,20 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
     /// whole piece comes from Safari, but not finished either.
     var previewRead: Bool { isPreview && progress > Self.end }
 
-    var minutesLeft: Int? {
-        guard let minutes else { return nil }
-        return max(1, Int((Double(minutes) * (1 - progress)).rounded()))
+    var minutesLeft: Int? { minutesLeft(at: ReadingSpeed.defaultWPM) }
+
+    func minutesLeft(at wpm: Double) -> Int? {
+        words.map { ReadingSpeed.minutesLeft(words: $0, progress: progress, wpm: wpm) }
     }
 
     /// How long it takes, or how long is left of a piece already begun, as
     /// the library's cards say it.
-    var readingTime: String? {
-        if isBook { return bookProgressLabel }
-        if inProgress, let left = minutesLeft { return "\(left) min left" }
-        return minutes.map { "\($0) min" }
+    var readingTime: String? { readingTime(at: ReadingSpeed.defaultWPM) }
+
+    func readingTime(at wpm: Double) -> String? {
+        if isBook { return bookProgressLabel(at: wpm) }
+        if inProgress, let left = minutesLeft(at: wpm) { return "\(left) min left" }
+        return minutes(at: wpm).map { "\($0) min" }
     }
 
     /// Fills in what Spine found on the page. Returns how far the reader's

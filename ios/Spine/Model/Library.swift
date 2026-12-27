@@ -842,13 +842,16 @@ final class Library {
         read(id, "notes.json").flatMap { try? JSONSerialization.jsonObject(with: $0) }
     }
 
-    func saveNotes(_ id: String, _ notes: Any, supercut: Int?, outline: Int?) {
+    func saveNotes(_ id: String, _ notes: Any, supercut: Int?, outline: Int?, supercutWords: Int? = nil, outlineWords: Int? = nil) {
         guard let data = try? localNoteData(notes, id, "notes.json") else { return }
         guard (try? write(data, id, "notes.json")) != nil else { return }
         update(id) {
             $0.hasNotes = true
             $0.supercutMinutes = supercut
             $0.outlineMinutes = outline
+            // Always, so new notes never keep the last ones' words.
+            $0.supercutWords = supercutWords
+            $0.outlineWords = outlineWords
         }
         LibrarySync.shared.schedule()
     }
@@ -1208,6 +1211,8 @@ extension Library {
             record.hasNotes = false
             record.supercutMinutes = nil
             record.outlineMinutes = nil
+            record.supercutWords = nil
+            record.outlineWords = nil
         }
         var command: [String: Any] = ["articleID": id, "highlights": highlights]
         if var place = item["position"] as? [String: Any], let at = place["at"] as? Double,
@@ -1341,6 +1346,8 @@ extension Library {
                 // Her reader counts these for her own notes.
                 record.supercutMinutes = nil
                 record.outlineMinutes = nil
+                record.supercutWords = nil
+                record.outlineWords = nil
             }
         }
         record.state = .ready

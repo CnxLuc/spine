@@ -158,6 +158,13 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
                         : library.syncReadChapterNotes(url: url, chapterId: key)
                 }
                 replyHandler(value ?? NSNull(), nil)
+            case "readReadingSpeed":
+                replyHandler(ReadingSpeedStore.shared.syncPayload() ?? NSNull(), nil)
+            case "applyReadingSpeed":
+                guard connected, let profile = body["profile"] as? [String: Any] else { throw CocoaError(.fileWriteUnknown) }
+                let changed = ReadingSpeedStore.shared.applySynced(profile)
+                if changed { reader?.refreshReadingSpeed() }
+                replyHandler(changed, nil)
             case "apply":
                 guard connected else { throw CocoaError(.fileWriteUnknown) }
                 replyHandler(try library.applySync(body), nil)

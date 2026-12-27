@@ -438,6 +438,7 @@ private struct ContinueCard: View {
     var compactHeight = false
     var wide = false
     var selected = false
+    @Environment(ReadingSpeedStore.self) private var speeds
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -495,7 +496,7 @@ private struct ContinueCard: View {
                 .multilineTextAlignment(.leading)
             HStack(spacing: 10) {
                 ProgressBar(value: record.progress)
-                Text(record.minutesLeft.map { "\($0) min left" } ?? "\(Int(record.progress * 100))%")
+                Text(record.minutesLeft(at: speeds.effectiveWPM(for: record.url)).map { "\($0) min left" } ?? "\(Int(record.progress * 100))%")
                     .font(.caption.weight(.medium).monospacedDigit())
                     .foregroundStyle(palette.ink2)
                     .fixedSize()

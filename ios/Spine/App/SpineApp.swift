@@ -26,6 +26,7 @@ struct SpineApp: App {
             RootView()
                 .environment(Library.shared)
                 .environment(ReaderSettings.shared)
+                .environment(ReadingSpeedStore.shared)
                 .environment(ChatGPTAccount.shared)
         }
         .onChange(of: phase) {
@@ -521,6 +522,8 @@ enum Debug {
             // The look too: a journey that left Night, size 21 and Supercut
             // behind gave every later one its look (final journeys, 54b1ee7).
             ReaderSettings.shared.reset()
+            // And the times: a pace learned in one journey would change them.
+            ReadingSpeedStore.shared.erase()
         }
         if let onboarded = defaults.object(forKey: "SpineOnboarded") as? String {
             AppGroup.defaults.set(onboarded == "YES" || onboarded == "1", forKey: "onboarded")
