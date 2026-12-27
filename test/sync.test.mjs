@@ -6,6 +6,8 @@ import { startShareServer } from './share-server.mjs';
 import { blobSyncStore, syncRequest } from '../share/lib/sync.js';
 import { connect, createCode } from '../src/shared/sync-transport.js';
 import { syncLibrary } from '../src/shared/library-sync.js';
+import { browserSync } from '../src/browser-sync.js';
+import { mergeProfiles, recordSample, resetProfile } from '../src/shared/reading-speed.js';
 
 const url = 'https://example.org/private';
 const snapshot = { meta: { title: 'Private library', url }, blocks: ['<p>Private text</p>'], words: 2 };
@@ -31,6 +33,26 @@ function device(row) {
     },
   };
 }
+function localStore(storage) {
+  return {
+    async get(keys) {
+      return structuredClone(Object.fromEntries(Object.entries(storage).filter(([k]) => !keys || [keys].flat().includes(k))));
+    },
+    async set(values) { Object.assign(storage, structuredClone(values)); },
+    async remove(keys) { for (const k of keys) delete storage[k]; },
+  };
+}
+// A device that also keeps a reading speed, like the extension.
+function reader(row, profile) {
+  return Object.assign(device(row), {
+    profile,
+    async readReadingSpeed() { return structuredClone(this.profile); },
+    async applyReadingSpeed(profile) { this.profile = structuredClone(profile); return true; },
+  });
+}
+const sample = (id, at) => ({ id, at, words: 200, seconds: 50, lens: 'read' });
+const ids = profile => profile.samples.map(s => s.id);
+
 test('a sync setup key can provision a fresh library but cannot read data or reissue access', async t => {
   const setupKey = 'a-separate-test-setup-key';
   const server = await startShareServer({ setupKey });
@@ -110,16 +132,9 @@ test('a full copy replaces a preview, a stale preview cannot overwrite it', asyn
 });
 
 test('a device can go offline, restart and send edits without losing another device’s changes', async t => {
-  const { browserSync } = await import('../src/browser-sync.js');
   const { origin, code, remote } = await setup(t);
   const storage = { shareServer: origin };
-  const local = {
-    async get(keys) {
-      return structuredClone(Object.fromEntries(Object.entries(storage).filter(([k]) => !keys || [keys].flat().includes(k))));
-    },
-    async set(values) { Object.assign(storage, structuredClone(values)); },
-    async remove(keys) { for (const k of keys) delete storage[k]; },
-  };
+  const local = localStore(storage);
   const browser = browserSync(local);
   await browser.capture(snapshot);
   assert.ok(!storage['shelf:' + url]);
@@ -224,4 +239,91 @@ test('blob sync store handles CDN-weakened ETags and keeps strong ifMatch checks
     await assert.rejects(remote.write('index', { v: 1, items: {} }, firstVersion), { status: 409 });
     await assert.rejects(remote.write('index', { v: 1, items: {} }, null), { status: 409 });
   }
+});
+
+test('two devices reading offline merge their reading speed without losing or repeating samples', async t => {
+  const { remote, files } = await setup(t);
+  const a = reader(undefined, recordSample(null, sample('shared', 100)));
+  const b = reader();
+  assert.equal(await syncLibrary(remote, a), false);
+  assert.equal(await syncLibrary(remote, b), true);
+  assert.deepEqual(b.profile, a.profile);
+  a.profile = recordSample(a.profile, sample('a', 200));
+  b.profile = recordSample(b.profile, sample('b', 300));
+  // Both start from the same index, so one of them has to retry its write.
+  await Promise.all([syncLibrary(remote, a), syncLibrary(remote, b)]);
+  await syncLibrary(remote, a);
+  await syncLibrary(remote, b);
+  assert.deepEqual(ids(a.profile), ['b', 'a', 'shared']);
+  assert.deepEqual(b.profile, a.profile);
+  const before = await remote.read();
+  assert.deepEqual(before.value.readingSpeed, a.profile);
+  assert.equal(await syncLibrary(remote, a), false);
+  assert.equal((await remote.read()).version, before.version);
+  assert.doesNotMatch(JSON.stringify([...files]), /readingSpeed/);
+});
+
+test('resetting reading speed reaches the other device and clears its older samples', async t => {
+  const { remote } = await setup(t);
+  const a = reader(undefined, recordSample(null, sample('old', 100)));
+  const b = reader();
+  await syncLibrary(remote, a);
+  await syncLibrary(remote, b);
+  a.profile = resetProfile(500);
+  b.profile = recordSample(recordSample(b.profile, sample('unsynced', 400)), sample('later', 600));
+  await syncLibrary(remote, a);
+  assert.deepEqual((await remote.read()).value.readingSpeed, { v: 1, resetAt: 500, samples: [] });
+  await syncLibrary(remote, b);
+  await syncLibrary(remote, a);
+  for (const { profile } of [a, b]) {
+    assert.equal(profile.resetAt, 500);
+    assert.deepEqual(ids(profile), ['later']);
+  }
+});
+
+test('reading speed upgrades the index, and callers that don’t know it leave it alone', async t => {
+  const { remote } = await setup(t);
+  await syncLibrary(remote, reader(article));
+  const plain = (await remote.read()).value;
+  assert.equal(plain.v, 1);
+  assert.ok(!('readingSpeed' in plain));
+  const a = reader(article, recordSample(null, sample('a', 200)));
+  await syncLibrary(remote, a);
+  const other = device({ ...article, position: { at: 900, ratio: 0.8, n: 20 } });
+  await syncLibrary(remote, other);
+  const { value } = await remote.read();
+  assert.equal(value.v, 2);
+  assert.equal(value.items[url].position.n, 20);
+  assert.deepEqual(value.readingSpeed, a.profile);
+});
+
+test('the browser syncs reading speed, keeps samples recorded mid-sync and survives disconnecting', async t => {
+  const { origin, code, remote } = await setup(t);
+  const storage = { shareServer: origin, readingSpeed: recordSample(null, sample('mac', 100)) };
+  const local = localStore(storage);
+  const browser = browserSync(local);
+  await browser.pair(code);
+  assert.deepEqual(ids((await remote.read()).value.readingSpeed), ['mac']);
+  await syncLibrary(remote, reader(undefined, recordSample(null, sample('phone', 200))));
+  // The first read is the sync's own. Record another sample right after it.
+  const { get } = local;
+  let raced = false;
+  local.get = async keys => {
+    const data = await get(keys);
+    if (keys === 'readingSpeed' && !raced) {
+      raced = true;
+      storage.readingSpeed = mergeProfiles(storage.readingSpeed, { samples: [sample('during', 300)] });
+    }
+    return data;
+  };
+  await browser.sync();
+  assert.ok(raced);
+  assert.equal(storage.syncStatus.error, undefined);
+  assert.deepEqual(ids(storage.readingSpeed), ['during', 'phone', 'mac']);
+  await browser.sync();
+  assert.deepEqual((await remote.read()).value.readingSpeed, storage.readingSpeed);
+  const kept = structuredClone(storage.readingSpeed);
+  await browser.disconnect();
+  assert.equal(storage.librarySync, undefined);
+  assert.deepEqual(storage.readingSpeed, kept);
 });

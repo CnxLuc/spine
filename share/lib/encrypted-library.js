@@ -15,7 +15,9 @@ export function indexForWrite(index, items = index.items) {
   const needsV2 = item => item.kind === 'book' || item.notes || item.bookMap || item.chapterNotes ||
     item.chapterProgress || item.bookMode || Object.values(item.marks ?? {}).some(mark =>
       mark.note != null || mark.chapter != null);
-  return { ...index, items, v: index.v === 2 || Object.values(items).some(needsV2) ? 2 : 1 };
+  const speed = index.readingSpeed;
+  const hasSpeed = speed?.samples?.length > 0 || speed?.resetAt > 0;
+  return { ...index, items, v: index.v === 2 || hasSpeed || Object.values(items).some(needsV2) ? 2 : 1 };
 }
 
 const utf8 = new TextEncoder();
