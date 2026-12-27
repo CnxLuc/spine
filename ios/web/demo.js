@@ -1,26 +1,27 @@
-// A short page that shows what Spine does, for the first screen of the app:
-// the real reader, with notes written for it, stepping through the lenses.
-// It's short enough to see whole, so in Skim its spine stands out at a glance.
+// A short essay excerpt that shows what Spine does on the first welcome screen:
+// the real reader, with notes written for it, stepping through all four lenses.
+// Every lens fits in the card height so switching is immediate and smooth.
 
-// Read on their own, the key sentences still tell the story. Each stretch
-// between them has at least 10 words, the fewest that Supercut folds.
+// Read on their own, the three key sentences still carry the full argument.
+// Each supporting stretch between them has at least 10 words, so Supercut
+// folds both into short one-line pills.
 const PARAGRAPHS = [
-  'At dusk the keeper climbed. Salt had eaten the rail, and a gale came in cold off the water. One small flame held back the whole dark sea.',
-  'Ships slid past, too far out to wave, and never learned her name. She lit it anyway.',
+  'Long essays often hide three ideas in endless wind-up. Writers add background, quote old studies, and circle the point twice first. You want the argument first, then the detail.',
+  'Normal apps give you one choice: read everything now, or quit. Spine surfaces key sentences at your own depth.',
 ];
 
 const KEYS = ['s1', 's3', 's5'];
 // Short enough that each pill keeps to one line on every phone.
-const BRIDGES = ['A gale.', 'No ship knew her.'];
-// One line on most phones: a longer one makes Outline taller than Read.
-const NOTE = 'She lights a lamp for strangers.';
+const BRIDGES = ['Extra context.', 'All or nothing.'];
+// Short enough that Outline stays well within Read's height.
+const NOTE = 'Long essays hide a few ideas. Pick how deep you want to go.';
 
 export function startDemo(reader, { settings = {}, width } = {}) {
   reader.root.classList.add('demo');
   const html = PARAGRAPHS.map(text => `<p>${text}</p>`).join('');
   reader.open({
     content: {
-      meta: { title: 'The keeper’s light', siteName: 'Spine', host: 'spine', url: 'https://cnxluc.github.io/spine/', lang: 'en', favicon: '' },
+      meta: { title: 'Why tabs pile up', siteName: 'Spine', host: 'spine', url: 'https://cnxluc.github.io/spine/', lang: 'en', favicon: '' },
       html,
       words: PARAGRAPHS.join(' ').split(' ').length,
     },

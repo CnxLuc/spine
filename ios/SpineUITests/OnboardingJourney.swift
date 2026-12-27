@@ -1,17 +1,31 @@
 import XCTest
 
-/// The welcome: skimming on a page to play with, sharing an article, loading
-/// a book, reading with ChatGPT, then the library.
+/// The welcome: four lenses on a real page to play with, sharing any article,
+/// and bringing your own ChatGPT plan, all navigated by swiping with titles
+/// pinned consistently at the top and the primary CTA unlocked at the end.
 final class OnboardingJourney: Journey {
-    private let headlines = ["Skim the spine", "Share any article", "Load your books", "Read with ChatGPT"]
-    private let lastWords = ["Key sentences stay sharp.", "Tap Share, then Spine.", "EPUB, PDF, or Markdown", "Counts toward plan limits."]
+    private let headlines = ["Four ways to read", "Share any article", "Bring your ChatGPT plan"]
 
     @MainActor
-    func testTheFourPagesLeadToTheLibrary() throws {
+    func testTheThreePagesLeadToTheLibrary() throws {
         launchAsNewInstall()
         see(0)
-        // The page plays through the lenses by itself, a few seconds each. On a
-        // slow runner a look can miss one, so any lens after Read will do.
+
+        // Title sits at the top, above the sample page card.
+        let headline = app.staticTexts[headlines[0]]
+        let samplePage = app.images.matching(NSPredicate(format: "label BEGINSWITH %@", "Sample page")).firstMatch
+        XCTAssertTrue(samplePage.waitForExistence(timeout: 15), "Sample page never appeared")
+        XCTAssertLessThan(headline.frame.maxY, samplePage.frame.minY, "Headline should sit above the sample page")
+
+        // No redundant Continue button; primary CTA stays disabled until the last page.
+        XCTAssertFalse(app.buttons["Continue"].exists, "Onboarding should not have a separate Continue button")
+        let cta = app.buttons["Continue with ChatGPT"]
+        XCTAssertTrue(cta.waitForExistence(timeout: 5), "Continue with ChatGPT button should be visible")
+        XCTAssertFalse(cta.isEnabled, "Continue with ChatGPT should be disabled before the last page")
+        XCTAssertFalse(app.buttons["Not now"].exists, "Not now should not show before the last page")
+        shot("1 read initial")
+
+        // The page plays through the lenses by itself, starting on Read then shifting.
         let playing = app.scrollViews.buttons.matching(NSPredicate(format: "selected == true AND label IN %@", ["Skim", "Supercut", "Outline"])).firstMatch
         XCTAssertTrue(playing.waitForExistence(timeout: 30), "The demo never leaves Read by itself")
         shot("1 playing by itself")
@@ -26,27 +40,34 @@ final class OnboardingJourney: Journey {
             shot("1 \(name), tapped")
         }
         // Longer than Skim lasts when the demo plays by itself.
-        sleep(4)
+        sleep(5)
         XCTAssertTrue(lens("Skim").isSelected, "The demo went on by itself after a tap")
         app.images["Sample page in Skim"].coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.42)).tap()
         sleep(1)
         shot("1 a faded paragraph, tapped")
 
-        for page in 1...3 {
-            app.buttons["Continue"].tap()
-            see(page)
-            sleep(2)
-            checkNames(page)
-            shot("\(page + 1) \(headlines[page])")
-        }
-        XCTAssertFalse(app.buttons["Continue"].exists, "The last page still says Continue")
+        // Swipe to Page 2 (Share any article): CTA still disabled.
+        app.swipeLeft()
+        see(1)
+        sleep(2)
+        XCTAssertFalse(cta.isEnabled, "Continue with ChatGPT should still be disabled on page 2")
+        checkNames(1)
+        shot("2 \(headlines[1])")
+
+        // Swipe to Page 3 (Bring your ChatGPT plan): CTA unlocks and Not now appears.
+        app.swipeLeft()
+        see(2)
+        sleep(1)
+        XCTAssertTrue(cta.isEnabled, "Continue with ChatGPT should enable on the last page")
         XCTAssertTrue(app.links["Privacy"].exists, "The ChatGPT page has no link to the privacy policy")
+        checkNames(2)
+        shot("3 \(headlines[2])")
 
         app.buttons["Not now"].tap()
         let sample = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Self-Reliance")).firstMatch
         XCTAssertTrue(sample.waitForExistence(timeout: 15), "The welcome doesn’t end in the library")
-        XCTAssertTrue(app.staticTexts[headlines[3]].waitForNonExistence(timeout: 5), "The welcome covers the library")
-        shot("5 the library")
+        XCTAssertTrue(app.staticTexts[headlines[2]].waitForNonExistence(timeout: 5), "The welcome covers the library")
+        shot("4 the library")
 
         app.terminate()
         launch(reset: false)
@@ -77,16 +98,16 @@ final class OnboardingJourney: Journey {
     @MainActor
     func testSigningInGoesStraightToTheLibrary() throws {
         launchAsNewInstall()
-        for page in 0...2 {
-            see(page)
-            app.buttons["Continue"].tap()
-        }
-        see(3)
+        see(0)
+        app.swipeLeft()
+        see(1)
+        app.swipeLeft()
+        see(2)
         app.buttons["Continue with ChatGPT"].tap()
         allowSignInSheet(timeout: 20)
         let gotIt = app.buttons["Got it"]
         XCTAssertTrue(gotIt.waitForExistence(timeout: 45), "OpenAI’s notice never showed after signing in")
-        XCTAssertFalse(app.staticTexts[headlines[3]].exists, "The welcome is still there after signing in")
+        XCTAssertFalse(app.staticTexts[headlines[2]].exists, "The welcome is still there after signing in")
         sleep(1)
         shot("the notice, over the library")
         gotIt.tap()
@@ -96,12 +117,15 @@ final class OnboardingJourney: Journey {
 
         tapButton("Settings")
         showItAgain()
-        for page in 0...2 {
-            see(page)
-            app.buttons["Continue"].tap()
-        }
-        see(3)
+        see(0)
+        XCTAssertTrue(app.buttons["Start reading"].exists, "Signed in, replay should show Start reading")
+        XCTAssertFalse(app.buttons["Start reading"].isEnabled, "Start reading should stay disabled until the last page")
+        app.swipeLeft()
+        see(1)
+        app.swipeLeft()
+        see(2)
         XCTAssertFalse(app.buttons["Continue with ChatGPT"].exists, "Signed in, the introduction asks to sign in again")
+        XCTAssertTrue(app.buttons["Start reading"].isEnabled, "Start reading should enable on the last page")
         shot("the last page, signed in")
         app.buttons["Start reading"].tap()
         XCTAssertTrue(app.buttons["Show introduction"].waitForExistence(timeout: 5), "Finishing the introduction didn’t go back to Settings")
@@ -120,37 +144,45 @@ final class OnboardingJourney: Journey {
         XCTAssertTrue(app.staticTexts[headlines[0]].waitForNonExistence(timeout: 5))
 
         again.tap()
-        for page in 0...2 {
-            see(page)
-            app.buttons["Continue"].tap()
-        }
-        see(3)
+        see(0)
+        app.swipeLeft()
+        see(1)
+        app.swipeLeft()
+        see(2)
         app.buttons["Not now"].tap()
         XCTAssertTrue(again.waitForExistence(timeout: 5), "Finishing the introduction didn’t go back to Settings")
     }
 
-    /// At the largest text the pages scroll under buttons that stay in reach.
+    /// At the largest text the pages scroll under the pinned footer.
     @MainActor
     func testTheLargestTextKeepsEveryPageInReach() throws {
         launchAsNewInstall(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
-        for page in 0...3 {
+        let bottomMarkers = [
+            NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@",
+                        "Starts as the full article", "The full article", "Key sentences stay sharp", "Only the key sentences", "Every section collapses"),
+            NSPredicate(format: "label BEGINSWITH %@", "Missing?"),
+            NSPredicate(format: "label CONTAINS %@", "Sign-in stays in Keychain."),
+        ]
+        for page in 0..<headlines.count {
             see(page)
             sleep(1)
             shot("largest text, page \(page + 1)")
-            // The page's last words scroll clear of the buttons, which stay put.
-            // Under them the words still count as hittable, so go by where
-            // they are.
-            let last = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", lastWords[page])).firstMatch
-            let button = app.buttons[page < 3 ? "Continue" : "Continue with ChatGPT"]
-            for _ in 0..<6 where last.frame.maxY > button.frame.minY {
+            let last = app.staticTexts.matching(bottomMarkers[page]).firstMatch
+            let button = app.buttons["Continue with ChatGPT"]
+            for _ in 0..<8 where !last.exists || last.frame.maxY > button.frame.minY {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
                     .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)))
             }
-            XCTAssertLessThanOrEqual(last.frame.maxY, button.frame.minY, "“\(lastWords[page])” stays under the buttons at the largest text")
+            XCTAssertTrue(last.exists, "Bottom content missing on page \(page + 1) at largest text")
+            XCTAssertLessThanOrEqual(last.frame.maxY, button.frame.minY, "Bottom content stays under the footer on page \(page + 1) at the largest text")
             shot("largest text, page \(page + 1), scrolled")
-            let next = app.buttons[page < 3 ? "Continue" : "Not now"]
-            XCTAssertTrue(next.isHittable, "“\(next.label)” can’t be reached at the largest text")
-            next.tap()
+            if page < headlines.count - 1 {
+                app.swipeLeft()
+            } else {
+                let notNow = app.buttons["Not now"]
+                XCTAssertTrue(notNow.isHittable, "“Not now” can’t be reached at the largest text")
+                notNow.tap()
+            }
         }
         waitFor("Self-Reliance")
     }
@@ -173,7 +205,7 @@ final class OnboardingJourney: Journey {
     private func see(_ page: Int) {
         let headline = app.staticTexts[headlines[page]]
         XCTAssertTrue(headline.waitForExistence(timeout: 30), "Never got to “\(headlines[page])”")
-        XCTAssertTrue(app.descendants(matching: .any)["Page \(page + 1) of 4"].waitForExistence(timeout: 5), "The dots don’t say page \(page + 1)")
+        XCTAssertTrue(app.descendants(matching: .any)["Page \(page + 1) of \(headlines.count)"].waitForExistence(timeout: 5), "The dots don’t say page \(page + 1)")
         for other in headlines where other != headlines[page] {
             XCTAssertTrue(app.staticTexts[other].waitForNonExistence(timeout: 5), "VoiceOver can wander from “\(headlines[page])” to “\(other)”")
         }

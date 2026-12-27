@@ -594,6 +594,11 @@ final class SpineTests: XCTestCase {
             )
         }
     }
+
+    func testReaderFontsAreLimitedToTwoTypefaces() {
+        XCTAssertEqual(ReaderFont.allCases, [.newsreader, .sans])
+        XCTAssertNil(ReaderFont(rawValue: "charter"))
+    }
 }
 
 /// A stand-in for OpenAI's API: answers each request with the next reply, and

@@ -1,39 +1,41 @@
 import SwiftUI
 
-/// The first time Spine opens, in four pages you can swipe: skimming, on a
-/// real page to play with; sharing an article; loading a book; and reading
-/// with ChatGPT. Each page is a picture, a headline and one line. Settings
-/// shows it again.
+/// The first time Spine opens, in three pages you swipe through: the four
+/// reading lenses on a real page, sharing any article to Spine, and connecting
+/// your own ChatGPT plan. Every page opens with its headline at the top; the
+/// primary button stays disabled until you reach the last page. Settings shows
+/// it again.
 struct OnboardingView: View {
     /// Shown again from Settings, where it can be closed from any page.
     var replay = false
     let onDone: () -> Void
 
     private enum Page: Int, CaseIterable, Identifiable {
-        case skim, share, books, chatgpt
+        case lenses, share, chatgpt
         var id: Int { rawValue }
     }
 
     @Environment(ChatGPTAccount.self) private var account
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var position: Page? = .skim
+    @State private var position: Page? = .lenses
     @State private var signInError: String?
-    /// A phone with room for the sample page at the reader's own text size.
+    /// A phone with room for the sample page at a slightly larger size.
     @State private var tall = true
     @AccessibilityFocusState private var heard: Page?
     @AppStorage("consent", store: AppGroup.defaults) private var consent = false
     @AppStorage("bookChatConsent", store: AppGroup.defaults) private var chatConsent = false
 
-    private var page: Page { position ?? .skim }
+    private var page: Page { position ?? .lenses }
+    private var finished: Bool { page == .chatgpt }
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 0) {
                 ForEach(Page.allCases) { item in
                     content(item)
-                        // Room for the buttons, which stay put over the pages.
-                        .safeAreaInset(edge: .bottom, spacing: 0) { actions(item).hidden() }
+                        // Room for the pinned footer, which stays put over the pages.
+                        .safeAreaInset(edge: .bottom, spacing: 0) { footer.hidden() }
                         .containerRelativeFrame(.horizontal)
                         .accessibilityHidden(item != page)
                         .id(item)
@@ -45,16 +47,7 @@ struct OnboardingView: View {
         .scrollPosition(id: $position)
         .scrollIndicators(.hidden)
         .safeAreaInset(edge: .top, spacing: 0) { bar }
-        .overlay(alignment: .bottom) {
-            ZStack(alignment: .bottom) {
-                if page == .chatgpt {
-                    actions(.chatgpt).transition(.opacity)
-                } else {
-                    actions(.skim).transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.25), value: page == .chatgpt)
-        }
+        .overlay(alignment: .bottom) { footer }
         .background(palette.bg.ignoresSafeArea())
         .onGeometryChange(for: Bool.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom >= 780 } action: { tall = $0 }
         // VoiceOver goes to the new page's headline, not back to the top.
@@ -70,14 +63,22 @@ struct OnboardingView: View {
 
     @ViewBuilder private func content(_ item: Page) -> some View {
         switch item {
-        case .skim:
-            OnboardingPage(title: "Skim the spine", line: "Key sentences stay sharp. The rest fades away.",
-                           heard: $heard, page: item) {
-                LensDemo(active: page == item, size: tall ? 19 : 17)
+        case .lenses:
+            OnboardingPage(
+                title: "Four ways to read",
+                line: "Go from the full essay to its key ideas in a tap.",
+                heard: $heard,
+                page: item
+            ) {
+                LensDemo(active: page == item, size: tall ? 17 : 16)
             }
         case .share:
-            OnboardingPage(title: "Share any article", line: "Tap Share, then Spine. Or paste a link.",
-                           heard: $heard, page: item) {
+            OnboardingPage(
+                title: "Share any article",
+                line: "Tap Share in Safari, then Spine. Paste links or import PDFs and EPUBs anytime.",
+                heard: $heard,
+                page: item
+            ) {
                 VStack(spacing: 22) {
                     ShareSheetSketch(active: page == item)
                     Text("Missing? Scroll right → More")
@@ -90,40 +91,37 @@ struct OnboardingView: View {
                         .accessibilityLabel("Missing? Scroll the apps right, then tap More.")
                 }
             }
-        case .books:
-            OnboardingPage(title: "Load your books", line: "EPUB, PDF, or Markdown, from Files or Share.",
-                           heard: $heard, page: item) {
-                BookImportSketch(active: page == item)
-            }
         case .chatgpt:
-            chatgpt
-        }
-    }
-
-    private var chatgpt: some View {
-        PageScroll {
-            VStack(alignment: .leading, spacing: 0) {
-                Spacer(minLength: 16)
-                Image(decorative: "ChatGPTLogo")
-                    .resizable()
-                    .frame(width: 40, height: 40)
-                    .foregroundStyle(palette.ink)
-                    .padding(.bottom, 22)
-                Headline(title: "Read with ChatGPT", line: "Uses your ChatGPT Plus or Pro plan.")
-                    .accessibilityFocused($heard, equals: .chatgpt)
-                    .padding(.bottom, 26)
+            OnboardingPage(
+                title: "Bring your ChatGPT plan",
+                line: "Spine is free. Your Plus or Pro plan writes the notes behind every lens.",
+                heard: $heard,
+                page: item
+            ) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Point(icon: "doc.text", text: "Pages & chats go to OpenAI.", link: ("Privacy", Self.privacy))
+                    Point(
+                        icon: "sparkles",
+                        title: "Powers Skim, Supercut, Outline & chat",
+                        detail: "ChatGPT reads each piece once to pick key sentences and answer your questions."
+                    )
                     Divider().overlay(palette.line)
-                    Point(icon: "lock", text: "Sign-in stays in Keychain.")
+                    Point(
+                        icon: "checkmark.seal",
+                        title: "No Spine subscription",
+                        detail: "Uses the ChatGPT Plus or Pro plan you already pay for. Without it, Read still works."
+                    )
                     Divider().overlay(palette.line)
-                    Point(icon: "gauge.with.dots.needle.33percent", text: "Counts toward plan limits.")
+                    Point(
+                        icon: "lock",
+                        title: "Straight to OpenAI",
+                        detail: "Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain.",
+                        link: ("Privacy", Self.privacy)
+                    )
                 }
                 .padding(.horizontal, 18)
-                .padding(.vertical, 4)
+                .padding(.vertical, 6)
                 .background(palette.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(palette.line.opacity(0.7), lineWidth: 0.5))
-                Spacer(minLength: 24)
             }
         }
     }
@@ -134,7 +132,7 @@ struct OnboardingView: View {
     private var bar: some View {
         HStack {
             ZStack {
-                if page != .skim {
+                if page != .lenses {
                     Button { go(-1) } label: { barIcon("chevron.backward") }
                         .accessibilityLabel("Back")
                         .transition(.opacity)
@@ -175,21 +173,43 @@ struct OnboardingView: View {
             .contentShape(Rectangle())
     }
 
-    private func actions(_ item: Page) -> some View {
+    /// One consistent footer across all three pages: the primary action stays
+    /// grayed out until you swipe to the last page, paired with a swipe cue
+    /// that gives way to “Not now” at the end.
+    private var footer: some View {
         VStack(spacing: 0) {
-            if item != .chatgpt {
-                primary("Continue") { go(1) }.padding(.bottom, 12)
-            } else if account.signedIn {
-                primary("Start reading", action: onDone).padding(.bottom, 12)
+            if account.signedIn {
+                primary("Start reading", action: onDone)
+                    .disabled(!finished)
             } else {
                 ContinueWithChatGPT(busy: account.signingIn) { signIn() }
-                Button("Not now", action: onDone)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(palette.ink2)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: 48)
-                    .padding(.bottom, 8)
+                    .disabled(!finished)
             }
+
+            ZStack {
+                if !finished {
+                    HStack(spacing: 5) {
+                        Text("Swipe to continue")
+                        Image(systemName: "arrow.right")
+                            .font(.caption.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(palette.ink3)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .transition(.opacity)
+                } else if !account.signedIn {
+                    Button("Not now", action: onDone)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(palette.ink2)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .transition(.opacity)
+                } else {
+                    Color.clear.frame(height: 48)
+                }
+            }
+            .padding(.bottom, 8)
+            .animation(.easeOut(duration: 0.22), value: finished)
         }
         .padding(.horizontal, 26)
         .padding(.top, 8)
@@ -231,24 +251,25 @@ struct OnboardingView: View {
     }
 }
 
-/// A page with its picture above its words, which sit at the same height on
-/// every page.
-private struct OnboardingPage<Page: Hashable, Picture: View>: View {
+/// Every onboarding page follows the same geometry: title and one-line
+/// subtitle pinned consistently at the top, visual or explanation below.
+private struct OnboardingPage<Page: Hashable, Content: View>: View {
     let title: String
     let line: String
     let heard: AccessibilityFocusState<Page?>.Binding
     let page: Page
-    @ViewBuilder var picture: Picture
+    @ViewBuilder var content: Content
 
     var body: some View {
         PageScroll {
             VStack(alignment: .leading, spacing: 0) {
-                Spacer(minLength: 12)
-                picture.frame(maxWidth: .infinity)
-                Spacer(minLength: 26)
-                Headline(title: title, line: line, room: 2)
+                Headline(title: title, line: line)
                     .accessibilityFocused(heard, equals: page)
-                    .padding(.bottom, 12)
+                    .padding(.top, 10)
+                    .padding(.bottom, 22)
+                Spacer(minLength: 0)
+                content.frame(maxWidth: .infinity)
+                Spacer(minLength: 16)
             }
         }
     }
@@ -276,66 +297,55 @@ private struct PageScroll<Content: View>: View {
 private struct Headline: View {
     let title: String
     let line: String
-    /// How many lines of room the line has, whether or not it needs them.
-    var room = 1
     @Environment(\.palette) private var palette
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.serif(34, weight: .semibold, relativeTo: .largeTitle))
+                .font(.serif(32, weight: .semibold, relativeTo: .largeTitle))
                 .foregroundStyle(palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            ZStack(alignment: .topLeading) {
-                Text(verbatim: Array(repeating: " ", count: room).joined(separator: "\n"))
-                    .font(.serif(18, relativeTo: .body))
-                    .hidden()
-                // One line, a little smaller if it must be, or two.
-                ViewThatFits(in: .horizontal) {
-                    Text(line).font(.serif(18, relativeTo: .body)).lineLimit(1)
-                    Text(line).font(.serif(16.5, relativeTo: .body)).lineLimit(1)
-                    Text(type.isAccessibilitySize ? line : phrased).font(.serif(18, relativeTo: .body))
-                }
+            Text(line)
+                .font(.callout)
                 .foregroundStyle(palette.ink2)
-            }
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    /// Every line here ends on a phrase of four words, such as “from Files or
-    /// Share.” When it breaks, it breaks before that, not inside it.
-    private var phrased: String {
-        let words = line.split(separator: " ")
-        return words.dropLast(4).joined(separator: " ") + " " + words.suffix(4).joined(separator: "\u{00A0}")
     }
 }
 
 private struct Point: View {
     let icon: String
-    let text: String
-    /// A link at the end of the text.
+    let title: String
+    let detail: String
+    /// A link at the end of the detail line.
     var link: (title: String, url: URL)?
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            // A bullet: VoiceOver read it by its symbol's name.
+        HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon)
-                .font(.subheadline.weight(.medium))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.accent)
-                .frame(minWidth: 22)
+                .frame(width: 24, alignment: .center)
+                .padding(.top, 2)
                 .accessibilityHidden(true)
-            Text(words)
-                .font(.subheadline)
-                .foregroundStyle(palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(words)
+                    .font(.footnote)
+                    .foregroundStyle(palette.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(.vertical, 13)
+        .padding(.vertical, 14)
     }
 
     private var words: AttributedString {
-        var words = AttributedString(text)
+        var words = AttributedString(detail)
         if let link {
             var linked = AttributedString(link.title)
             linked.link = link.url

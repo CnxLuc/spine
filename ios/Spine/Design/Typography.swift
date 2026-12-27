@@ -1,8 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// Newsreader, the reader's serif, for titles and headings around the app, so
-/// the library reads like the page. It grows with the phone's text size.
+/// Spine uses two typefaces across the app: Newsreader (serif) for editorial
+/// titles and reading prose, and SF Pro (system sans) for UI copy, subtitles,
+/// labels and controls. Newsreader grows with the phone's text size.
 extension Font {
     static func serif(_ size: CGFloat, weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
         .custom(Newsreader.name(for: weight), size: size, relativeTo: style)
@@ -16,6 +17,10 @@ extension Font {
     /// that are part of a picture, such as a theme's swatch.
     static func serif(fixed size: CGFloat, weight: Font.Weight = .regular) -> Font {
         .custom(Newsreader.name(for: weight), fixedSize: size)
+    }
+
+    static func serifItalic(fixed size: CGFloat) -> Font {
+        .custom("Newsreader16pt-Italic", fixedSize: size)
     }
 }
 

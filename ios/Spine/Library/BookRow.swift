@@ -49,7 +49,7 @@ struct ClothFace: View {
                     .lineLimit(5).minimumScaleFactor(0.72)
                 Rectangle().frame(width: width * 0.32, height: 0.6)
                 Text(byline)
-                    .font(.serif(fixed: width * 0.1)).italic().lineLimit(2)
+                    .font(.serifItalic(fixed: width * 0.1)).lineLimit(2)
                     .multilineTextAlignment(.center)
             }
             .foregroundStyle(palette.isDark ? palette.ink : palette.bg)
@@ -123,7 +123,7 @@ struct BookRow: View {
                     .foregroundStyle(record.isFinished ? palette.ink2 : palette.ink)
                     .lineLimit(usually: 3)
                 if continuing, let title = record.currentChapterTitle {
-                    Text(title).font(.serif(16, relativeTo: .subheadline)).italic().lineLimit(usually: 2)
+                    Text(title).font(.serifItalic(16, relativeTo: .subheadline)).lineLimit(usually: 2)
                 }
                 Text(record.bookProgressLabel(at: speeds.effectiveWPM(for: record.url)) ?? "Book").font(.caption.monospacedDigit())
                 if record.inProgress { ProgressBar(value: record.progress) }

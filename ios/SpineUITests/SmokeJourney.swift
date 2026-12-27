@@ -28,15 +28,16 @@ final class SmokeJourney: Journey {
     @MainActor
     func testTheChatGPTPageNamesNoPictureByItsFile() throws {
         launchAsNewInstall()
-        for page in ["Skim the spine", "Share any article", "Load your books"] {
+        for page in ["Four ways to read", "Share any article"] {
             XCTAssertTrue(app.staticTexts[page].waitForExistence(timeout: 30), "Never got to “\(page)”")
-            app.buttons["Continue"].tap()
+            app.swipeLeft()
         }
-        XCTAssertTrue(app.staticTexts["Read with ChatGPT"].waitForExistence(timeout: 10), "Never got to the ChatGPT page")
+        XCTAssertTrue(app.staticTexts["Bring your ChatGPT plan"].waitForExistence(timeout: 10), "Never got to the ChatGPT page")
         XCTAssertTrue(app.buttons["Continue with ChatGPT"].waitForExistence(timeout: 5), "The ChatGPT page has no way to sign in")
+        XCTAssertTrue(app.buttons["Continue with ChatGPT"].isEnabled, "The ChatGPT button should be enabled on the last page")
         shot("the ChatGPT page")
         let pictures = app.images.allElementsBoundByIndex.map(\.label)
-        for name in ["ChatGPTLogo", "gauge.with.dots.needle.33percent", "Plain Text Document", "Lock"] {
+        for name in ["ChatGPTLogo", "sparkles", "checkmark.seal", "lock", "Sparkles", "Lock"] {
             XCTAssertFalse(pictures.contains(name), "VoiceOver reads a picture on the ChatGPT page as “\(name)”: \(pictures)")
         }
     }

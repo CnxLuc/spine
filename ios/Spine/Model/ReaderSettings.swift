@@ -26,13 +26,12 @@ nonisolated enum Lens: String, CaseIterable, Identifiable, Codable {
 }
 
 enum ReaderFont: String, CaseIterable, Identifiable, Codable {
-    case newsreader, charter, sans
+    case newsreader, sans
 
     var id: String { rawValue }
     var label: String {
         switch self {
         case .newsreader: "Newsreader"
-        case .charter: "Charter"
         case .sans: "Sans"
         }
     }
@@ -42,7 +41,6 @@ enum ReaderFont: String, CaseIterable, Identifiable, Codable {
     var preview: Font {
         switch self {
         case .newsreader: .serif(16, relativeTo: .callout)
-        case .charter: .custom("Charter-Roman", size: 16, relativeTo: .callout)
         case .sans: .callout
         }
     }

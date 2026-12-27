@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The four lenses on a real page, one after another, until the reader takes
-/// over by tapping a lens or the page.
+/// The four lenses on a real page, stepping cleanly from Read to Skim,
+/// Supercut, and Outline with realistic reading times and a live explanation
+/// until the reader taps a lens or the page to take over.
 struct LensDemo: View {
     /// Whether its page of the welcome is showing.
     let active: Bool
@@ -20,21 +21,64 @@ struct LensDemo: View {
     @State private var takenOver = false
     @State private var width: CGFloat = 0
     /// What the page needs to show whole, as it says itself.
-    @State private var height: CGFloat = 300
+    @State private var height: CGFloat = 250
+
+    /// Proportional times for a typical long essay, showing the payoff of each lens.
+    private static let demoTimes: [Lens: LensInfo] = [
+        .read: LensInfo(minutes: 12),
+        .skim: LensInfo(minutes: 5),
+        .supercut: LensInfo(minutes: 3),
+        .outline: LensInfo(minutes: 1),
+    ]
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 16) {
             sheet
-            // The same lens bar the reader uses, so it's already familiar.
-            LensBar(lens: lens, info: [:], compact: true, onSelect: choose, onUnavailable: choose, onXray: xray)
+            // The same lens bar the reader uses, with reading times so the payoff is clear.
+            LensBar(lens: lens, info: Self.demoTimes, silent: true, onSelect: choose, onUnavailable: choose, onXray: xray)
                 .frame(maxWidth: 360)
                 // Its names grow only as far as “Supercut” still fits a
                 // 375-point phone.
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .animation(.spring(duration: 0.45, bounce: 0.15), value: lens)
+            caption
         }
         .task(id: look) { await layOut() }
         .task(id: playing) { await play() }
+    }
+
+    private var caption: some View {
+        ZStack(alignment: .top) {
+            // Fixed two-line reserve so switching lenses never shifts the layout.
+            Text(verbatim: " \n ")
+                .font(.subheadline)
+                .hidden()
+            Text(explanation)
+                .font(.subheadline)
+                .foregroundStyle(palette.ink2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .id("\(lens.rawValue)-\(takenOver)")
+                .transition(.opacity)
+        }
+        .frame(maxWidth: 340)
+        .animation(.easeInOut(duration: 0.25), value: lens)
+        .animation(.easeInOut(duration: 0.25), value: takenOver)
+    }
+
+    private var explanation: String {
+        switch lens {
+        case .read:
+            takenOver
+                ? "The full article, as written, with no clutter."
+                : "Starts as the full article. Watch it shift to Skim, or tap any lens."
+        case .skim:
+            "Key sentences stay sharp while the rest fades. Tap any faded line to read it."
+        case .supercut:
+            "Only the key sentences. Supporting text folds into tappable pills."
+        case .outline:
+            "Every section collapses into a quick summary note."
+        }
     }
 
     private var sheet: some View {
@@ -60,7 +104,7 @@ struct LensDemo: View {
 
     // MARK: The page
 
-    private var textSize: Int { Int(min(size * scale, 28)) }
+    private var textSize: Int { Int(min(size * scale, 26)) }
 
     private var appearance: [String: Any] {
         var appearance = settings.appearance(scheme)
@@ -106,9 +150,10 @@ struct LensDemo: View {
         guard playing else { return }
         while true {
             let rest = switch lens {
-            case .read: 1.4
-            case .skim: 3.2
-            case .supercut, .outline: 2.8
+            case .read: 2.6
+            case .skim: 3.6
+            case .supercut: 3.4
+            case .outline: 3.0
             }
             guard (try? await Task.sleep(for: .seconds(rest))) != nil else { return }
             let all = Lens.allCases

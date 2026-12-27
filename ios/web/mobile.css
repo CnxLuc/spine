@@ -34,10 +34,16 @@ body.spine {
   margin: 0;
   opacity: 1;
   background: var(--bg);
+  font-optical-sizing: none;
   transition: background-color 0.35s ease;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   overflow-x: hidden;
+}
+/* Keep iOS strictly to two typefaces: Newsreader and SF Pro. */
+body.spine[data-font='charter'] {
+  --font-text: 'Spine Newsreader', Newsreader, serif;
+  --scale: 1;
 }
 .spine .scroller {
   position: static;

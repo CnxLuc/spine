@@ -6,8 +6,10 @@ import SwiftUI
 struct LensBar: View {
     let lens: Lens
     let info: [Lens: LensInfo]
-    /// Names only, without times, for the demo on the first screen.
+    /// Names only, without times.
     var compact = false
+    /// True in the onboarding demo so automatic lens changes don't fire haptics.
+    var silent = false
     /// Tighter vertical height (40 pt instead of 46 pt) on short Duo screens.
     var compactHeight = false
     let onSelect: (Lens) -> Void
@@ -39,7 +41,7 @@ struct LensBar: View {
         .glassEffect(.regular.tint(palette.bg.opacity(0.45)), in: .capsule)
         .shadow(color: palette.shadow.opacity(0.5), radius: 18, y: 8)
         // The demo changes lens by itself, and taps back only for a person.
-        .sensoryFeedback(.selection, trigger: lens) { _, _ in !compact }
+        .sensoryFeedback(.selection, trigger: lens) { _, _ in !compact && !silent }
         // A bar, like iOS's own: its names grow only so far, and at the
         // accessibility sizes a long press shows them large instead.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

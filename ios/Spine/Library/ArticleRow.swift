@@ -37,7 +37,7 @@ struct ArticleRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let summary = record.excerpt, record.state == .ready, summary.contains(where: \.isLetter) {
                     Text(summary)
-                        .font(.serif(16, relativeTo: .subheadline))
+                        .font(.subheadline)
                         .foregroundStyle(palette.ink2)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
