@@ -30,8 +30,13 @@ final class McpScreenJourney: Journey {
         // Wait for pairing & initial sync to complete
         let synced = app.staticTexts["Sync is on"]
         XCTAssertTrue(synced.waitForExistence(timeout: 15), "Sync did not connect")
-        // Verify Assistant (MCP) section shows live connected controls
-        XCTAssertTrue(app.buttons["Copy MCP address"].waitForExistence(timeout: 5))
+        // Scroll down to Assistant (MCP) section and verify live connected controls
+        let copyAddress = app.buttons["Copy MCP address"]
+        for _ in 0..<5 {
+            if copyAddress.exists && copyAddress.isHittable { break }
+            app.swipeUp(velocity: .default)
+        }
+        XCTAssertTrue(copyAddress.waitForExistence(timeout: 5))
         XCTAssertTrue(app.switches["Share open screen"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Copy pairing code"].waitForExistence(timeout: 5))
         shot("Settings Assistant MCP connected")
