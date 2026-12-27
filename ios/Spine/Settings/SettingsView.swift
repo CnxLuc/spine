@@ -323,7 +323,7 @@ private struct LibrarySyncSection: View {
         } header: {
             Text("Library sync")
         } footer: {
-            Text("Articles, highlights, your reading position and your reading speed sync automatically and are encrypted before upload. Deleting an article removes it on paired devices.")
+            Text("Articles, highlights, reading progress and speed sync encrypted automatically. Deleting an article removes it on paired devices.")
         }
         .alert("Disconnect this \(DeviceCopy.modelName)?", isPresented: $confirmDisconnect) {
             Button("Disconnect", role: .destructive) { sync.disconnect() }
