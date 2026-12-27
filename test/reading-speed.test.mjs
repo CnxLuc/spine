@@ -462,7 +462,7 @@ test('a lens or layout change never mixes two kinds of reading', () => {
   assert.equal(scroll(25, 45, 100).seconds, 30);
 });
 
-test('skim counts for half, except when there is nothing to skim', () => {
+test('skim counts for half on a phone, and as reading where nothing stays faded', () => {
   const touch = track({ lens: 'skim', hasKeys: true, touch: true });
   const skimmed = touch.scroll(30, 9, 100, { skimming: true });
   assert.equal(skimmed.lens, 'skim');
@@ -471,9 +471,10 @@ test('skim counts for half, except when there is nothing to skim', () => {
   const desktop = track({ lens: 'skim', hasKeys: true });
   desktop.scroll(20, 5, 30);
   assert.equal(desktop.scroll(1, 9, 100, { skimming: true }), null);
-  assert.equal(desktop.scroll(30, 14, 100).seconds, 30);
+  const rested = desktop.scroll(30, 14, 100);
+  assert.deepEqual([rested.seconds, rested.lens, rested.weight], [30, 'read', 1]);
 
-  const plain = track({ lens: 'skim' });
+  const plain = track({ lens: 'skim', touch: true });
   const read = plain.scroll(30, 9, 100);
   assert.equal(read.lens, 'read');
   assert.equal(read.weight, 1);
@@ -481,6 +482,7 @@ test('skim counts for half, except when there is nothing to skim', () => {
   plain.tracker.setHasKeys(true, { anchor: { sentenceN: 11 } });
   const keyed = plain.scroll(30, 20, 100);
   assert.equal(keyed.words, 100);
+  assert.equal(keyed.lens, 'skim');
   assert.equal(keyed.weight, 0.5);
 
   // Key sentences arriving in another lens don't interrupt it.
@@ -491,7 +493,7 @@ test('skim counts for half, except when there is nothing to skim', () => {
 });
 
 test('only a turn to the next spread is timed', () => {
-  const { tracker, samples, turn, scroll } = track({ mode: 'spread' });
+  const { tracker, samples, turn, scroll } = track({ mode: 'spread', touch: true });
   const first = turn(50, 0);
   assert.deepEqual(first, { id: first.id, at: START + 50_000, words: 200, seconds: 50, lens: 'read', weight: 1, doc: docHash(docKey) });
   assert.equal(turn(50, 1, { nextSpread: 4 }), null);

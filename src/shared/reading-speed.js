@@ -293,9 +293,10 @@ export class ReadingPaceTracker {
     return this.enabled && this.started && !this.paused && this.lens !== 'outline';
   }
 
-  // Skim without any key sentences to fade the rest is plain reading.
+  // Skim is plain reading without key sentences to fade the rest, and on a
+  // computer, where the text only fades while it scrolls (see onScroll).
   emit(words, seconds) {
-    const lens = this.lens === 'skim' && !this.hasKeys ? 'read' : this.lens;
+    const lens = this.lens === 'skim' && (!this.hasKeys || !this.touch) ? 'read' : this.lens;
     const sample = sanitizeSample({
       id: newID(), at: this.now(), words, seconds, lens, weight: LENS_WEIGHTS[lens], doc: this.doc,
     });

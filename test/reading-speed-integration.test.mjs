@@ -406,7 +406,7 @@ test('on a computer, Skim learns from reading between short scrolls', async t =>
   }
   const samples = await tab.samples();
   assert.equal(samples.length, 4);
-  assert.ok(samples.every(one => one.seconds === 30 && one.lens === 'skim'));
+  assert.ok(samples.every(one => one.seconds === 30 && one.lens === 'read' && one.weight === 1));
   // All of the text shows at rest, so all of it counts.
   assert.equal(samples.reduce((sum, one) => sum + one.words, 0), read);
   assert.notEqual(await tab.page.evaluate(() => reader.readingWpm()), wpm);
@@ -464,7 +464,7 @@ test('on a phone, Skim counts the sentences left standing', async t => {
   const { from, to } = await tab.read(30, 1600);
   const [one] = await tab.samples();
   const half = Array.from({ length: to - from }, (_, i) => from + 1 + i).filter(n => n % 2).length * 10;
-  assert.deepEqual([one.words, one.lens], [half, 'skim']);
+  assert.deepEqual([one.words, one.lens, one.weight], [half, 'skim', 0.5]);
 });
 
 test('Supercut counts only what is not folded', async t => {

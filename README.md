@@ -38,6 +38,8 @@ The dock at the bottom has 4 lenses, each with its reading time:
 - Supercut keeps only the key sentences and folds the rest into small pills, each with a short line in the author’s voice; rest on a pill to open it, click to pin it open
 - Outline folds each long section under a 1 to 3 sentence note; click a note to open its section
 
+The reading times adapt to your own reading speed as you read. To stop this, turn off **Learn my reading speed** in Spine’s settings. You can also reset your speed there.
+
 Articles without headings get chapters that Claude suggests. Their titles show only in the outline and in the list beside the text, marked ✦.
 
 Switching lens keeps your place: the sentence at the top of the screen stays there.
@@ -78,7 +80,7 @@ Pair once to have every article you open with the extension appear on your iPhon
 
 On iPhone and iPad, open **Settings** from the library. While reading, it’s in the … menu on iPhone and at the top left on iPad. After pairing, edits sync automatically. Spine checks for changes on launch, when the app becomes active, when you pull down on the library list, and about once a minute while open. **Sync now** is optional.
 
-Sync covers saved articles, including subscriber text, their AI notes, highlights and reading progress. It includes existing phone articles and browser articles opened in Spine after pairing. Reopen an older browser article to include it. It leaves out sign-ins, original page HTML, public share pages and the bundled sample. Devices encrypt the library before sending it to the server. You can read and highlight offline. Spine checks for changes when active and retries after reconnecting. Changes to different highlights merge. The latest saved position wins, even when you scroll back. Removing an article removes it from paired libraries too.
+Sync covers saved articles, including subscriber text, their AI notes, highlights, reading progress and reading speed. It includes existing phone articles and browser articles opened in Spine after pairing. Reopen an older browser article to include it. It leaves out sign-ins, original page HTML, public share pages and the bundled sample. Devices encrypt the library before sending it to the server. You can read and highlight offline. Spine checks for changes when active and retries after reconnecting. Changes to different highlights merge. The latest saved position wins, even when you scroll back. Removing an article removes it from paired libraries too.
 
 ## Save articles from an agent
 
