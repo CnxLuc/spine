@@ -218,21 +218,51 @@ async function open(t, { readingSpeed, settings = {}, touch = false, reader = tr
       return page.evaluate(async ({ seconds, pixels }) => {
         const from = reader.pacePlace().n;
         time += seconds * 1000;
-        reader.layer.scroller.scrollTop += pixels;
-        await settled();
+        const { scroller } = reader.layer;
+        const [before, was] = [rests, scroller.scrollTop];
+        scroller.scrollTop += pixels;
+        const moved = scroller.scrollTop !== was;
+        do await settled(); while (moved && rests === before);
         return { from, to: reader.pacePlace().n };
       }, { seconds, pixels });
     },
+    // Reads for some seconds, the last of them spent on one scroll of several
+    // turns of the wheel. They come at once, on the test's clock: with real time
+    // between them, a busy computer could let the page rest halfway.
+    async wheel(seconds, { steps, pixels, every }) {
+      return page.evaluate(async ({ seconds, steps, pixels, every }) => {
+        const from = reader.pacePlace().n;
+        const before = rests;
+        time += seconds * 1000 - (steps - 1) * every;
+        const faded = [];
+        for (let step = 0; step < steps; step++) {
+          if (step) time += every;
+          reader.layer.scroller.scrollTop += pixels;
+          reader.layer.scroller.dispatchEvent(new Event('scroll'));
+          faded.push(reader.root.classList.contains('skimming'));
+        }
+        do await settled(); while (rests === before);
+        return { from, to: reader.pacePlace().n, faded: faded.every(Boolean) };
+      }, { seconds, steps, pixels, every });
+    },
   };
   await page.evaluate(() => {
-    // Once a scroll has rested and the reader has found its place.
+    // Once a scroll has rested and the reader has found its place. A scroll is
+    // heard of in the next frame, however late that comes, and a jump that
+    // scrolls nothing lands after 200 ms.
     globalThis.settled = async () => {
-      const pause = ms => new Promise(done => setTimeout(done, ms));
-      do await pause(230); while (reader.layer.scrolling);
+      do {
+        await new Promise(done => setTimeout(done, 230));
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      } while (reader.layer.scrolling);
     };
+    globalThis.rests = 0;
     globalThis.ready = async made => {
       globalThis.reader = made;
-      reader.paceTracker.now = () => time;
+      // How long a scroll lasts is on the test's clock too.
+      reader.paceTracker.now = performance.now = () => time;
+      const { rest } = reader.layer.handlers;
+      reader.layer.on('rest', () => { rest(); rests++; });
     };
   });
   if (reader) {
@@ -246,7 +276,7 @@ async function open(t, { readingSpeed, settings = {}, touch = false, reader = tr
 }
 
 // Each test has a browser context of its own.
-describe('the reader', { concurrency: 4 }, () => {
+describe('the reader', { concurrency: 2 }, () => {
 
 test('an article is laid out with the reader’s own reading time, or the average one', async t => {
   const { page } = await open(t, { reader: false });
@@ -286,12 +316,9 @@ test('reading down the page records what was read and updates the times at once'
     const place = await tab.page.evaluate(() => reader.pacePlace().n);
     const next = await tab.page.evaluate(() => {
       // Where a 400 pixel scroll will land, to read for as long as it takes.
-      const { scroller } = reader.layer;
-      const was = scroller.scrollTop;
-      scroller.scrollTop = was + 400;
-      const { n } = reader.pacePlace();
-      scroller.scrollTop = was;
-      return n;
+      // Only looked up: a scroll there and back would be one the reader hears of.
+      const top = reader.layer.scroller.getBoundingClientRect().top + 110 + 400;
+      return reader.article.sentences.find(s => s.frags.some(frag => [...frag.getClientRects()].some(line => line.bottom > top))).n;
     });
     words += (next - place) * 10;
     await tab.read((next - place) * 10 / 5);
@@ -389,18 +416,7 @@ test('on a computer, Skim learns from reading between short scrolls', async t =>
   let read = 0;
   for (let i = 0; i < 4; i++) {
     // A few turns of the wheel, over a third of a second.
-    const { from, to, fadedWhile } = await tab.page.evaluate(async () => {
-      const from = reader.pacePlace().n;
-      time += 30000;
-      let fadedWhile = false;
-      for (let step = 0; step < 5; step++) {
-        reader.layer.scroller.scrollTop += 80;
-        await new Promise(done => setTimeout(done, 70));
-        fadedWhile ||= reader.root.classList.contains('skimming');
-      }
-      await settled();
-      return { from, to: reader.pacePlace().n, fadedWhile };
-    });
+    const { from, to, faded: fadedWhile } = await tab.wheel(30, { steps: 5, pixels: 80, every: 70 });
     assert.ok(fadedWhile, 'the scroll faded nothing, so it tests nothing');
     read += (to - from) * 10;
   }
@@ -414,15 +430,8 @@ test('on a computer, Skim learns from reading between short scrolls', async t =>
 
 test('a long scroll in Skim on a computer is skimming, not reading', async t => {
   const tab = await openSkim(t);
-  await tab.page.evaluate(async () => {
-    time += 20000;
-    const from = performance.now();
-    while (performance.now() - from < 1800) {
-      reader.layer.scroller.scrollTop += 6;
-      await new Promise(done => setTimeout(done, 30));
-    }
-    await settled();
-  });
+  const { from, to, faded } = await tab.wheel(20, { steps: 19, pixels: 20, every: 100 });
+  assert.ok(faded && to > from);
   assert.deepEqual(await tab.samples(), []);
   // Reading on from there counts again.
   await tab.read(20);
