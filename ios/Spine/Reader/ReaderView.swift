@@ -740,9 +740,7 @@ struct ReaderView: View {
             // How long is left once past the title. Hidden on the full unfolded book canvas
             // (where the center nav bar sits over the vertical hinge and SpineUtilityPill
             // holds the live folio/time + Contents toggle in the bottom-left thumb zone).
-            // Under 390 points an article's five buttons leave it no room: Contents is in the … menu.
-            if (!latestGeometry.isBookCanvas || isSidebarVisible) && (controller.isBook || controller.pastTitle || controller.spread.active)
-                && (controller.isBook || latestGeometry.size.width >= 390 || latestGeometry.isWideCanvas) {
+            if (!latestGeometry.isBookCanvas || isSidebarVisible) && (controller.isBook || controller.pastTitle || controller.spread.active) {
                 let status = principalStatus
                 Button { togglePanel(.contents) } label: {
                     ViewThatFits(in: .horizontal) {
@@ -751,8 +749,8 @@ struct ReaderView: View {
                             Text("Ch. \(controller.currentChapterIndex + 1) · \(Int((controller.bookRatio * 100).rounded()))%").fixedSize()
                             Text("Ch. \(controller.currentChapterIndex + 1)").minimumScaleFactor(0.75)
                         } else {
-                            // Share and Chat leave an article little room on
-                            // a phone: “15 min”, then “15m”.
+                            // Large text on a small phone leaves it little
+                            // room: “15 min”, then “15m”.
                             if status.shown.hasSuffix(" min left") {
                                 Text(status.shown.dropLast(5)).fixedSize()
                                 Text("\(status.shown.dropLast(9))m").fixedSize()
@@ -801,20 +799,8 @@ struct ReaderView: View {
                     .symbolEffect(.pulse, options: .repeating, isActive: controller.ai.working)
             }
             .accessibilityLabel("Reading notes")
-            chatButton
             shareButton
             moreMenu
-        }
-    }
-
-    /// Opens the chat with the book or the article.
-    @ViewBuilder
-    private var chatButton: some View {
-        if let record, record.state == .ready {
-            Button { togglePanel(.chat) } label: { Image(systemName: "bubble.left.and.bubble.right") }
-                .accessibilityLabel(record.isBook ? "Chat with book" : "Chat with article")
-                .keyboardShortcut("l", modifiers: .command)
-                .disabled(record.isBook ? !controller.isBook : !session.shown)
         }
     }
 
@@ -1117,15 +1103,8 @@ struct ReaderView: View {
                                         onLater: { onboardLater = true }
                                     )
                                     .id(id)
-                                    LensBar(
-                                        lens: controller.lens,
-                                        info: controller.lenses,
-                                        compactHeight: geometry.isCompactHeight,
-                                        onSelect: { lens in controller.setLens(lens) },
-                                        onUnavailable: { _ in togglePanel(.notes) },
-                                        onXray: { on in controller.send("xray", ["on": on]) }
-                                    )
-                                    .frame(maxWidth: geometry.paneMaxChromeWidth)
+                                    lensDock(compactHeight: geometry.isCompactHeight)
+                                        .frame(maxWidth: geometry.paneMaxChromeWidth)
                                 }
                             }
                             .offset(y: controller.chromeHidden ? 220 : 0)
@@ -1185,6 +1164,27 @@ struct ReaderView: View {
         }
     }
 
+    /// The lenses, and beside them, under the thumb, the chat.
+    private func lensDock(compactHeight: Bool) -> some View {
+        HStack(spacing: 8) {
+            LensBar(
+                lens: controller.lens,
+                info: controller.lenses,
+                compactHeight: compactHeight,
+                onSelect: { lens in controller.setLens(lens) },
+                onUnavailable: { _ in togglePanel(.notes) },
+                onXray: { on in controller.send("xray", ["on": on]) }
+            )
+            ChatDockButton(
+                id: id,
+                isBook: controller.isBook,
+                open: panel == .chat,
+                compactHeight: compactHeight
+            ) { togglePanel(.chat) }
+            .disabled(record?.state != .ready || (record?.isBook == true && !controller.isBook))
+        }
+    }
+
     private func chromeDock(
         compactHeight: Bool,
         lensMaxWidth: CGFloat,
@@ -1208,16 +1208,10 @@ struct ReaderView: View {
                 )
                 .id(id)
                 .padding(.horizontal, horizontalPadding > 0 ? 16 : 0)
-                LensBar(
-                    lens: controller.lens,
-                    info: controller.lenses,
-                    compactHeight: compactHeight,
-                    onSelect: { lens in controller.setLens(lens) },
-                    onUnavailable: { _ in togglePanel(.notes) },
-                    onXray: { on in controller.send("xray", ["on": on]) }
-                )
-                .frame(maxWidth: lensMaxWidth)
-                .padding(.horizontal, horizontalPadding)
+                lensDock(compactHeight: compactHeight)
+                    // The chat button and its gap come on top of the lenses' own width.
+                    .frame(maxWidth: lensMaxWidth + 62)
+                    .padding(.horizontal, horizontalPadding)
             }
         }
         .offset(y: controller.chromeHidden ? 220 : 0)
@@ -1665,6 +1659,61 @@ struct ReaderView: View {
             UIPasteboard.general.string = note
             controller.showToast(Toast(message: "Couldn’t open Obsidian. The note is copied instead."))
         }
+    }
+}
+
+/// The way into the chat with the open piece: a glass circle as tall as the
+/// lens bar beside it, its bubbles in the accent colour among the bar's ink.
+private struct ChatDockButton: View {
+    let id: String
+    let isBook: Bool
+    /// The chat is open beside the page.
+    let open: Bool
+    let compactHeight: Bool
+    let action: () -> Void
+
+    @Environment(\.palette) private var palette
+    @Environment(\.coveredBySheet) private var coveredBySheet
+    @Environment(\.isEnabled) private var enabled
+
+    private var diameter: CGFloat { compactHeight ? 48 : 54 }
+    private var piece: String { isBook ? "book" : "article" }
+
+    var body: some View {
+        let session = BookChatSession.of(id)
+        let symbol = open ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right"
+        Button(action: action) {
+            // A fixed size, like the circle: a long press shows it large.
+            Image(systemName: symbol)
+                .font(.system(size: compactHeight ? 16 : 18, weight: .semibold))
+                .foregroundStyle(enabled ? palette.accent : palette.ink4)
+                .contentTransition(.symbolEffect(.replace))
+                .symbolEffect(.pulse, options: .repeating, isActive: session.asking)
+                .overlay(alignment: .topTrailing) {
+                    // A conversation is waiting.
+                    if !session.messages.isEmpty, !open {
+                        Circle()
+                            .fill(palette.accent)
+                            .frame(width: 6, height: 6)
+                            .offset(x: 3, y: -3)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .animation(.spring(duration: 0.3, bounce: 0.2), value: session.messages.isEmpty)
+                .frame(width: diameter, height: diameter)
+                .contentShape(Circle())
+                .glassEffect(.regular.tint(palette.bg.opacity(0.45)).interactive(), in: .circle)
+        }
+        .buttonStyle(.plain)
+        .shadow(color: palette.shadow.opacity(0.5), radius: 18, y: 8)
+        .keyboardShortcut("l", modifiers: .command)
+        .help("Chat with \(piece)")
+        .accessibilityLabel("Chat with \(piece)")
+        .accessibilityValue(session.asking ? "Answering" : session.messages.isEmpty ? "" : "Conversation started")
+        .accessibilityHint("Ask questions about this \(piece)")
+        .accessibilityAddTraits(open ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Label("Chat", systemImage: symbol) }
+        .hiddenUnderSheet(coveredBySheet)
     }
 }
 

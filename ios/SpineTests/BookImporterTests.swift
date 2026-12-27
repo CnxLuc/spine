@@ -350,6 +350,77 @@ final class BookImporterTests: XCTestCase {
         ])
     }
 
+    /// The letter over and over, for a PDF of any length.
+    static func letter(pages: Int) throws -> Data {
+        let source = try XCTUnwrap(PDFDocument(data: letter())), long = PDFDocument()
+        for i in 0..<pages { long.insert(try XCTUnwrap(source.page(at: i % 2)?.copy() as? PDFPage), at: i) }
+        long.documentAttributes = source.documentAttributes
+        return try XCTUnwrap(long.dataRepresentation())
+    }
+
+    /// The same limits as isLongPdf in share/lib/book-convert.js.
+    func testAPDFIsAnArticleUntilItIsVeryLong() throws {
+        for (pages, words, long) in [(49, 14_999, false), (50, 1, true), (1, 15_000, true), (9, 1_592, false)] {
+            XCTAssertEqual(BookImporter.isLongPDF(pageCount: pages, words: words), long, "\(pages) pages, \(words) words")
+        }
+        for (pages, long) in [(2, false), (49, false), (50, true)] {
+            let url = try file(Self.letter(pages: pages), name: "letter.pdf")
+            guard case .book = try BookImporter.importDocument(at: url) else {
+                XCTAssertFalse(long, "\(pages) pages")
+                continue
+            }
+            XCTAssertTrue(long, "\(pages) pages")
+        }
+        // Other files are books however short, and so is a PDF asked for as one.
+        guard case .book(let notes) = try BookImporter.importDocument(at: file(Data("# Notes\n\nShort.".utf8), name: "notes.md")) else {
+            return XCTFail("A Markdown file became an article")
+        }
+        XCTAssertEqual(notes.title, "Notes")
+        XCTAssertEqual(try BookImporter.importFile(at: file(Self.letter(), name: "letter.pdf")).chapters.count, 2)
+    }
+
+    @MainActor
+    func testAPDFArticleIsOnePieceWithAHeadingForEachSection() throws {
+        let source = URL(string: "https://www.Example.com/letter.pdf?utm_source=x#page=2")!
+        guard case .article(let web) = try BookImporter.importPDFDocument(
+            data: Self.pdf(Self.covered, title: "[NO-ALPHA] Annual Letter (2026)"), sourceURL: source, fallback: "letter"),
+            case .article(let local) = try BookImporter.importPDFDocument(data: Self.letter(), fallback: "letter"),
+            case .article(let again) = try BookImporter.importPDFDocument(data: Self.letter(), fallback: "renamed") else {
+            return XCTFail("A short PDF became a book")
+        }
+        XCTAssertEqual(web.url.absoluteString, "https://www.example.com/letter.pdf")
+        XCTAssertEqual([web.title, web.byline, web.siteName, web.published],
+                       ["[NO-ALPHA] Annual Letter (2026)", "Grace Hopper", "example.com", "December 31st, 2026"])
+        XCTAssertEqual(web.blocks.filter { $0.hasPrefix("<h2>") }, ["<h2>Mission</h2>", "<h2>Search</h2>"])
+        XCTAssertEqual(web.blocks.first, "<h2>Mission</h2>")
+
+        XCTAssertEqual(local, again, "The same text has the same address")
+        XCTAssertTrue(local.url.absoluteString.hasPrefix("https://read-with-spine.vercel.app/intake/no-alpha-annual-letter-"))
+        XCTAssertEqual(local.siteName, "PDF")
+        XCTAssertNil(local.byline)
+        XCTAssertEqual(local.words, try BookImporter.importPDF(data: Self.letter(), fallback: "letter").words)
+
+        let json = local.content.json
+        XCTAssertTrue(JSONSerialization.isValidJSONObject(json))
+        XCTAssertEqual(Set(json.keys), ["html", "meta", "words", "synced"], "As applySync writes a synced article")
+        XCTAssertEqual(json["html"] as? String, local.blocks.joined())
+        XCTAssertEqual(json["synced"] as? Bool, true)
+        XCTAssertEqual(local.content.string("url"), local.url.absoluteString)
+        XCTAssertEqual(local.content.string("host"), "read-with-spine.vercel.app")
+        XCTAssertEqual(local.content.string("favicon"), "https://read-with-spine.vercel.app/favicon.ico")
+        XCTAssertFalse(local.content.isPreview)
+    }
+
+    /// With no author, the line under a cover's title says who it is from.
+    func testAPDFArticleTakesItsCoverSubtitleForAByline() throws {
+        var pages = Self.covered
+        pages[0].removeAll { $0.3.hasPrefix("By ") }
+        guard case .article(let article) = try BookImporter.importPDFDocument(
+            data: Self.pdf(pages, title: "Annual Letter (2026)"), fallback: "letter") else { return XCTFail("Not an article") }
+        XCTAssertEqual(article.byline, "Nova Global")
+        XCTAssertEqual(article.siteName, "Nova Global")
+    }
+
     /// Words taken out of a letter leave its lines in pieces, with the
     /// punctuation after them on its own, sometimes lines away.
     func testPDFPiecesOfALineAreReadTogetherAndNoParagraphIsPunctuation() throws {

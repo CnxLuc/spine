@@ -308,10 +308,9 @@ final class LibraryTests: XCTestCase {
         }
     }
 
-    /// A link to a PDF becomes a book in its place: the reader open on the
-    /// link has the same id to read. Its manifest gives the address the sync
-    /// index uses, even where the link was written another way.
-    func testALinkToAPDFBecomesABookUnderTheSameID() async throws {
+    /// A link to any other PDF becomes an article under the same id, with
+    /// nothing of a book about it, and syncs as one.
+    func testALinkToAPDFBecomesAnArticleUnderTheSameID() async throws {
         let library = Library.shared
         let fetcher = Fetcher.session
         defer {
@@ -321,6 +320,103 @@ final class LibraryTests: XCTestCase {
         let viewer = "<html><head></head><body style=\"margin: 0\"><embed name=\"plugin\" src=\"about:blank\" type=\"application/pdf\"></body></html>"
         for page in [nil, viewer] {
             Fetcher.session = Stub.session([.init(status: 200, type: "application/pdf", body: BookImporterTests.letter())])
+            let url = URL(string: "https://example.com/\(UUID().uuidString)/letter.pdf")!
+            let link = library.add(url: url, title: "letter.pdf", page: page)
+            defer { library.remove(link.id) }
+            let article = try await found(link.id)
+            XCTAssertEqual(article.state, .ready, article.failure ?? "")
+            XCTAssertFalse(article.isBook)
+            XCTAssertNil(article.kind)
+            XCTAssertEqual(article.title, "[NO-ALPHA] Annual Letter")
+            XCTAssertEqual(article.site, "example.com")
+            XCTAssertEqual(article.addedAt, link.addedAt)
+            let content = try XCTUnwrap(library.content(article.id))
+            XCTAssertEqual(article.words, content.words)
+            XCTAssertEqual(content.string("url"), url.absoluteString)
+            let html = try XCTUnwrap(content.json["html"] as? String)
+            XCTAssertTrue(html.hasPrefix("<h2>Search</h2><p>We look for people"), html)
+            XCTAssertTrue(html.contains("<h2>Select</h2>"), html)
+            XCTAssertNil(library.bookManifest(article.id))
+            let folder = AppGroup.library.appendingPathComponent(article.id, isDirectory: true)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("page.html").path))
+            let row = try XCTUnwrap(library.syncRows().first { $0["url"] as? String == url.absoluteString })
+            XCTAssertNil(row["kind"])
+            XCTAssertEqual(row["preview"] as? Bool, false)
+            XCTAssertNotNil(library.share(article.id, from: "Ada"), "An article can be shared")
+            XCTAssertEqual(library.add(url: url).id, article.id)
+            XCTAssertEqual(library.record(article.id)?.state, .ready)
+        }
+    }
+
+    /// A PDF from Files or the share sheet is an article too. The same file
+    /// again is the same piece, with its place, and other text is another.
+    func testAPDFFileBecomesAnArticleAndKeepsItsPlace() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = Library(folder: folder)
+        let file = folder.appendingPathComponent("letter.pdf")
+        try BookImporterTests.letter().write(to: file)
+        let article = try await library.importBook(from: file, autoMap: false)
+        XCTAssertFalse(article.isBook)
+        XCTAssertEqual(article.state, .ready)
+        XCTAssertTrue(article.url.absoluteString.hasPrefix("https://read-with-spine.vercel.app/intake/"))
+        XCTAssertEqual(library.content(article.id)?.string("url"), article.url.absoluteString)
+        library.savePosition(article.id, n: 2, ratio: 0.4)
+
+        let inbox = try Inbox.putBook(fileURL: file)
+        defer { Inbox.removeBook(inbox) }
+        let opened = await library.openLinkedBook(inboxID: inbox.id)
+        XCTAssertEqual(opened, article.id)
+        XCTAssertFalse(Inbox.waitingBooks().contains { $0.id == inbox.id })
+        XCTAssertEqual(library.record(article.id)?.progress, 0.4)
+        XCTAssertEqual(library.articles.filter { $0.title == article.title }.count, 1)
+
+        try BookImporterTests.letter(pages: 3).write(to: file)
+        let other = try await library.importBook(from: file, autoMap: false)
+        XCTAssertFalse(other.isBook)
+        XCTAssertNotEqual(other.id, article.id)
+        try BookImporterTests.letter(pages: 50).write(to: file)
+        let book = try await library.importBook(from: file, autoMap: false)
+        XCTAssertTrue(book.isBook)
+    }
+
+    /// The same PDF can already be here as an article, under its address as
+    /// other devices write it. The link then leads to it.
+    func testALinkToAPDFThatSyncedAsAnArticleLeadsToIt() async throws {
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+        let url = URL(string: "https://example.com/\(UUID().uuidString)/letter.pdf?download")!
+        let address = Canonical.syncURL(url)
+        let content: [String: Any] = ["html": "<p>Synced.</p>", "words": 1, "meta": ["url": address.absoluteString, "title": "Synced letter"]]
+        let synced = library.addCaptured(url: address, html: "", content: ArticleContent(json: content))
+        defer { library.remove(synced.id) }
+        Fetcher.session = Stub.session([.init(status: 200, type: "application/pdf", body: BookImporterTests.letter())])
+        let link = library.add(url: url)
+        XCTAssertNotEqual(link.id, synced.id)
+        for _ in 0..<300 where library.record(link.id) != nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertNil(library.record(link.id))
+        XCTAssertEqual(library.home(link.id), synced.id)
+        XCTAssertEqual(library.record(synced.id)?.title, "Synced letter")
+    }
+
+    /// A link to a very long PDF becomes a book in its place: the reader open on the
+    /// link has the same id to read. Its manifest gives the address the sync
+    /// index uses, even where the link was written another way.
+    func testALinkToALongPDFBecomesABookUnderTheSameID() async throws {
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+        let viewer = "<html><head></head><body style=\"margin: 0\"><embed name=\"plugin\" src=\"about:blank\" type=\"application/pdf\"></body></html>"
+        for page in [nil, viewer] {
+            Fetcher.session = Stub.session([.init(status: 200, type: "application/pdf", body: try BookImporterTests.letter(pages: 50))])
             let url = URL(string: "https://example.com/\(UUID().uuidString)/letter.pdf?download&utm_source=x")!
             let link = library.add(url: url, title: "letter.pdf", page: page)
             defer { library.remove(link.id) }
@@ -337,7 +433,7 @@ final class LibraryTests: XCTestCase {
             let manifest = try XCTUnwrap(library.bookManifest(book.id))
             XCTAssertEqual(manifest.meta.url, Canonical.syncURL(url).absoluteString)
             XCTAssertTrue(manifest.meta.url.hasSuffix("/letter.pdf?download="))
-            XCTAssertEqual(manifest.chapters.map(\.title), ["Search", "Select"])
+            XCTAssertEqual(manifest.chapters.prefix(2).map(\.title), ["Search", "Select"])
             let chapter = try XCTUnwrap(library.bookChapter(book.id, chapterId: manifest.chapters[0].id))
             XCTAssertEqual(chapter.bookUrl, manifest.meta.url)
             XCTAssertNotNil(library.bookCoverImageData(book.id))

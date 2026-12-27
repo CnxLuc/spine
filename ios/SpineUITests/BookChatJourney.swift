@@ -174,7 +174,7 @@ final class BookChatJourney: Journey {
         sleep(1)
         shot("the essay, with its chat")
 
-        chat.tap()
+        tapOnceClear(chat)
         waitFor("passages from the article")
         shot("the article's chat, signed out")
         for tab in ["Contents", "Notes", "Chat"] {
@@ -199,16 +199,19 @@ final class BookChatJourney: Journey {
         let explain = app.buttons["Explain"].firstMatch
         XCTAssertTrue(explain.waitForExistence(timeout: 10), "The words brought no quick questions")
         XCTAssertTrue(passageCard.exists, "The chat doesn’t show the words")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "The chat isn’t ready to type in")
-        sleep(1)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "The chat isn’t ready to type in")
+        // The keyboard carries the quick questions up with it as it rises.
+        usleep(600_000)
         shot("the words in the chat, over the keyboard")
         XCTAssertTrue(explain.isHittable, "The keyboard covers the quick questions")
         checkButtonsHaveNames("the chat with a passage")
 
         explain.tap()
+        // A slow Mac's keyboard can still be rising, and Explain moves from under the tap.
+        if !passageCard.waitForNonExistence(timeout: 3), explain.exists { explain.tap() }
+        XCTAssertTrue(passageCard.waitForNonExistence(timeout: 10), "The words stayed on the composer after they were asked about")
         shot("reading the passage")
         waitFor("The claim is narrower than it first looks", timeout: 20)
-        XCTAssertFalse(passageCard.exists, "The words stayed on the composer after they were asked about")
         sleep(3)
         shot("the passage explained")
         let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "About: ")).firstMatch
@@ -228,7 +231,7 @@ final class BookChatJourney: Journey {
         launchAsNewInstall(large)
         signIn()
         let chat = app.buttons["Chat with article"].firstMatch
-        if !articleComposer.waitForExistence(timeout: 5) { chat.tap() }
+        if !articleComposer.waitForExistence(timeout: 5) { tapOnceClear(chat) }
         let starter = app.buttons["Key takeaways"].firstMatch
         XCTAssertTrue(starter.waitForExistence(timeout: 10), "The article’s chat opens with no starters")
         starter.tap()
@@ -314,9 +317,26 @@ final class BookChatJourney: Journey {
     private func pickWords(_ text: String) {
         let line = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 15), "The page doesn’t say “\(text)”")
-        line.press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["Ask about this passage"].firstMatch.waitForExistence(timeout: 5), "Picking words brought no Ask")
-        sleep(1)
+        let ask = app.buttons["Ask about this passage"].firstMatch
+        // A sheet has just gone or the page has just come: let it settle. A
+        // slow Mac still misses a press now and then, so try beside it too.
+        usleep(400_000)
+        for x in [0.45, 0.35, 0.6] {
+            line.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).press(forDuration: 1.2)
+            if ask.waitForExistence(timeout: 6) {
+                usleep(500_000)
+                return
+            }
+        }
+        XCTFail("Picking words brought no Ask")
+    }
+
+    /// Taps a button once whatever covered it, a sheet or the keyboard, has gone.
+    @MainActor
+    private func tapOnceClear(_ button: XCUIElement) {
+        let clear = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isHittable == true"), object: button)
+        XCTAssertEqual(XCTWaiter().wait(for: [clear], timeout: 10), .completed, "Something covers “\(button.label)”")
+        button.tap()
     }
 
     @MainActor
@@ -337,7 +357,7 @@ final class BookChatJourney: Journey {
         if app.buttons["Close panel"].exists {
             app.descendants(matching: .any)["Chat"].firstMatch.tap()
         } else {
-            app.buttons["Chat with book"].firstMatch.tap()
+            tapOnceClear(app.buttons["Chat with book"].firstMatch)
         }
     }
 

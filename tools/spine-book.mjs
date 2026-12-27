@@ -7,24 +7,25 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gzipSync } from 'node:zlib';
 import { localLibrary } from './spine-config.mjs';
-import { bookArguments, chapterBody, convertToBook } from '../share/lib/book-convert.js';
-import { callTool, refreshBookMap } from '../share/lib/intake.js';
-import { IntakeError } from '../share/lib/intake-blocks.js';
+import { articleArguments, chapterBody, convertImport, importCall } from '../share/lib/book-convert.js';
+import { callTool, refreshBookMap, snapshotOf } from '../share/lib/intake.js';
+import { IntakeError, readableText } from '../share/lib/intake-blocks.js';
 import { message, serialize } from '../share/lib/mcp.js';
 import { claudeReading, codexReading, runRequest } from '../src/local.js';
 
 const usage = `spine-book inspect PATH|URL...
 spine-book convert PATH|URL... --out DIR
-spine-book import PATH|URL... [--title TITLE] [--byline NAME] [--url URL] [--published DATE] [--overwrite] [--dry-run] [--map] [--engine ENGINE]
+spine-book import PATH|URL... [--title TITLE] [--byline NAME] [--url URL] [--published DATE] [--site SITE] [--article | --book] [--overwrite] [--dry-run] [--map] [--engine ENGINE]
 spine-book list [--limit N] [--query TEXT]
 spine-book get URL [--chapter ID] [--include-map] [--offset N] [--max-chars N]
 spine-book map URL [--engine claude-code|codex|chatgpt|api]
 Mapping sends text to the chosen AI provider. Default engine is codex. API uses OPENAI_API_KEY, chatgpt uses SPINE_CHATGPT_TOKEN.`;
 
-export function inspectBook({ manifest: { meta }, chapters }) {
+export function inspectBook({ manifest: { meta }, chapters, pageCount }) {
   const sizes = chapters.map(c => JSON.stringify(chapterBody(c)));
   return {
-    title: meta.title, byline: meta.byline, url: meta.url, format: meta.sourceFormat, bookMode: meta.bookMode,
+    kind: 'book', ...(pageCount && { pageCount }),
+    title: meta.title, byline: meta.byline, siteName: meta.siteName, url: meta.url, format: meta.sourceFormat, bookMode: meta.bookMode,
     ...(meta.subtitle && { subtitle: meta.subtitle }), ...(meta.published && { published: meta.published }),
     chapters: chapters.length, chapterTitles: chapters.map(c => c.title), words: meta.words, parts: new Set(chapters.map(c => c.part).filter(Boolean)).size,
     footnotes: chapters.reduce((n, c) => n + Object.keys(c.footnotes).length, 0),
@@ -34,6 +35,14 @@ export function inspectBook({ manifest: { meta }, chapters }) {
     largestChapterBytes: Math.max(...sizes.map(s => Buffer.byteLength(s))),
     largestGzipBytes: Math.max(...sizes.map(s => gzipSync(s).length)),
   };
+}
+
+// With the address a file without one will be saved at.
+export function inspectArticle(article) {
+  const { title, byline, siteName, published, blocks, words, pageCount } = article;
+  const { url } = snapshotOf(articleArguments(article)).meta;
+  return { kind: 'article', pageCount, title, byline, siteName, published, url, format: 'pdf', words,
+    sections: blocks.filter(b => b.startsWith('<h2>')).map(b => readableText([b])) };
 }
 
 // Reuse Spine's tool-free local connector and its structured response decoders.
@@ -111,13 +120,15 @@ export async function analyzeBook(book, engine = 'codex') {
   }
 }
 
-export async function bookCommand([command, ...args]) {
+// spine-book makes books. spine-intake passes 'auto', so a PDF that isn't long
+// becomes an article.
+export async function bookCommand([command, ...args], { as = 'book' } = {}) {
   if (!command || command === '--help') return usage;
   const string = { type: 'string' }, flag = { type: 'boolean' };
   const common = { title: string, byline: string, url: string, published: string, 'book-mode': string };
   const commands = {
     inspect: common, convert: { ...common, out: string },
-    import: { ...common, overwrite: flag, map: flag, engine: string, 'dry-run': flag },
+    import: { ...common, site: string, article: flag, book: flag, overwrite: flag, map: flag, engine: string, 'dry-run': flag },
     list: { limit: string, query: string }, map: { engine: string },
     get: { chapter: string, 'include-map': flag, offset: string, 'max-chars': string },
   };
@@ -127,6 +138,7 @@ export async function bookCommand([command, ...args]) {
     ({ values, positionals } = parseArgs({ options: commands[command], args, allowPositionals: true }));
     if (command === 'list' ? positionals.length : !positionals.length) throw new Error();
     if (['get', 'map'].includes(command) && positionals.length !== 1) throw new Error();
+    if (values.article && values.book) throw new Error();
     if (positionals.length > 1 && !positionals.every(p => /^https?:\/\//i.test(p))) throw new Error();
   } catch { throw new IntakeError(usage); }
   const [source] = positionals;
@@ -137,15 +149,21 @@ export async function bookCommand([command, ...args]) {
     offset: Number(values.offset ?? 0), max_chars: Number(values['max-chars'] ?? 12000),
   });
   if (command === 'map') return refreshBookMap(await localLibrary(), source, book => analyzeBook(book, values.engine));
-  const meta = {};
-  for (const key of ['title', 'byline', 'url', 'published', 'book-mode']) if (values[key]) meta[key === 'book-mode' ? 'bookMode' : key] = values[key];
-  let book;
-  try { book = await convertToBook(positionals.length === 1 ? source : positionals, meta); }
+  const meta = { as: values.article ? 'article' : values.book ? 'book' : command === 'import' ? as : 'book' };
+  const names = { 'book-mode': 'bookMode', site: 'siteName' };
+  for (const key of ['title', 'byline', 'url', 'published', 'book-mode', 'site']) if (values[key]) meta[names[key] ?? key] = values[key];
+  let result;
+  try { result = await convertImport(positionals.length === 1 ? source : positionals, meta); }
   catch (error) {
     if (error instanceof IntakeError) throw error;
     throw new IntakeError('Cannot convert this source. Check the path, format and read access.');
   }
-  if (command === 'inspect' || values['dry-run']) return inspectBook(book);
+  const { kind, article, book } = result;
+  if (kind === 'article' && values.map) {
+    console.error('Ignoring --map: this PDF is an article, which has Spine’s Read, Skim, Supercut and Outline lenses instead of a Book Map. Use --book to map it.');
+  }
+  if (kind === 'book' && values.site) console.error('Ignoring --site: a book is listed as “Book”, not under a site.');
+  if (command === 'inspect' || values['dry-run']) return kind === 'article' ? inspectArticle(article) : inspectBook(book);
   if (command === 'convert') {
     if (!values.out) throw new IntakeError(usage);
     await mkdir(values.out, { recursive: true, mode: 0o700 });
@@ -155,8 +173,9 @@ export async function bookCommand([command, ...args]) {
     return { ...inspectBook(book), directory: resolve(values.out) };
   }
   const remote = await localLibrary();
-  const map = values.map ? await analyzeBook(book, values.engine) : null;
-  return callTool(remote, 'spine_add_book', { ...bookArguments(book), overwrite: !!values.overwrite, ...(map && { bookMap: map }) });
+  const map = values.map && book ? await analyzeBook(book, values.engine) : null;
+  const [tool, input] = importCall(result);
+  return callTool(remote, tool, { ...input, overwrite: !!values.overwrite, ...(map && { bookMap: map }) });
 }
 
 // ~/.local/bin/spine-book is a link to this file.

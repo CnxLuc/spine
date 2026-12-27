@@ -41,6 +41,40 @@ nonisolated struct ImportedBook: Codable, Sendable, Equatable {
     var chapters: [ImportedChapter]
 }
 
+/// A PDF as one continuous piece, with a heading where each section begins.
+nonisolated struct ImportedArticle: Sendable, Equatable {
+    var url: URL
+    var title: String
+    var byline: String?
+    var siteName: String
+    var published: String?
+    var lang: String
+    var dir: String
+    var excerpt: String
+    var words: Int
+    var blocks: [String]
+
+    /// What article.json holds: the shape a synced article has, so the reader
+    /// cleans it and sync uploads it like any other. Match snapshotOf in
+    /// share/lib/intake.js for meta.
+    @MainActor var content: ArticleContent {
+        let host = (url.host() ?? "").replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
+        var origin = URLComponents()
+        origin.scheme = url.scheme
+        origin.host = url.host()
+        origin.port = url.port
+        let meta: [String: Any] = ["url": url.absoluteString, "host": host, "title": title, "byline": byline ?? "",
+            "siteName": siteName, "published": published ?? "", "lang": lang, "dir": dir, "excerpt": excerpt,
+            "summary": "", "preview": false, "favicon": (origin.string ?? "") + "/favicon.ico"]
+        return ArticleContent(json: ["html": blocks.joined(), "meta": meta, "words": words, "synced": true])
+    }
+}
+
+nonisolated enum ImportedPDF: Sendable {
+    case article(ImportedArticle)
+    case book(ImportedBook)
+}
+
 nonisolated enum BookImportError: LocalizedError {
     case archive, document, locked, scanned, empty, oversized
 
@@ -57,7 +91,38 @@ nonisolated enum BookImportError: LocalizedError {
 }
 
 nonisolated enum BookImporter {
+    /// A PDF is an article unless it is this long. Match share/lib/book-convert.js.
+    static let pdfBookMinPages = 50
+    static let pdfBookMinWords = 15_000
+
+    static func isLongPDF(pageCount: Int, words: Int) -> Bool {
+        pageCount >= pdfBookMinPages || words >= pdfBookMinWords
+    }
+
+    /// Always a book, however short.
     static func importFile(at url: URL) throws -> ImportedBook {
+        try reading(url) { try importBook(url, format: $0, fallback: $1) }
+    }
+
+    /// A PDF as the article or book its length makes it, any other file as a book.
+    static func importDocument(at url: URL) throws -> ImportedPDF {
+        try reading(url) { format, fallback in
+            format == "pdf" ? try importPDFDocument(at: url, fallback: fallback)
+                : .book(try importBook(url, format: format, fallback: fallback))
+        }
+    }
+
+    private static func importBook(_ url: URL, format: String, fallback: String) throws -> ImportedBook {
+        switch format {
+        case "epub": return try importEPUB(url, fallback: fallback)
+        case "pdf": return try importPDF(url, fallback: fallback)
+        case "md", "markdown", "txt": return try importMarkdown(url, fallback: fallback)
+        default: throw BookFileError.unsupported
+        }
+    }
+
+    /// Checks the file, then hands its extension and name to read.
+    private static func reading<T>(_ url: URL, _ read: (String, String) throws -> T) throws -> T {
         guard url.isFileURL else { throw BookFileError.unsupported }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -65,12 +130,7 @@ nonisolated enum BookImporter {
         guard info.isRegularFile == true, let size = info.fileSize else { throw BookFileError.unreadable }
         guard size <= Inbox.maxBookBytes else { throw BookFileError.tooLarge }
         let fallback = url.deletingPathExtension().lastPathComponent.squashed.nonempty ?? "Book"
-        switch url.pathExtension.lowercased() {
-        case "epub": return try importEPUB(url, fallback: fallback)
-        case "pdf": return try importPDF(url, fallback: fallback)
-        case "md", "markdown", "txt": return try importMarkdown(url, fallback: fallback)
-        default: throw BookFileError.unsupported
-        }
+        return try read(url.pathExtension.lowercased(), fallback)
     }
 }
 
@@ -182,9 +242,48 @@ private nonisolated struct BookDraft {
         return dialogue >= 3 && Double(dialogue - evidence) > Double(paragraphs) * 0.12 ? "fiction" : "nonfiction"
     }
 
+    private var author: String? { byline?.squashed.sub(#"(?i)^by\s+"#).nonempty }
+    private var web: URL? {
+        sourceURL.flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? Canonical.syncURL($0) : nil }
+    }
+
+    /// The same sections as one piece. A lone section, or one named after the
+    /// document, needs no heading. Match articleFrom in share/lib/pdf-converter.js.
+    func article(words: Int) throws -> ImportedArticle {
+        let blocks = sections.flatMap { section -> [String] in
+            let name = section.title.squashed
+            let opening = section.blocks.first ?? ""
+            let headed = sections.count == 1 || name.lowercased() == title.squashed.lowercased()
+                || opening.hasPrefix("<h2>") && opening.visible.lowercased() == name.lowercased()
+            return headed ? section.blocks : ["<h2>\(name.escaped)</h2>"] + section.blocks
+        }
+        guard !blocks.isEmpty else { throw BookImportError.empty }
+        let name = title.squashed, author = author ?? subtitle
+        // A file has no address of its own. One made from its text is the same
+        // at every import, and never another document's.
+        var slug = String(name.lowercased().sub("[^a-z0-9]+", "-").prefix(64)).sub("^-|-$")
+        if slug.isEmpty { slug = "article" }
+        let id = hash(try JSONEncoder().encode([name, author ?? "", blocks.joined()]))
+        guard let url = web ?? URL(string: "https://read-with-spine.vercel.app/intake/\(slug)-\(id)") else {
+            throw BookImportError.document
+        }
+        let site = web?.host()?.sub(#"^www\."#) ?? subtitle ?? "PDF"
+        let opening = blocks.first { $0.hasPrefix("<p>") }?.visible ?? ""
+        let excerpt = opening.count > 200 ? String(opening.prefix(200)).sub(#"\s+\S*$"#) + "…" : opening
+        return ImportedArticle(url: url, title: name, byline: author, siteName: site, published: published.map(Self.longDate),
+            lang: lang, dir: dir, excerpt: excerpt, words: words, blocks: blocks)
+    }
+
+    /// "2026-01-02" as "January 2, 2026", as articles give their dates. A date
+    /// printed on a cover stays as it was printed.
+    private static func longDate(_ text: String) -> String {
+        guard text.matches(#"^\d{4}-\d\d-\d\d$"#), let date = try? Date(text, strategy: .iso8601.year().month().day()) else { return text }
+        var style = Date.FormatStyle(date: .long, time: .omitted, locale: Locale(identifier: "en_US"))
+        style.timeZone = .gmt
+        return date.formatted(style)
+    }
+
     func finish() throws -> ImportedBook {
-        let author = byline?.squashed.sub(#"(?i)^by\s+"#).nonempty
-        let web = sourceURL.flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? Canonical.syncURL($0) : nil }
         guard let url = web ?? URL(string: BookCanonical.url(title: identity ?? title, byline: author, sourceFormat: format)) else {
             throw BookImportError.document
         }
@@ -1185,7 +1284,26 @@ nonisolated extension BookImporter {
     /// A PDF already in memory, such as one fetched from sourceURL.
     static func importPDF(data: Data, sourceURL: URL? = nil, fallback: String) throws -> ImportedBook {
         guard let document = PDFDocument(data: data) else { throw BookImportError.document }
-        return try importPDF(document, sourceURL: sourceURL, fallback: fallback)
+        return try draft(document, sourceURL: sourceURL, fallback: fallback).finish()
+    }
+
+    /// The article or book a PDF's length makes it.
+    static func importPDFDocument(data: Data, sourceURL: URL? = nil, fallback: String) throws -> ImportedPDF {
+        guard let document = PDFDocument(data: data) else { throw BookImportError.document }
+        return try importPDFDocument(document, sourceURL: sourceURL, fallback: fallback)
+    }
+
+    static func importPDFDocument(at url: URL, sourceURL: URL? = nil, fallback: String) throws -> ImportedPDF {
+        guard let document = PDFDocument(url: url) else { throw BookImportError.document }
+        return try importPDFDocument(document, sourceURL: sourceURL, fallback: fallback)
+    }
+
+    private static func importPDFDocument(_ document: PDFDocument, sourceURL: URL?, fallback: String) throws -> ImportedPDF {
+        let draft = try draft(document, sourceURL: sourceURL, fallback: fallback)
+        // Finishing the book checks the text and counts its words, whichever it becomes.
+        let book = try draft.finish()
+        if isLongPDF(pageCount: document.pageCount, words: book.words) { return .book(book) }
+        return .article(try draft.article(words: book.words))
     }
 
     /// A PDF's own title, unless it is left over from the program that made it.
@@ -1244,7 +1362,7 @@ private nonisolated struct PDFCover {
 private nonisolated extension BookImporter {
     static func importPDF(_ url: URL, fallback: String) throws -> ImportedBook {
         guard let document = PDFDocument(url: url) else { throw BookImportError.document }
-        return try importPDF(document, sourceURL: nil, fallback: fallback)
+        return try draft(document, sourceURL: nil, fallback: fallback).finish()
     }
 
     /// A filename as a title: "Annual-Letter_2026" is "Annual Letter 2026".
@@ -1272,7 +1390,7 @@ private nonisolated extension BookImporter {
         return found
     }
 
-    static func importPDF(_ document: PDFDocument, sourceURL: URL?, fallback: String) throws -> ImportedBook {
+    static func draft(_ document: PDFDocument, sourceURL: URL?, fallback: String) throws -> BookDraft {
         guard !document.isLocked, !document.isEncrypted else { throw BookImportError.locked }
         let attributes = document.documentAttributes
         let named = metadataTitle(attributes?[PDFDocumentAttribute.titleAttribute] as? String)
@@ -1378,7 +1496,7 @@ private nonisolated extension BookImporter {
             let image = page.thumbnail(of: CGSize(width: 420, height: 600), for: .mediaBox)
             if let data = image.pngData() { book.cover = jpeg(data, cover: true) }
         }
-        return try book.finish()
+        return book
     }
 }
 

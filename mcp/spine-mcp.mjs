@@ -4,31 +4,34 @@ import { localLibrary } from '../tools/spine-config.mjs';
 import { failure, rpc, serialize } from '../share/lib/mcp.js';
 
 import { callTool, pageTools, tools } from '../share/lib/intake.js';
-import { bookArguments, convertToBook } from '../share/lib/book-convert.js';
+import { convertImport, importCall } from '../share/lib/book-convert.js';
 import { IntakeError } from '../share/lib/intake-blocks.js';
 
 const string = { type: 'string' };
+const as = { type: 'string', enum: ['auto', 'article', 'book'], default: 'auto' };
 tools.push({
   name: 'spine_import_url',
-  description: 'Download a public PDF link, convert it to a book and sync it. Keeps the link as the book’s URL. For web articles use spine_add.',
+  description: 'Download a public PDF link and sync it as an article, or as a book if it has at least 50 pages or 15,000 words. Set as to "article" or "book" to choose. Keeps the link as its URL. Verify an article with spine_get and a book with spine_get_book. For web articles use spine_add.',
   inputSchema: { type: 'object', additionalProperties: false, required: ['url'],
-    properties: { url: string, title: string, byline: string, overwrite: { type: 'boolean' } } },
+    properties: { url: string, title: string, byline: string, as, overwrite: { type: 'boolean' } } },
 }, {
   name: 'spine_import_file',
-  description: 'Convert and sync a local DRM-free EPUB, PDF, Markdown file or directory, or text file.',
+  description: 'Convert and sync a local file. A PDF becomes an article, or a book if it has at least 50 pages or 15,000 words. Set as to "article" or "book" to choose. A DRM-free EPUB, Markdown file or directory, or text file always becomes a book.',
   inputSchema: { type: 'object', additionalProperties: false, required: ['path'],
-    properties: { path: string, title: string, byline: string, overwrite: { type: 'boolean' } } },
+    properties: { path: string, title: string, byline: string, as, overwrite: { type: 'boolean' } } },
 });
 
 async function connect() {
   const remote = await localLibrary();
+  async function save(source, overwrite, options) {
+    const [tool, input] = importCall(await convertImport(source, options));
+    return callTool(remote, tool, { ...input, overwrite });
+  }
   return { ...remote, async importURL({ url, overwrite = false, ...meta }) {
-    const book = await convertToBook(url, { ...meta, pdfOnly: true });
-    return callTool(remote, 'spine_add_book', { ...bookArguments(book), overwrite });
+    return save(url, overwrite, { ...meta, pdfOnly: true });
   }, async importFile({ path, overwrite = false, ...meta }) {
     if (!path.trim() || /^\w+:/.test(path)) throw new IntakeError('Supply a local file path. Use spine_import_url for a PDF link.');
-    const book = await convertToBook(path, meta);
-    return callTool(remote, 'spine_add_book', { ...bookArguments(book), overwrite });
+    return save(path, overwrite, meta);
   } };
 }
 

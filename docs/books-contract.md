@@ -302,8 +302,8 @@ All prompts live in `src/shared/prompts.js` (and compile into `ios/Spine/Web/pro
 - **MCP Tools (`mcp/spine-mcp.mjs`, `share/lib/intake.js`, `share/api/mcp.js`)**:
   - `spine_list`: returns both articles and books (with `kind`, `chapterCount`, `hasBookMap`, `progress`)
   - `spine_add_book`: accepts structured chapters (`[{ title, part?, matter?, markdown | blocks, footnotes? }]`) + book metadata (+ optional `bookMap`), chunks & uploads encrypted manifest + chapter blobs!
-  - `spine_import_file` (local stdio MCP only): converts a local `.epub`, `.pdf`, or `.md` path directly into a synced Spine book!
-  - `spine_import_url` (local stdio MCP only): downloads a public PDF link and syncs it as a book. Web pages are refused; save those with `spine_add`.
+  - `spine_import_file` (local stdio MCP only): converts a local `.epub`, `.pdf`, or `.md` path directly into Spine (PDFs import as articles by default unless ≥ 50 pages or ≥ 15,000 words, or `as: "book"`).
+  - `spine_import_url` (local stdio MCP only): downloads a public PDF link and syncs it as an article by default (or a book at ≥ 50 pages / ≥ 15,000 words, or `as: "book"`). Web pages are refused; save those with `spine_add`.
   - `spine_get_book`: fetches manifest, BookMap, progress, highlights/margin notes, and optionally a specific chapter's text!
 
 ---

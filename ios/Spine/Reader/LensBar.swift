@@ -51,6 +51,10 @@ struct LensBar: View {
         return VStack(spacing: 1) {
             Text(item.label)
                 .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+                // Beside the chat button, a small phone's segment is 69 points:
+                // large text gives way there, rather than being cut.
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(details.unavailable ? palette.ink3 : (selected ? palette.ink : palette.ink2))
             if !compact { ZStack {
                 if details.waiting {
@@ -59,6 +63,8 @@ struct LensBar: View {
                 } else if let minutes = details.minutes {
                     Text("\(minutes) min")
                         .font(.caption2.weight(.medium).monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .foregroundStyle(selected ? palette.accent : palette.ink3)
                         .contentTransition(.numericText())
                 } else {
@@ -71,6 +77,7 @@ struct LensBar: View {
             }
             .frame(minHeight: 14) }
         }
+        .padding(.horizontal, 2)
         .frame(maxWidth: .infinity)
         .frame(height: compact ? 38 : (compactHeight ? 40 : 46))
         .background {

@@ -8,11 +8,12 @@ import { IntakeError } from '../share/lib/intake-blocks.js';
 import { message, redact, serialize } from '../share/lib/mcp.js';
 
 const usage = `spine-intake setup --from-aside | --code-stdin
-spine-intake import PATH|URL... [--title TITLE] [--byline NAME] [--url URL] [--published DATE] [--map] [--engine ENGINE] [--overwrite] [--dry-run]
+spine-intake import PATH|URL... [--title TITLE] [--byline NAME] [--url URL] [--published DATE] [--site SITE] [--article | --book] [--map] [--engine ENGINE] [--overwrite] [--dry-run]
 spine-intake add --title TITLE [--url URL] [--byline NAME] [--site SITE] [--published DATE] [--favicon URL] [--file PATH] [--overwrite] [--reset-reading-state]
 spine-intake list [--limit N] [--query TEXT] [--json]
 spine-intake get URL [--max-chars N] [--offset N]
-spine-intake remove URL`;
+spine-intake remove URL
+A PDF imports as an article, or as a book from 50 pages or 15,000 words. --article or --book settles it.`;
 const string = { type: 'string' }, flag = { type: 'boolean' };
 const commands = {
   setup: { 'from-aside': flag, 'code-stdin': flag },
@@ -27,7 +28,7 @@ async function main([command, ...args]) {
   if (!command || command === '--help') return usage;
   if (command === 'import') {
     const { bookCommand } = await import('./spine-book.mjs');
-    return bookCommand([command, ...args]);
+    return bookCommand([command, ...args], { as: 'auto' });
   }
   let parsed;
   try {

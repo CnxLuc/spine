@@ -1,4 +1,5 @@
 import { sampleMap } from './book-map-fixture.mjs';
+import { needsPoppler, samplePdf } from './pdf-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync, crc32 } from 'node:zlib';
@@ -8,9 +9,9 @@ import { createServer } from 'node:http';
 import { mkdtemp, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { bookArguments, buildBook, convertToBook } from '../share/lib/book-convert.js';
+import { bookArguments, buildBook, convertImport, convertToBook } from '../share/lib/book-convert.js';
 import { openZip } from '../share/lib/epub-parser.js';
-import { parsePdfInfo, parsePdfXml, pdfToBook } from '../share/lib/pdf-converter.js';
+import { isLongPdf, parsePdfImport, parsePdfInfo, parsePdfXml, pdfToArticle, pdfToBook } from '../share/lib/pdf-converter.js';
 import { loadPage, nameFromURL, privateHost } from '../share/lib/remote-page.js';
 import { markdownToBook, urlsToBook } from '../share/lib/web-book.js';
 import { callTool, refreshBookMap } from '../share/lib/intake.js';
@@ -215,27 +216,43 @@ test('PDF metadata and a cover page fill in what the caller left out', () => {
   assert.deepEqual([given.title, given.byline, given.published], ['Mine', 'Me', '2020']);
 });
 
-// The smallest PDF Poppler reads: one page a heading and a line of text each.
-function samplePdf() {
-  const streams = ['One', 'Two'].map(t => 'BT /F1 24 Tf 50 700 Td (' + t + ' part) Tj /F1 12 Tf 0 -40 Td (A lamp in the harbour shone all night long.) Tj ET');
-  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>',
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    ...streams.flatMap((s, i) => ['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ' + (5 + i * 2) + ' 0 R >>',
-      '<< /Length ' + s.length + ' >>\nstream\n' + s + '\nendstream']),
-    '<< /Title (Harbour Lights) /Author (Ada) /CreationDate (D:20260102030405Z) >>'];
-  let out = '%PDF-1.4\n';
-  const offsets = objects.map((o, i) => {
-    const at = out.length;
-    out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n';
-    return at;
+test('a PDF is an article until 50 pages or 15,000 words, unless told otherwise', () => {
+  for (const [pageCount, words, long] of [[49, 14999, false], [50, 1, true], [1, 15000, true], [9, 1592, false]]) {
+    assert.equal(isLongPdf({ pageCount, words }), long, pageCount + ' pages, ' + words + ' words');
+  }
+  const xml = pdfXml([heading('Mission'), [178, 'We look for people.']], [heading('Search'), [178, 'We look everywhere.']]);
+  const kind = (options, info) => parsePdfImport(xml, { title: 'Letter', ...options }, info).kind;
+  assert.equal(kind(), 'article');
+  assert.equal(kind({}, { pages: 49 }), 'article');
+  assert.equal(kind({}, { pages: 50 }), 'book');
+  assert.equal(kind({ as: 'article' }, { pages: 50 }), 'article');
+  assert.equal(kind({ as: 'book' }), 'book');
+  assert.throws(() => kind({ as: 'poem' }), /auto, article or book/);
+  assert.equal(parsePdfInfo('Pages:           9\n').pages, 9);
+  const wordy = pdfXml(...['One', 'Two'].map(t => [heading(t), [178, 'word '.repeat(7600)]]));
+  const { kind: long, book } = parsePdfImport(wordy, { title: 'Long' });
+  assert.deepEqual([long, book.pageCount, book.manifest.meta.words], ['book', 2, 15200]);
+});
+
+test('a PDF article is one piece with a heading for each section, links and metadata', () => {
+  const cover = [[166, 'Annual Letter', 378, 2], [196, '2026', 428], [233, 'Nova', 400], [1112, 'December 31st, 2026', 369]];
+  const xml = pdfXml(cover, [heading('R&amp;D'), [178, 'We <a href="https://example.org/a?b=1&amp;c=2">look</a> for people.']],
+    [heading('Search'), [178, 'We look everywhere.']]);
+  const { article } = parsePdfImport(xml, { fallback: 'file' }, { title: 'Annual Letter (2026)' });
+  assert.deepEqual(article, {
+    title: 'Annual Letter (2026)', byline: 'Nova', siteName: 'Nova', published: 'December 31st, 2026', pageCount: 3, words: 7,
+    blocks: ['<h2>R&amp;D</h2>', '<p>We <a href="https://example.org/a?b=1&amp;c=2">look</a> for people.</p>', '<h2>Search</h2>', '<p>We look everywhere.</p>'],
   });
-  const xref = out.length;
-  out += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n' + offsets.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') +
-    'trailer << /Size ' + (objects.length + 1) + ' /Root 1 0 R /Info ' + objects.length + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF';
-  return Buffer.from(out, 'latin1');
-}
-const poppler = await run('pdftohtml', ['-v']).then(() => true, () => false);
-const needsPoppler = { skip: !poppler && 'Poppler is not installed' };
+  const given = parsePdfImport(xml, { url: 'https://www.example.org/a.pdf?utm_source=x#page=2', byline: 'By Ada', published: '2020' }).article;
+  assert.deepEqual([given.url, given.siteName, given.byline, given.published], ['https://www.example.org/a.pdf', 'example.org', 'Ada', '2020']);
+  assert.equal(parsePdfImport(xml, { url: 'https://example.org/a.pdf', siteName: 'Nova Global' }).article.siteName, 'Nova Global');
+  assert.throws(() => parsePdfImport(xml, { url: 'file:///a.pdf' }), /HTTP/);
+  // A heading that would only say the title again is left out.
+  const lone = parsePdfImport(pdfXml([heading('Search'), [178, 'We look everywhere.']]), { title: 'Letter' }).article;
+  assert.deepEqual([lone.blocks, lone.siteName], [['<p>We look everywhere.</p>'], 'PDF']);
+  const named = parsePdfImport(pdfXml([heading('Search'), [178, 'We look everywhere.']], [heading('Select'), [178, 'We choose with care.']]), { title: 'search' }).article;
+  assert.deepEqual(named.blocks, ['<p>We look everywhere.</p>', '<h2>Select</h2>', '<p>We choose with care.</p>']);
+});
 
 test('a PDF converts the same from a path and a Buffer, and leaves no temporary files', needsPoppler, async () => {
   const pdf = samplePdf(), file = join(await mkdtemp(join(tmpdir(), 'spine-book-test-')), 'harbour.pdf');
@@ -247,6 +264,15 @@ test('a PDF converts the same from a path and a Buffer, and leaves no temporary 
   assert.deepEqual(book.chapters.map(c => c.title), ['One part', 'Two part']);
   assert.deepEqual(await pdfToBook(pdf, { fallback: 'harbour' }), book);
   assert.deepEqual(await convertToBook(pdf), book);
+  assert.equal(book.pageCount, 2);
+  const { kind, article } = await convertImport(file);
+  assert.equal(kind, 'article');
+  assert.deepEqual(article.blocks.filter(b => b.startsWith('<h2>')), ['<h2>One part</h2>', '<h2>Two part</h2>']);
+  assert.ok(!('url' in article));
+  assert.deepEqual(await pdfToArticle(pdf, { fallback: 'harbour' }), article);
+  assert.equal((await convertImport(file, { as: 'book' })).kind, 'book');
+  assert.equal((await convertImport(samplePdf(50))).kind, 'book');
+  assert.equal((await convertImport(samplePdf(49))).kind, 'article');
   await assert.rejects(pdfToBook(Buffer.from('%PDF-1.4 broken')), /PDF/);
   assert.deepEqual(await leftovers(), before);
 });
@@ -277,6 +303,10 @@ test('PDF links import by type, extension or signature, and web pages still take
     const { manifest: { meta } } = await convertToBook(origin + path, local);
     assert.deepEqual([meta.url, meta.sourceFormat, meta.title], [origin + path, 'pdf', 'Harbour Lights'], path);
   }
+  const { article } = await convertImport(origin + '/store', local);
+  assert.deepEqual([article.url, article.siteName, article.title], [origin + '/store', '127.0.0.1', 'Harbour Lights']);
+  assert.equal((await convertImport(origin + '/page', local)).kind, 'book');
+  await assert.rejects(convertImport(origin + '/page', { ...local, as: 'article' }), /Only a PDF/);
   assert.equal((await convertToBook([origin + '/typed'], { ...local, url: 'https://example.org/letter' })).manifest.meta.url, 'https://example.org/letter');
   const page = await convertToBook(origin + '/page', local);
   assert.equal(page.manifest.meta.sourceFormat, 'web');

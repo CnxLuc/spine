@@ -261,12 +261,35 @@ final class Library {
 
     /// Converts a local EPUB, PDF, or Markdown file into a Spine book, saves it
     /// (scheduling encrypted sync), and kicks off the Deep Book Map when ChatGPT is ready.
+    /// A PDF that isn't very long becomes an article instead.
     @discardableResult
     func importBook(from fileURL: URL, autoMap: Bool = true, conflictPolicy: BookImportConflictPolicy = .ask) async throws -> ArticleRecord {
         let imported = try await Task.detached(priority: .userInitiated) {
-            try BookImporter.importFile(at: fileURL)
+            try BookImporter.importDocument(at: fileURL)
         }.value
-        return try importBook(imported, autoMap: autoMap, conflictPolicy: conflictPolicy)
+        switch imported {
+        case .article(let article): return try importArticle(article)
+        case .book(let book): return try importBook(book, autoMap: autoMap, conflictPolicy: conflictPolicy)
+        }
+    }
+
+    /// Saves a PDF read from a file as an article. Its address comes from its
+    /// text, so one already here is the same piece, with its notes and place.
+    private func importArticle(_ imported: ImportedArticle) throws -> ArticleRecord {
+        let id = ArticleRecord.id(for: imported.url)
+        reclaim(id)
+        clearSyncRemoval(imported.url)
+        var article = record(id) ?? .placeholder(for: imported.url, title: imported.title)
+        article.addedAt = Date()
+        if !has(id) {
+            let content = imported.content
+            try write(JSONSerialization.data(withJSONObject: content.json), id, "article.json")
+            article.fill(from: content)
+        }
+        if let index = articles.firstIndex(where: { $0.id == id }) { articles[index] = article } else { articles.append(article) }
+        saveNow()
+        LibrarySync.shared.schedule()
+        return article
     }
 
     // Resolve the already parsed file. The file provider may revoke access
@@ -336,22 +359,35 @@ final class Library {
         return record
     }
 
-    /// Turns the link at id into the book its PDF holds. The book keeps the
-    /// link's id, so a reader already open on the link opens the book.
+    /// Turns the link at id into the article its PDF holds, or the book if it is
+    /// very long. Either keeps the link's id, so a reader already open on the
+    /// link opens it.
     private func convertPDF(_ data: Data, named filename: String?, at id: String) async throws {
         guard let link = linkWithoutPDF(id) else { return }
         let name = filename.map { ($0 as NSString).lastPathComponent } ?? link.url.lastPathComponent
         let stem = name.lowercased().hasSuffix(".pdf") ? String(name.dropLast(4)) : name
         let url = link.url
         let imported = try await Task.detached(priority: .userInitiated) {
-            try BookImporter.importPDF(data: data, sourceURL: url, fallback: stem.isEmpty ? "PDF" : stem)
+            try BookImporter.importPDFDocument(data: data, sourceURL: url, fallback: stem.isEmpty ? "PDF" : stem)
         }.value
-        // Deleted, or its book synced here, while its PDF was being read.
+        // Deleted, or its piece synced here, while its PDF was being read.
         guard let current = linkWithoutPDF(id) else { return }
-        try importBook(imported, conflictPolicy: .ask, over: current)
+        switch imported {
+        case .book(let book): try importBook(book, conflictPolicy: .ask, over: current)
+        case .article(let article):
+            let content = article.content
+            try write(JSONSerialization.data(withJSONObject: content.json), id, "article.json")
+            // The viewer Safari showed the PDF in, which has nothing to read.
+            try discard(id, "page.html")
+            var moved: Double?
+            update(id) { moved = $0.fill(from: content) }
+            if let moved { movePosition(id, by: moved) }
+            saveNow()
+            LibrarySync.shared.schedule()
+        }
     }
 
-    /// The link at id while its PDF still has to become a book. One whose piece
+    /// The link at id while its PDF still has to be read. One whose piece
     /// is already here is settled: it is that piece, or leads to it.
     private func linkWithoutPDF(_ id: String) -> ArticleRecord? {
         guard let link = record(id), !link.isBook else { return nil }
@@ -362,7 +398,7 @@ final class Library {
         }
         // The same PDF, synced here under its address as other devices write it.
         let home = ArticleRecord.id(for: Canonical.syncURL(link.url))
-        guard home != id, record(home)?.isBook == true else { return link }
+        guard home != id, record(home)?.isBook == true || has(home) else { return link }
         homes[id] = home
         articles.removeAll { $0.id == id }
         try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true))

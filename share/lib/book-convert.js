@@ -3,6 +3,11 @@ import { squash, syncURL, wordCount } from './article-text.js';
 import { cleanBlocks, escape, IntakeError } from './intake-blocks.js';
 import { markdownBlocks } from './intake-markdown.js';
 
+// A PDF is an article unless it is this long. Match BookImporter.swift.
+export const PDF_BOOK_MIN_PAGES = 50;
+export const PDF_BOOK_MIN_WORDS = 15000;
+export const isLongPdf = ({ pageCount = 0, words = 0 }) => pageCount >= PDF_BOOK_MIN_PAGES || words >= PDF_BOOK_MIN_WORDS;
+
 const hash = data => createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0, 16);
 const normalized = s => squash(s).normalize('NFKC').toLowerCase();
 export function bookURL(title, byline, sourceFormat) {
@@ -139,24 +144,41 @@ export function bookArguments({ manifest, chapters }) {
     ({ title, ...(part && { part }), matter, blocks, footnotes })) };
 }
 
+export function articleArguments({ title, url, byline, siteName, published, blocks }) {
+  return { title, ...(url && { url }), byline, siteName, published, blocks };
+}
+
+// The intake tool that saves what convertImport returned, and its arguments.
+export function importCall({ kind, article, book }) {
+  return kind === 'article' ? ['spine_add', articleArguments(article)] : ['spine_add_book', bookArguments(book)];
+}
+
+export const convertToBook = async (input, options) => (await convertImport(input, { ...options, as: 'book' })).book;
+
+// { kind: 'article', article } for a PDF that isn't long, { kind: 'book', book }
+// for everything else. options.as, 'article' or 'book', settles it for a PDF.
 // Only local callers invoke conversion. HTTP intake accepts structured data only.
-export async function convertToBook(input, options = {}) {
+export async function convertImport(input, options = {}) {
+  const asBook = async make => {
+    if (options.as === 'article') throw new IntakeError('Only a PDF can be imported as an article. Save other text with spine_add.');
+    return { kind: 'book', book: await make() };
+  };
   const { readFile, stat, readdir } = await import('node:fs/promises');
   const { basename, extname, join, resolve } = await import('node:path');
   const { markdownToBook, urlsToBook } = await import('./web-book.js');
   if (Array.isArray(input) || typeof input === 'string' && /^https?:\/\//i.test(input)) {
     const urls = [input].flat();
-    if (urls.length !== 1) return urlsToBook(urls, options, options);
+    if (urls.length !== 1) return asBook(() => urlsToBook(urls, options, options));
     const { loadPage, nameFromURL } = await import('./remote-page.js');
     const page = await loadPage(urls[0], options);
     if (page.pdf) {
-      const { pdfToBook } = await import('./pdf-converter.js');
+      const { convertPdf } = await import('./pdf-converter.js');
       // A redirect may sign the address it leads to, or change it. The link as
       // given stays the same on every device and at every import.
-      return pdfToBook(page.pdf, { url: urls[0], fallback: nameFromURL(page.url), ...options });
+      return convertPdf(page.pdf, { url: urls[0], fallback: nameFromURL(page.url), ...options });
     }
     if (options.pdfOnly) throw new IntakeError('That link isn’t a PDF. Save web pages with spine_add.');
-    return urlsToBook(urls, options, { fetchPage: () => page });
+    return asBook(() => urlsToBook(urls, options, { fetchPage: () => page }));
   }
   const buffer = Buffer.isBuffer(input);
   const path = buffer ? null : resolve(input);
@@ -173,20 +195,19 @@ export async function convertToBook(input, options = {}) {
       const heading = markdown.match(/^\s*#{1,2}\s+([^\n]+)/);
       chapters.push({ title: heading?.[1] || basename(name, extname(name)), markdown: markdown.slice(heading?.[0].length || 0) });
     }
-    return buildBook({ title: basename(path), ...options, sourceFormat: 'markdown' }, chapters);
+    return asBook(() => buildBook({ title: basename(path), ...options, sourceFormat: 'markdown' }, chapters));
   }
   if (!buffer && !file.isFile()) throw new IntakeError('Supply a regular book file.');
   if (ext === '.epub') {
     const { parseEpub } = await import('./epub-parser.js');
-    return parseEpub(buffer ? input : await readFile(path), { fallback, ...options });
+    return asBook(async () => parseEpub(buffer ? input : await readFile(path), { fallback, ...options }));
   }
   if (ext === '.pdf') {
-    const { pdfToBook } = await import('./pdf-converter.js');
-    return pdfToBook(buffer ? input : path, { fallback, ...options });
+    const { convertPdf } = await import('./pdf-converter.js');
+    return convertPdf(buffer ? input : path, { fallback, ...options });
   }
   if (['.md', '.markdown', '.txt'].includes(ext)) {
-    const text = await readFile(path, 'utf8');
-    return markdownToBook(text, { fallback, ...options });
+    return asBook(async () => markdownToBook(await readFile(path, 'utf8'), { fallback, ...options }));
   }
   throw new IntakeError('Choose an EPUB, PDF, Markdown file or folder, text file, or HTTP(S) links.');
 }

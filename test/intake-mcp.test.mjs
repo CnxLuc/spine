@@ -6,9 +6,11 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { runInNewContext } from 'node:vm';
 import { build } from 'esbuild';
+import { needsPoppler, samplePdf } from './pdf-fixture.mjs';
 import { startShareServer } from './share-server.mjs';
 import { connect, createCode } from '../src/shared/sync-transport.js';
 import { mcpRequest } from '../share/api/mcp.js';
+import { callTool } from '../share/lib/intake.js';
 
 const url = 'https://example.org/harbour';
 const article = { url, title: 'Arrival', markdown: '## Heading\nA lamp in the harbour.', byline: 'Ada' };
@@ -155,6 +157,45 @@ test('CLI setup via stdin keeps credentials private, saves with 0600 and runs al
   assert.equal(JSON.parse((await cli(['remove', url])).out).status, 'removed');
 });
 
+test('PDFs import as articles from the CLI and MCP, and as books when long or asked', needsPoppler, async t => {
+  const { code, origin, remote } = await setup(t);
+  const env = { HOME: await mkdtemp(join(tmpdir(), 'spine-intake-')), SPINE_SYNC_CODE: code, SPINE_SYNC_SERVER: origin };
+  const dir = await mkdtemp(join(tmpdir(), 'spine-intake-pdf-'));
+  const short = join(dir, 'short.pdf'), long = join(dir, 'long.pdf');
+  await Promise.all([writeFile(short, samplePdf()), writeFile(long, samplePdf(50))]);
+  const items = async () => Object.values((await remote.read()).value.items);
+  const cli = (...args) => run('tools/spine-intake.mjs', ['import', ...args], '', env, code);
+
+  const dry = await cli(short, '--dry-run', '--site', 'Harbour Press', '--published', '2020-05-01', '--map');
+  assert.match(dry.err, /--map/);
+  const plan = JSON.parse(dry.out);
+  assert.deepEqual([plan.kind, plan.pageCount, plan.title, plan.byline, plan.siteName, plan.published, plan.sections],
+    ['article', 2, 'Harbour Lights', 'Ada', 'Harbour Press', '2020-05-01', ['One part', 'Two part']]);
+  const big = await cli(long, '--dry-run', '--site', 'Harbour Press');
+  assert.equal(JSON.parse(big.out).kind, 'book');
+  assert.match(big.err, /--site/);
+  assert.equal(JSON.parse((await cli(long, '--dry-run', '--article')).out).pageCount, 50);
+  assert.equal((await cli(short, '--article', '--book')).status, 1);
+  assert.equal(JSON.parse((await run('tools/spine-book.mjs', ['import', short, '--dry-run'], '', env, code)).out).kind, 'book');
+  assert.equal((await items()).length, 0);
+
+  const saved = JSON.parse((await cli(short, '--site', 'Harbour Press')).out);
+  assert.deepEqual([saved.status, saved.url, saved.siteName, saved.headingCount], ['created', plan.url, 'Harbour Press', 2]);
+  assert.equal((await cli(short)).status, 1);
+  assert.equal(JSON.parse((await cli(short, '--overwrite')).out).status, 'updated');
+
+  const file = (id, args) => request('tools/call', { name: 'spine_import_file', arguments: args }, id);
+  const calls = [file(1, { path: short, title: 'By MCP' }), file(2, { path: short, as: 'book' }), file(3, { path: short, as: 'poem' }),
+    call('get', { url: saved.url })];
+  const { out } = await run('mcp/spine-mcp.mjs', [], calls.map(c => JSON.stringify(c)).join('\n') + '\n', env, code);
+  const [article, book, invalid, read] = out.trim().split('\n').map(line => JSON.parse(line).result);
+  assert.match(article.structuredContent.url, /\/intake\/by-mcp-/);
+  assert.equal(book.structuredContent.kind, 'book');
+  assert.ok(invalid.isError);
+  assert.match(read.structuredContent.text, /^One part\n\nA lamp/);
+  assert.deepEqual((await items()).map(i => i.kind ?? 'article').sort(), ['article', 'article', 'book']);
+});
+
 test('the actual iOS sync bridge passes replacement blocks, metadata and integer words to Swift', async t => {
   const { code, send, origin } = await setup(t);
   const bundle = await build({ entryPoints: ['ios/web/sync.js'], write: false, bundle: true });
@@ -187,6 +228,38 @@ test('the actual iOS sync bridge passes replacement blocks, metadata and integer
   assert.equal(applied.snapshot.words, 2);
   assert.equal(applied.snapshot.meta.preview, false);
   assert.equal(applied.snapshot.meta.byline, 'Ada');
+});
+
+test('an article the iPhone made from a PDF uploads through the sync bridge and reads back', async t => {
+  const { code, remote, origin } = await setup(t);
+  const bundle = await build({ entryPoints: ['ios/web/sync.js'], write: false, bundle: true });
+  // The shape ImportedArticle.content writes to article.json (BookImporter.swift).
+  const address = 'https://read-with-spine.vercel.app/intake/letter-0123456789abcdef';
+  const saved = { html: '<h2>Search</h2><p>We look.</p><h2>Select</h2><p>We choose.</p>', words: 4, synced: true, meta: {
+    url: address, host: 'read-with-spine.vercel.app', title: 'Letter', byline: 'Nova', siteName: 'PDF', published: '', lang: 'en', dir: 'ltr',
+    excerpt: 'We look.', summary: '', preview: false, favicon: 'https://read-with-spine.vercel.app/favicon.ico' } };
+  const row = { url: address, added: 100, marksAt: 0, preview: false, revision: 'v1', highlights: [] };
+  const applied = [];
+  const window = { webkit: { messageHandlers: { library: { async postMessage(change) {
+    if (change.type === 'scan') return [row];
+    if (change.type === 'read') return saved;
+    if (change.type === 'apply') applied.push(change);
+    return change.type !== 'readNotes';
+  } } } } };
+  runInNewContext(bundle.outputFiles[0].text, {
+    window, URL, TextEncoder, TextDecoder, crypto, Blob, Response, btoa, atob, CompressionStream, DecompressionStream, AbortSignal,
+    fetch: (url, options) => {
+      const parsed = new URL(url);
+      return fetch(origin + parsed.pathname + parsed.search, options);
+    },
+  });
+  await window.syncLibrary(code);
+  assert.equal((await remote.read()).value.items[address].kind, undefined);
+  const got = await callTool(remote, 'spine_get', { url: address });
+  assert.deepEqual([got.meta.title, got.meta.byline, got.words], ['Letter', 'Nova', 4]);
+  assert.equal(got.text, 'Search\n\nWe look.\n\nSelect\n\nWe choose.');
+  assert.equal((await callTool(remote, 'spine_list', { format: 'json' })).items[0].kind, 'article');
+  assert.equal(applied[0].item.body, (await remote.read()).value.items[address].body);
 });
 
 test('Aside setup reads only the current setting, respects a disconnect and rejects a damaged log', async t => {

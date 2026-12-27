@@ -4,11 +4,13 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { squash } from './article-text.js';
-import { buildBook } from './book-convert.js';
+import { squash, syncURL } from './article-text.js';
+import { buildBook, isLongPdf } from './book-convert.js';
 import { escape, IntakeError } from './intake-blocks.js';
 import { attributes, decode } from './web-book.js';
 import { optimizeImage } from './epub-parser.js';
+
+export { isLongPdf, PDF_BOOK_MIN_PAGES, PDF_BOOK_MIN_WORDS } from './book-convert.js';
 
 const execute = promisify(execFile);
 const poppler = (name, args, encoding = 'utf8') => execute(
@@ -306,8 +308,9 @@ function metadataAuthor(raw) {
 
 export function parsePdfInfo(text) {
   const field = name => text.match(new RegExp('^' + name + ':[ \\t]*(.*)$', 'm'))?.[1] ?? '';
+  const pages = Number(field('Pages'));
   return { title: metadataTitle(field('Title')), author: metadataAuthor(field('Author')), subject: squash(field('Subject')),
-    created: field('CreationDate').match(/^\d{4}-\d\d-\d\d/)?.[0] ?? '' };
+    created: field('CreationDate').match(/^\d{4}-\d\d-\d\d/)?.[0] ?? '', ...(pages > 0 && { pages }) };
 }
 
 const same = (a, b) => squash(a).toLowerCase() === squash(b).toLowerCase();
@@ -389,14 +392,47 @@ function assemble({ pages, outline, info = {} }, options) {
     current.push(l);
   }
   finish();
-  return buildBook(meta, chapters);
+  return { meta, chapters, pageCount: info.pages ?? pages.length };
 }
 
-export function parsePdfXml(xml, options = {}, info = {}) {
-  return assemble({ ...xmlPages(xml), info }, options);
+// One continuous piece, with a heading where each chapter began. A lone
+// chapter, or one named after the document, needs none.
+function articleFrom({ meta, chapters, pageCount }, words, options) {
+  const blocks = chapters.flatMap(chapter => {
+    const opening = chapter.blocks[0] ?? '';
+    const headed = chapters.length === 1 || same(chapter.title, meta.title) ||
+      /^<h2\b/.test(opening) && same(visible(opening), chapter.title);
+    return headed ? chapter.blocks : ['<h2>' + escape(squash(chapter.title)) + '</h2>', ...chapter.blocks];
+  });
+  const subtitle = squash(meta.subtitle);
+  const url = options.url == null ? null : syncURL(options.url);
+  return {
+    title: squash(meta.title), byline: squash(meta.byline).replace(/^by\s+/i, '') || subtitle,
+    siteName: squash(options.siteName) || (url ? new URL(url).hostname.replace(/^www\./, '') : subtitle || 'PDF'),
+    published: squash(meta.published), ...(url && { url }), blocks, words, pageCount,
+  };
 }
 
-export async function pdfToBook(input, options = {}) {
+// Building the book checks the text and counts its words, whichever it becomes.
+function classify(draft, options) {
+  const { as = 'auto' } = options;
+  if (!['auto', 'article', 'book'].includes(as)) throw new IntakeError('Import a PDF as auto, article or book.');
+  const book = { ...buildBook(draft.meta, draft.chapters), pageCount: draft.pageCount };
+  const { words } = book.manifest.meta;
+  if (as === 'book' || as === 'auto' && isLongPdf({ pageCount: draft.pageCount, words })) return { kind: 'book', book };
+  return { kind: 'article', article: articleFrom(draft, words, options) };
+}
+
+export function parsePdfImport(xml, options = {}, info = {}) {
+  return classify(assemble({ ...xmlPages(xml), info }, options), options);
+}
+export const parsePdfXml = (xml, options, info) => parsePdfImport(xml, { ...options, as: 'book' }, info).book;
+
+export const pdfToBook = async (input, options) => (await convertPdf(input, { ...options, as: 'book' })).book;
+export const pdfToArticle = async (input, options) => (await convertPdf(input, { ...options, as: 'article' })).article;
+
+// An article, or a book if it is very long. options.as settles it.
+export async function convertPdf(input, options = {}) {
   if (!Buffer.isBuffer(input)) return convert(resolve(input), options);
   const dir = await mkdtemp(join(tmpdir(), 'spine-pdf-'));
   try {
@@ -426,5 +462,5 @@ async function convert(path, options) {
     const result = await poppler('pdftoppm', ['-singlefile', '-scale-to', '420', '-jpeg', path], 'buffer');
     cover = await optimizeImage(result.stdout, true);
   } catch { /* A thumbnail is optional. */ }
-  return assemble({ ...parsed, info }, { cover, ...options });
+  return classify(assemble({ ...parsed, info }, { cover, ...options }), options);
 }

@@ -61,8 +61,19 @@ final class ReaderUITests: XCTestCase {
         shot("one back")
         XCTAssertEqual(number(), first + 1, "A flick to the right goes back a page and stays in the article")
 
-        flick(from: 0, to: 0.9)
+        // 2 points in, and held a little longer than a flick: from the very
+        // edge for 10 ms, a slow Mac's simulator sometimes misses it. No
+        // further in: from 6 points, the page turns back instead (9 of 9 tries).
+        func swipeFromEdge(_ start: CGFloat) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.55))
+                .press(forDuration: 0.03, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.55)),
+                       withVelocity: .default, thenHoldForDuration: 0)
+        }
+        swipeFromEdge(0.005)
+        // Still there: the swipe was missed. A page it turned instead is a failure.
+        if !folio.waitForNonExistence(timeout: 5), number() == first + 1 { swipeFromEdge(0.0025) }
+        let left = folio.waitForNonExistence(timeout: 5)
         shot("after the edge")
-        XCTAssertFalse(folio.exists, "A swipe from the screen’s edge leaves the article")
+        XCTAssertTrue(left, "A swipe from the screen’s edge leaves the article")
     }
 }
