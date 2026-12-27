@@ -110,6 +110,7 @@ The workflow's testflight job archives Spine, checks the archive, signs it for t
 ```sh
 gh workflow run iPhone --ref <branch>                  # or Actions, iPhone, Run workflow
 gh workflow run iPhone --ref <branch> -f friends=false # for Spine team only, without review
+gh workflow run iPhone --ref main -f invite_only=true -f invite_email=friend@example.com -f invite_first_name=Friend # invite a friend in seconds, without a build
 ```
 
 GitHub only offers to run a workflow that is on the default branch. Before the first run, the account holder does the one-time steps in `ios/TESTFLIGHT.md`, and the API key and review contact go into the repository's secrets:

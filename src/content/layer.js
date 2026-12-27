@@ -111,6 +111,7 @@ export class Layer {
     this.handlers = { key: () => false, scroll: () => {}, rest: () => {}, close: () => {}, panel: () => {} };
     this.isOpen = false;
     this.scrolling = false;
+    this.scrolledAt = 0;
     this.lastTop = 0;
 
     $('.close').addEventListener('click', () => this.handlers.close());
@@ -135,6 +136,7 @@ export class Layer {
     this.scroller.addEventListener(
       'scroll',
       () => {
+        this.scrolledAt = performance.now();
         if (!this.scrolling) {
           this.scrolling = true;
           this.handlers.scroll(true);

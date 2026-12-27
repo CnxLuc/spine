@@ -418,6 +418,28 @@ test('opening a document behind a panel doesn’t count the wait before it close
   assert.equal(scroll(40, 9, 160).seconds, 40);
 });
 
+test('a spread laid out again partway through isn’t timed, and the next one is', () => {
+  const { tracker, samples, wait, turn } = track({ mode: 'spread', anchor: null });
+  assert.equal(turn(50, 0).seconds, 50);
+  // Half read, laid out again, and the rest read slowly enough to believe.
+  wait(25);
+  tracker.onJump({ spread: 1 }, { skipSpread: true });
+  assert.equal(turn(40, 1), null);
+  assert.equal(turn(48, 2).seconds, 48);
+  // Under a sheet, as the text size changes: the short pause brings nothing back.
+  wait(25);
+  tracker.setPaused(true);
+  tracker.onJump({ spread: 3 }, { skipSpread: true });
+  wait(5);
+  tracker.setPaused(false);
+  assert.equal(turn(40, 3), null);
+  // A jump to another spread starts from there, even after a new layout.
+  tracker.onJump({ spread: 4 }, { skipSpread: true });
+  tracker.onJump({ spread: 9 });
+  assert.equal(turn(50, 9).seconds, 50);
+  assert.equal(samples.length, 3);
+});
+
 test('a lens or layout change never mixes two kinds of reading', () => {
   const { tracker, wait, scroll } = track();
   scroll(20, 2, 30);

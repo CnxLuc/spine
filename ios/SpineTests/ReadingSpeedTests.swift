@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 import XCTest
 @testable import Spine
 
@@ -286,19 +287,27 @@ final class ReadingSpeedTests: XCTestCase {
         }
         let controller = ReaderController()
         await controller.ready()
-        // Hears every command, and answers the two about pace itself.
+        // Hears every command on its way to the page's own code.
         _ = try await controller.webView.callAsyncJavaScript("""
             const command = window.spine.command;
             window.heard = [];
             window.spine.command = (name, args) => {
               window.heard.push({ name, args: name === 'open' ? args.readingSpeed : args });
-              return ['active', 'readingSpeed'].includes(name) ? null : command(name, args);
+              return command(name, args);
             };
             """, contentWorld: .page)
         func heard(_ name: String) async throws -> [[String: Any]] {
             try await Task.sleep(for: .milliseconds(200))
             let all = try await controller.webView.callAsyncJavaScript("return window.heard", contentWorld: .page) as? [[String: Any]] ?? []
             return all.filter { $0["name"] as? String == name }.compactMap { $0["args"] as? [String: Any] }
+        }
+        /// What the page itself made of them.
+        func page() async throws -> (wpm: Double?, enabled: Bool?, active: Bool?) {
+            let state = try await controller.webView.callAsyncJavaScript("""
+                const { wpm, readingActive, paceTracker } = window.spine.reader;
+                return { wpm, enabled: paceTracker.enabled, active: readingActive };
+                """, contentWorld: .page) as? [String: Any]
+            return (state?["wpm"] as? Double, state?["enabled"] as? Bool, state?["active"] as? Bool)
         }
         func post(_ changes: [String: Any]) async throws {
             _ = try await controller.webView.callAsyncJavaScript("window.webkit.messageHandlers.spine.postMessage(body)",
@@ -318,9 +327,15 @@ final class ReadingSpeedTests: XCTestCase {
         XCTAssertEqual(opened.first?["docKey"] as? String, "https://example.com/paper")
         var active = try await heard("active")
         XCTAssertEqual(active.map { $0["active"] as? Bool }, [false])
+        var state = try await page()
+        XCTAssertEqual(state.active, false, "The page is timed under a sheet")
+        XCTAssertEqual(state.enabled, true)
+        XCTAssertEqual(state.wpm, 238)
         controller.setReadingActive(true)
         active = try await heard("active")
         XCTAssertEqual(active.last?["active"] as? Bool, true)
+        state = try await page()
+        XCTAssertEqual(state.active, true)
 
         // A sample changes the pace, and the page hears of it once.
         try await post(["doc": paper])
@@ -328,6 +343,8 @@ final class ReadingSpeedTests: XCTestCase {
         XCTAssertEqual(speeds.profile.samples.map(\.id), ["a"])
         XCTAssertEqual(paces.count, 1)
         XCTAssertEqual(paces.last?["wpm"] as? Double ?? 0, speeds.effectiveWPM(for: url, enabled: true), accuracy: 1e-9)
+        state = try await page()
+        XCTAssertEqual(state.wpm ?? 0, speeds.effectiveWPM(for: url, enabled: true), accuracy: 1e-9)
         controller.refreshReadingSpeed()
         paces = try await heard("readingSpeed")
         XCTAssertEqual(paces.count, 1, "The page was told the same pace twice")
@@ -340,7 +357,167 @@ final class ReadingSpeedTests: XCTestCase {
         XCTAssertEqual(paces.last?["enabled"] as? Bool, false)
         XCTAssertEqual(paces.last?["wpm"] as? Double, 238)
         XCTAssertEqual(speeds.profile.samples.count, 1)
+        state = try await page()
+        XCTAssertEqual(state.enabled, false)
+        XCTAssertEqual(state.wpm, 238)
         await controller.close()
+    }
+
+    /// The whole way round, on the page as it ships: pages read and turned
+    /// become samples, Spine learns from them, and the page's times change.
+    /// Only the clock is hurried.
+    func testTurningPagesTeachesSpineThePace() async throws {
+        let speeds = ReadingSpeedStore.shared, settings = ReaderSettings.shared
+        let learned = settings.learnReadingSpeed
+        speeds.erase()
+        settings.learnReadingSpeed = true
+        // On the screen: the page stops its clock while it's hidden.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            speeds.erase()
+            settings.learnReadingSpeed = learned
+        }
+        let controller = ReaderController()
+        controller.webView.frame = host.view.bounds
+        host.view.addSubview(controller.webView)
+        await controller.ready()
+        func js(_ script: String) async throws -> Any? {
+            try await controller.webView.callAsyncJavaScript(script, contentWorld: .page)
+        }
+        _ = try await js("""
+            window.hurried = 0;
+            window.spine.reader.paceTracker.now = () => Date.now() + window.hurried;
+            """)
+
+        let url = try XCTUnwrap(URL(string: "https://example.com/paper?utm_source=mail"))
+        let html = (1...200).map { "<p>Boat \($0) came in at dusk with rain over the harbour and the lamp already lit.</p>" }.joined()
+        let content = ArticleContent(json: ["html": html, "words": 3000, "meta": ["title": "A paper", "url": url.absoluteString]])
+        await controller.open(.placeholder(for: url, title: "A paper"), content: content, notes: nil, position: nil,
+                              settings: settings.web(.light), access: ["ready": false, "consent": false],
+                              insets: EdgeInsets(top: 107, leading: 0, bottom: 108, trailing: 0),
+                              layout: ReaderWebLayout(top: 107, bottom: 108, left: 0, right: 0, mode: ReaderWebLayout.onePage,
+                                                      hingeX: 0, hingeGap: 0, canvas: .compact))
+        try await Task.sleep(for: .milliseconds(500))
+        let hidden = try await js("return document.hidden") as? Bool
+        XCTAssertEqual(hidden, false)
+        let time = "return document.querySelector('.read-time').textContent"
+        let before = try await js(time) as? String
+
+        /// Reads for as long as the page takes at 400 words a minute, then turns it.
+        func readAndTurn() async throws {
+            _ = try await js("""
+                const { reader } = window.spine;
+                window.hurried += reader.wordsOnSpread(reader.spread) / 400 * 60000;
+                window.spine.command('turnPage', { delta: 1 });
+                """)
+            // The turn, and the sample's way to Spine and back.
+            try await Task.sleep(for: .milliseconds(900))
+        }
+        for _ in 0..<5 { try await readAndTurn() }
+        let samples = speeds.profile.samples
+        // The first page may hold too few words under its title.
+        XCTAssertGreaterThanOrEqual(samples.count, 4)
+        XCTAssertTrue(samples.allSatisfy { $0.doc == paper && $0.lens == "read" && $0.weight == 1 })
+        XCTAssertGreaterThan(speeds.estimate.accountWpm, 238)
+        let wpm = try await js("return window.spine.reader.wpm") as? Double
+        XCTAssertEqual(wpm ?? 0, speeds.effectiveWPM(for: url, enabled: true), accuracy: 1e-9)
+        let after = try await js(time) as? String
+        XCTAssertNotNil(before)
+        XCTAssertNotEqual(after, before, "The page still shows the average reader’s time")
+
+        // Under a sheet, nothing is timed.
+        controller.setReadingActive(false)
+        try await Task.sleep(for: .milliseconds(200))
+        try await readAndTurn()
+        XCTAssertEqual(speeds.profile.samples.count, samples.count)
+        controller.setReadingActive(true)
+        try await Task.sleep(for: .milliseconds(200))
+
+        // Laid out again halfway down a page, only the next one counts.
+        _ = try await js("window.hurried += 20000")
+        await controller.command("appearance", ["size": 23])
+        try await Task.sleep(for: .milliseconds(400))
+        try await readAndTurn()
+        XCTAssertEqual(speeds.profile.samples.count, samples.count, "The rest of a page counted as all of it")
+        try await readAndTurn()
+        XCTAssertEqual(speeds.profile.samples.count, samples.count + 1)
+        await controller.close()
+    }
+
+    // MARK: Sync
+
+    /// Through LibrarySync and the sync page as they ship, with its merging and
+    /// its encryption. Only the server is stood in for.
+    func testThePaceSyncsThroughTheRealSyncPage() async throws {
+        try XCTSkipIf(LibrarySync.shared.connected, "This simulator is paired with a library")
+        let speeds = ReadingSpeedStore.shared, settings = ReaderSettings.shared
+        let learned = settings.learnReadingSpeed
+        speeds.erase()
+        settings.learnReadingSpeed = true
+        let server = SyncServer()
+        var code: Data?
+        let sync = LibrarySync(vault: .init(read: { code }, write: { code = $0; return true }, delete: { code = nil }))
+        sync.prepare = server.answer
+        defer {
+            sync.disconnect()
+            speeds.erase()
+            settings.learnReadingSpeed = learned
+        }
+        func settle() async throws {
+            for _ in 0..<200 where sync.busy { try await Task.sleep(for: .milliseconds(100)) }
+            XCTAssertFalse(sync.busy, "Sync never ended")
+            XCTAssertTrue(sync.status.hasPrefix("Last synced"), sync.status)
+        }
+
+        // This phone pairs, and sends the pace it has.
+        speeds.record(raw: raw(["id": "phone-sample", "doc": paper]))
+        sync.pair("spine1.\(SyncServer.text(7)).\(SyncServer.text(9))")
+        try await settle()
+        XCTAssertTrue(sync.connected)
+        let sent = try XCTUnwrap(server.files["index"])
+        XCTAssertFalse(sent.data.contains("sample"), "The server can read the pace")
+
+        // Another one, with a piece open, gets it and adds its own.
+        speeds.erase()
+        speeds.record(raw: raw(["id": "tablet-sample", "at": 1_800_000_060_000.0, "seconds": 30.0]))
+        let controller = ReaderController()
+        let url = try XCTUnwrap(URL(string: "https://example.com/paper"))
+        let content = ArticleContent(json: ["html": "<p>One sentence. Another one.</p>", "words": 4, "meta": ["title": "A paper", "url": url.absoluteString]])
+        await controller.open(.placeholder(for: url, title: "A paper"), content: content, notes: nil, position: nil,
+                              settings: settings.web(.light), access: ["ready": false, "consent": false], insets: EdgeInsets())
+        sync.reader = controller
+        let alone = speeds.effectiveWPM(for: url, enabled: true)
+        sync.refresh()
+        try await settle()
+        XCTAssertEqual(speeds.profile.samples.map(\.id), ["tablet-sample", "phone-sample"])
+        XCTAssertEqual(speeds.profile.samples.last?.doc, paper)
+        let together = speeds.effectiveWPM(for: url, enabled: true)
+        XCTAssertNotEqual(together, alone)
+        try await Task.sleep(for: .milliseconds(200))
+        let shown = try await controller.webView.callAsyncJavaScript("return window.spine.reader.wpm", contentWorld: .page) as? Double
+        XCTAssertEqual(shown ?? 0, together, accuracy: 1e-9, "The open page didn’t hear of the synced pace")
+        await controller.close()
+
+        // With nothing new, nothing is written.
+        let version = server.files["index"]?.version
+        sync.refresh()
+        try await settle()
+        XCTAssertEqual(server.files["index"]?.version, version)
+
+        // It starts over, and so does the first one, which still has its sample.
+        speeds.reset(now: Date(timeIntervalSince1970: 1_800_000_100))
+        sync.refresh()
+        try await settle()
+        speeds.erase()
+        speeds.record(raw: raw(["id": "phone-sample", "doc": paper]))
+        sync.refresh()
+        try await settle()
+        XCTAssertEqual(speeds.profile, ReadingSpeedProfile(resetAt: 1_800_000_100_000))
     }
 
     // MARK: The library's times
@@ -397,5 +574,57 @@ final class ReadingSpeedTests: XCTestCase {
         XCTAssertEqual(library.record(record.id)?.outlineWords, 90)
         library.saveNotes(record.id, ["notes": ["keySentences": ["s2"]]], supercut: 3, outline: 1)
         XCTAssertNil(library.record(record.id)?.supercutWords, "The new notes are timed by the old ones’ words")
+    }
+}
+
+/// Spine's sync server as share/lib/sync.js answers it, in memory. It only
+/// ever holds what the sync page encrypted.
+@MainActor
+private final class SyncServer: NSObject, WKScriptMessageHandlerWithReply {
+    private(set) var files: [String: (data: String, version: String)] = [:]
+    private var writes = 0
+
+    /// 32 bytes as a pairing code carries them.
+    static func text(_ byte: UInt8) -> String {
+        Data(repeating: byte, count: 32).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    /// Takes the place of the network in the sync page, and of nothing else.
+    func answer(_ configuration: WKWebViewConfiguration) {
+        configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "server")
+        configuration.userContentController.addUserScript(WKUserScript(source: """
+            window.fetch = async (url, { method, body }) => {
+              const { status, reply } = await window.webkit.messageHandlers.server.postMessage({ url: String(url), method, body: body ?? null });
+              return new Response(JSON.stringify(reply), { status });
+            };
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
+        guard let body = message.body as? [String: Any], let method = body["method"] as? String,
+              let url = (body["url"] as? String).flatMap({ URLComponents(string: $0) }), url.path == "/api/sync" else {
+            return replyHandler(nil, "Not the sync server")
+        }
+        let name = url.queryItems?.first { $0.name == "file" }?.value ?? "index"
+        func reply(_ status: Int, _ json: [String: Any]) { replyHandler(["status": status, "reply": json], nil) }
+        switch method {
+        case "GET":
+            guard let file = files[name] else { return reply(404, ["missing": true]) }
+            reply(200, ["data": file.data, "version": file.version])
+        case "PUT":
+            let sent = (body["body"] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            guard let data = sent?["data"] as? String else { return reply(400, [:]) }
+            guard sent?["version"] as? String == files[name]?.version else { return reply(409, [:]) }
+            writes += 1
+            files[name] = (data, String(writes))
+            reply(200, ["ok": true])
+        case "DELETE":
+            files[name] = nil
+            reply(200, ["ok": true])
+        default: reply(405, [:])
+        }
     }
 }

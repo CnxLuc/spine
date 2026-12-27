@@ -53,6 +53,9 @@ const THEMES = [
   { id: 'dusk', label: 'Dusk', bg: '#1f1e1d', ink: '#efede5' },
   { id: 'night', label: 'Night', bg: '#000000', ink: '#dbd9d2' },
 ];
+// On a computer, scrolling in Skim for longer than this is skimming: the text
+// has been faded for most of what went by. Shorter, it's a nudge between lines.
+const SKIM_SCROLL_MS = 1500;
 // The states in which no one is reading and there may be no notes.
 const STOPPED = ['no-key', 'consent', 'confirm', 'error', 'short', 'paused', 'plain'];
 // The plan a way of reading runs on.
@@ -106,6 +109,9 @@ export class Reader {
     this.lists = null;
     this.ai = { state: 'idle' };
     this.xray = false;
+    // Whether ⌥ was held since the pace was last read, and when this scroll began.
+    this.paceXray = false;
+    this.paceScrollStartedAt = null;
     this.readingSpeed = emptyProfile();
     this.paceTracker = new ReadingPaceTracker({ enabled: false, onSample: sample => this.onReadingSample(sample) });
     // A phone or tablet has no ⌥ to hold, so there Skim keeps the fade on.
@@ -141,7 +147,10 @@ export class Reader {
       if (event.key === 'Alt') this.setXray(false);
     });
     layer.on('blur', () => this.setXray(false));
-    layer.on('scroll', () => this.updateSkim());
+    layer.on('scroll', scrolling => {
+      if (scrolling) this.paceScrollStartedAt = performance.now();
+      this.updateSkim();
+    });
     layer.on('rest', () => {
       this.savePositionSoon();
       this.trackPace();
@@ -522,7 +531,6 @@ export class Reader {
     this.root.classList.toggle('fades', fades);
     const skimming = Boolean(fades && ((lensFades && (this.layer.scrolling || stays)) || this.xray));
     this.root.classList.toggle('skimming', skimming);
-    if (skimming && this.layer.scrolling) this.paceSkimmed = true;
     this.paceTracker.setHasKeys(hasKeys);
     this.root.classList.toggle('emphasis', Boolean(this.settings?.emphasis && (lensFades || this.xray)));
   }
@@ -541,6 +549,7 @@ export class Reader {
   setXray(on) {
     if (this.xray === on) return;
     this.xray = on && this.keys.size > 0 && this.lens !== 'supercut';
+    if (this.xray) this.paceXray = true;
     this.updateSkim();
   }
 
@@ -1086,21 +1095,27 @@ export class Reader {
 
   paceLanded() {
     clearTimeout(this.paceTimer);
+    this.paceXray = this.xray;
     this.paceTracker.onJump({ sentenceN: this.pacePlace().n });
   }
 
   // Once per settled scroll, as the tracker asks.
   trackPace() {
-    const skimming = Boolean(this.paceSkimmed);
-    this.paceSkimmed = false;
+    const xray = this.paceXray;
+    this.paceXray = this.xray;
+    const scrolledFor = this.layer.scrolledAt - (this.paceScrollStartedAt ?? this.layer.scrolledAt);
+    this.paceScrollStartedAt = null;
     const tracker = this.paceTracker;
     if (!this.paceEvents || !tracker.enabled || this.lens === 'outline') return;
     this.syncPause();
-    // Holding ⌥ fades the text in Read too, where the tracker doesn't expect it.
-    if (tracker.paused || (skimming && this.lens !== 'skim')) {
+    // Holding ⌥ fades the text in any lens: that's a look at the key sentences.
+    if (tracker.paused || xray) {
       this.paceLanded();
       return;
     }
+    // On a computer Skim fades nothing while the page rests, so a nudge between
+    // two stretches of reading is the same as in Read. A long glide isn't.
+    const skimming = this.lens === 'skim' && !this.touch.matches && scrolledFor > SKIM_SCROLL_MS;
     const { n, viewportWords } = this.pacePlace();
     if (n === null) return;
     // From the furthest sentence the tracker has counted, so going back a line

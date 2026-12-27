@@ -371,15 +371,87 @@ test('jumps, new lenses, resizes and covered text are not reading', async t => {
   assert.equal((await tab.samples()).length, 1);
 });
 
-test('gliding over faded text on a computer is skimming, not reading', async t => {
+async function openSkim(t) {
   const tab = await open(t, { settings: { lens: 'skim' } });
   await tab.page.evaluate(async () => {
     reader.applyNotes({ keySentences: reader.article.sentences.filter(s => s.n % 4 === 1).map(s => s.id) }, { settled: true });
     reader.setLens('skim');
     await settled();
   });
-  for (let i = 0; i < 4; i++) await tab.read(20);
+  return tab;
+}
+
+test('on a computer, Skim learns from reading between short scrolls', async t => {
+  const tab = await openSkim(t);
+  const faded = () => tab.page.evaluate(() => reader.root.classList.contains('skimming'));
+  assert.equal(await faded(), false, 'the text rests unfaded');
+  const wpm = await tab.page.evaluate(() => reader.readingWpm());
+  let read = 0;
+  for (let i = 0; i < 4; i++) {
+    // A few turns of the wheel, over a third of a second.
+    const { from, to, fadedWhile } = await tab.page.evaluate(async () => {
+      const from = reader.pacePlace().n;
+      time += 30000;
+      let fadedWhile = false;
+      for (let step = 0; step < 5; step++) {
+        reader.layer.scroller.scrollTop += 80;
+        await new Promise(done => setTimeout(done, 70));
+        fadedWhile ||= reader.root.classList.contains('skimming');
+      }
+      await settled();
+      return { from, to: reader.pacePlace().n, fadedWhile };
+    });
+    assert.ok(fadedWhile, 'the scroll faded nothing, so it tests nothing');
+    read += (to - from) * 10;
+  }
+  const samples = await tab.samples();
+  assert.equal(samples.length, 4);
+  assert.ok(samples.every(one => one.seconds === 30 && one.lens === 'skim'));
+  // All of the text shows at rest, so all of it counts.
+  assert.equal(samples.reduce((sum, one) => sum + one.words, 0), read);
+  assert.notEqual(await tab.page.evaluate(() => reader.readingWpm()), wpm);
+});
+
+test('a long scroll in Skim on a computer is skimming, not reading', async t => {
+  const tab = await openSkim(t);
+  await tab.page.evaluate(async () => {
+    time += 20000;
+    const from = performance.now();
+    while (performance.now() - from < 1800) {
+      reader.layer.scroller.scrollTop += 6;
+      await new Promise(done => setTimeout(done, 30));
+    }
+    await settled();
+  });
   assert.deepEqual(await tab.samples(), []);
+  // Reading on from there counts again.
+  await tab.read(20);
+  assert.equal((await tab.samples()).length, 1);
+});
+
+test('holding ⌥ is a look at the key sentences, not reading, in any lens', async t => {
+  const tab = await openSkim(t);
+  const { page } = tab;
+  const hold = on => page.evaluate(on => reader.setXray(on), on);
+  for (const lens of ['skim', 'read']) {
+    await page.evaluate(async lens => { reader.setLens(lens); await settled(); }, lens);
+    const before = (await tab.samples()).length;
+    const none = async what => assert.equal((await tab.samples()).length, before, `${lens}: ${what}`);
+    await hold(true);
+    await tab.read(20);
+    await none('held through the scroll');
+    await tab.read(20);
+    await none('still held');
+    await hold(false);
+    await tab.read(20);
+    await none('let go before the scroll');
+    await hold(true);
+    await hold(false);
+    await tab.read(20);
+    await none('held for a moment while the page rested');
+    await tab.read(20);
+    assert.equal((await tab.samples()).length, before + 1, `${lens}: reading counts again once ⌥ is up`);
+  }
 });
 
 test('on a phone, Skim counts the sentences left standing', async t => {

@@ -28,6 +28,9 @@ const SKIM_AFTER = 0.6;
 const END = 0.985;
 // How long after the page changes size its scrolling is still its own.
 const RELAID_MS = 300;
+// Opening settles in this long: saved notes, a late resize, the first pictures.
+// Laid out again within it, a spread hasn't been partly read yet.
+const LANDED_MS = 1000;
 // Changing text the page already shows the same would only cost the page curl
 // its clones: the pace moves a little after every few pages.
 const setText = (element, text) => {
@@ -297,6 +300,7 @@ export class MobileReader {
     // The sentence and the spread the pace was last read from.
     this.paceAnchorN = null;
     this.lastTrackedSpread = null;
+    this.spreadLandedAt = 0;
     this.paceLayout = '';
     cancelAnimationFrame(this.appearanceFrame);
     this.appearanceFrame = 0;
@@ -404,8 +408,7 @@ export class MobileReader {
       touch: true,
     });
     this.syncPacePaused();
-    this.paceAnchorN = null;
-    this.lastTrackedSpread = this.spread;
+    this.forgetPace();
     // At once, not in the next animation frame, which WebKit can hold back
     // from a web view it doesn't yet treat as visible. The page doesn't slide
     // in either way: restyling keeps transitions off for two frames.
@@ -618,7 +621,7 @@ export class MobileReader {
         this.turningTo = null;
         this.turningUntil = 0;
         this.paceTracker.setMode(nextMode);
-        this.forgetPace();
+        this.forgetPace({ skipSpread: true });
         if (nextMode !== 'scroll') {
           window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         } else {
@@ -663,7 +666,7 @@ export class MobileReader {
     this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
     if (!this.article) return;
     if (this.bookTurn.active) this.bookTurn.cancel({ snap: true });
-    this.forgetPace();
+    this.forgetPace({ skipSpread: true });
 
     if (widthChanged) {
       const place = this.placeForReflow();
@@ -749,7 +752,7 @@ export class MobileReader {
     }
     this.placed = true;
     this.liveAnchor = place;
-    this.forgetPace();
+    this.forgetPace({ skipSpread: true });
     const apply = () => {
       if (!this.article) return;
       if (this.isSpread()) {
@@ -844,7 +847,7 @@ export class MobileReader {
     const laidOut = [usableW, spreadH, colW, this.totalPages].join();
     if (laidOut !== this.paceLayout) {
       this.paceLayout = laidOut;
-      this.forgetPace();
+      this.forgetPace({ skipSpread: true });
     }
   }
 
@@ -1308,7 +1311,7 @@ export class MobileReader {
     cancelAnimationFrame(this.appearanceFrame);
     this.appearanceFrame = 0;
     this.keepPlace();
-    this.forgetPace();
+    this.forgetPace({ skipSpread: true });
     const anchor = this.article ? this.captureAnchor() : null;
     const movesAtStart = this.moves;
     Object.assign(this.settings, changes);
@@ -1401,7 +1404,7 @@ export class MobileReader {
       native.post('setting', { name: 'lens', value: lens, ...this.chapterTag() });
     }
     this.paceTracker.setLens(lens, { hasKeys: this.keys.size > 0 });
-    this.forgetPace();
+    this.forgetPace({ skipSpread: true });
     this.updateDock();
   }
 
@@ -1737,11 +1740,13 @@ export class MobileReader {
     setTimeout(() => fresh.forEach(frag => frag.classList.remove('fresh')), 1700);
     this.resumeLens();
     this.updateSkim();
+    if (fresh.length) this.keysChanged();
     this.dispatchMarks();
     this.updateDock();
   }
 
   setKeys(keys) {
+    const before = this.keys;
     this.keys = new Set(keys);
     for (const sentence of this.article.sentences) {
       const key = this.keys.has(sentence.id);
@@ -1749,6 +1754,12 @@ export class MobileReader {
     }
     this.resumeLens();
     this.updateSkim();
+    if (!sameSet(before, this.keys)) this.keysChanged();
+  }
+
+  // Skim now fades other sentences than the ones she was reading.
+  keysChanged() {
+    if (this.lens === 'skim') this.forgetPace({ skipSpread: true });
   }
 
   resumeLens() {
@@ -1775,7 +1786,7 @@ export class MobileReader {
         applyBridges(this.runs, this.bridges, { on: this.settings.bridges });
         this.runKeys = keys;
         this.runFolds = folds;
-        if (this.lens === 'supercut') this.forgetPace();
+        if (this.lens === 'supercut') this.forgetPace({ skipSpread: true });
         if (this.isSpread()) this.updateSpreadMetrics();
         if (anchor) this.restoreAnchor(anchor);
       }
@@ -2293,11 +2304,14 @@ export class MobileReader {
   }
 
   // The page moved, or changed what it shows, without her reading: her pace is
-  // timed afresh from here.
-  forgetPace() {
+  // timed afresh from here. With skipSpread, from the next spread: she had read
+  // some of this one before it was laid out again.
+  forgetPace({ skipSpread = false } = {}) {
     this.paceAnchorN = null;
     this.lastTrackedSpread = this.spread;
-    this.paceTracker.onJump({ spread: this.spread });
+    const now = this.paceTracker.now();
+    if (!skipSpread) this.spreadLandedAt = now;
+    this.paceTracker.onJump({ spread: this.spread }, { skipSpread: skipSpread && now - this.spreadLandedAt > LANDED_MS });
   }
 
   // Once a scroll of hers comes to rest: the words it moved past the top.
@@ -2325,12 +2339,14 @@ export class MobileReader {
   paceSpread(user) {
     const prev = this.lastTrackedSpread;
     if (!user || prev === null || !this.paceTracker.tracking) {
-      this.forgetPace();
+      // The reader only moves the page itself to keep her place in a new layout.
+      this.forgetPace({ skipSpread: !user });
       return;
     }
     const nextSpread = this.spread;
     if (nextSpread === prev) return;
     this.lastTrackedSpread = nextSpread;
+    this.spreadLandedAt = this.paceTracker.now();
     const prevSpreadWords = nextSpread === prev + 1 ? this.wordsOnSpread(prev) : 0;
     this.paceTracker.onSpreadChange({ prevSpread: prev, nextSpread, prevSpreadWords, isUser: true });
   }
@@ -2626,6 +2642,8 @@ export class MobileReader {
         this.updateSpreadMetrics();
         const target = this.spreadForPlace(saved);
         this.goToSpread(target, { smooth: false, user: false });
+        // Where she left off is where she starts reading.
+        this.forgetPace();
         this.updateSection();
         this.quiet(400);
         this.toast('Picked up where you left off', { action: 'top', label: 'Start over' });

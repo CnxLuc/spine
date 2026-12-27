@@ -89,13 +89,14 @@ function valid(sample, { lens = 'read' } = {}) {
   return rest;
 }
 
-const takeNotes = page => page.evaluate(() => {
+// One key sentence in four, unless a page of them alone has to be worth timing.
+const takeNotes = (page, inFour = 1) => page.evaluate(inFour => {
   const { reader } = window.spine;
-  const keys = reader.article.sentences.filter(s => s.n % 4 === 2).map(s => s.id);
+  const keys = reader.article.sentences.filter(s => (s.n + 2) % 4 < inFour).map(s => s.id);
   reader.applyNotes({ keySentences: keys, collapseFolds: [] }, { settled: true });
   for (const { index } of reader.article.sections) reader.applySection(index, `What part ${index + 1} says, in a line.`);
   reader.saveNotes({ notes: {} });
-});
+}, inFour);
 
 async function times({ page, command, open, last, text, scroll }) {
   let opened = await open(sections, { wpm: 360 });
@@ -303,16 +304,31 @@ async function turning({ name, page, command, open, wait, samples, scroll, turn 
   }), [], 'A page turned under a sheet left its time to the next');
   passed(`${name}: only a page read and turned counts`);
 
-  // The words in the page that comes, at another size, aren't the ones she read.
-  assert.deepEqual(await after(25, async () => {
-    await command('appearance', { size: 25 });
-    await page.waitForTimeout(200);
-    await turn(1);
-  }), [], 'A page laid out again counted');
-  assert.equal((await after(25, () => turn(1))).length, 1);
+  // A page laid out again partway through: she reads the rest at a pace that
+  // looks real, but its words include those she had read before. Only the turn
+  // after it counts.
+  const { size: [width, height], layout } = canvases[name];
+  const halfway = async (what, change) => {
+    // Well before the end, so there are full pages to turn.
+    await command('scrollRatio', { ratio: 0.2 });
+    assert.deepEqual(await after(25, async () => {
+      await change();
+      await page.waitForTimeout(700);
+      await wait(25);
+      await turn(1);
+    }), [], `The rest of a page counted after ${what}`);
+    assert.equal((await after(25, () => turn(1))).length, 1, `The page after ${what} didn’t count`);
+  };
+  await halfway('a new text size', () => command('appearance', { size: 25 }));
+  await halfway('new margins', () => command('layout', { ...layout, bottom: layout.bottom + 60 }));
+  await halfway('a new width', () => page.setViewportSize({ width: width - 40, height }));
+  await halfway('a new height', () => page.setViewportSize({ width: width - 40, height: height - 60 }));
+  await page.setViewportSize({ width, height });
+  await command('layout', layout);
+  await page.waitForTimeout(700);
+  passed(`${name}: a page laid out again partway through is left out, not the next`);
 
   // From pages to scrolling and back: each is timed its own way.
-  const { layout } = canvases[name];
   // Well before the end, so there is room to scroll and turn.
   await command('scrollRatio', { ratio: 0.3 });
   assert.deepEqual(await after(25, async () => {
@@ -324,9 +340,43 @@ async function turning({ name, page, command, open, wait, samples, scroll, turn 
   assert.deepEqual(await after(25, async () => {
     await command('layout', layout);
     await page.waitForTimeout(700);
+    await wait(25);
+    await turn(1);
   }), [], 'A change of layout counted');
   assert.equal((await after(25, () => turn(1))).length, 1);
   passed(`${name}: a change of layout starts afresh`);
+
+  // Notes that come partway through a page change what Skim and Supercut give
+  // her to read on it. In Read they change nothing.
+  for (const [lens, counted] of [['read', 1], ['skim', 0], ['supercut', 0]]) {
+    await open(sections, { lens });
+    // Off the title page, which has too few words to count.
+    await turn(1);
+    const samplesOnTurn = await after(30, async () => {
+      await takeNotes(page, 3);
+      await page.waitForTimeout(500);
+      await wait(lens === 'read' ? 0 : 30);
+      await turn(1);
+    });
+    assert.equal(samplesOnTurn.length, counted, `${lens}: notes partway through a page`);
+    assert.equal((await after(20, () => turn(1))).length, 1, `${lens}: the page after the notes`);
+  }
+  passed(`${name}: notes that arrive partway through a page`);
+
+  // Saved notes, a saved place or a chapter's end lay the page out as it
+  // opens. She hasn't read any of it, so the first turn counts.
+  await open(sections, { lens: 'read' });
+  await takeNotes(page, 3);
+  const { fingerprint } = await page.evaluate(() => ({ fingerprint: window.spine.reader.article.fingerprint }));
+  const keySentences = await page.evaluate(() => [...window.spine.reader.keys]);
+  const saved = { v: 1, fingerprint, notes: { keySentences, collapseFolds: [], sections: {} }, bridges: {}, asked: [] };
+  for (const lens of ['read', 'skim', 'supercut']) {
+    await open(sections, { lens, notes: saved, position: { n: 60, ratio: 0.4 } });
+    const place = await page.evaluate(() => ({ spread: window.spine.reader.spread, keys: window.spine.reader.keys.size }));
+    assert.ok(place.spread > 0 && place.keys > 0, `${lens}: opened at ${JSON.stringify(place)}`);
+    assert.equal((await after(20, () => turn(1))).length, 1, `${lens}: the page it opened at`);
+  }
+  passed(`${name}: opening at a saved place, with saved notes, is timed from there`);
 
   // Sentences that run over a page count once between the two.
   await open(sections);

@@ -265,9 +265,12 @@ export class ReadingPaceTracker {
     this.spreadPausedMs += gapMs;
   }
 
-  // The reader landed somewhere without reading their way there.
-  onJump(anchor = null) {
+  // The reader landed somewhere without reading their way there. With
+  // skipSpread, the page was laid out again under them instead: they had read
+  // part of this spread already, so the turn that leaves it isn't timed.
+  onJump(anchor = null, { skipSpread = false } = {}) {
     this.anchor(anchor);
+    if (skipSpread) this.spreadStartAt = null;
   }
 
   // Forget the open stretch. Without a known sentence, the next scroll sets it.

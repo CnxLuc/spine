@@ -207,7 +207,8 @@ test('the actual iOS sync bridge passes replacement blocks, metadata and integer
       row = { url, base: change.item, preview: false, added: change.item.added, highlights: change.highlights, revision: 'v1' };
       return true;
     }
-    if (change.type !== 'paired') throw new Error('Unexpected bridge call');
+    // As an app from before reading speed answers, and only that may be let go.
+    if (change.type !== 'paired') throw new Error('Unknown request');
   } } } } };
   runInNewContext(bundle.outputFiles[0].text, {
     window, URL, TextEncoder, TextDecoder, crypto, Blob, Response, btoa, atob, CompressionStream, DecompressionStream,
