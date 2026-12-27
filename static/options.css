@@ -267,6 +267,23 @@ button:hover {
   color: var(--ink-3);
   font-size: 12.5px;
 }
+.toggle.learn {
+  margin-top: 18px;
+}
+/* Lines up with the text of the switch above it. */
+#reading-speed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 8px 0 0 35px;
+}
+#reading-speed-row p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
 .two {
   display: grid;
   grid-template-columns: 1fr 1fr;

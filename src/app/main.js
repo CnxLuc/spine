@@ -6,7 +6,10 @@ import { icon } from '../content/icons.js';
 import { cleanBlock } from '../content/clean.js';
 import { extractArticle } from '../content/extract.js';
 import { loadFonts } from '../content/fonts.js';
-import { giveConsent, hasConsent, loadNotes, loadPosition, loadHighlights, loadSettings, saveSettings } from '../content/settings.js';
+import {
+  describeReadingSpeed, giveConsent, hasConsent, loadNotes, loadPosition, loadHighlights, loadReadingSpeed, loadSettings,
+  resetReadingSpeed, saveSettings,
+} from '../content/settings.js';
 import { canonicalUrl, minutes, squash } from '../content/text.js';
 import * as chatgpt from '../chatgpt.js';
 import { decodeHandoff } from '../shared/handoff.js';
@@ -14,6 +17,7 @@ import { SHARE_SERVER } from '../shares.js';
 import { browserSync } from '../browser-sync.js';
 import { syncControls, showSyncTime } from '../shared/sync-controls.js';
 import { highlightURL } from '../shared/highlight-storage.js';
+import { DEFAULT_WPM, docHash, emptyProfile, estimateReadingSpeed, scaleMinutes } from '../shared/reading-speed.js';
 import { area, library, watchHighlights } from './storage.js';
 import { importBookFile } from './epub-browser.js';
 import { articleMarkdown, bookObsidianNote, header, openInObsidian, outlineMarkdown, supercutMarkdown } from '../content/exporter.js';
@@ -50,6 +54,19 @@ const fonts = loadFonts(file => new URL(`/reader/${file}`, location.origin).href
 let reader = null;
 let connectAfterClose = null;
 let filter = 'All';
+
+// How fast the reader reads, for the times outside the text. The open reader
+// keeps it current as it learns.
+let readingSpeed = emptyProfile();
+let learning = true;
+async function refreshPace() {
+  const [profile, settings] = await Promise.all([loadReadingSpeed(), loadSettings()]);
+  readingSpeed = profile;
+  learning = settings.learnReadingSpeed;
+  if (reader) reader.readingSpeed = profile;
+}
+// With the address of an article or book, the pace leans toward theirs in it.
+const currentWpm = (url = null) => learning ? estimateReadingSpeed(readingSpeed, { doc: docHash(url) }).wpm : DEFAULT_WPM;
 
 async function connected() {
   const [{ signedIn }, { shareKey = '' }] = await Promise.all([chatgpt.status(), local.get('shareKey')]);
@@ -186,7 +203,7 @@ async function showLibrary() {
   }
   filters.append(bookPicker());
   view.append(filters);
-  const [articles, books] = await Promise.all([library.list(), library.books()]);
+  const [articles, books] = await Promise.all([library.list(), library.books(), refreshPace()]);
   const items = filter === 'Books' ? books : filter === 'Articles' ? articles : [...articles, ...books];
   if (!items.length) {
     const empty = el('div', 'empty');
@@ -216,7 +233,7 @@ async function row(article) {
   }
   site.append(el('span', null, article.site || new URL(article.url).hostname));
   const [notes, place] = await Promise.all([loadNotes(article.id), loadPosition(article.id)]);
-  const facts = [`${minutes(article.words)} min`];
+  const facts = [`${minutes(article.words, currentWpm(article.id))} min`];
   if (notes?.notes) facts.push('Key sentences ready');
   if (place?.ratio > 0.03) facts.push(place.ratio > 0.985 ? 'Finished' : `${Math.round(place.ratio * 100)}% read`);
   open.append(site, el('span', 'row-title', article.title), el('span', 'row-facts', facts.join(' · ')));
@@ -439,7 +456,7 @@ function showActions(article) {
 }
 
 async function showSettings() {
-  const [account, preferences] = await Promise.all([chatgpt.status(), loadSettings()]);
+  const [account, preferences] = await Promise.all([chatgpt.status(), loadSettings(), refreshPace()]);
   const inReader = reader?.layer.isOpen;
   const dialog = sheet('settings', (body, close) => {
     const title = el('div', 'settings-title');
@@ -466,7 +483,41 @@ async function showSettings() {
       label.append(auto);
       body.append(label);
     }
-    body.append(el('h3', null, 'ChatGPT'));
+    const learn = el('input');
+    learn.type = 'checkbox';
+    learn.id = 'learnReadingSpeed';
+    learn.checked = learning;
+    const learnLabel = el('label', 'preference', 'Learn my reading speed');
+    learnLabel.append(learn);
+    const speed = el('p', 'fact');
+    speed.setAttribute('role', 'status');
+    const reset = button('ghost', 'Reset reading speed', async () => {
+      const profile = await resetReadingSpeed();
+      if (!profile) return void (speed.textContent = 'Spine couldn’t reset it. Try again.');
+      readingSpeed = profile;
+      if (reader) reader.readingSpeed = profile;
+      paceChanged();
+    });
+    const speedRow = el('div', 'speed-row');
+    speedRow.append(speed, reset);
+    const paceChanged = () => {
+      drawSpeed();
+      if (reader?.layer.isOpen) reader.refreshReadingTimes();
+      else if (app.querySelector('.library')) void showLibrary();
+    };
+    const drawSpeed = () => {
+      const { text, canReset } = describeReadingSpeed(readingSpeed, learning);
+      speed.textContent = text;
+      reset.hidden = !canReset;
+    };
+    learn.onchange = async () => {
+      learning = learn.checked;
+      reader?.setLearning(learning);
+      await saveSettings({ learnReadingSpeed: learning });
+      paceChanged();
+    };
+    drawSpeed();
+    body.append(learnLabel, speedRow, el('h3', null, 'ChatGPT'));
     const who = el('p', 'fact', account.signedIn ? `Reading on your ChatGPT plan${account.email ? ` as ${account.email}` : ''}.` : 'ChatGPT isn’t connected.');
     const usage = el('a', 'action', 'Manage usage in ChatGPT');
     usage.href = 'https://chatgpt.com/settings/usage';
@@ -495,9 +546,9 @@ async function showSettings() {
     }
   });
   if (inReader) {
-    reader.layer.modalOpen = true;
+    reader.setModal(true);
     dialog.addEventListener('close', () => {
-      reader.layer.modalOpen = false;
+      reader.setModal(false);
       if (reader.layer.isOpen) reader.layer.focus();
     }, { once: true });
   }
@@ -622,7 +673,7 @@ function bookSpine(container, book, jump) {
   section('Arc', synthesis.arc);
   for (const [key, label] of [['fastPath', 'Fast'], ['deepPath', 'Deep']]) {
     const path = synthesis.readingPaths?.[key];
-    if (path) section(label + ' path · ' + path.minutes + ' min', path.note, path.chapters);
+    if (path) section(label + ' path · ' + scaleMinutes(path.minutes, currentWpm(book.id)) + ' min', path.note, path.chapters);
   }
   for (const [title, items] of [['Core concepts', synthesis.coreConcepts], ['Parts', synthesis.parts]]) {
     if (!items?.length) continue;
@@ -641,6 +692,7 @@ function bookSpine(container, book, jump) {
 
 function bookContents(container, book, jump) {
   let part;
+  const wpm = currentWpm(book.id);
   for (const chapter of book.manifest.chapters) {
     if (part !== chapter.part && chapter.part) container.append(el('h3', null, chapter.part));
     part = chapter.part;
@@ -648,7 +700,7 @@ function bookContents(container, book, jump) {
     const row = button('map-chapter', '', () => jump(chapter));
     if (book.index === chapter.index) row.setAttribute('aria-current', 'location');
     row.append(el('small', null, chapter.index + 1), el('span', null, chapter.title),
-      el('small', null, minutes(chapter.words) + ' min'));
+      el('small', null, minutes(chapter.words, wpm) + ' min'));
     if (digest?.summary) row.append(el('span', 'fact', digest.summary));
     if (digest?.recommendedLens) row.append(el('small', 'fact', digest.recommendedLens + ' · ' + digest.recommendedWhy));
     container.append(row);
@@ -756,7 +808,7 @@ function showMap(book) {
   const stop = saved ?? reader.topSentence() ?? 0;
   const sentences = reader.article.sentences;
   const controller = new AbortController();
-  reader.layer.modalOpen = true;
+  reader.setModal(true);
   const dialog = sheet('book-map settings', (body, close) => {
     const title = el('div', 'settings-title');
     title.append(el('h2', null, 'Book Map'), button('done', 'Done', close));
@@ -858,7 +910,7 @@ function showMap(book) {
   });
   dialog.addEventListener('close', () => {
     controller.abort();
-    reader.layer.modalOpen = false;
+    reader.setModal(false);
     if (reader.layer.isOpen) {
       reader.layer.focus();
       if (reader.book === book) reader.savePositionSoon();
@@ -867,6 +919,34 @@ function showMap(book) {
 }
 
 class AppReader extends Reader {
+  // A sheet over the text stops the reading clock.
+  setModal(open) {
+    this.layer.modalOpen = open;
+    this.syncPause();
+  }
+
+  async loadPace() {
+    await super.loadPace();
+    readingSpeed = this.readingSpeed;
+    learning = this.settings.learnReadingSpeed;
+  }
+
+  refreshReadingTimes() {
+    readingSpeed = this.readingSpeed;
+    super.refreshReadingTimes();
+    if (this.book && this.article) this.chapterTimes();
+  }
+
+  chapterTimes() {
+    const { index, manifest, chapter } = this.book;
+    const { root } = this.article;
+    const wpm = this.readingWpm();
+    root.querySelector('.chapter-opener .chapter-time').textContent = `${minutes(chapter.words, wpm)} min read`;
+    const next = manifest.chapters[index + 1];
+    if (next) root.querySelector('.chapter-next .chapter-time').textContent =
+      `Full ${minutes(next.words, wpm)} min · Supercut ~${minutes(next.words * 0.34, wpm)} min`;
+  }
+
   mount(extracted) {
     this.root.querySelector('.bar-left .chapter-map')?.remove();
     this.book = extracted.book;
@@ -882,19 +962,20 @@ class AppReader extends Reader {
     head.replaceChildren();
     if (chapter.part) head.append(el('div', 'chapter-part', chapter.part));
     head.append(el('div', 'chapter-number', `Chapter ${index + 1} of ${chapters.length}`), this.titleEl,
-      el('div', 'chapter-time', `${minutes(chapter.words)} min read`));
+      el('div', 'chapter-time'));
     this.root.querySelector('.bar-left').prepend(button('chapter-map', map ? 'Book Map' : 'Book Map +', () => showMap(this.book)));
     const nav = el('nav', 'chapter-nav');
     const next = chapters[index + 1];
     if (next) {
       const card = button('chapter-next', '', () => openBook(this.book, index + 1, true));
       card.append(el('span', 'chapter-kicker', `Next · Chapter ${index + 2}`), el('span', 'chapter-title', next.title),
-        el('span', 'chapter-time', `Full ${minutes(next.words)} min · Supercut ~${minutes(next.words * 0.34)} min`));
+        el('span', 'chapter-time'));
       card.append(el('span', 'chapter-action', `Continue to Chapter ${index + 2} →`));
       nav.append(card);
     }
     if (index) nav.append(button('chapter-prev', '← Previous chapter', () => openBook(this.book, index - 1)));
     root.querySelector('.doc-foot').replaceChildren(nav);
+    this.chapterTimes();
     updateContext(this.book);
     root.addEventListener('click', event => {
       const link = event.target.closest('a[data-jump]');
@@ -903,10 +984,10 @@ class AppReader extends Reader {
       if (!note?.text) return;
       event.preventDefault();
       event.stopPropagation();
-      this.layer.modalOpen = true;
+      this.setModal(true);
       const dialog = sheet('footnote', (body, close) => body.append(el('h2', null, note.label),
         el('p', 'fact', note.text), button('action', 'Done', close)));
-      dialog.addEventListener('close', () => { this.layer.modalOpen = false; }, { once: true });
+      dialog.addEventListener('close', () => this.setModal(false), { once: true });
     });
   }
 
@@ -1097,6 +1178,10 @@ async function refreshHighlights(url) {
 watchHighlights(refreshHighlights);
 
 const sync = browserSync(local, library, async () => {
+  if (reader?.layer.isOpen) {
+    await reader.loadPace();
+    reader.refreshReadingTimes();
+  }
   const article = reader?.article;
   if (reader?.layer.isOpen && article) {
     const book = reader.book;
