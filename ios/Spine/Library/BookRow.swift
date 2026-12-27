@@ -110,6 +110,7 @@ struct BookRow: View {
     let record: ArticleRecord
     var selected = false
     var continuing = false
+    @Environment(ReadingSpeedStore.self) private var speeds
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -124,7 +125,7 @@ struct BookRow: View {
                 if continuing, let title = record.currentChapterTitle {
                     Text(title).font(.serif(16, relativeTo: .subheadline)).italic().lineLimit(usually: 2)
                 }
-                Text(record.bookProgressLabel ?? "Book").font(.caption.monospacedDigit())
+                Text(record.bookProgressLabel(at: speeds.effectiveWPM(for: record.url)) ?? "Book").font(.caption.monospacedDigit())
                 if record.inProgress { ProgressBar(value: record.progress) }
                 mapStatus
                     .font(.caption2.weight(.medium))

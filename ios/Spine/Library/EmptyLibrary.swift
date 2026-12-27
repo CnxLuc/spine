@@ -8,6 +8,7 @@ struct EmptyLibrary: View {
     let onSample: () -> Void
     var onImport: (() -> Void)?
 
+    @Environment(ReadingSpeedStore.self) private var speeds
     @Environment(\.palette) private var palette
     @State private var clipboard = Clipboard()
 
@@ -59,7 +60,7 @@ struct EmptyLibrary: View {
                                 Text(sample.title)
                                     .font(.serif(20, weight: .semibold, relativeTo: .headline))
                                     .foregroundStyle(palette.ink)
-                                Text([sample.byline, sample.published, sample.minutes.map { "\($0) min" }].compactMap { $0 }.joined(separator: " · "))
+                                Text([sample.byline, sample.published, sample.minutes(at: speeds.effectiveWPM(for: sample.url)).map { "\($0) min" }].compactMap { $0 }.joined(separator: " · "))
                                     .font(.footnote)
                                     .foregroundStyle(palette.ink3)
                             }

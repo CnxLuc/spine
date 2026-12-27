@@ -202,6 +202,8 @@ struct ReadingSettingsSection: View {
     @Environment(ReaderSettings.self) private var settings
     @Environment(ChatGPTAccount.self) private var account
     @Environment(\.palette) private var palette
+    @Environment(ReadingSpeedStore.self) private var speeds
+    @State private var confirmReset = false
     @Binding var consent: Bool
     @AppStorage("bookMapConsent", store: AppGroup.defaults) private var bookMapConsent = false
 
@@ -230,10 +232,40 @@ struct ReadingSettingsSection: View {
                         .monospacedDigit()
                 }
             }
+            Toggle("Learn my reading speed", isOn: $settings.learnReadingSpeed)
+            if settings.learnReadingSpeed { pace }
         } header: {
             Text("Reading")
         } footer: {
             if let sending { Text(sending) }
+        }
+        .alert("Reset reading speed?", isPresented: $confirmReset) {
+            Button("Reset", role: .destructive) { speeds.reset() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Spine will start from the average reading pace again and learn from your next reads.")
+        }
+    }
+
+    /// What Spine has learned so far, and a way to start over.
+    @ViewBuilder private var pace: some View {
+        let estimate = speeds.estimate
+        if estimate.personalized {
+            AdaptiveStack {
+                Text("Reading speed")
+                Spacer()
+                Text("\(estimate.roundedAccountWpm) words/min")
+                    .foregroundStyle(palette.ink2)
+                    .monospacedDigit()
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            Text("Learning as you read (starting at \(Int(ReadingSpeed.defaultWPM)) words/min)")
+                .font(.footnote)
+                .foregroundStyle(palette.ink2)
+        }
+        if estimate.sampleCount > 0 {
+            Button("Reset reading speed", role: .destructive) { confirmReset = true }
         }
     }
 
@@ -291,7 +323,7 @@ private struct LibrarySyncSection: View {
         } header: {
             Text("Library sync")
         } footer: {
-            Text("Articles, highlights and your reading position sync automatically and are encrypted before upload. Deleting an article removes it on paired devices.")
+            Text("Articles, highlights, your reading position and your reading speed sync automatically and are encrypted before upload. Deleting an article removes it on paired devices.")
         }
         .alert("Disconnect this \(DeviceCopy.modelName)?", isPresented: $confirmDisconnect) {
             Button("Disconnect", role: .destructive) { sync.disconnect() }

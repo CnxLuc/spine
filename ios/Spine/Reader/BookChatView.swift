@@ -19,6 +19,7 @@ struct BookChatView: View {
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(ChatGPTAccount.self) private var account
+    @Environment(ReadingSpeedStore.self) private var speeds
     @Environment(\.palette) private var palette
     @AppStorage("consent", store: AppGroup.defaults) private var consent = false
     /// Whoever agreed to ChatGPT before there were chats agreed to send what
@@ -180,7 +181,7 @@ struct BookChatView: View {
 
     private var whereabouts: String {
         guard let manifest else {
-            return record.isPreview ? "Preview only" : record.readingTime ?? ""
+            return record.isPreview ? "Preview only" : record.readingTime(at: speeds.effectiveWPM(for: record.url)) ?? ""
         }
         let folio = controller.spread.folioLabel
         var parts = ["Ch. \(chapter + 1)"]
