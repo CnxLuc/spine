@@ -1,0 +1,43 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project ios/Spine.xcodeproj -scheme Spine -destination id=8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F -derivedDataPath build/DerivedData "-only-testing:SpineUITests/AddLinkJourney" "-only-testing:SpineUITests/ShareLinkJourney" "-only-testing:SpineUITests/SignedInNotesJourney" -resultBundlePath build/UITests-links.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/spine/spine/build/UITests-links.xcresult
+
+2026-12-27 20:52:09.017000+0000 SpineUITests-Runner[13841:44212] [Default] Running tests...
+objc[13841]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x107000310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x1070c4398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-27 20:52:23.788.
+Test Suite 'SpineUITests.xctest' started at 2026-12-27 20:52:23.791.
+Test Suite 'AddLinkJourney' started at 2026-12-27 20:52:23.791.
+Test Case '-[SpineUITests.AddLinkJourney testTheHintAndAddStayInReachAtTheLargestTextSize]' started.
+    t =     0.01s Start Test at 2026-12-27 20:52:23.799
+    t =     2.96s Set Up
+    t =     2.96s Setting device orientation to Portrait
+    t =     3.98s     Device orientation changed to Portrait
+    t =    49.97s     Wait for com.apple.springboard to idle
+    t =    50.17s Open com.cnxluc.spine
+    t =    50.17s     Launch com.cnxluc.spine
+    t =    68.61s         Setting up automation session
+    t =    70.85s         Wait for com.cnxluc.spine to idle
+    t =   104.23s Waiting 15.0s for "Add a link" Button to exist
+    t =   105.24s     Checking `Expect predicate `existsNoRetry == 1` for object "Add a link" Button`
+    t =   105.25s         Checking existence of `"Add a link" Button`
+    t =   109.96s Tap "Add a link" Button
+    t =   109.96s     Wait for com.cnxluc.spine to idle
+    t =   109.96s     Find the "Add a link" Button
+    t =   110.10s     Check for interrupting elements affecting "plus" Button
+    t =   110.21s     Synthesize event
+    t =   110.79s     Wait for com.cnxluc.spine to idle
+    t =   112.62s Waiting 20.0s for TextField (First Match) to exist
+    t =   113.79s     Checking `Expect predicate `existsNoRetry == 1` for object TextField (First Match)`
+    t =   113.79s         Checking existence of `TextField (First Match)`
+    t =   115.80s Waiting 10.0s for Keyboard (First Match) to exist
+    t =   116.84s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =   116.84s         Checking existence of `Keyboard (First Match)`
+    t =   116.90s Type 'hello' into TextField (First Match)
+    t =   116.90s     Wait for com.cnxluc.spine to idle
+    t =   116.91s     Find the TextField (First Match)
+    t =   117.18s     Check for interrupting elements affecting "https://" TextField
+    t =   117.34s     Synthesize event
+    t =   117.63s     Wait for com.cnxluc.spine to idle
