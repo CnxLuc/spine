@@ -4,8 +4,10 @@ import {
   breakAt,
   canonicalUrl,
   fingerprint,
+  minutes,
   splitSentences,
   wordCount,
+  WORDS_PER_MINUTE,
 } from '../src/content/text.js';
 
 const texts = text => splitSentences(text).map(sentence => sentence.text);
@@ -100,4 +102,12 @@ test('canonical URLs drop fragments and tracking parameters', () => {
     'https://www.ft.com/content/778fbc8e-fcea-45f4-999a-0cc07f0bd93e',
   );
   assert.equal(canonicalUrl('https://example.com/read?token=keep'), 'https://example.com/read?token=keep');
+});
+
+test('reading time uses the average pace unless it gets the reader’s own', () => {
+  assert.equal(WORDS_PER_MINUTE, 238);
+  assert.equal(minutes(2380), 10);
+  assert.equal(minutes(10), 1);
+  assert.equal(minutes(2380, 476), 5);
+  assert.equal(minutes(2380, NaN), 10);
 });
