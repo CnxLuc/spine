@@ -109,6 +109,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     reply({});
     return false;
   }
+  if (message?.type === 'spine:presence') {
+    if (sender.tab?.incognito) return false;
+    librarySync.publishPresence(message.payload).then(() => reply({}));
+    return true;
+  }
   if (message?.type === 'spine:sync-open') {
     if (sender.tab?.incognito) return false;
     librarySync.capture(message.snapshot).then(() => reply({}), () => reply({}));

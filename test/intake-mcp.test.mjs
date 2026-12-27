@@ -12,6 +12,8 @@ import { connect, createCode } from '../src/shared/sync-transport.js';
 import { mcpRequest } from '../share/api/mcp.js';
 import { callTool } from '../share/lib/intake.js';
 
+const serverTools = ['spine_add', 'spine_list', 'spine_get', 'spine_remove', 'spine_add_book', 'spine_get_book',
+  'spine_screen', 'spine_get_section', 'spine_highlight', 'spine_remove_highlight'];
 const url = 'https://example.org/harbour';
 const article = { url, title: 'Arrival', markdown: '## Heading\nA lamp in the harbour.', byline: 'Ada' };
 const request = (method, params, id = 1) => ({ jsonrpc: '2.0', method, id, params });
@@ -55,14 +57,14 @@ test('HTTP authenticates every RPC, rejects bad signatures, supports CORS, versi
   assert.equal((await send(request('unknown'))).data.error.code, -32601);
   assert.equal((await send(call('unknown'))).data.error.code, -32602);
   assert.deepEqual((await send(request('ping'))).data.result, {});
-  for (const protocolVersion of ['2024-11-05', '2025-03-26']) {
+  for (const protocolVersion of ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']) {
     const init = (await send(request('initialize', { protocolVersion }))).data.result;
     assert.equal(init.protocolVersion, protocolVersion);
     assert.match(init.instructions, /##/);
   }
   assert.equal((await send({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202);
   assert.equal((await send({ ...call('add', article), id: undefined })).status, 202);
-  assert.deepEqual((await send(request('tools/list'))).data.result.tools.map(t => t.name), ['spine_add', 'spine_list', 'spine_get', 'spine_remove']);
+  assert.deepEqual((await send(request('tools/list'))).data.result.tools.map(t => t.name), serverTools);
   assert.equal(files.size, 0);
   const vercel = JSON.parse(await readFile('share/vercel.json'));
   assert.equal(vercel.functions['api/mcp.js'].maxDuration, 30);
@@ -124,15 +126,15 @@ test('local stdio handles JSON lines, structured tools, redaction, errors and le
   const { code, origin } = await setup(t);
   const messages = [request('initialize', { protocolVersion: '2024-11-05' }), { jsonrpc: '2.0', method: 'notifications/initialized' },
     request('tools/list'), request('ping'), call('add', article), call('list'), call('get', { url }), call('add', article),
-    call('remove', { url }), request('bogus'), request('ping', {}, code)];
+    call('remove', { url }), request('bogus'), request('ping', {}, code), call('screen')];
   const result = await run('mcp/spine-mcp.mjs', [], messages.map(m => JSON.stringify(m)).join('\n') + '\n{\n',
     { SPINE_SYNC_CODE: code, SPINE_SYNC_SERVER: origin }, code);
   assert.equal(result.status, 0);
   assert.equal(result.err, '');
   const lines = result.out.trim().split('\n').map(line => JSON.parse(line));
-  assert.equal(lines.length, 11);
+  assert.equal(lines.length, 12);
   assert.equal(lines[0].result.protocolVersion, '2024-11-05');
-  assert.equal(lines[1].result.tools.length, 4);
+  assert.deepEqual(lines[1].result.tools.map(t => t.name), [...serverTools, 'spine_import_url', 'spine_import_file']);
   assert.deepEqual(lines[2].result, {});
   assert.equal(lines[3].result.structuredContent.status, 'created');
   assert.match(lines[4].result.content[0].text, /Arrival/);
@@ -140,7 +142,8 @@ test('local stdio handles JSON lines, structured tools, redaction, errors and le
   assert.ok(lines[6].result.isError);
   assert.equal(lines[7].result.structuredContent.status, 'removed');
   assert.equal(lines[8].error.code, -32601);
-  assert.equal(lines[10].error.code, -32700);
+  assert.equal(lines[10].result.structuredContent.status, 'none');
+  assert.equal(lines[11].error.code, -32700);
 });
 
 test('CLI setup via stdin keeps credentials private, saves with 0600 and runs all four commands', async t => {

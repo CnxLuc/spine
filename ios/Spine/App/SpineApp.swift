@@ -34,7 +34,13 @@ struct SpineApp: App {
             case .active:
                 Library.shared.importInbox()
                 LibrarySync.shared.refresh()
-            case .background: Library.shared.saveNow()
+                // ReaderView resumes live sync only if its page is visible and uncovered.
+            case .inactive:
+                LibrarySync.shared.stopLivePolling()
+            case .background:
+                LibrarySync.shared.stopLivePolling()
+                ReadingPresence.shared.markClosed()
+                Library.shared.saveNow()
             default: break
             }
         }
@@ -517,8 +523,9 @@ enum Debug {
         if defaults.bool(forKey: "SpineReset") {
             Library.shared.erase()
             Keychain.delete("record")
+            LibrarySync.shared.disconnect()
             SiteSession.shared.reset()
-            for key in ["onboarded", "consent", "bookMapConsent", "bookChatConsent", "chatgptWelcomed", "onboardLater"] { AppGroup.defaults.removeObject(forKey: key) }
+            for key in ["onboarded", "consent", "bookMapConsent", "bookChatConsent", "chatgptWelcomed", "onboardLater", "mcpPresenceEnabled"] { AppGroup.defaults.removeObject(forKey: key) }
             // The look too: a journey that left Night, size 21 and Supercut
             // behind gave every later one its look (final journeys, 54b1ee7).
             ReaderSettings.shared.reset()

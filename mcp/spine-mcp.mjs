@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import { localLibrary } from '../tools/spine-config.mjs';
 import { failure, rpc, serialize } from '../share/lib/mcp.js';
 
-import { callTool, pageTools, tools } from '../share/lib/intake.js';
+import { callTool, tools } from '../share/lib/intake.js';
 import { convertImport, importCall } from '../share/lib/book-convert.js';
 import { IntakeError } from '../share/lib/intake-blocks.js';
 
@@ -38,7 +38,7 @@ async function connect() {
 for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
   if (!line.trim()) continue;
   try {
-    const result = pageTools(await rpc(line, connect), line);
+    const result = await rpc(line, connect);
     if (result) process.stdout.write(serialize(result) + '\n');
   } catch {
     process.stdout.write(serialize(failure(null, -32603, 'Request failed.')) + '\n');

@@ -4,6 +4,7 @@
 // the top buttons, the sheets) and this tells it what it needs to know.
 //
 // The page itself scrolls, so scrolling feels like any other iPhone app.
+import { screenDetails, visibleSentences } from '../../src/shared/sync-transport.js';
 import { cleanBlock } from '../../src/content/clean.js';
 import { Highlighter } from '../../src/content/highlights.js';
 import { buildArticle } from '../../src/content/article.js';
@@ -68,13 +69,11 @@ const INTERACTIVE = [
   '.spine[data-lens="outline"] .back-matter .sec-title',
 ].join(', ');
 
-// Text laid out under a folded section's note: the outline shows the note.
-const FOLDED = '[aria-hidden="true"], .spine[data-lens="outline"] .sec.foldable:not(.open) .sec-body';
-
 // The outline, with a section opening smoothly instead of at once, and folding
 // again from its heading.
 class TouchOutline extends Outline {
   open(section) {
+    this.layer.scheduleScreenChanged('outline');
     this.layer.outlineMoved = true;
     if (this.layer.isSpread()) {
       super.open(section);
@@ -123,6 +122,7 @@ class TouchOutline extends Outline {
   }
 
   fold(section) {
+    this.layer.scheduleScreenChanged('outline');
     this.layer.outlineMoved = true;
     section.el.classList.remove('open');
     section.callout.setAttribute('aria-expanded', 'false');
@@ -134,6 +134,7 @@ class TouchOutline extends Outline {
 
   foldAll() {
     super.foldAll();
+    this.layer.scheduleScreenChanged('outline');
     this.hide();
   }
 
@@ -418,6 +419,7 @@ export class MobileReader {
     if (this.settings.autoRead || notes?.notes) this.analysis.start();
     else this.setAI('paused');
     if (book?.startAtEnd) this.placeAtChapterEnd();
+    this.scheduleScreenChanged('open');
     return { words: article.words, minutes: minutes(article.words, this.wpm), sections: article.sections.length };
   }
 
@@ -443,6 +445,7 @@ export class MobileReader {
     this.turningUntil = 0;
     clearTimeout(this.restTimer);
     clearTimeout(this.sectionsTimer);
+    clearTimeout(this.screenTimer);
     clearTimeout(this.positionTimer);
     clearTimeout(this.spreadSettleTimer);
     clearTimeout(this.reflowEndTimer);
@@ -468,6 +471,7 @@ export class MobileReader {
       if (this.article !== article) return;
       if (this.isSpread()) this.updateSpreadMetrics();
       if (this.book?.startAtEnd && !this.moves && this.placed) this.placeAtChapterEnd();
+      this.scheduleScreenChanged('open');
     };
     for (const img of article.root.querySelectorAll('figure img')) {
       const settle = () => {
@@ -959,11 +963,13 @@ export class MobileReader {
       native.post('haptic', { style: 'soft' });
     }
     this.paceSpread(user);
+    if (changed && !deferAnchor) this.scheduleScreenChanged('spread');
     return changed;
   }
 
   finalizeSpreadTurn() {
     if (!this.isSpread() || !this.article) return;
+    this.scheduleScreenChanged('spread');
     this.updateSection();
     this.recordLiveAnchor();
     this.savePositionSoon();
@@ -1065,6 +1071,7 @@ export class MobileReader {
         native.post('haptic', { style: 'soft' });
       }
     }
+    clearTimeout(this.screenTimer);
     clearTimeout(this.spreadSettleTimer);
     this.spreadSettleTimer = setTimeout(() => {
       if (!this.isSpread() || !this.article || !this.spreadWidth || this.bookTurn.active) return;
@@ -1073,6 +1080,7 @@ export class MobileReader {
         this.setScrollerLeftInstant(targetLeft);
       }
       if (this.spread !== this.lastTrackedSpread) this.paceSpread(!quiet && !this.placed);
+      this.scheduleScreenChanged('spread');
       this.updateSection();
       this.recordLiveAnchor();
       this.savePositionSoon();
@@ -1406,6 +1414,7 @@ export class MobileReader {
     this.paceTracker.setLens(lens, { hasKeys: this.keys.size > 0 });
     this.forgetPace({ skipSpread: true });
     this.updateDock();
+    if (lens !== prevLens) this.scheduleScreenChanged('lens');
   }
 
   // Skimming: the fades and the accent color. A phone has no ⌥ to hold, so
@@ -2399,6 +2408,7 @@ export class MobileReader {
       this.scrolling = true;
       this.updateSkim();
     }
+    clearTimeout(this.screenTimer);
     clearTimeout(this.restTimer);
     this.restTimer = setTimeout(() => {
       this.restY = scrollY;
@@ -2410,6 +2420,7 @@ export class MobileReader {
       this.savePositionSoon();
       this.updateSection();
       if (!quiet && !this.placed) this.paceScroll();
+      this.scheduleScreenChanged('scroll');
     }, REST_MS);
     if (!this.frame) {
       this.frame = requestAnimationFrame(() => {
@@ -2540,6 +2551,36 @@ export class MobileReader {
     native.post('position', { ...this.chapterTag(), ...this.topPlace(), ratio: this.pageRatio(), moved: this.moves > 0 });
   }
 
+  scheduleScreenChanged(reason) {
+    if (!this.article) return;
+    clearTimeout(this.screenTimer);
+    this.screenTimer = setTimeout(() => native.post('screenChanged', { reason }), 400);
+  }
+
+  screenContext() {
+    if (!this.article) return null;
+    const { meta } = this.article;
+    return {
+      articleID: this.articleID,
+      url: meta.url,
+      kind: this.book ? 'book' : 'article',
+      title: this.book ? this.book.bookTitle : meta.title,
+      byline: meta.byline || '',
+      siteName: meta.siteName || '',
+      chapterId: this.book?.chapterId ?? null,
+      chapterIndex: this.book?.chapterIndex ?? null,
+      chapterTitle: this.book?.chapterTitle ?? null,
+      lens: this.lens,
+      layout: this.layout.mode,
+      folio: this.isSpread() ? this.folio() : null,
+      ratio: this.pageRatio(),
+      ...screenDetails(this.article, this.lens, this.readingBox(), {
+        includeRect: true,
+        sectionIndex: this.contents().find(entry => entry.current)?.index ?? null,
+      }),
+    };
+  }
+
   // What the page shows right now, for the chat: the first and last sentences
   // with a line on the screen, the chapter's text they are numbered in, and
   // where that is. It only looks. Her place stays as it was, and a chapter
@@ -2571,32 +2612,8 @@ export class MobileReader {
     return { left, right: left + this.usableWidth(), top, bottom };
   }
 
-  // The sentences with a line in a box, by number, and how much of each is in
-  // it, from 0 to 1.
   sentencesIn(box) {
-    // Closer than this to an edge, no part of a letter shows.
-    const edge = 2;
-    const meets = (rect, box) =>
-      rect.right > box.left + edge && rect.left < box.right - edge && rect.bottom > box.top + edge && rect.top < box.bottom - edge;
-    const width = boxes => boxes.reduce((sum, rect) => sum + rect.width, 0);
-    const whole = new Map();
-    const inside = new Map();
-    const add = (map, n, value) => map.set(n, (map.get(n) ?? 0) + value);
-    // Not the sentences' own spans alone: a list shown as cards or in other
-    // groups is a copy, with the author's hidden. Supercut's folds take no
-    // room, so they have no boxes to find.
-    for (const span of this.article.root.querySelectorAll('.s')) {
-      const lines = [...span.getClientRects()].filter(rect => rect.width > 0.5 && rect.height > 0.5);
-      if (!lines.length) continue;
-      const n = Number(span.dataset.s);
-      add(whole, n, width(lines));
-      const boxes = lines.filter(rect => meets(rect, box));
-      if (!boxes.length || span.closest(FOLDED)) continue;
-      const track = span.closest('.carousel-track')?.getBoundingClientRect();
-      if (track && !boxes.some(rect => meets(rect, track))) continue;
-      add(inside, n, width(boxes));
-    }
-    return new Map([...inside].map(([n, part]) => [n, part / whole.get(n)]));
+    return visibleSentences(this.article, box);
   }
 
   // Her place, saved before the reader moves the page away from it.
@@ -2789,6 +2806,7 @@ export class MobileReader {
     if (this.lens === 'outline') {
       const back = target.closest('.back-matter .sec-title');
       if (back) {
+        this.scheduleScreenChanged('outline');
         this.outlineMoved = true;
         if (this.isSpread()) {
           native.post('haptic', { style: 'soft' });

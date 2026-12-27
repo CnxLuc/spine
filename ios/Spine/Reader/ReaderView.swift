@@ -91,6 +91,7 @@ struct ReaderView: View {
     /// closes. Contents and Notes opened by themselves have sheets of their own.
     @State private var tabbedSheet = false
     @State private var showingSettings = false
+    @State private var readerVisible = false
     @State private var showingAppearance = false
     @State private var siteBrowser: SiteBrowserTarget?
     @State private var signInError: String?
@@ -161,8 +162,24 @@ struct ReaderView: View {
     /// the page's times follow what it teaches Spine.
     private func withPaceObservers<Content: View>(_ content: Content) -> some View {
         content
-            .onChange(of: phase == .active && !pageCovered, initial: true) { _, active in
+            .onAppear { readerVisible = true }
+            .onDisappear {
+                readerVisible = false
+                controller.setReadingActive(false)
+                LibrarySync.shared.stopLivePolling()
+            }
+            .onChange(of: readerVisible && phase == .active && !pageCovered, initial: true) { _, active in
                 controller.setReadingActive(active)
+                if active && controller.isOpen { ReadingPresence.shared.scheduleCapture(from: controller) }
+            }
+            .onChange(of: readerVisible && phase == .active && !pageCovered && controller.isOpen && LibrarySync.shared.connected,
+                      initial: true) { _, live in
+                if live {
+                    LibrarySync.shared.startLivePolling()
+                    ReadingPresence.shared.scheduleCapture(from: controller, delay: .milliseconds(300))
+                } else {
+                    LibrarySync.shared.stopLivePolling()
+                }
             }
             .onChange(of: settings.learnReadingSpeed) { controller.refreshReadingSpeed() }
             .onChange(of: speeds.profile) { controller.refreshReadingSpeed() }

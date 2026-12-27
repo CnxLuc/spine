@@ -5,7 +5,7 @@ import { withHighlightLock } from './shared/highlight-storage.js';
 import { mergeProfiles } from './shared/reading-speed.js';
 import { persistReadingSpeed } from './shared/reading-speed-storage.js';
 import { UPDATE_REQUIRED } from '../share/lib/encrypted-library.js';
-import { connect, createCode } from './shared/sync-transport.js';
+import { connect, createCode, publishPresence as pushPresence } from './shared/sync-transport.js';
 import { SHARE_SERVER } from './shares.js';
 import { isBookEntry, validateBookChapter, validateBookMap } from '../share/lib/book-schema.js';
 
@@ -40,6 +40,8 @@ export function browserSync(local, library = null, changed = () => {}) {
   let running;
   let timer;
   let generation = 0;
+  let presence = Promise.resolve();
+  let latestPresence = 0;
   const server = async () => {
     if (library) return location.origin;
     const { shareServer } = await local.get('shareServer');
@@ -220,6 +222,21 @@ export function browserSync(local, library = null, changed = () => {}) {
     }
   }
 
+  // The reader debounces movement. Serialize writes here so a slow upload
+  // can't overwrite a newer page or a close. Skip superseded queued pages.
+  function publishPresence(payload) {
+    const epoch = generation;
+    const id = ++latestPresence;
+    presence = presence.then(async () => {
+      if (epoch !== generation || id !== latestPresence) return;
+      const config = await get('librarySync');
+      if (config && epoch === generation && id === latestPresence) {
+        await pushPresence(config.server, config.code, payload);
+      }
+    }).catch(() => { /* Presence is best effort, independent of library sync. */ });
+    return presence;
+  }
+
   function schedule() {
     clearTimeout(timer);
     timer = setTimeout(() => void sync(), 1200);
@@ -307,5 +324,5 @@ export function browserSync(local, library = null, changed = () => {}) {
     await erase(url, await get(manifestKey(url)), paired);
     schedule();
   }
-  return { sync, schedule, pair, disconnect, capture, captureBook, remove };
+  return { sync, schedule, pair, disconnect, capture, captureBook, remove, publishPresence };
 }

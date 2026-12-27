@@ -1,15 +1,41 @@
 // Runs only in the isolated sync web view. No reader or article scripts here.
-import { connect } from '../../src/shared/sync-transport.js';
+import { checkVersion, connect, publishPresence } from '../../src/shared/sync-transport.js';
 import { isValidBlobID, validateBookManifest } from '../../share/lib/book-schema.js';
 import { syncLibrary, syncURL } from '../../src/shared/library-sync.js';
 import { SHARE_SERVER } from '../../src/shares.js';
 
 const call = (type, args = {}) => window.webkit.messageHandlers.library.postMessage({ type, ...args });
+window.publishPresence = async (code, payload) => {
+  await publishPresence(SHARE_SERVER, code, payload);
+  return true;
+};
+window.checkIndexChanged = (code, knownVersion) =>
+  checkVersion(SHARE_SERVER, code, knownVersion ?? window.lastSyncedIndexVersion ?? null);
+
 window.syncLibrary = async code => {
   const remote = await connect(SHARE_SERVER, code);
   const first = await remote.read();
+  window.lastSyncedIndexVersion = first.version;
   await call('paired');
-  return syncLibrary(remote, {
+  // A conflict can cause syncLibrary to read a newer index on retry.
+  let version = first.version;
+  let written;
+  const changed = await syncLibrary({
+    ...remote,
+    async read(name = 'index') {
+      const result = await remote.read(name);
+      if (name === 'index') version = result.version;
+      return result;
+    },
+    async write(name, value, base) {
+      const result = await remote.write(name, value, base);
+      if (name === 'index') {
+        if (result?.version) version = result.version;
+        else written = value;
+      }
+      return result;
+    },
+  }, {
     async scan() {
       const rows = await call('scan');
       // On first pairing keep local annotations out of the remote edition.
@@ -73,4 +99,14 @@ window.syncLibrary = async code => {
       }
     },
   }, first);
+  // Older servers only acknowledge PUT. Never mark a concurrent edit as
+  // already synced if another device wrote between the PUT and this read.
+  if (written) {
+    try {
+      const latest = await remote.read();
+      if (JSON.stringify(latest.value) === JSON.stringify(written)) version = latest.version;
+    } catch { /* The next version check will pick it up. */ }
+  }
+  window.lastSyncedIndexVersion = version;
+  return changed;
 };
