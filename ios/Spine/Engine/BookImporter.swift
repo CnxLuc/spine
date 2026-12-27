@@ -142,6 +142,11 @@ private nonisolated struct SectionDraft {
 private nonisolated struct BookDraft {
     var title: String
     var format: String
+    /// Where on the web the book came from. Its address is then its own, the
+    /// same on every device, not one made from its title.
+    var sourceURL: URL?
+    /// The title that address is made from, where the one shown was tidied.
+    var identity: String?
     var subtitle: String?
     var byline: String?
     var publisher: String?
@@ -161,12 +166,15 @@ private nonisolated struct BookDraft {
         if subjects.matches(#"(?i)\bnon[- ]?fiction\b"#) { return "nonfiction" }
         if subjects.matches(#"(?i)\b(fiction|novels?|fantasy|thriller|romance)\b"#) { return "fiction" }
         var dialogue = 0, evidence = 0, paragraphs = 0
+        // PDFs are mostly letters, papers and reports, full of “quoted terms”.
+        // Only a quoted sentence counts as speech there.
+        let speech = format == "pdf" ? #"[“"][^”"<>]+[.,!?…—][”"]"# : #"[“"][^”"<>]{2,}[”"]"#
         for chapter in chapters {
             evidence += chapter.footnotes.count
             for block in chapter.blocks {
                 if block.hasPrefix("<p>") {
                     paragraphs += 1
-                    if block.visible.matches(#"[“"][^”"<>]{2,}[”"]"#) { dialogue += 1 }
+                    if block.visible.matches(speech) { dialogue += 1 }
                 }
                 if block.matches(#"<(?:table|h[234])\b|\[\d+\]|\(\w+,? (?:19|20)\d\d\)"#) { evidence += 1 }
             }
@@ -176,7 +184,8 @@ private nonisolated struct BookDraft {
 
     func finish() throws -> ImportedBook {
         let author = byline?.squashed.sub(#"(?i)^by\s+"#).nonempty
-        guard let url = URL(string: BookCanonical.url(title: title, byline: author, sourceFormat: format)) else {
+        let web = sourceURL.flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? Canonical.syncURL($0) : nil }
+        guard let url = web ?? URL(string: BookCanonical.url(title: identity ?? title, byline: author, sourceFormat: format)) else {
             throw BookImportError.document
         }
         let encoder = JSONEncoder()
@@ -898,108 +907,375 @@ private nonisolated extension BookImporter {
 
 // MARK: - PDF
 
+/// Text travels as runs, so a link keeps its extent while lines are cut,
+/// joined and dehyphenated.
+private nonisolated struct BookRun {
+    var text: String
+    var href: String?
+}
+
+private nonisolated extension [BookRun] {
+    var plain: String { map(\.text).joined() }
+    var html: String {
+        filter { !$0.text.isEmpty }.map { run in
+            run.href.map { "<a href=\"\($0.escaped)\">\(run.text.escaped)</a>" } ?? run.text.escaped
+        }.joined()
+    }
+
+    mutating func add(_ text: String, _ href: String?) {
+        if let last = indices.last, self[last].href == href { self[last].text += text }
+        else if !text.isEmpty { append(BookRun(text: text, href: href)) }
+    }
+
+    /// Adds the next piece of a sentence: after a space, or none before
+    /// punctuation, or without the hyphen that only broke the line.
+    mutating func join(_ added: [BookRun]) {
+        guard let last = indices.last, let first = added.first else { return append(contentsOf: added) }
+        let before = String(self[last].text.suffix(60))
+        if before.hasSuffix("\u{ad}") { self[last].text.removeLast() }
+        else if before.matches(#"\p{L}-$"#), first.text.first?.isLowercase == true {
+            let keep = before.matches(#"(?i)(\b(well|self|long|short|non|full|real|high|low|cross|pre|post|multi|co|state|up|two|three|first|second|third|risk|year)|-\w+)-$"#)
+            if !keep { self[last].text.removeLast() }
+        } else if !before.matches(#"[(\[/“‘]$"#), !added.plain.matches(#"^[,.:;!?%)\]](?!\w)"#) {
+            add(" ", self[last].href == first.href ? first.href : nil)
+        }
+        for run in added { add(run.text, run.href) }
+    }
+
+    func dropping(_ count: Int) -> [BookRun] {
+        var left = count
+        return compactMap { run in
+            let text = String(run.text.dropFirst(left))
+            left = Swift.max(0, left - run.text.count)
+            return text.isEmpty ? nil : BookRun(text: text, href: run.href)
+        }
+    }
+}
+
 private nonisolated struct BookLine {
     let page: Int
+    let runs: [BookRun]
     let text: String
     let size: CGFloat
     let bold: Bool
     let bounds: CGRect
     let margin: String?
+    /// Wide gaps part it into cells, so it is no heading.
+    var parted = false
+    /// Cut from a line PDFKit made of several, so out of order.
+    var loose = false
     var level = 0
 
     var runningKey: String? { margin.map { $0 + text.lowercased().sub(#"\d+"#, "#") } }
     var numbered: Bool { text.matches(#"(?i)^(chapter\s+([ivxlcdm]+|\d+)\b|\d{1,2}\.\s+[a-z])"#) }
     var pageNumber: Bool { text.matches(#"(?i)^(page\s*)?[-–—]?\s*\d{1,5}(\s*(of|/)\s*\d+)?\s*[-–—]?$"#) }
+    var ended: Bool { text.matches(#"[.!?:;…]["”'’)\]]*$"#) }
 
     static func read(_ page: PDFPage, index: Int) -> [BookLine] {
         guard let rich = page.attributedString else { return [] }
         let string = rich.string as NSString
         let box = page.bounds(for: .mediaBox)
-        var lines: [BookLine] = []
+        let links = links(on: page)
+        var pieces: [BookLine] = []
         var start = 0
         while start < rich.length {
             let range = string.lineRange(for: NSRange(location: start, length: 0))
             start = NSMaxRange(range)
-            let text = string.substring(with: range).precomposedStringWithCompatibilityMapping.squashed
-            guard !text.isEmpty else { continue }
+            guard !string.substring(with: range).squashed.isEmpty else { continue }
             var font: UIFont?
             var longest = 0
             rich.enumerateAttribute(.font, in: range) { value, run, _ in
                 if run.length > longest, let candidate = value as? UIFont { font = candidate; longest = run.length }
             }
-            let rect = page.selection(for: range)?.bounds(for: page) ?? .zero
-            let top = box.maxY - rect.midY
-            let margin = rect.isEmpty ? nil : top < box.height * 0.12 ? "top" : top > box.height * 0.88 ? "bottom" : nil
-            lines.append(BookLine(page: index, text: text, size: (font?.pointSize ?? 12).rounded(),
-                bold: font?.fontDescriptor.symbolicTraits.contains(.traitBold) == true, bounds: rect, margin: margin))
+            let points = font?.pointSize ?? 12
+            let selection = page.selection(for: range)
+            var parts = [(range: range, bounds: selection?.bounds(for: page) ?? .zero)]
+            // Around a gap, PDFKit can give words from two or three lines as one.
+            if let selection, parts[0].bounds.height > points * 1.9 {
+                let split = selection.selectionsByLine().flatMap { line in
+                    (0..<line.numberOfTextRanges(on: page)).map { line.range(at: $0, on: page) }
+                }
+                if split.count > 1 { parts = split.map { ($0, page.selection(for: $0)?.bounds(for: page) ?? .zero) } }
+            }
+            for (range, rect) in parts {
+                let runs = runs(string, range, rect, points, page, links)
+                guard !runs.isEmpty else { continue }
+                let top = box.maxY - rect.midY
+                let margin = rect.isEmpty ? nil : top < box.height * 0.12 ? "top" : top > box.height * 0.88 ? "bottom" : nil
+                pieces.append(BookLine(page: index, runs: runs, text: runs.plain, size: points.rounded(),
+                    bold: font?.fontDescriptor.symbolicTraits.contains(.traitBold) == true, bounds: rect, margin: margin, loose: parts.count > 1))
+            }
         }
-        return lines
+        return rows(pieces)
     }
 
-    static func join(_ before: String, _ after: String) -> String {
-        if before.hasSuffix("\u{ad}") { return String(before.dropLast()) + after }
-        if before.hasSuffix("-"), after.first?.isLowercase == true {
-            let keep = before.matches(#"(?i)(\b(well|self|long|short|non|full|real|high|low|cross|pre|post|multi|co|state|up|two|three|first|second|third|risk|year)|-\w+)-$"#)
-            return (keep ? before : String(before.dropLast())) + after
+    /// Where each web link is on the page. One link over two lines has a
+    /// rectangle for each.
+    private static func links(on page: PDFPage) -> [(area: CGRect, href: String)] {
+        let kind = PDFAnnotationSubtype.link.rawValue.sub("^/")
+        return page.annotations.flatMap { note -> [(area: CGRect, href: String)] in
+            guard note.type?.sub("^/") == kind, let url = note.url ?? (note.action as? PDFActionURL)?.url,
+                  var parts = URLComponents(url: url, resolvingAgainstBaseURL: true),
+                  ["http", "https"].contains(parts.scheme?.lowercased()), parts.host?.isEmpty == false,
+                  parts.user == nil, parts.password == nil else { return [] }
+            if parts.percentEncodedPath.isEmpty { parts.percentEncodedPath = "/" }
+            guard let href = parts.string else { return [] }
+            let corners = (note.quadrilateralPoints ?? []).map(\.cgPointValue)
+            let quads = stride(from: 0, to: corners.count - corners.count % 4, by: 4).map { i in
+                corners[i..<(i + 4)].reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
+                    .offsetBy(dx: note.bounds.minX, dy: note.bounds.minY)
+            }.filter { !$0.isEmpty && note.bounds.insetBy(dx: -2, dy: -2).contains($0) }
+            return (quads.isEmpty ? [note.bounds] : quads).map { ($0, href) }
         }
-        return before.isEmpty ? after : before + " " + after
+    }
+
+    private static func runs(_ string: NSString, _ range: NSRange, _ rect: CGRect, _ size: CGFloat,
+                             _ page: PDFPage, _ links: [(area: CGRect, href: String)]) -> [BookRun] {
+        func bounds(_ range: NSRange) -> CGRect { page.selection(for: range)?.bounds(for: page) ?? .zero }
+        // PDFKit writes any gap as one space. Before punctuation, a wide one is
+        // something left out, not the space some languages put there.
+        var gaps = IndexSet()
+        for match in Self.spacedMark.matches(in: string as String, range: range) {
+            let before = bounds(NSRange(location: match.range.location, length: 1))
+            let mark = bounds(NSRange(location: NSMaxRange(match.range) - 1, length: 1))
+            if mark.minX - before.maxX > size * 0.6 { gaps.insert(integersIn: Range(match.range(at: 1))!) }
+        }
+        let near = links.filter { $0.area.minY < rect.midY && $0.area.maxY > rect.midY && $0.area.intersects(rect) }
+        var raw: [BookRun] = []
+        if near.isEmpty && gaps.isEmpty {
+            raw = [BookRun(text: string.substring(with: range), href: nil)]
+        } else {
+            var at = range.location
+            while at < NSMaxRange(range) {
+                let character = NSIntersectionRange(string.rangeOfComposedCharacterSequence(at: at), range)
+                at = max(at + 1, NSMaxRange(character))
+                guard !gaps.contains(character.location) else { continue }
+                let text = string.substring(with: character)
+                let box = near.isEmpty ? .zero : bounds(character)
+                raw.add(text, near.first { $0.area.minX < box.midX && $0.area.maxX > box.midX && !box.isEmpty }?.href
+                    ?? (text.squashed.isEmpty ? raw.last?.href : nil))
+            }
+        }
+        var runs: [BookRun] = []
+        var space = false
+        for run in raw {
+            let text = run.text.precomposedStringWithCompatibilityMapping
+            let words = text.squashed
+            space = space || text.first?.isWhitespace == true
+            guard !words.isEmpty else { continue }
+            // The space beside a link is outside it.
+            if space, !runs.isEmpty { runs.add(" ", runs.last?.href == run.href ? run.href : nil) }
+            runs.add(words, run.href)
+            space = text.last?.isWhitespace == true
+        }
+        return runs
+    }
+
+    private static let spacedMark = try! NSRegularExpression(pattern: #"\S(\s+)[,.;:!?%)\]](?![\w.])"#)
+
+    /// Puts the pieces of each visual line together, left to right. PDFKit gives
+    /// one for every gap, not always in order. A piece well above the last is
+    /// the next column, not part of a line before it.
+    private static func rows(_ pieces: [BookLine]) -> [BookLine] {
+        var rows: [[BookLine]] = []
+        func level(_ a: BookLine, _ b: BookLine) -> Bool { abs(a.bounds.midY - b.bounds.midY) <= min(a.size, b.size) * 0.36 }
+        for piece in pieces {
+            var at = rows.count
+            while at > 0, let row = rows[at - 1].first, !level(row, piece), row.bounds.midY < piece.bounds.midY { at -= 1 }
+            let climb = piece.bounds.midY - (rows.last?.first?.bounds.midY ?? piece.bounds.midY)
+            let reach: CGFloat = rows[at...].contains { $0.contains(where: \.loose) } ? 8 : 3
+            guard !piece.bounds.isEmpty, climb <= piece.size * reach else { rows.append([piece]); continue }
+            if at > 0, level(rows[at - 1][0], piece), rows[at - 1].allSatisfy({
+                min($0.bounds.maxX, piece.bounds.maxX) - max($0.bounds.minX, piece.bounds.minX) < piece.size * 0.5
+            }) { rows[at - 1].append(piece) } else { rows.insert([piece], at: at) }
+        }
+        return rows.map { row in
+            guard row.count > 1 else { return row[0] }
+            let cells = row.sorted { $0.bounds.minX < $1.bounds.minX }
+            let main = cells.max { $0.text.count < $1.text.count }!
+            var runs: [BookRun] = []
+            for cell in cells { runs.join(cell.runs) }
+            var line = BookLine(page: main.page, runs: runs, text: runs.plain, size: main.size, bold: main.bold,
+                bounds: cells.reduce(CGRect.null) { $0.union($1.bounds) }, margin: main.margin)
+            line.parted = zip(cells, cells.dropFirst()).contains { $1.bounds.minX - $0.bounds.maxX > main.size * 1.35 }
+            return line
+        }
+    }
+
+    /// The item line begins. A dash also carries a sentence on: before lower
+    /// case it does, unless other dashes stand in the same column.
+    private func item(after previous: BookLine?, marker: CGFloat?, before following: ArraySlice<BookLine>) -> (list: String, runs: [BookRun])? {
+        guard let match = text.firstMatch(of: /^(?:([•●▪◦‣])|([–-])|\d{1,3}[.)])\s+(.+)/) else { return nil }
+        if match.2 != nil, !String(match.3).matches(#"^["“'‘(\[\p{Lu}\p{N}]"#) {
+            func under(_ left: CGFloat) -> Bool { abs(bounds.minX - left) < size * 0.5 }
+            let opens = (previous.map { $0.level > 0 || $0.ended } ?? true)
+                && following.contains { $0.text.matches(#"^[–-]\s+\S"#) && under($0.bounds.minX) }
+            guard opens || marker.map(under) == true else { return nil }
+        }
+        return (match.1 ?? match.2 == nil ? "ol" : "ul", runs.dropping(text.count - match.3.count))
     }
 
     static func paragraphs(_ lines: [BookLine], size: CGFloat, left: CGFloat) -> [String] {
         var result: [String] = []
         var previous: BookLine?
-        var prose = "", tag = "p", list = ""
-        var items: [String] = []
+        var prose: [BookRun] = [], tag = "p", list = "", marker: CGFloat?
+        var items: [[BookRun]] = []
         func flush() {
-            if !prose.isEmpty { result.append("<\(tag)>\(prose.escaped)</\(tag)>"); prose = "" }
-            if !items.isEmpty {
-                result.append("<\(list)>" + items.map { "<li>\($0.escaped)</li>" }.joined() + "</\(list)>")
-                items = []
-            }
+            if !prose.isEmpty { result.append("<\(tag)>\(prose.html)</\(tag)>") }
+            if !items.isEmpty { result.append("<\(list)>" + items.map { "<li>\($0.html)</li>" }.joined() + "</\(list)>") }
+            prose = []
+            items = []
+            marker = nil
         }
-        for line in lines {
-            defer { previous = line }
+        for (i, line) in lines.enumerated() {
+            let before = previous
+            previous = line
             if line.level > 0 {
                 flush()
-                result.append("<h\(line.level + 1)>\(line.text.escaped)</h\(line.level + 1)>")
+                result.append("<h\(line.level + 1)>\(line.runs.html)</h\(line.level + 1)>")
                 continue
             }
-            if let bullet = line.text.firstMatch(of: /^(?:([•●▪◦‣–-])|\d{1,3}[.)])\s+(.+)/) {
-                let kind = bullet.1 == nil ? "ol" : "ul"
-                if list != kind || !prose.isEmpty { flush() }
-                list = kind
-                items.append(String(bullet.2))
-                continue
-            }
-            let indent = line.bounds.minX - left
-            let kind = indent > size * 2 && (line.size < size || line.text.hasPrefix("“")) ? "blockquote" : "p"
-            if let previous {
-                let gap = line.page == previous.page ? previous.bounds.midY - line.bounds.midY : 0
-                let ended = previous.text.matches(#"[.!?:][”"]?$"#)
-                if !items.isEmpty, gap >= 0, gap <= size * 1.8, indent > size || !ended {
-                    items[items.count - 1] = join(items[items.count - 1], line.text)
-                    continue
+            // No paragraph begins with a comma or a full stop: it ends what came
+            // before, however far a gap or a new page pushed it.
+            if line.text.matches(#"^[,.;:!?)\]](?![\w.])|^[–—-]+$"#) {
+                if !prose.isEmpty { prose.join(line.runs) }
+                else if !items.isEmpty { items[items.count - 1].join(line.runs) }
+                else {
+                    let mark = line.text.count - line.text.sub(#"^[,.;:!?)\]–—\s-]+"#).count
+                    prose = line.runs.dropping(mark)
+                    tag = "p"
                 }
-                if !items.isEmpty || kind != tag || gap < 0 || gap > size * 1.8 ||
-                    line.bounds.minX - previous.bounds.minX > size * 0.8 ||
-                    (ended && (gap == 0 || previous.bounds.maxX < line.bounds.maxX - size * 3)) { flush() }
+                continue
             }
+            if let item = line.item(after: before, marker: list == "ul" ? marker : nil, before: lines[(i + 1)...].prefix(6)) {
+                if list != item.list || !prose.isEmpty { flush() }
+                list = item.list
+                marker = line.bounds.minX
+                items.append(item.runs)
+                continue
+            }
+            let ended = before?.ended ?? true
+            let gap = before?.page == line.page ? before!.bounds.midY - line.bounds.midY : 0
+            let indent = line.bounds.minX - left
+            if !items.isEmpty, gap >= 0, gap <= size * 1.8, indent > size || !ended {
+                items[items.count - 1].join(line.runs)
+                continue
+            }
+            // Lower case after an unfinished line is the same sentence too, and
+            // so is a dash that opened no list.
+            if !prose.isEmpty, gap >= 0, gap <= size * 5, !ended && line.text.matches(#"^[\p{Ll}–—]"#)
+                || before?.text.matches("[:;]$") == true && line.text.matches(#"^[–—-]\s+\p{Ll}"#) {
+                prose.join(line.runs)
+                continue
+            }
+            let quote = indent > size * 2 && (line.size < size || line.text.matches("^[“\"]") || tag == "blockquote" && !prose.isEmpty)
+            let kind = quote ? "blockquote" : "p"
+            if let before, !items.isEmpty || kind != tag || gap < 0 || gap > size * 1.8 ||
+                line.bounds.minX - before.bounds.minX > size * 0.8 ||
+                (ended && (gap == 0 || before.bounds.maxX < line.bounds.maxX - size * 3)) { flush() }
             tag = kind
-            prose = join(prose, line.text)
+            prose.join(line.runs)
         }
         flush()
         return result
     }
 }
 
+nonisolated extension BookImporter {
+    /// A PDF already in memory, such as one fetched from sourceURL.
+    static func importPDF(data: Data, sourceURL: URL? = nil, fallback: String) throws -> ImportedBook {
+        guard let document = PDFDocument(data: data) else { throw BookImportError.document }
+        return try importPDF(document, sourceURL: sourceURL, fallback: fallback)
+    }
+
+    /// A PDF's own title, unless it is left over from the program that made it.
+    /// Match metadataTitle in share/lib/pdf-converter.js.
+    static func metadataTitle(_ raw: String?) -> String? {
+        let title = (raw ?? "").squashed.sub(#"(?i)^microsoft (?:word|powerpoint|excel) - "#)
+            .sub(#"(?i)\.(?:pdf|docx?|pptx?|xlsx?|rtf|odt|indd|pages|tex|dvi|qxd|md|html?)$"#)
+        let junk = #"(?i)^(?:untitled|document|presentation|slides?|book|layout|title|unknown|none|null|temp|scan)[\s_-]*\d*$"#
+        guard title.matches(#"\p{L}{2}"#), !title.matches(junk),
+              !title.matches(#"^\S*[_\\/]\S*$|^\w+:[\\/]|\x{FFFD}"#) else { return nil }
+        return title
+    }
+
+    static func metadataAuthor(_ raw: String?) -> String? {
+        let author = (raw ?? "").squashed
+        let junk = #"(?i)^(?:unknown|author|user|admin(?:istrator)?|owner|anonymous|none|n/a|(?:microsoft(?: office)?|windows) user)$"#
+        return author.matches(#"\p{L}"#) && !author.matches(junk) ? author : nil
+    }
+}
+
+/// A first page with a few display lines and no sentence, before a page that
+/// opens on a heading, is a cover if it names the document or keeps clear of
+/// the body's margin. Match coverOf in share/lib/pdf-converter.js.
+private nonisolated struct PDFCover {
+    let count: Int
+    let title: String
+    let byline: String?
+    let published: String?
+    let others: [String]
+
+    private static let date = {
+        let month = #"(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)[a-z]*\.?"#
+        return #"(?i)^(?:"# + month + #"(?: \d{1,2}(?:st|nd|rd|th)?)?,? \d{4}|\d{1,2}(?:st|nd|rd|th)? "# + month + #",? \d{4}|\d{4}-\d\d-\d\d)$"#
+    }()
+
+    init?(_ lines: [BookLine], size: CGFloat, left: CGFloat, outline: [String], known: String?) {
+        guard let count = lines.firstIndex(where: { $0.page != lines[0].page }), count <= 10 else { return nil }
+        let cover = lines[..<count], next = lines[count]
+        let labels = Set(outline.map { $0.lowercased() })
+        guard !cover.contains(where: { $0.text.count > 90 || $0.text.matches(#"[.!?]$|^(?:[•●▪◦‣–-]|\d{1,3}[.)])\s+\S"#) }),
+              next.size >= size * 1.12 || next.bold || next.numbered,
+              let largest = cover.map(\.size).max(), largest >= size * 1.12,
+              !cover.contains(where: { labels.contains($0.text.lowercased()) }) else { return nil }
+        let title = cover.filter { $0.size == largest }.map(\.text).joined(separator: " ")
+        guard known?.lowercased().contains(title.lowercased()) == true
+            || !cover.contains(where: { abs($0.bounds.minX - left) < size }) else { return nil }
+        self.count = count
+        self.title = title
+        byline = cover.lazy.compactMap { $0.text.firstMatch(of: /(?i)^(?:written )?by (.{3,80})$/).map { String($0.1) } }.first
+        let published = cover.first { $0.text.matches(Self.date) }?.text
+        self.published = published
+        others = cover.map(\.text).filter { $0 != published && !$0.matches("(?i)^by | by$") }
+    }
+}
+
 private nonisolated extension BookImporter {
     static func importPDF(_ url: URL, fallback: String) throws -> ImportedBook {
         guard let document = PDFDocument(url: url) else { throw BookImportError.document }
+        return try importPDF(document, sourceURL: nil, fallback: fallback)
+    }
+
+    /// A filename as a title: "Annual-Letter_2026" is "Annual Letter 2026".
+    /// One with spaces keeps its hyphens, and a date always does.
+    static func title(fromFilename name: String) -> String {
+        let spaced = name.replacingOccurrences(of: "_", with: " ").squashed
+        guard !name.contains(where: \.isWhitespace) else { return spaced.nonempty ?? name }
+        return spaced.sub(#"(?<!\d)-+|-+(?!\d)"#, " ").squashed.nonempty ?? name
+    }
+
+    static func outline(_ document: PDFDocument) -> [(page: Int, title: String)] {
+        var found: [(page: Int, title: String)] = []
+        func visit(_ node: PDFOutline, depth: Int) {
+            guard depth <= 32 else { return }
+            let destination = node.destination ?? (node.action as? PDFActionGoTo)?.destination
+            if let title = node.label?.squashed.nonempty, let page = destination?.page {
+                let index = document.index(for: page)
+                if index != NSNotFound { found.append((index, title)) }
+            }
+            for i in 0..<node.numberOfChildren {
+                if let child = node.child(at: i) { visit(child, depth: depth + 1) }
+            }
+        }
+        if let root = document.outlineRoot { visit(root, depth: 0) }
+        return found
+    }
+
+    static func importPDF(_ document: PDFDocument, sourceURL: URL?, fallback: String) throws -> ImportedBook {
         guard !document.isLocked, !document.isEncrypted else { throw BookImportError.locked }
         let attributes = document.documentAttributes
-        var book = BookDraft(title: (attributes?[PDFDocumentAttribute.titleAttribute] as? String)?.squashed.nonempty ?? fallback,
-            format: "pdf", byline: attributes?[PDFDocumentAttribute.authorAttribute] as? String,
-            subjects: attributes?[PDFDocumentAttribute.subjectAttribute] as? String ?? "")
+        let named = metadataTitle(attributes?[PDFDocumentAttribute.titleAttribute] as? String)
         var lines: [BookLine] = []
         var repeats: [String: Set<Int>] = [:]
         for index in 0..<document.pageCount {
@@ -1011,23 +1287,31 @@ private nonisolated extension BookImporter {
                 }
             }
         }
-        let threshold = max(2, Int(ceil(Double(document.pageCount) * 0.35)))
-        lines.removeAll { line in
-            guard let key = line.runningKey else { return false }
-            return line.pageNumber || (!line.numbered && (repeats[key]?.count ?? 0) >= threshold)
-        }
-        guard !lines.isEmpty else { throw BookImportError.scanned }
         func mode(_ key: (BookLine) -> CGFloat) -> CGFloat {
             var frequencies: [CGFloat: Int] = [:]
             for line in lines { frequencies[key(line), default: 0] += line.text.count }
             return frequencies.keys.sorted().max { frequencies[$0]! < frequencies[$1]! } ?? 0
         }
+        let threshold = max(2, Int(ceil(Double(document.pageCount) * 0.35)))
+        let common = mode(\.size)
+        lines.removeAll { line in
+            guard let key = line.runningKey, let pages = repeats[key] else { return false }
+            // A large heading on a run of neighbouring pages is one long section.
+            // On nearly every page, it's the document's title.
+            let section = line.size >= common * 1.2 && pages.max()! - pages.min()! == pages.count - 1
+                && Double(pages.count) < Double(document.pageCount) * 0.8
+            return line.pageNumber || (!line.numbered && !section && pages.count >= threshold)
+        }
+        guard !lines.isEmpty else { throw BookImportError.scanned }
         let size = max(1, mode(\.size)), left = mode { $0.bounds.minX.rounded() }
+        let outline = outline(document)
+        let cover = PDFCover(lines, size: size, left: left, outline: outline.map(\.title), known: named)
+        if let cover { lines.removeFirst(cover.count) }
         for i in lines.indices {
             let line = lines[i], text = line.text
-            guard text.count <= 155 else { continue }
+            guard text.count <= 155, !line.parted || line.numbered else { continue }
             let capitals = text.matches("[A-Z]{3}") && text == text.uppercased()
-            if line.size >= size * 1.32 && !text.matches("^[~0-9+%. -]+$") ||
+            if line.size >= size * 1.32 && text.count > 4 && !text.matches("^[~0-9+%. -]+$") ||
                 line.numbered && (capitals || text.lowercased().hasPrefix("chapter")) { lines[i].level = 1 }
             else if !text.matches("[.!?]$") {
                 if line.size >= size * 1.12 && (line.bold || text.count < 65) { lines[i].level = 2 }
@@ -1036,28 +1320,28 @@ private nonisolated extension BookImporter {
         }
         let pages = Dictionary(grouping: lines.indices, by: { lines[$0].page })
         var cuts: [Int: String] = [:]
-        func visit(_ node: PDFOutline, depth: Int) {
-            guard depth <= 32 else { return }
-            let destination = node.destination ?? (node.action as? PDFActionGoTo)?.destination
-            if let title = node.label?.squashed.nonempty, let page = destination?.page {
-                let pageIndex = document.index(for: page)
-                if pageIndex != NSNotFound, let indices = pages[pageIndex], let start = indices.first {
-                    if let match = indices.first(where: { lines[$0].text.lowercased() == title.lowercased() }) {
-                        cuts[match] = title
-                    } else if cuts[start] == nil { cuts[start] = title }
-                }
-            }
-            for i in 0..<node.numberOfChildren {
-                if let child = node.child(at: i) { visit(child, depth: depth + 1) }
-            }
+        for (page, title) in outline {
+            guard let indices = pages[page], let start = indices.first else { continue }
+            if let match = indices.first(where: { lines[$0].text.lowercased() == title.lowercased() }) { cuts[match] = title }
+            else if cuts[start] == nil { cuts[start] = title }
         }
-        if let root = document.outlineRoot { visit(root, depth: 0) }
+        // The title, in order: the PDF's own, its cover's, a heading larger than
+        // any other near the start, its filename.
+        let given = named == fallback ? nil : named
         var titleIndex: Int?
         let major = lines.indices.filter { lines[$0].level == 1 }
-        if let i = major.first, i < 6, !lines[i].numbered, cuts[i] == nil, lines[i].size >= size * 1.5,
-           major.dropFirst().allSatisfy({ lines[$0].size < lines[i].size }) {
-            titleIndex = i
-            if book.title == fallback { book.title = lines[i].text }
+        if cover == nil, let i = major.first, i < 6, !lines[i].numbered, cuts[i] == nil, lines[i].size >= size * 1.5,
+           major.dropFirst().allSatisfy({ lines[$0].size < lines[i].size }),
+           given?.lowercased().contains(lines[i].text.lowercased()) != false { titleIndex = i }
+        let found = given ?? cover?.title ?? titleIndex.map { lines[$0].text } ?? named
+        var book = BookDraft(title: found ?? title(fromFilename: fallback), format: "pdf", sourceURL: sourceURL,
+            identity: found == nil ? fallback : nil,
+            byline: metadataAuthor(attributes?[PDFDocumentAttribute.authorAttribute] as? String) ?? cover?.byline,
+            subjects: attributes?[PDFDocumentAttribute.subjectAttribute] as? String ?? "")
+        let title = book.title.lowercased()
+        book.subtitle = cover?.others.filter { !title.contains($0.lowercased()) }.joined(separator: " · ").nonempty
+        book.published = cover?.published ?? (attributes?[PDFDocumentAttribute.creationDateAttribute] as? Date).map {
+            $0.formatted(.iso8601.year().month().day())
         }
         if cuts.count < 2 {
             let numbered = major.filter { lines[$0].numbered }
@@ -1069,17 +1353,20 @@ private nonisolated extension BookImporter {
         var current: [BookLine] = []
         var name = book.title, started = false
         func finish() {
-            if !current.isEmpty {
-                book.sections.append(SectionDraft(title: name, blocks: BookLine.paragraphs(current, size: size, left: left)))
-                current = []
-            }
+            let blocks = BookLine.paragraphs(current, size: size, left: left)
+            if !blocks.isEmpty { book.sections.append(SectionDraft(title: name, blocks: blocks)) }
+            current = []
         }
         for (i, line) in lines.enumerated() where i != titleIndex {
-            if let cut = cuts[i] {
+            func same(_ text: String?) -> Bool { text?.lowercased() == name.lowercased() }
+            // The section's heading again, at the top of its next page.
+            if started, same(cuts[i]) || cuts[i] == nil && line.level > 0 && same(line.text) {
+                if same(line.text) { continue }
+            } else if let cut = cuts[i] {
                 if started || current.reduce(0, { $0 + $1.text.count }) > 240 { finish() }
                 started = true
                 name = cut
-                if line.text.lowercased() == cut.lowercased() { continue }
+                if same(line.text) { continue }
             } else if cuts.isEmpty && current.count > 100 && current.last?.page != line.page {
                 finish()
                 name = "Page \(line.page + 1)"

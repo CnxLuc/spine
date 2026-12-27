@@ -27,7 +27,7 @@ struct AddLinkSheet: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        Text("Paste the link to an essay, a post or a story. Spine finds the article and keeps it here.")
+                        Text("Paste the link to an article, essay, or PDF. Spine brings it into your library.")
                             .font(.subheadline)
                             .foregroundStyle(palette.ink2)
                             .fixedSize(horizontal: false, vertical: true)

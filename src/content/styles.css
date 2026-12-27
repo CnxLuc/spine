@@ -2468,7 +2468,40 @@ body.spine .highlight-bar button:not([hidden]) { min-width: min(44px, 13vw); hei
 .highlight-bar:not([hidden]) { flex-wrap: wrap; justify-content: center; }
 .highlight-bar .highlight-note .icon { width: 16px; height: 16px; }
 .highlight-bar:has(.margin-note:not([hidden])) { width: 330px; border-radius: 16px; }
-.highlight-bar:has(.margin-note:not([hidden])) > button:not([hidden]) { display: none; }
+.highlight-bar:has(.margin-note:not([hidden])) > :is(button:not([hidden]), .highlight-sep) { display: none; }
+
+/* Where there is a chat to take the words to: colours, a hairline, then what
+   to do with them, in one row. Swatches give way first. */
+/* Its own width, not what is left beside where it last stood. */
+.highlight-bar.asks:not([hidden], :has(.margin-note:not([hidden]))) { flex-wrap: nowrap; justify-content: flex-start; width: max-content; }
+.highlight-bar.asks > button { flex: none; }
+.highlight-bar.asks > button[data-color]:not([hidden]) { flex: 0 1 auto; width: 44px; min-width: 30px; }
+.highlight-sep {
+  flex: none;
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background: var(--chip-2);
+}
+.highlight-bar.asks > :is(.highlight-ask, .highlight-note):not([hidden]) { padding: 0 9px; gap: 5px; }
+.highlight-ask { color: var(--accent); font-weight: 600; }
+.highlight-ask .icon { width: 16px; height: 16px; }
+.highlight-bar .highlight-ask:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.highlight-bar .highlight-ask:active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.highlight-bar.asks > .highlight-remove:not([hidden]) { padding: 0; }
+.highlight-bar.asks > .highlight-remove .icon { width: 17px; height: 17px; }
+.highlight-bar.asks > .highlight-remove span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* A highlight on a link has more to offer than a 320-point screen has room for:
+   two rows of the same width, with the hairline between them. */
+.highlight-bar.asks.stacked:not([hidden], :has(.margin-note:not([hidden]))) { flex-wrap: wrap; width: 264px; }
+.highlight-bar.asks.stacked > button:not([hidden]) { flex: 1 1 auto; width: auto; min-width: 44px; }
+.highlight-bar.asks.stacked > .highlight-sep { flex: 0 0 calc(100% - 20px); height: 1px; margin: 3px 10px; }
 .margin-note:not([hidden]) {
   display: flex;
   flex-wrap: wrap;

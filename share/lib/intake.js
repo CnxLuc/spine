@@ -416,6 +416,7 @@ export async function callTool(remote, name, args = {}) {
   validate(name, args);
   if (name === 'spine_list') return list(remote, args);
   if (name === 'spine_import_file' && remote.importFile) return remote.importFile(args);
+  if (name === 'spine_import_url' && remote.importURL) return remote.importURL(args);
   if (name === 'spine_add_book') {
     if (args.resetReadingState && !args.overwrite) throw new IntakeError('Reset requires overwrite: true.');
     if (/spine1\.[\w-]{43}\.[\w-]{43}/i.test(JSON.stringify(args))) throw new IntakeError('Remove pairing credentials before saving.');

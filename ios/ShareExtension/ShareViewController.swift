@@ -44,8 +44,12 @@ final class ShareViewController: UIViewController {
            let dictionary = item as? NSDictionary,
            let results = dictionary[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any] {
             url = (results["url"] as? String).flatMap(URL.init(string:))
-            title = (results["title"] as? String) ?? title
-            page = results["html"] as? String
+            // Empty from a PDF, which has no page and often no title.
+            func text(_ key: String) -> String? {
+                (results[key] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            }
+            title = text("title") ?? title
+            page = text("html")
         }
         if url == nil {
             do {

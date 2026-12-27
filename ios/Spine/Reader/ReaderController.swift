@@ -172,6 +172,8 @@ final class ReaderController: NSObject {
     var footnote: Footnote?
     var regroup: RegroupChoice?
     var requestedPanel: String?
+    /// Words the reader chose Ask for, on their way to the chat.
+    var pendingAsk: ChatPassage?
     var link: URL?
     var signInRequestToken: UUID?
 
@@ -339,6 +341,7 @@ final class ReaderController: NSObject {
         regroup = nil
         signInRequestToken = nil
         requestedPanel = nil
+        pendingAsk = nil
         image = nil
         link = nil
         toastTask?.cancel()
@@ -580,6 +583,9 @@ final class ReaderController: NSObject {
             } catch {
                 showToast(Toast(message: "Couldn’t save highlights on this device."), for: 4)
             }
+        case "askSelection":
+            guard let id = articleID, body["articleID"] as? String == id else { return }
+            pendingAsk = passage(body)
         case "notes":
             guard let id = articleID, let notes = body["notes"] else { return }
             if isBook {
@@ -667,6 +673,22 @@ final class ReaderController: NSObject {
         default:
             break
         }
+    }
+
+    /// The words chosen on the page, and where they are.
+    private func passage(_ body: [String: Any]) -> ChatPassage? {
+        guard let quote = (body["quote"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !quote.isEmpty else { return nil }
+        var passage = ChatPassage(quote: quote)
+        passage.firstSentence = (body["firstSentence"] as? NSNumber)?.intValue
+        passage.lastSentence = (body["lastSentence"] as? NSNumber)?.intValue
+        if let note = body["note"] as? String, !note.isEmpty { passage.note = note }
+        passage.truncated = body["truncated"] as? Bool ?? false
+        if let id = body["chapterId"] as? String, let entry = manifest?.chapters.first(where: { $0.id == id }) {
+            passage.chapterId = id
+            passage.chapterIndex = entry.index
+            passage.chapterTitle = entry.title
+        }
+        return passage
     }
 
     private static func section(_ entry: [String: Any]) -> SectionEntry? {
@@ -931,10 +953,14 @@ extension ReaderController {
 
     /// What the page shows now, asked of the page itself. The saved place is
     /// only its top line, and there is none until the reader moves. Nil if the
-    /// page doesn't answer, or is still on another chapter.
+    /// page doesn't answer, or is still on another chapter. An article is one
+    /// page of its own, without a chapter.
     func currentVisiblePage() async -> BookChatPlace? {
-        guard let page = await command("visiblePage") as? [String: Any], let manifest,
-              let chapter = page["chapterId"] as? String, chapter == currentChapterID else { return nil }
+        let asked = articleID
+        guard let page = await command("visiblePage") as? [String: Any], articleID == asked else { return nil }
+        // JavaScript's null comes through as NSNull, which is not nil.
+        let chapter = page["chapterId"] as? String
+        guard isBook ? chapter != nil && chapter == currentChapterID : chapter == nil && asked != nil else { return nil }
         let sentences = page["sentences"] as? [String] ?? []
         var place = BookChatPlace(chapterIndex: currentChapterIndex, sentenceN: currentSentenceN, sentences: sentences)
         if let first = (page["firstSentence"] as? NSNumber)?.intValue, let last = (page["lastSentence"] as? NSNumber)?.intValue,
@@ -942,7 +968,12 @@ extension ReaderController {
             place.visibleRange = first...last
         }
         place.ratio = (page["chapterRatio"] as? NSNumber)?.doubleValue ?? chapterRatio
-        place.bookRatio = manifest.ratio(index: currentChapterIndex, through: place.ratio)
+        if let manifest {
+            place.bookRatio = manifest.ratio(index: currentChapterIndex, through: place.ratio)
+        } else {
+            place.bookRatio = place.ratio
+            place.sections = sections.filter { !$0.back }.map { .init(heading: $0.heading, summary: $0.summary) }
+        }
         place.lens = (page["lens"] as? String).flatMap(Lens.init(rawValue:))
         if let folio = page["folio"] as? [String: Any] {
             func number(_ key: String) -> Int { (folio[key] as? NSNumber)?.intValue ?? 0 }

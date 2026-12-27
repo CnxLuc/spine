@@ -82,7 +82,14 @@ export function markup(node, replace) {
   return '<' + name + attr + '>' + (/^(img|br|hr)$/.test(name) ? '' : content + '</' + name + '>');
 }
 
-export async function urlsToBook(urls, meta = {}, { fetchPage = url => fetch(url, { signal: AbortSignal.timeout(30000) }) } = {}) {
+async function publicPage(url, options) {
+  const { loadPage } = await import('./remote-page.js');
+  const page = await loadPage(url, options);
+  if (page.pdf) throw new IntakeError('Import each PDF on its own.');
+  return page;
+}
+
+export async function urlsToBook(urls, meta = {}, { local = false, fetchPage = url => publicPage(url, { local }) } = {}) {
   if (!urls.length || !urls.every(u => syncURL(u))) throw new IntakeError('Supply HTTP(S) links without credentials.');
   const chapters = [];
   for (const url of urls) {

@@ -19,8 +19,9 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
         case temporary
         /// Spine got the page and found no article in it.
         case noArticle
-        /// Spine can't read the link: a PDF, a page that's gone or a site that
-        /// keeps Spine out. Safari can open it.
+        /// Spine can't read the link: a page that's gone, a file that isn't a
+        /// page or a PDF, or a PDF that is locked, scanned or too large.
+        /// Safari can open it.
         case unreadable
         /// The site requires a subscriber sign-in or interactive verification.
         /// Signing in once inside Spine lets future articles open in full.
@@ -245,7 +246,7 @@ struct ArticleRecord: Codable, Identifiable, Hashable {
 /// The address an article is known by: without its fragment or the tracking
 /// parameters that differ between shares, as the extension does
 /// (canonicalUrl in share/lib/article-text.js).
-enum Canonical {
+nonisolated enum Canonical {
     private static let tracking = try! NSRegularExpression(
         pattern: "^(utm_\\w+|fbclid|gclid|dclid|mc_cid|mc_eid|ref|ref_src|ref_url|s|igshid|si|smid|cmpid|_hsenc|_hsmi|mkt_tok|source|sharetype)$",
         options: [.caseInsensitive]
@@ -255,22 +256,90 @@ enum Canonical {
         options: [.caseInsensitive]
     )
 
+    private static func isFT(_ host: String?) -> Bool {
+        let host = (host ?? "").lowercased()
+        return host == "ft.com" || host.hasSuffix(".ft.com")
+    }
+
+    /// Whether a parameter only says how the address was shared.
+    private static func dropped(_ name: String, isFT: Bool) -> Bool {
+        let range = NSRange(name.startIndex..., in: name)
+        return tracking.firstMatch(in: name, range: range) != nil
+            || (isFT && ftShareParams.firstMatch(in: name, range: range) != nil)
+    }
+
     static func url(_ url: URL) -> URL {
         guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         parts.fragment = nil
-        let host = (parts.host ?? "").lowercased()
-        let isFT = host == "ft.com" || host.hasSuffix(".ft.com")
+        let isFT = isFT(parts.host)
         if let items = parts.queryItems {
             let kept = items
-                .filter { item in
-                    let range = NSRange(item.name.startIndex..., in: item.name)
-                    if tracking.firstMatch(in: item.name, range: range) != nil { return false }
-                    if isFT, ftShareParams.firstMatch(in: item.name, range: range) != nil { return false }
-                    return true
-                }
+                .filter { !dropped($0.name, isFT: isFT) }
                 .sorted { $0.name < $1.name }
             parts.queryItems = kept.isEmpty ? nil : kept
         }
+        return parts.url ?? url
+    }
+
+    /// The address of url in the sync index, letter for letter as canonicalUrl
+    /// writes it. A book's manifest has to give exactly this address, or the
+    /// whole sync stops, and url(_:) above writes some queries another way:
+    /// "?download" is "?download=" there, and "a/b" in a value is "a%2Fb".
+    /// Records are still known by url(_:), so none of their ids change.
+    static func syncURL(_ url: URL) -> URL {
+        guard var parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return url }
+        parts.fragment = nil
+        parts.scheme = parts.scheme?.lowercased()
+        parts.encodedHost = parts.encodedHost?.lowercased()
+        if parts.port == (parts.scheme == "https" ? 443 : 80) { parts.port = nil }
+        // "." and ".." in the path, which "%2e" writes too.
+        let segments = parts.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+        var path: [Substring] = []
+        for (i, segment) in zip(segments.indices, segments) {
+            let dots = segment.count > 6 ? "" : segment.lowercased().replacingOccurrences(of: "%2e", with: ".")
+            guard dots == "." || dots == ".." else { path.append(segment); continue }
+            if dots == ".." { _ = path.popLast() }
+            if i == segments.indices.last { path.append("") }
+        }
+        parts.percentEncodedPath = "/" + path.joined(separator: "/")
+        func decoded(_ text: Substring) -> String {
+            var bytes: [UInt8] = []
+            let source = Array(text.utf8)
+            var i = 0
+            while i < source.count {
+                if source[i] == UInt8(ascii: "%"), i + 2 < source.count,
+                   source[i + 1] != UInt8(ascii: "+"), source[i + 1] != UInt8(ascii: "-"),
+                   let byte = UInt8(String(decoding: source[(i + 1)...(i + 2)], as: UTF8.self), radix: 16) {
+                    bytes.append(byte)
+                    i += 3
+                } else {
+                    bytes.append(source[i] == UInt8(ascii: "+") ? UInt8(ascii: " ") : source[i])
+                    i += 1
+                }
+            }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+        func encoded(_ text: String) -> String {
+            text.utf8.map { byte in
+                switch byte {
+                case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "0")...UInt8(ascii: "9"),
+                     UInt8(ascii: "*"), UInt8(ascii: "-"), UInt8(ascii: "."), UInt8(ascii: "_"): String(UnicodeScalar(byte))
+                case UInt8(ascii: " "): "+"
+                default: String(format: "%%%02X", byte)
+                }
+            }.joined()
+        }
+        let pairs = (parts.percentEncodedQuery ?? "").split(separator: "&").map { pair in
+            let halves = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            return (name: decoded(halves[0]), value: halves.count > 1 ? decoded(halves[1]) : "")
+        }.filter { !dropped($0.name, isFT: isFT(parts.host)) }
+        // In the order of UTF-16 units, with equal names left as they came.
+        let sorted = pairs.enumerated().sorted { a, b in
+            let one = Array(a.element.name.utf16), other = Array(b.element.name.utf16)
+            return one == other ? a.offset < b.offset : one.lexicographicallyPrecedes(other)
+        }
+        parts.percentEncodedQuery = sorted.isEmpty ? nil
+            : sorted.map { encoded($0.element.name) + "=" + encoded($0.element.value) }.joined(separator: "&")
         return parts.url ?? url
     }
 }

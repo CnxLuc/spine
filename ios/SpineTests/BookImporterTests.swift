@@ -253,13 +253,29 @@ final class BookImporterTests: XCTestCase {
             BT /F1 10 Tf 35 25 Td (Page \(page) of 2) Tj ET
             """
         }
-        let s1 = pageStream("Arrival", 1), s2 = pageStream("Departure", 2)
+        return Self.pdf(pageStream("Arrival", 1), pageStream("Departure", 2), bookmarks: bookmarks)
+    }
+
+    /// Two pages, each given as its lines: size, x, y and text.
+    static func pdf(_ pages: [[(Int, Int, Int, String)]], title: String? = nil) -> Data {
+        let streams = pages.map { lines in
+            // An en dash and curly quotes, as WinAnsiEncoding has them.
+            lines.map { size, x, y, text in
+                let octal = text.replacingOccurrences(of: "–", with: "\\226")
+                    .replacingOccurrences(of: "“", with: "\\223").replacingOccurrences(of: "”", with: "\\224")
+                return "BT /F1 \(size) Tf \(x) \(y) Td (\(octal)) Tj ET"
+            }.joined(separator: "\n")
+        }
+        return pdf(streams[0], streams[1], title: title)
+    }
+
+    private static func pdf(_ s1: String, _ s2: String, bookmarks: Bool = false, title: String? = nil) -> Data {
         var objects = [
             bookmarks ? "<< /Type /Catalog /Pages 2 0 R /Outlines 8 0 R >>" : "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 800] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
             "<< /Length \(s1.utf8.count) >>\nstream\n\(s1)\nendstream",
             "<< /Length \(s2.utf8.count) >>\nstream\n\(s2)\nendstream"
         ]
@@ -270,6 +286,7 @@ final class BookImporterTests: XCTestCase {
                 "<< /Title (Bookmark 2) /Parent 8 0 R /Prev 9 0 R /A << /S /GoTo /D [4 0 R /XYZ 0 660 null] >> >>"
             ]
         }
+        if let title { objects.append("<< /Title (\(title)) >>") }
         var out = "%PDF-1.4\n"
         var offsets = [0]
         for (index, body) in objects.enumerated() {
@@ -279,7 +296,7 @@ final class BookImporterTests: XCTestCase {
         let xref = out.utf8.count
         out += "xref\n0 \(objects.count + 1)\n0000000000 65535 f \n"
         for offset in offsets.dropFirst() { out += String(format: "%010d 00000 n \n", offset) }
-        out += "trailer\n<< /Size \(objects.count + 1) /Root 1 0 R >>\nstartxref\n\(xref)\n%%EOF\n"
+        out += "trailer\n<< /Size \(objects.count + 1) /Root 1 0 R\(title == nil ? "" : " /Info \(objects.count) 0 R") >>\nstartxref\n\(xref)\n%%EOF\n"
         return Data(out.utf8)
     }
 
@@ -297,6 +314,167 @@ final class BookImporterTests: XCTestCase {
                     XCTAssertFalse(html.contains(margin), html)
                 }
             }
+        }
+    }
+
+    /// A letter whose section carries on over the page, under its heading again.
+    static func letter(title: String? = "[NO-ALPHA] Annual Letter") -> Data {
+        pdf([
+            [(18, 35, 660, "Search"),
+             (12, 35, 615, "We look for people in the places where the historic ones were found before,"),
+             (12, 35, 599, "and over half of the individuals had been affiliated with a talent cluster"),
+             (12, 200, 583, "– this is why we study the clusters every year."),
+             (12, 35, 555, "Three things matter most to us:"),
+             (12, 45, 539, "– Curiosity that lasts"),
+             (12, 45, 523, "– patience with hard work"),
+             (12, 35, 480, "In the last decade we found that many of them originally")],
+            [(18, 35, 660, "Search"),
+             (12, 35, 615, "– this led us to look at the schools where they were taught, one by one."),
+             (18, 35, 560, "Select"),
+             (12, 35, 520, "Once we find a person with high potential, we begin our underwriting process.")],
+        ], title: title)
+    }
+
+    func testPDFFromTheWebKeepsItsAddressAndReadsOnAcrossPages() throws {
+        let source = URL(string: "https://Example.com/uploads/NO-ALPHA-Annual-Letter-2026.pdf?utm_source=x#page=2")!
+        let book = try BookImporter.importPDF(data: Self.letter(), sourceURL: source, fallback: "NO-ALPHA-Annual-Letter-2026")
+        XCTAssertEqual(book.url.absoluteString, "https://example.com/uploads/NO-ALPHA-Annual-Letter-2026.pdf")
+        XCTAssertEqual(book.title, "[NO-ALPHA] Annual Letter")
+        XCTAssertEqual(book.chapters.map(\.title), ["Search", "Select"], "The repeated heading carries its section on")
+        let search = try XCTUnwrap(book.chapters.first).blocks
+        XCTAssertEqual(search, [
+            "<p>We look for people in the places where the historic ones were found before, and over half of the individuals had been affiliated with a talent cluster – this is why we study the clusters every year.</p>",
+            "<p>Three things matter most to us:</p>",
+            "<ul><li>Curiosity that lasts</li><li>patience with hard work</li></ul>",
+            "<p>In the last decade we found that many of them originally – this led us to look at the schools where they were taught, one by one.</p>",
+        ])
+    }
+
+    /// Words taken out of a letter leave its lines in pieces, with the
+    /// punctuation after them on its own, sometimes lines away.
+    func testPDFPiecesOfALineAreReadTogetherAndNoParagraphIsPunctuation() throws {
+        let data = Self.pdf([
+            [(18, 35, 660, "Search"),
+             (12, 35, 615, "We look for people in the places where the historic ones were found before"),
+             (12, 200, 599, ", and that"),
+             (12, 35, 599, "in one school"),
+             (12, 35, 583, "starts with a visit"),
+             (12, 300, 555, "; our job is"),
+             (12, 340, 513, "."),
+             (12, 35, 480, "A second paragraph begins here and says what comes after the first one.")],
+            [(12, 35, 615, ", or so we thought."),
+             (18, 35, 560, "Select"),
+             (12, 35, 520, "."),
+             (12, 35, 480, "Once we find a person with high potential, we begin our underwriting process.")],
+        ], title: "Letter")
+        let book = try BookImporter.importPDF(data: data, fallback: "Letter")
+        XCTAssertEqual(book.chapters.map(\.title), ["Search", "Select"])
+        XCTAssertEqual(book.chapters.flatMap(\.blocks), [
+            "<p>We look for people in the places where the historic ones were found before in one school, and that starts with a visit; our job is.</p>",
+            "<p>A second paragraph begins here and says what comes after the first one., or so we thought.</p>",
+            "<p>Once we find a person with high potential, we begin our underwriting process.</p>",
+        ])
+    }
+
+    /// Two columns keep their order: the second is not read into the first.
+    func testPDFColumnsStayApart() throws {
+        func column(_ x: Int, _ name: String) -> [(Int, Int, Int, String)] {
+            (0..<12).map { (10, x, 640 - $0 * 14, "\(name) row \($0) of the column of words") }
+        }
+        let data = Self.pdf([[(18, 35, 680, "Search")] + column(35, "left") + column(270, "right"),
+                             [(18, 35, 660, "Select"), (10, 35, 615, "More text here.")]], title: "Paper")
+        let text = try XCTUnwrap(BookImporter.importPDF(data: data, fallback: "Paper").chapters.first).blocks.joined()
+        let last = try XCTUnwrap(text.range(of: "left row 11")), first = try XCTUnwrap(text.range(of: "right row 0"))
+        XCTAssertLessThan(last.lowerBound, first.lowerBound, text)
+    }
+
+    private static let covered: [[(Int, Int, Int, String)]] = [
+        [(18, 200, 700, "Annual Letter"), (12, 235, 680, "2026"), (12, 215, 655, "Nova Global"),
+         (12, 215, 635, "By Grace Hopper"), (12, 195, 90, "December 31st, 2026")],
+        [(18, 35, 660, "Mission"),
+         (12, 35, 615, "We read the work of world makers, and a “power law” within the “power law”."),
+         (12, 35, 575, "They call it the “swap test” and it matters to everybody who works here."),
+         (12, 35, 535, "Another “quoted term” stands here, in a report that tells no story at all."),
+         (18, 35, 480, "Search"),
+         (12, 35, 440, "We look everywhere for the people who will do the work of a lifetime.")],
+    ]
+
+    func testPDFCoverDescribesTheBookAndIsNoChapter() throws {
+        let book = try BookImporter.importPDF(data: Self.pdf(Self.covered, title: "[NO-ALPHA] Annual Letter (2026)"), fallback: "letter")
+        XCTAssertEqual(book.title, "[NO-ALPHA] Annual Letter (2026)")
+        XCTAssertEqual(book.subtitle, "Nova Global")
+        XCTAssertEqual(book.byline, "Grace Hopper")
+        XCTAssertEqual(book.published, "December 31st, 2026")
+        XCTAssertEqual(book.chapters.map(\.title), ["Mission", "Search"])
+        XCTAssertEqual(book.bookMode, "nonfiction", "Quoted terms are not speech")
+        // With no title of its own, or one its program left, the cover names it.
+        for title in [nil, "Microsoft Word - final_v3.docx"] {
+            XCTAssertEqual(try BookImporter.importPDF(data: Self.pdf(Self.covered, title: title), fallback: "letter").title, "Annual Letter")
+        }
+    }
+
+    func testPDFMetadataLeftByAProgramIsIgnored() {
+        XCTAssertEqual(BookImporter.metadataTitle("Microsoft Word - The Long View.docx"), "The Long View")
+        XCTAssertEqual(BookImporter.metadataTitle(" Annual  Letter (2026)"), "Annual Letter (2026)")
+        for junk in ["untitled", "Untitled-1", "Microsoft Word - final_v3.docx", "Document1", #"C:\docs\x"#, "12345", "", nil] {
+            XCTAssertNil(BookImporter.metadataTitle(junk), junk ?? "nil")
+        }
+        XCTAssertEqual(BookImporter.metadataAuthor("Ada Lovelace"), "Ada Lovelace")
+        for junk in ["Microsoft Office User", "admin", " ", nil] { XCTAssertNil(BookImporter.metadataAuthor(junk), junk ?? "nil") }
+    }
+
+    func testPDFKeepsWebLinksAroundTheirOwnWords() throws {
+        let document = try XCTUnwrap(PDFDocument(data: Self.letter()))
+        let page = try XCTUnwrap(document.page(at: 0))
+        let text = try XCTUnwrap(page.string) as NSString
+        for (words, address) in [("historic ones", "https://example.org/a?b=1&c=2"), ("talent cluster", "javascript:alert(1)"),
+                                 ("people", "https://me:pw@example.org/"), ("Curiosity", "http://example.org")] {
+            let area = try XCTUnwrap(page.selection(for: text.range(of: words))).bounds(for: page)
+            let link = PDFAnnotation(bounds: area, forType: .link, withProperties: nil)
+            link.url = URL(string: address)
+            page.addAnnotation(link)
+        }
+        let book = try BookImporter.importPDF(data: XCTUnwrap(document.dataRepresentation()), fallback: "Letter")
+        let html = book.chapters.flatMap(\.blocks).joined()
+        XCTAssertTrue(html.contains(#"where the <a href="https://example.org/a?b=1&amp;c=2">historic ones</a> were found before, and"#), html)
+        XCTAssertTrue(html.contains(#"<li><a href="http://example.org/">Curiosity</a> that lasts</li>"#), html)
+        XCTAssertEqual(html.components(separatedBy: "<a ").count, 3, html)
+    }
+
+    func testPDFTitleComesFromItsFilenameLast() throws {
+        let plain = Self.letter(title: nil)
+        for (name, title) in [("NO-ALPHA-Annual-Letter-2026", "NO ALPHA Annual Letter 2026"), ("board_minutes_2026-12-26", "board minutes 2026-12-26"),
+                              ("Letter - final draft", "Letter - final draft"), ("2401.12345v2", "2401.12345v2")] {
+            XCTAssertEqual(try BookImporter.importPDF(data: plain, fallback: name).title, title)
+        }
+        // Tidying the title must not move a book already imported from a file.
+        let file = try BookImporter.importPDF(data: plain, fallback: "Annual-Letter")
+        XCTAssertEqual(file.url.absoluteString, BookCanonical.url(title: "Annual-Letter", byline: nil, sourceFormat: "pdf"))
+        XCTAssertThrowsError(try BookImporter.importPDF(data: Data("%PDF-1.4".utf8), fallback: "Broken")) {
+            XCTAssertEqual($0 as? BookImportError, .document)
+        }
+    }
+
+    /// Each expected address is what canonicalUrl in share/lib/article-text.js
+    /// gives. A manifest with any other stops the whole sync.
+    func testSyncAddressIsWrittenAsTheSyncIndexWritesIt() throws {
+        let cases = [
+            ("https://a.com/x.pdf", "https://a.com/x.pdf"),
+            ("https://A.com:443/x.pdf?download", "https://a.com/x.pdf?download="),
+            ("https://a.com/get?path=/docs/a%20b.pdf&b=1+2&a=%2B", "https://a.com/get?a=%2B&b=1+2&path=%2Fdocs%2Fa+b.pdf"),
+            ("https://a.com/a%20b.pdf?utm_source=x&s=1#page=2", "https://a.com/a%20b.pdf"),
+            ("https://a.com/x/../y.pdf?z=1&Z=2&z=0", "https://a.com/y.pdf?Z=2&z=1&z=0"),
+            ("https://a.com:8443/x.pdf?q=caf%C3%A9~!", "https://a.com:8443/x.pdf?q=caf%C3%A9%7E%21"),
+            ("http://a.com", "http://a.com/"),
+            ("https://a.com/x/%2e%2E/y.pdf", "https://a.com/y.pdf"),
+            ("https://a.com/x/%2E./.%2e/b/.", "https://a.com/b/"),
+            ("https://a.com/x/..", "https://a.com/"),
+            ("https://a.com/a//../b", "https://a.com/a/b"),
+            ("https://a.com/.well-known/a..b/%2e%2ex", "https://a.com/.well-known/a..b/%2e%2ex"),
+            ("https://www.ft.com/r.pdf?accessToken=1&k=100%25", "https://www.ft.com/r.pdf?k=100%25"),
+        ]
+        for (raw, expected) in cases {
+            XCTAssertEqual(Canonical.syncURL(try XCTUnwrap(URL(string: raw))).absoluteString, expected)
         }
     }
 

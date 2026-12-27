@@ -22,7 +22,7 @@ struct BookImportConflictError: LocalizedError {
 ///   Articles/<id>/notes.json       ChatGPT's notes, in the extension's shape
 ///   Articles/<id>/highlights.json  the reader’s own highlights
 ///   Articles/<id>/position.json    where the reader left off
-///   Articles/<id>/chat.json        the reader's chat with a book, on this device only
+///   Articles/<id>/chat.json        the reader's chat with it, on this device only
 ///   Articles/links.json            the Spine links made on this device
 ///   Articles/device.json           what lets it change and stop them
 @Observable
@@ -272,7 +272,8 @@ final class Library {
     // Resolve the already parsed file. The file provider may revoke access
     // before the reader has chosen what to do with the conflicting import.
     @discardableResult
-    func importBook(_ imported: ImportedBook, autoMap: Bool = true, conflictPolicy: BookImportConflictPolicy) throws -> ArticleRecord {
+    func importBook(_ imported: ImportedBook, autoMap: Bool = true, conflictPolicy: BookImportConflictPolicy,
+                    over placeholder: ArticleRecord? = nil) throws -> ArticleRecord {
         var manifest = BookManifest(
             meta: BookMeta(
                 url: imported.url.absoluteString,
@@ -330,9 +331,43 @@ final class Library {
                 footnotes: ch.footnotes.mapValues { BookFootnote(label: $0.label, text: $0.text) }
             )
         }
-        let record = try saveBook(manifest: manifest, chapters: chapters, replacing: replacing)
+        let record = try saveBook(manifest: manifest, chapters: chapters, replacing: replacing, over: placeholder)
         if autoMap, self === Library.shared { BookMapRunner.shared.startAutomatically(bookID: record.id) }
         return record
+    }
+
+    /// Turns the link at id into the book its PDF holds. The book keeps the
+    /// link's id, so a reader already open on the link opens the book.
+    private func convertPDF(_ data: Data, named filename: String?, at id: String) async throws {
+        guard let link = linkWithoutPDF(id) else { return }
+        let name = filename.map { ($0 as NSString).lastPathComponent } ?? link.url.lastPathComponent
+        let stem = name.lowercased().hasSuffix(".pdf") ? String(name.dropLast(4)) : name
+        let url = link.url
+        let imported = try await Task.detached(priority: .userInitiated) {
+            try BookImporter.importPDF(data: data, sourceURL: url, fallback: stem.isEmpty ? "PDF" : stem)
+        }.value
+        // Deleted, or its book synced here, while its PDF was being read.
+        guard let current = linkWithoutPDF(id) else { return }
+        try importBook(imported, conflictPolicy: .ask, over: current)
+    }
+
+    /// The link at id while its PDF still has to become a book. One whose piece
+    /// is already here is settled: it is that piece, or leads to it.
+    private func linkWithoutPDF(_ id: String) -> ArticleRecord? {
+        guard let link = record(id), !link.isBook else { return nil }
+        // A whole article already here stays, as it does whatever a page answers.
+        if has(id) {
+            update(id) { $0.state = .ready }
+            return nil
+        }
+        // The same PDF, synced here under its address as other devices write it.
+        let home = ArticleRecord.id(for: Canonical.syncURL(link.url))
+        guard home != id, record(home)?.isBook == true else { return link }
+        homes[id] = home
+        articles.removeAll { $0.id == id }
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true))
+        saveNow()
+        return nil
     }
 
     private func alternativeURL(for manifest: BookManifest, reuseMatching: Bool) throws -> URL {
@@ -423,7 +458,11 @@ final class Library {
                     try await receive(link, for: id)
                     return
                 }
+                // Shared from Safari's own PDF viewer, there is no page to read.
                 let shared = read(id, "page.html").map { String(decoding: $0, as: UTF8.self) }
+                    .flatMap { Fetcher.isPDFViewer($0) ? nil : $0 }
+                // WebKit can show a PDF but not hand it over, so ask for it first.
+                let isPDFLink = record.url.pathExtension.lowercased() == "pdf"
                 let hasSiteSession = SiteSession.shared.hasSession(for: record.url)
                 let isGiftLink = SiteSession.isGiftLink(record.url)
                 var resolvedURL = record.url
@@ -463,7 +502,7 @@ final class Library {
                 // pre-fetch) when the reader is signed in to this site OR when the
                 // link is a friend/gift invite URL: avoids Cloudflare 403s, runs
                 // client-side gift token unlock, and avoids burning extra gift views.
-                if (hasSiteSession || isGiftLink), content == nil || content?.isPreview == true {
+                if (hasSiteSession || isGiftLink), !isPDFLink, content == nil || content?.isPreview == true {
                     triedRenderer = true
                     do {
                         let rendered = try await Renderer.shared.renderPage(record.url)
@@ -489,12 +528,16 @@ final class Library {
                 if !skipUnauthenticatedFetch, content == nil || (content?.isPreview == true && shared == nil) {
                     var address = record.url
                     var page: Fetcher.Page?
+                    var pdf: (data: Data, filename: String?)?
                     // What kept the fetch from the page, when nothing answered it.
                     var unreachable: Error?
                     // The address is gone or isn't a web page, so rendering it can't help.
                     var gone = false
                     do {
-                        page = try await Fetcher.page(for: record.url)
+                        switch try await Fetcher.resource(for: record.url) {
+                        case .html(let found): page = found
+                        case .pdf(let data, _, let filename): pdf = (data, filename)
+                        }
                     } catch FetchError.status(let code) where [401, 402, 403, 429].contains(code) || code >= 500 {
                         // Bot walls, like Cloudflare's, and rate limits turn a
                         // plain request away but often let a browser in: the
@@ -507,7 +550,7 @@ final class Library {
                     } catch let error as FetchError where shared == nil && content == nil {
                         throw error
                     } catch let error as FetchError {
-                        // Any other answer: a 404 or 410, another error, a PDF
+                        // Any other answer: a 404 or 410, another error, a file
                         // or an empty page. Safari's page had no article, and
                         // the renderer could only find the site's own "not
                         // found" page, then keep that as one.
@@ -521,6 +564,11 @@ final class Library {
                         log.notice("Fetching failed, rendering instead: \(error.localizedDescription, privacy: .public)")
                         unreachable = error
                     }
+                    if let pdf {
+                        try await convertPDF(pdf.data, named: pdf.filename, at: id)
+                        return
+                    }
+                    if isPDFLink, shared == nil, let unreachable { throw unreachable }
                     if let page {
                         address = page.url
                         resolvedURL = page.url
@@ -558,6 +606,16 @@ final class Library {
                 guard let content else {
                     if has(id) {
                         update(id) { $0.state = .ready }
+                        return
+                    }
+                    if isPDFLink, barrier?.isChallenge != false, challenged || refused || barrier != nil {
+                        // Signing in inside Spine can't help: its browser shows
+                        // a PDF but can't hand it over.
+                        update(id) {
+                            $0.state = .failed
+                            $0.failure = "This site didn’t let Spine have the PDF. Open it in Safari, save it to Files, then import it into Spine."
+                            $0.failureKind = .unreadable
+                        }
                         return
                     }
                     if barrier != nil || challenged || refused {
@@ -636,9 +694,19 @@ final class Library {
             // No connection, or the site didn't answer. URLError has no
             // description of its own.
             return ("Spine couldn’t reach the site. Check your connection and try again.", .temporary)
-        case FetchError.unsupported, FetchError.status(404), FetchError.status(410), SpineLinkError.gone:
-            // A PDF, or a page that's gone: trying again finds the same.
+        case FetchError.unsupported, FetchError.insecurePDF, FetchError.status(404), FetchError.status(410), SpineLinkError.gone:
+            // A file, or a page that's gone: trying again finds the same.
             return (description ?? "Spine can’t read this link.", .unreadable)
+        case BookImportError.scanned:
+            return ("This PDF is a scan, with no text Spine can read. You can still open it in Safari.", .unreadable)
+        case BookImportError.locked:
+            return ("This PDF is locked, so Spine can’t read it. You can still open it in Safari.", .unreadable)
+        case BookImportError.empty:
+            return ("Spine couldn’t find anything to read in this PDF.", .unreadable)
+        case BookImportError.oversized, BookFileError.tooLarge:
+            return ("This PDF is too large for Spine.", .unreadable)
+        case is BookImportError:
+            return ("Spine couldn’t read this PDF. The file may be damaged.", .unreadable)
         default:
             return (description ?? "Spine couldn’t open this page. Try again.", .temporary)
         }
@@ -666,7 +734,8 @@ final class Library {
             return
         }
         finishRemoving()
-        if record.isBook { stopAsking(about: id) }
+        if record.isBook { BookMapRunner.shared.cancel(bookID: id) }
+        BookChatSession.forget(id)
         articles.removeAll { $0.id == id }
         removed = record
         if LibrarySync.shared.connected {
@@ -1059,7 +1128,7 @@ extension Library {
         if item["removed"] != nil {
             if unpairedBook { try preserveLocalBook(id) }
             if existing != nil {
-                if existing?.isBook == true { stopAsking(about: id) }
+                stopAsking(about: id)
                 articles.removeAll { $0.id == id }
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(id, isDirectory: true))
                 saveNow()
@@ -1332,20 +1401,36 @@ extension Library {
         try write(JSONEncoder().encode(manifest), id, "manifest.json")
     }
 
+    /// Saves a book under its own address or, given the link it was found at,
+    /// in that link's place: under its id and in its folder.
     @discardableResult
-    func saveBook(manifest: BookManifest, chapters: [BookChapterContent], bookMap: BookMapData? = nil, replacing: Bool = false) throws -> ArticleRecord {
+    func saveBook(manifest: BookManifest, chapters: [BookChapterContent], bookMap: BookMapData? = nil, replacing: Bool = false,
+                  over placeholder: ArticleRecord? = nil) throws -> ArticleRecord {
         guard let url = URL(string: manifest.meta.url), ["https", "http"].contains(url.scheme?.lowercased()),
               url.host != nil, url.user == nil, url.password == nil,
               chapters.count == manifest.chapters.count,
               Set(manifest.chapters.map(\.id)) == Set(chapters.map(\.chapterId)) else { throw CocoaError(.fileReadCorruptFile) }
         var book = ArticleRecord.bookPlaceholder(from: manifest)
+        if let placeholder {
+            // The manifest's address can be written differently (Canonical.syncURL).
+            book.id = placeholder.id
+            book.url = placeholder.url
+        }
         let id = book.id
-        guard !working.contains(id), record(id)?.isBook != false else { throw CocoaError(.fileWriteFileExists) }
+        guard placeholder != nil ? record(id)?.isBook == false : !working.contains(id) && record(id)?.isBook != false else {
+            throw CocoaError(.fileWriteFileExists)
+        }
         let previous = bookManifest(id)
         let bodies = Dictionary(chapters.map { ($0.chapterId, $0) }, uniquingKeysWith: { a, _ in a })
         try replaceBook(id) { stage in
             if replacing {
                 for path in ["notes", "book-map.json", "position.json", "chapter-progress.json", "highlights.json", "book-mode.json", "chat.json"] {
+                    try discard(stage, path)
+                }
+            }
+            if placeholder != nil {
+                // What a link or the preview of an article leaves behind.
+                for path in ["page.html", "article.json", "notes.json", "highlights.json", "position.json", "chat.json", "sync.json"] {
                     try discard(stage, path)
                 }
             }
@@ -1357,7 +1442,7 @@ extension Library {
             }
             if let bookMap { try write(JSONEncoder().encode(bookMap), stage, "book-map.json") }
             else if changed { try discard(stage, "book-map.json") }
-            var sync = json(id, "sync.json") ?? [:]
+            var sync = json(stage, "sync.json") ?? [:]
             sync["manifestDirty"] = true
             if replacing { sync["resetAt"] = book.addedAt.timeIntervalSince1970 * 1000 }
             try write(JSONSerialization.data(withJSONObject: sync), stage, "sync.json")
@@ -1368,14 +1453,14 @@ extension Library {
         }
         reclaim(id)
         clearSyncRemoval(url)
-        if replacing { stopAsking(about: id) }
-        else if let prior = record(id) { book.addedAt = prior.addedAt }
+        if replacing || placeholder != nil { stopAsking(about: id) }
+        if !replacing, let prior = record(id) { book.addedAt = prior.addedAt }
         book.hasCover = bookCoverImageData(id) != nil
         book.hasBookMap = self.bookMap(id) != nil
         book.bookMode = bookMode(id)
         if let place = position(id) { restoreBookPosition(&book, manifest: manifest, place: place) }
-        articles.removeAll { $0.id == id }
-        articles.append(book)
+        // In one change, so an open reader goes straight from the link to the book.
+        if let index = articles.firstIndex(where: { $0.id == id }) { articles[index] = book } else { articles.append(book) }
         saveNow()
         LibrarySync.shared.schedule()
         return book
@@ -1413,7 +1498,7 @@ extension Library {
     func bookChat(_ id: String) -> BookChatThread { decode(id, "chat.json") ?? BookChatThread() }
 
     func saveBookChat(_ id: String, _ thread: BookChatThread) {
-        guard record(id)?.isBook == true else { return }
+        guard record(id) != nil else { return }
         do { try write(JSONEncoder().encode(thread), id, "chat.json") }
         catch { log.error("Couldn’t save book chat: \(error.localizedDescription)") }
     }
@@ -1657,6 +1742,18 @@ extension Library {
         return marks.sorted {
             (indices[$0.chapter] ?? 0, $0.sentenceN ?? 0, $0.at) < (indices[$1.chapter] ?? 0, $1.sentenceN ?? 0, $1.at)
         }
+    }
+
+    /// The reader's marks in an article, in the order they come in it.
+    func articleHighlights(_ id: String) -> [BookHighlightRecord] {
+        guard record(id)?.isBook == false else { return [] }
+        let marks = highlights(id).enumerated().compactMap { offset, mark -> BookHighlightRecord? in
+            guard mark["removed"] as? Bool != true else { return nil }
+            return BookHighlightRecord(id: mark["id"] as? String ?? "mark-\(offset)", chapter: "",
+                color: mark["color"] as? String ?? "yellow", quote: mark["quote"] as? String, note: mark["note"] as? String,
+                sentenceN: (mark["parts"] as? [[String: Any]])?.first?["n"] as? Int, at: mark["at"] as? Double ?? 0)
+        }
+        return marks.sorted { ($0.sentenceN ?? 0, $0.at) < ($1.sentenceN ?? 0, $1.at) }
     }
 
     /// A paragraph of a book, with the number of sentences before it in its chapter.

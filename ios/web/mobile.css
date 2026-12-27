@@ -704,3 +704,20 @@ body.demo .kicker {
   overflow: hidden;
 }
 .spine .scroller .doc.book-chapter { transition: none; transform: none; }
+
+/* The bar over selected words: frosted, as iOS's own floating bars are, but
+   nearly solid, so the text behind never reads through its labels. A hairline
+   ring and a shadow in two layers. */
+.highlight-bar:not([hidden]) {
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--raised) 95%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--ink) 16%, transparent),
+    0 1px 3px var(--shadow-soft),
+    0 10px 32px var(--shadow);
+}
+.highlight-bar button { -webkit-tap-highlight-color: transparent; }
+/* The note's own field stays on solid paper. */
+.highlight-bar:has(.margin-note:not([hidden])) { border-radius: 20px; background: var(--raised); }

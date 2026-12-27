@@ -8,7 +8,7 @@ import { IntakeError } from '../share/lib/intake-blocks.js';
 import { message, redact, serialize } from '../share/lib/mcp.js';
 
 const usage = `spine-intake setup --from-aside | --code-stdin
-spine-intake import PATH|URL... [--title TITLE] [--byline NAME] [--map] [--engine ENGINE] [--overwrite] [--dry-run]
+spine-intake import PATH|URL... [--title TITLE] [--byline NAME] [--url URL] [--published DATE] [--map] [--engine ENGINE] [--overwrite] [--dry-run]
 spine-intake add --title TITLE [--url URL] [--byline NAME] [--site SITE] [--published DATE] [--favicon URL] [--file PATH] [--overwrite] [--reset-reading-state]
 spine-intake list [--limit N] [--query TEXT] [--json]
 spine-intake get URL [--max-chars N] [--offset N]

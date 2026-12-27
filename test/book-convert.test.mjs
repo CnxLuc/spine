@@ -4,12 +4,14 @@ import assert from 'node:assert/strict';
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { mkdtemp, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { bookArguments, buildBook, convertToBook } from '../share/lib/book-convert.js';
 import { openZip } from '../share/lib/epub-parser.js';
-import { parsePdfXml } from '../share/lib/pdf-converter.js';
+import { parsePdfInfo, parsePdfXml, pdfToBook } from '../share/lib/pdf-converter.js';
+import { loadPage, nameFromURL, privateHost } from '../share/lib/remote-page.js';
 import { markdownToBook, urlsToBook } from '../share/lib/web-book.js';
 import { callTool, refreshBookMap } from '../share/lib/intake.js';
 import { mcpRequest } from '../share/api/mcp.js';
@@ -126,6 +128,186 @@ test('PDF XML recovers outline, paragraphs, typography, lists and removes repeat
   assert.throws(() => parsePdfXml('<page></page>'), /OCR/);
 });
 
+// Each line is [top, text, left, font, width]. Font 1 is the body, 2 a chapter heading.
+const pdfXml = (...pages) => '<pdf2xml><fontspec id="1" size="17"/><fontspec id="2" size="23"/>' + pages.map((lines, i) =>
+  '<page height="1263" number="' + (i + 1) + '">' + lines.map(([top, text, left = 45, font = 1, width = text.replace(/<[^>]*>/g, '').length * 8]) =>
+    '<text top="' + top + '" left="' + left + '" width="' + width + '" font="' + font + '">' + text + '</text>').join('') + '</page>').join('') + '</pdf2xml>';
+const heading = text => [134, '<b>' + text + '</b>', 45, 2];
+const htmlOf = book => book.chapters.flatMap(c => c.blocks).join('');
+
+test('PDF sections that repeat their heading on every page stay one chapter', () => {
+  const book = parsePdfXml(pdfXml(
+    [heading('Search'), [178, 'We found that many originally']],
+    [heading(' SEARCH '), [178, 'came from the same place.']],
+    [heading('Select'), [178, 'We begin with the person.']],
+    [heading('Select'), [178, 'Then we look at the work.']],
+    [[178, 'More on the work.'], [400, '<b>Search</b>', 45, 2], [440, 'A later section may reuse a name.']],
+  ), { title: 'Letter' });
+  assert.deepEqual(book.chapters.map(c => c.title), ['Search', 'Select', 'Search']);
+  assert.deepEqual(book.chapters[0].blocks, ['<p>We found that many originally came from the same place.</p>']);
+  assert.deepEqual(book.chapters[1].blocks, ['<p>We begin with the person.</p>', '<p>Then we look at the work.</p>', '<p>More on the work.</p>']);
+});
+
+test('a section heading on many neighbouring pages survives, a title on every page does not', () => {
+  const pages = ['Search', 'Search', 'Search', 'Search', 'Serve', 'Serve'].map((name, i) => [[20, 'The Letter', 45, 2], heading(name), [178, 'Page ' + 'abcdef'[i] + ' has a full sentence.']]);
+  const book = parsePdfXml(pdfXml(...pages), { title: 'T' });
+  assert.deepEqual(book.chapters.map(c => c.title), ['Search', 'Serve']);
+  assert.equal(book.chapters[0].blocks.length, 4);
+  assert.doesNotMatch(htmlOf(book), /The Letter/);
+});
+
+test('PDF dashes open lists only where a list stands', () => {
+  const convert = (...lines) => htmlOf(parsePdfXml(pdfXml([heading('One'), ...lines], [heading('Two'), [178, 'More text here.']]), { title: 'T' }));
+  assert.match(convert([178, 'This work proved highly accretive'], [199, '– as of today, almost half of them stayed.']),
+    /<p>This work proved highly accretive – as of today, almost half of them stayed\.<\/p>/);
+  assert.match(convert([178, 'Providing both creates output:'], [199, '– a flywheel. It is part of how we work.', 211]), /<p>Providing both creates output: – a flywheel\. It is part of how we work\.<\/p>/);
+  assert.doesNotMatch(convert([178, 'Providing both creates output:'], [199, '– a flywheel. It is part of how we work.', 211]), /<ul>/);
+  assert.match(convert([178, 'We offer:'], [199, '– hiring help'], [220, '– introductions']), /<ul><li>hiring help<\/li><li>introductions<\/li><\/ul>/);
+  assert.match(convert([178, 'We offer three things.'], [199, '- Hiring help'], [220, '- Introductions']), /<ul><li>Hiring help<\/li><li>Introductions<\/li><\/ul>/);
+  assert.match(convert([178, '• Research on the past'], [199, '– this is why we read – and notes', 60]),
+    /<ul><li>Research on the past – this is why we read – and notes<\/li><\/ul>/);
+});
+
+test('PDF gaps in prose are not tables, and aligned or numeric rows still are', () => {
+  const convert = (...lines) => htmlOf(parsePdfXml(pdfXml([heading('One'), ...lines], [heading('Two'), [178, 'More text here.']]), { title: 'T' }));
+  const prose = convert([178, 'helps us conceptualize the individual', 216, 1, 336], [178, '– this', 756, 1, 54],
+    [199, 'also helps us calibrate', 45, 1, 196], [199, '. Our analysis begins', 493, 1, 333],
+    [220, 'dense', 45, 1, 56], [220, '; about', 285, 1, 65], [220, 'of the individuals were', 383, 1, 212], [220, '– defined by', 721, 1, 118],
+    [241, 'overall set and hence why', 45, 1, 213], [241, 'talent clusters are', 577, 1, 224],
+    [262, 'over', 45, 1, 45], [262, 'of the historic individuals.', 134, 1, 552]);
+  assert.doesNotMatch(prose, /<table|<ul/);
+  assert.match(prose, /individual – this also helps us calibrate\. Our analysis begins dense; about of/);
+  const table = convert([178, 'Region', 45, 1, 60], [178, 'Partner', 300, 1, 60], [199, 'Europe', 45, 1, 60], [199, 'Ada', 300, 1, 30],
+    [220, 'Asia', 45, 1, 60], [220, 'Grace', 300, 1, 50]);
+  assert.match(table, /<table><tbody><tr><td>Region<\/td><td>Partner<\/td><\/tr><tr><td>Europe<\/td><td>Ada<\/td><\/tr><tr><td>Asia<\/td>/);
+  const figures = convert([178, 'Year', 45, 1, 40], [178, 'Return', 400, 1, 60], [199, '2025', 45, 1, 40], [199, '12.5%', 440, 1, 40],
+    [220, '2026', 45, 1, 40], [220, '–', 470, 1, 8], [241, '2027', 45, 1, 40], [241, '(3%)', 445, 1, 35]);
+  assert.match(figures, /<td>Return<\/td>.*<td>12\.5%<\/td>/);
+});
+
+test('PDF links keep their extent through line joins, and only web links survive', () => {
+  const book = parsePdfXml(pdfXml([heading('One'),
+    [178, 'He wrote a <a href="https://example.org/a?b=1&amp;c=2">descrip-</a>'], [199, '<a href="https://example.org/a?b=1&amp;c=2">tion</a>: a frank one.'],
+    [241, '<a href="javascript:alert(1)">Run</a> <a href="file:///etc/passwd">file</a> <a href="https://me:pw@example.org/">login</a> <a href="letter.html#3">page</a> 1 &lt; 2.']],
+  [heading('Two'), [178, 'More text here.']]), { title: 'T' });
+  assert.deepEqual(book.chapters[0].blocks, [
+    '<p>He wrote a <a href="https://example.org/a?b=1&amp;c=2">description</a>: a frank one.</p>',
+    '<p>Run file login page 1 &lt; 2.</p>',
+  ]);
+});
+
+test('PDF metadata and a cover page fill in what the caller left out', () => {
+  const info = parsePdfInfo('Title:           Annual  Letter (2026)\nSubject:         Venture\nAuthor:          Ada Lovelace\nCreationDate:    2026-12-30T10:00:00Z\n');
+  assert.deepEqual(info, { title: 'Annual Letter (2026)', author: 'Ada Lovelace', subject: 'Venture', created: '2026-12-30' });
+  assert.equal(parsePdfInfo('Title: Microsoft Word - The Long View.docx').title, 'The Long View');
+  for (const junk of ['untitled', 'Microsoft Word - final_v3.docx', 'Document1', 'C:\\docs\\x', '12345', '']) {
+    assert.equal(parsePdfInfo('Title: ' + junk + '\nAuthor: Microsoft Office User').title, '', junk);
+  }
+  assert.equal(parsePdfInfo('Author: Microsoft Office User').author, '');
+  const xml = pdfXml([[166, 'Annual Letter', 378, 2], [196, '2026', 428], [233, 'Nova', 400], [260, 'By Grace Hopper', 385], [1112, 'December 31st, 2026', 369]],
+    [heading('Mission'), [178, 'We look for people.']], [heading('Search'), [178, 'We look everywhere.']]);
+  const { manifest: { meta, chapters } } = parsePdfXml(xml, { fallback: 'file' }, info);
+  assert.deepEqual(chapters.map(c => c.title), ['Mission', 'Search']);
+  assert.deepEqual([meta.title, meta.byline, meta.published, meta.subtitle], ['Annual Letter (2026)', 'Ada Lovelace', 'December 31st, 2026', 'Nova']);
+  const bare = parsePdfXml(xml, { fallback: 'file' }).manifest.meta;
+  assert.deepEqual([bare.title, bare.byline], ['Annual Letter', 'Grace Hopper']);
+  const given = parsePdfXml(xml, { title: 'Mine', byline: 'Me', published: '2020' }, info).manifest.meta;
+  assert.deepEqual([given.title, given.byline, given.published], ['Mine', 'Me', '2020']);
+});
+
+// The smallest PDF Poppler reads: one page a heading and a line of text each.
+function samplePdf() {
+  const streams = ['One', 'Two'].map(t => 'BT /F1 24 Tf 50 700 Td (' + t + ' part) Tj /F1 12 Tf 0 -40 Td (A lamp in the harbour shone all night long.) Tj ET');
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ...streams.flatMap((s, i) => ['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ' + (5 + i * 2) + ' 0 R >>',
+      '<< /Length ' + s.length + ' >>\nstream\n' + s + '\nendstream']),
+    '<< /Title (Harbour Lights) /Author (Ada) /CreationDate (D:20260102030405Z) >>'];
+  let out = '%PDF-1.4\n';
+  const offsets = objects.map((o, i) => {
+    const at = out.length;
+    out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n';
+    return at;
+  });
+  const xref = out.length;
+  out += 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n' + offsets.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') +
+    'trailer << /Size ' + (objects.length + 1) + ' /Root 1 0 R /Info ' + objects.length + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+  return Buffer.from(out, 'latin1');
+}
+const poppler = await run('pdftohtml', ['-v']).then(() => true, () => false);
+const needsPoppler = { skip: !poppler && 'Poppler is not installed' };
+
+test('a PDF converts the same from a path and a Buffer, and leaves no temporary files', needsPoppler, async () => {
+  const pdf = samplePdf(), file = join(await mkdtemp(join(tmpdir(), 'spine-book-test-')), 'harbour.pdf');
+  await writeFile(file, pdf);
+  const leftovers = async () => (await readdir(tmpdir())).filter(f => f.startsWith('spine-pdf-')).sort();
+  const before = await leftovers();
+  const book = await convertToBook(file);
+  assert.deepEqual([book.manifest.meta.title, book.manifest.meta.byline], ['Harbour Lights', 'Ada']);
+  assert.deepEqual(book.chapters.map(c => c.title), ['One part', 'Two part']);
+  assert.deepEqual(await pdfToBook(pdf, { fallback: 'harbour' }), book);
+  assert.deepEqual(await convertToBook(pdf), book);
+  await assert.rejects(pdfToBook(Buffer.from('%PDF-1.4 broken')), /PDF/);
+  assert.deepEqual(await leftovers(), before);
+});
+
+async function website(t, routes) {
+  const server = createServer((request, response) => {
+    const [status, headers, body] = routes[request.url] ?? [404, {}, ''];
+    response.writeHead(status, headers).end(body);
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  return 'http://127.0.0.1:' + server.address().port;
+}
+
+test('PDF links import by type, extension or signature, and web pages still take the web route', needsPoppler, async t => {
+  const pdf = samplePdf(), octets = { 'content-type': 'application/octet-stream' };
+  const origin = await website(t, {
+    '/typed': [200, { 'content-type': 'application/pdf; charset=binary' }, pdf],
+    '/On-Talent_Investing.pdf': [200, octets, pdf], '/bytes': [200, { 'content-type': 'text/plain' }, pdf],
+    '/moved': [302, { location: '/typed' }, ''], '/store': [302, { location: '/typed?X-Amz-Signature=abc' }, ''],
+    '/typed?X-Amz-Signature=abc': [200, { 'content-type': 'application/pdf' }, pdf],
+    '/page': [200, { 'content-type': 'text/html' }, '<article><h1>Essay</h1><p>On <a href="/more">light</a>, not %PDF-.</p></article>'],
+    '/loop': [302, { location: '/loop' }, ''], '/inward': [302, { location: 'file:///etc/passwd' }, ''],
+  });
+  const local = { local: true };
+  // The link as given is the book's address, wherever it redirects.
+  for (const path of ['/typed', '/On-Talent_Investing.pdf', '/bytes', '/moved', '/store']) {
+    const { manifest: { meta } } = await convertToBook(origin + path, local);
+    assert.deepEqual([meta.url, meta.sourceFormat, meta.title], [origin + path, 'pdf', 'Harbour Lights'], path);
+  }
+  assert.equal((await convertToBook([origin + '/typed'], { ...local, url: 'https://example.org/letter' })).manifest.meta.url, 'https://example.org/letter');
+  const page = await convertToBook(origin + '/page', local);
+  assert.equal(page.manifest.meta.sourceFormat, 'web');
+  assert.deepEqual(page.chapters[0].blocks, ['<p>On <a href="' + origin + '/more">light</a>, not %PDF-.</p>']);
+  await assert.rejects(convertToBook(origin + '/page', { ...local, pdfOnly: true }), /isn’t a PDF/);
+  await assert.rejects(convertToBook([origin + '/page', origin + '/typed'], local), /on its own/);
+  await assert.rejects(convertToBook(origin + '/missing', local), /404/);
+  await assert.rejects(convertToBook(origin + '/loop', local), /too many/);
+  await assert.rejects(convertToBook(origin + '/inward', local), /can’t open/);
+  await assert.rejects(loadPage(origin + '/typed', { ...local, largest: 100 }), /too big/);
+  const fetchPage = async () => new Response(pdf, { headers: { 'content-type': 'application/pdf' } });
+  assert.equal((await convertToBook('https://example.org/a.pdf', { fetchPage })).manifest.meta.url, 'https://example.org/a.pdf');
+  assert.equal(nameFromURL('https://example.org/files/On-Talent_Investing.pdf?x=1'), 'On Talent Investing');
+});
+
+test('downloads refuse private addresses, by name, number or lookup', async t => {
+  let asked = 0;
+  const server = createServer((_, response) => { asked++; response.end('secret'); });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  t.after(() => server.close());
+  const { port } = server.address();
+  for (const host of ['127.0.0.1', 'localhost', 'localhost.', '2130706433', '[::1]', '[::ffff:127.0.0.1]', '0.0.0.0']) {
+    await assert.rejects(convertToBook('http://' + host + ':' + port + '/a.pdf'), /private network/, host);
+  }
+  await assert.rejects(convertToBook(['http://localhost:' + port + '/1', 'http://localhost:' + port + '/2']), /private network/);
+  assert.equal(asked, 0);
+  for (const host of ['10.1.2.3', '192.168.1.1', '172.20.0.1', '169.254.169.254', '100.100.1.1', '[fd00::1]', '[fe80::1]', 'nas.local',
+    '198.18.0.1', '198.19.255.1', '[64:ff9b::a00:1]', '[2002:a00:1::1]', '[fec0::1]', '[::ffff:10.0.0.1]']) assert.ok(privateHost(host), host);
+  for (const host of ['example.org', '93.184.216.34', '172.32.0.1', '198.20.0.1', '[2606:2800::1]', '10.example.org', 'local.example.org']) assert.ok(!privateHost(host), host);
+});
+
 test('Markdown hierarchy, code fences, URL identity and natural folder order', async () => {
   const book = markdownToBook('# A Book\n## One\nAlpha\n~~~\n# Literal\n~~~\n## Two\n**Beta**', { byline: 'By Ada' });
   assert.deepEqual(book.chapters.map(c => c.title), ['One', 'Two']);
@@ -140,8 +322,11 @@ test('Markdown hierarchy, code fences, URL identity and natural folder order', a
   await run(process.execPath, ['tools/spine-book.mjs', 'convert', dir, '--out', out]);
   assert.deepEqual(JSON.parse(await readFile(join(out, 'manifest.json'))), folder.manifest);
   assert.deepEqual(JSON.parse(await readFile(join(out, 'ch-001.json'))), folder.chapters[0]);
-  const result = await run(process.execPath, ['tools/spine-intake.mjs', 'import', dir, '--dry-run', '--map']);
-  assert.deepEqual(JSON.parse(result.stdout), inspectBook(folder));
+  const link = join(dir, 'spine-book');
+  await symlink(join(process.cwd(), 'tools/spine-book.mjs'), link);
+  assert.deepEqual(JSON.parse((await run(link, ['inspect', dir])).stdout), inspectBook(folder));
+  const result = await run(process.execPath, ['tools/spine-intake.mjs', 'import', dir, '--dry-run', '--map', '--published', 'May 2026']);
+  assert.deepEqual(JSON.parse(result.stdout), { ...inspectBook(folder), published: 'May 2026' });
 });
 
 test('web series extracts articles, resolves relative links and strips navigation and active content', async () => {
@@ -264,14 +449,20 @@ test('MCP tool pagination and local-only file import interoperate with HTTP book
   const file = join(await mkdtemp(join(tmpdir(), 'spine-book-test-')), 'book.md');
   await writeFile(file, '# Harbour\n## Morning\nA ship.');
   const add = request('tools/call', { name: 'spine_import_file', arguments: { path: file } });
+  const remotePdf = request('tools/call', { name: 'spine_import_url', arguments: { url: 'http://127.0.0.1:9/a.pdf' } });
+  const notFile = request('tools/call', { name: 'spine_import_file', arguments: { path: 'https://example.org/a.pdf' } });
   assert.equal((await rpc(add)).error.code, -32602);
   const result = await new Promise((resolve, reject) => {
     const child = execFile(process.execPath, ['mcp/spine-mcp.mjs'], {
       env: { PATH: process.env.PATH, SPINE_SYNC_SERVER: origin, SPINE_SYNC_CODE: code },
     }, (error, stdout) => error ? reject(error) : resolve(stdout.trim().split('\n').map(s => JSON.parse(s))));
-    child.stdin.end(list + '\n' + add + '\n');
+    child.stdin.end([list, add, remotePdf, notFile].join('\n') + '\n');
   });
   assert.equal(result[0].result.tools.at(-1).name, 'spine_import_file');
+  assert.equal(result[0].result.tools.at(-2).name, 'spine_import_url');
+  assert.match(result[2].result.content[0].text, /private network/);
+  assert.match(result[3].result.content[0].text, /local file path/);
+  assert.equal((await rpc(remotePdf)).error.code, -32602);
   const { url } = result[1].result.structuredContent;
   const get = await rpc(request('tools/call', { name: 'spine_get_book', arguments: { url, chapter: 1 } }));
   assert.equal(get.result.structuredContent.text, 'A ship.');

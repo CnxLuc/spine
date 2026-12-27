@@ -3,9 +3,14 @@
 // A short quotation lets other views show a highlight without the article.
 import { markID } from '../shared/highlight-storage.js';
 import { icon } from './icons.js';
-import { fingerprint, squash } from './text.js';
+import { fingerprint, splitSentences, squash } from './text.js';
 
 const colors = ['yellow', 'mint', 'blue', 'pink'];
+// Lucide's trash-2, for a bar with no room for the word.
+const trash = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+// What a saved highlight keeps of its words, and what a question may take along.
+const quoteLimit = 1000;
+const askLimit = 6000;
 const checksum = (sentence, span) => fingerprint(sentence.text + '\n' + span.textContent);
 
 function selectionRange(body) {
@@ -54,31 +59,86 @@ function selectedParts(article, range) {
   return parts;
 }
 
-// The words the parts cover, or nothing if any of them no longer fits the
-// article. The selection itself also holds folded text and footnote numbers,
-// and runs paragraphs together.
-function quoteOf(article, parts) {
-  const paragraphs = [];
-  let block, last;
+// The words each part covers, as { n, text, block }, with the space before a
+// part in its text. Nothing if any of them no longer fits the article. The
+// selection itself also holds folded text and footnote numbers, and runs
+// paragraphs together.
+function wordsOf(article, parts) {
+  const words = [];
+  let last;
   for (const { n, frag, start, end, hash } of parts) {
     const sentence = article.byId.get('s' + n);
     const span = sentence?.frags[frag];
-    if (!span || checksum(sentence, span) !== hash) return '';
-    if (sentence.block !== block) paragraphs.push('');
-    else {
+    if (!span || checksum(sentence, span) !== hash) return [];
+    let space = '';
+    if (sentence.block === words.at(-1)?.block) {
       const gap = document.createRange();
       gap.setStartAfter(last);
       gap.setEndBefore(span);
       const between = gap.cloneContents();
       for (const skip of between.querySelectorAll('sup.fn, .pill, .anchor, .s, ul, ol, figure, pre, table')) skip.remove();
-      if (/\s/.test(between.textContent) || between.querySelector('br')) paragraphs.push(paragraphs.pop() + ' ');
+      if (/\s/.test(between.textContent) || between.querySelector('br')) space = ' ';
     }
-    paragraphs.push(paragraphs.pop() + span.textContent.slice(start, end));
-    block = sentence.block;
+    words.push({ n, text: space + span.textContent.slice(start, end), block: sentence.block });
     last = span;
   }
-  // Don't leave half an emoji at the cut. Swift can't read one back from JSON.
-  return paragraphs.map(squash).filter(Boolean).join('\n\n').slice(0, 1000).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
+  return words;
+}
+
+// The words as one text, a blank line between paragraphs.
+function join(words) {
+  const paragraphs = [];
+  words.forEach(({ text, block }, i) => {
+    if (i && block === words[i - 1].block) paragraphs.push(paragraphs.pop() + text);
+    else paragraphs.push(text);
+  });
+  return paragraphs.map(squash).filter(Boolean).join('\n\n');
+}
+
+// Don't leave half an emoji at the cut. Swift can't read one back from JSON.
+const cut = (text, limit) => text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
+
+// Cut after a whole word, or anywhere in a script that doesn't space them.
+function cutAtWord(text, limit) {
+  const kept = cut(text, limit);
+  if (/\s/.test(text[kept.length] ?? ' ')) return kept;
+  const word = kept.search(/\s\S*$/);
+  return word > limit / 2 ? kept.slice(0, word).trimEnd() : kept;
+}
+
+const quoteOf = (article, parts) => cut(join(wordsOf(article, parts)), quoteLimit);
+
+// The words to ask about, and the last sentence they reach. Too many end with
+// the last sentence that fits; one too long by itself is cut after a word.
+function passageOf(article, parts) {
+  const words = wordsOf(article, parts);
+  const whole = join(words);
+  if (whole.length <= askLimit) return { quote: whole, last: words.at(-1)?.n, truncated: false };
+  // How many words end each sentence, but for the last.
+  const ends = words.flatMap(({ n }, i) => i && n !== words[i - 1].n ? [i] : []);
+  let fit = 0;
+  for (let low = 0, high = ends.length - 1; low <= high;) {
+    const middle = (low + high) >> 1;
+    if (join(words.slice(0, ends[middle])).length <= askLimit) {
+      fit = ends[middle];
+      low = middle + 1;
+    } else high = middle - 1;
+  }
+  const quote = join(words.slice(0, fit));
+  const { n } = words[fit];
+  // Little fits before a sentence that is too long by itself.
+  if (quote.length < askLimit / 2 && join(words.slice(fit).filter(word => word.n === n)).length > askLimit) {
+    return { quote: cutAtWord(whole, askLimit), last: n, truncated: true };
+  }
+  return { quote, last: words[fit - 1].n, truncated: true };
+}
+
+// The same for words the article doesn't number, such as a list regrouped
+// another way.
+function looseText(text, lang) {
+  if (text.length <= askLimit) return { quote: text, truncated: false };
+  const fits = splitSentences(text, lang).findLast(sentence => sentence.end <= askLimit);
+  return { quote: fits ? text.slice(0, fits.end) : cutAtWord(text, askLimit), truncated: true };
 }
 
 // Draw only inside the reader's own text spans. Overlapping strokes keep
@@ -110,11 +170,14 @@ function paint(span, strokes) {
 }
 
 export class Highlighter {
-  constructor(reader, saved, save) {
+  // With onAsk, the bar also offers to ask about the words. The phone's app has
+  // a chat to take them to; the extension and the web app don't pass it.
+  constructor(reader, saved, save, { onAsk } = {}) {
     this.reader = reader;
     this.article = reader.article;
     this.items = saved;
     this.save = save;
+    this.onAsk = onAsk;
     this.painted = new Map();
     this.editing = null;
     this.events = new AbortController();
@@ -134,6 +197,13 @@ export class Highlighter {
       button.addEventListener('click', () => this.apply(color));
       bar.append(button);
     }
+    if (onAsk) {
+      bar.classList.add('asks');
+      const line = document.createElement('span');
+      line.className = 'highlight-sep';
+      line.setAttribute('aria-hidden', 'true');
+      bar.append(line);
+    }
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'highlight-link';
@@ -148,7 +218,11 @@ export class Highlighter {
     bar.append(open);
     const remove = document.createElement('button');
     remove.type = 'button';
-    remove.textContent = 'Remove';
+    remove.className = 'highlight-remove';
+    if (onAsk) {
+      remove.innerHTML = trash + '<span>Remove</span>';
+      remove.setAttribute('aria-label', 'Remove highlight');
+    } else remove.textContent = 'Remove';
     remove.hidden = true;
     remove.addEventListener('click', () => this.apply(null));
     const note = document.createElement('button');
@@ -184,6 +258,15 @@ export class Highlighter {
         else commit();
       }
     });
+    if (onAsk) {
+      const ask = document.createElement('button');
+      ask.type = 'button';
+      ask.className = 'highlight-ask';
+      ask.innerHTML = icon('sparkles') + '<span>Ask</span>';
+      ask.setAttribute('aria-label', 'Ask about this passage');
+      ask.addEventListener('click', () => this.ask());
+      bar.append(ask);
+    }
     bar.append(note, remove, editor);
     this.removeButton = remove;
     reader.root.append(bar);
@@ -252,8 +335,12 @@ export class Highlighter {
     this.link = link;
     bar.querySelector('.highlight-link').hidden = !link;
     this.removeButton.hidden = index === null;
-    bar.querySelector('.highlight-note span').textContent = this.items[index]?.note ? 'Edit note' : 'Note';
-    bar.firstElementChild.textContent = index === null ? 'Highlight' : '';
+    // Beside Ask there is room only for the short names.
+    const note = bar.querySelector('.highlight-note');
+    const noted = this.items[index]?.note ? 'Edit note' : 'Note';
+    note.querySelector('span').textContent = this.onAsk ? 'Note' : noted;
+    if (this.onAsk) note.setAttribute('aria-label', noted);
+    bar.firstElementChild.textContent = index === null && !this.onAsk ? 'Highlight' : '';
     for (const button of bar.querySelectorAll('[data-color]')) {
       button.setAttribute('aria-pressed', String(button.dataset.color === this.items[index]?.color));
     }
@@ -276,6 +363,9 @@ export class Highlighter {
       else left = middle + reader.spreadPad;
     }
     bar.style.maxWidth = right - left + 'px';
+    // Colours above, what to do with them below, where one row won't fit.
+    bar.classList.remove('stacked');
+    if (this.onAsk && this.editor.hidden && bar.scrollWidth > bar.clientWidth) bar.classList.add('stacked');
     const width = bar.offsetWidth;
     const height = bar.offsetHeight;
     // On touch screens leave the area beside the handles to the system menu.
@@ -301,6 +391,33 @@ export class Highlighter {
     if (this.bar.hidden) return false;
     this.hide();
     if (selectionRange(this.article.body)) document.getSelection().removeAllRanges();
+    return true;
+  }
+
+  // Takes the selected words, or the highlight tapped, to the chat. Nothing is
+  // marked: a question isn't a highlight.
+  ask() {
+    const item = this.items[this.editing];
+    const range = item ? null : this.range ?? selectionRange(this.article.body);
+    if (!this.onAsk || (!item && !range)) return false;
+    const parts = item ? item.parts ?? [] : selectedParts(this.article, range);
+    let { quote, last, truncated } = passageOf(this.article, parts);
+    // The article changed under a highlight: what it kept of its words, which
+    // may have been cut a space or half an emoji short of the limit.
+    if (!quote && item?.quote) ({ quote } = item), truncated = quote.length >= quoteLimit - 3;
+    if (!quote && range) ({ quote, truncated } = looseText(squash(range.toString()), this.article.meta.lang));
+    this.dismiss();
+    if (!quote) return false;
+    const numbers = parts.map(part => part.n);
+    this.onAsk({
+      quote,
+      truncated,
+      firstSentence: numbers.length ? Math.min(...numbers) : null,
+      lastSentence: last ?? (numbers.length ? Math.max(...numbers) : null),
+      chapterId: item?.chapter ?? this.article.meta.chapterId ?? null,
+      highlightId: item ? markID(item) : null,
+      note: item?.note ?? null,
+    });
     return true;
   }
 

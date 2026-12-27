@@ -526,7 +526,7 @@ extension DuoLayoutTests {
     }
 
     func testCompanionTabsFollowDocumentKind() {
-        XCTAssertEqual(CompanionTab.options(isBook: false), [.contents, .notes])
+        XCTAssertEqual(CompanionTab.options(isBook: false), [.contents, .notes, .chat])
         XCTAssertEqual(CompanionTab.options(isBook: true), [.bookMap, .contents, .chat, .highlights, .search])
         for book in [true, false] {
             let tabs = CompanionTab.options(isBook: book)

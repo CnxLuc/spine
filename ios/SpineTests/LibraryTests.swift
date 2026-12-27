@@ -1,4 +1,6 @@
 import Network
+import PDFKit
+import Synchronization
 import WebKit
 import XCTest
 @testable import Spine
@@ -7,6 +9,12 @@ import XCTest
 /// fails, and what it does with a preview.
 @MainActor
 final class LibraryTests: XCTestCase {
+    /// Sign-ins outlast a run, and one for 127.0.0.1 sends the next run's links
+    /// to the renderer before the fetch.
+    override func setUp() async throws {
+        await SiteSession.shared.signOutAll()
+    }
+
     /// The six pieces Dan sends at once, and the sample before them, added
     /// 100 µs apart: all in one second, as -SpineAdd and importInbox add them.
     private func addedTogether() -> [ArticleRecord] {
@@ -52,9 +60,14 @@ final class LibraryTests: XCTestCase {
             XCTAssertEqual(failure.message, "Spine couldn’t reach the site. Check your connection and try again.", "\(code)")
             XCTAssertEqual(failure.kind, .temporary, "\(code)")
         }
-        let pdf = Library.failure(FetchError.unsupported("Spine reads web pages. PDFs aren’t supported yet."))
-        XCTAssertEqual(pdf.message, "Spine reads web pages. PDFs aren’t supported yet.")
-        XCTAssertEqual(pdf.kind, .unreadable)
+        let file = Library.failure(FetchError.unsupported("This link isn’t a web page Spine can read."))
+        XCTAssertEqual(file.message, "This link isn’t a web page Spine can read.")
+        XCTAssertEqual(file.kind, .unreadable)
+        for error in [BookImportError.locked, .scanned, .empty, .oversized, .document] {
+            let failure = Library.failure(error)
+            XCTAssertTrue(failure.message.contains("PDF"), failure.message)
+            XCTAssertEqual(failure.kind, .unreadable, failure.message)
+        }
         XCTAssertEqual(Library.failure(FetchError.status(404)).message, "This page doesn’t exist any more.")
         XCTAssertEqual(Library.failure(FetchError.status(404)).kind, .unreadable)
         XCTAssertEqual(Library.failure(FetchError.status(400)).kind, .temporary)
@@ -112,7 +125,7 @@ final class LibraryTests: XCTestCase {
     }
 
     /// Safari sent a page with no article, and the address then answers 404,
-    /// 410, 400, JSON, a PDF or an empty page. Spine stops there with "No
+    /// 410, 400, JSON, a video or an empty page. Spine stops there with "No
     /// article here". It used to render the address, and kept the site's own
     /// "not found" page as an article (skeptic review of cdfa28a). A refused
     /// fetch still renders, as a browser often gets in.
@@ -129,7 +142,7 @@ final class LibraryTests: XCTestCase {
             ("410", .init(status: 410, json: [:]), false),
             ("400", .init(status: 400, json: [:]), false),
             ("JSON", .init(status: 200, json: [:]), false),
-            ("PDF", .init(status: 200, type: "application/pdf", body: Data("%PDF-1.4".utf8)), false),
+            ("video", .init(status: 200, type: "video/mp4", body: Data([0, 1])), false),
             ("empty", .init(status: 200, type: "text/html", body: Data()), false),
             ("403", .init(status: 403, json: [:]), true),
         ]
@@ -252,6 +265,195 @@ final class LibraryTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(100))
         }
         return try XCTUnwrap(Library.shared.record(id))
+    }
+
+    /// A PDF is known by its type or its first bytes, and a download stops at
+    /// the limit rather than filling memory.
+    func testTheFetcherTellsAPDFFromAPageAndStopsAtItsLimit() async throws {
+        let fetcher = Fetcher.session
+        defer { Fetcher.session = fetcher }
+        let url = URL(string: "https://example.com/files/letter.pdf")!
+        let pdf = BookImporterTests.letter()
+        for type in ["application/pdf", "Application/PDF; charset=binary", "application/octet-stream", "text/html"] {
+            Fetcher.session = Stub.session([.init(status: 200, type: type, body: pdf)])
+            guard case .pdf(let data, let address, let name) = try await Fetcher.resource(for: url) else {
+                XCTFail("\(type) wasn’t taken for a PDF")
+                continue
+            }
+            XCTAssertEqual(data, pdf, type)
+            XCTAssertEqual(address, url, type)
+            XCTAssertEqual(name.map { ($0 as NSString).deletingPathExtension }, "letter", type)
+        }
+        Fetcher.session = Stub.session([.init(status: 200, type: "text/html", body: Data("<p>Hello</p>".utf8))])
+        let page = try await Fetcher.page(for: url)
+        XCTAssertEqual(page.html, "<p>Hello</p>")
+
+        for (type, message) in [("application/pdf", "This PDF is too large to fetch. Save it to Files from Safari, then import it into Spine."), ("application/octet-stream", "This PDF is too large to fetch. Save it to Files from Safari, then import it into Spine."),
+                                ("text/html", "This link is too large for Spine.")] {
+            let body = type == "text/html" ? Data(repeating: 32, count: pdf.count) : pdf
+            Fetcher.session = Stub.session([.init(status: 200, type: type, body: body)])
+            do {
+                _ = try await Fetcher.resource(for: url, limit: pdf.count - 1)
+                XCTFail("\(type) went past the limit")
+            } catch FetchError.unsupported(let said) {
+                XCTAssertEqual(said, message)
+            }
+        }
+        Fetcher.session = Stub.session([.init(status: 404, type: "application/pdf", body: pdf)])
+        do {
+            _ = try await Fetcher.resource(for: url)
+            XCTFail("A missing PDF was fetched")
+        } catch FetchError.status(let code) {
+            XCTAssertEqual(code, 404)
+        }
+    }
+
+    /// A link to a PDF becomes a book in its place: the reader open on the
+    /// link has the same id to read. Its manifest gives the address the sync
+    /// index uses, even where the link was written another way.
+    func testALinkToAPDFBecomesABookUnderTheSameID() async throws {
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+        let viewer = "<html><head></head><body style=\"margin: 0\"><embed name=\"plugin\" src=\"about:blank\" type=\"application/pdf\"></body></html>"
+        for page in [nil, viewer] {
+            Fetcher.session = Stub.session([.init(status: 200, type: "application/pdf", body: BookImporterTests.letter())])
+            let url = URL(string: "https://example.com/\(UUID().uuidString)/letter.pdf?download&utm_source=x")!
+            let link = library.add(url: url, title: "letter.pdf", page: page)
+            defer { library.remove(link.id) }
+            XCTAssertEqual(link.state, .finding)
+            XCTAssertFalse(link.isBook)
+            let book = try await found(link.id)
+            XCTAssertEqual(book.state, .ready, book.failure ?? "")
+            XCTAssertTrue(book.isBook)
+            XCTAssertEqual(book.id, link.id)
+            XCTAssertEqual(book.title, "[NO-ALPHA] Annual Letter")
+            XCTAssertEqual(book.sourceFormat, "pdf")
+            XCTAssertEqual(book.addedAt, link.addedAt)
+            XCTAssertEqual(library.articles.filter { $0.title == book.title }.count, 1, "No placeholder is left behind")
+            let manifest = try XCTUnwrap(library.bookManifest(book.id))
+            XCTAssertEqual(manifest.meta.url, Canonical.syncURL(url).absoluteString)
+            XCTAssertTrue(manifest.meta.url.hasSuffix("/letter.pdf?download="))
+            XCTAssertEqual(manifest.chapters.map(\.title), ["Search", "Select"])
+            let chapter = try XCTUnwrap(library.bookChapter(book.id, chapterId: manifest.chapters[0].id))
+            XCTAssertEqual(chapter.bookUrl, manifest.meta.url)
+            XCTAssertNotNil(library.bookCoverImageData(book.id))
+            let folder = AppGroup.library.appendingPathComponent(book.id, isDirectory: true)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("page.html").path))
+            // Added again, it is the book already here.
+            XCTAssertEqual(library.add(url: url).id, book.id)
+            XCTAssertEqual(library.record(book.id)?.state, .ready)
+        }
+    }
+
+    /// A PDF Spine can't read says why and offers Safari, and one the site
+    /// keeps back doesn't offer a sign-in that can't help.
+    func testAPDFSpineCantReadSaysWhy() async throws {
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+        for (reply, words) in [
+            (Stub.Reply(status: 200, type: "application/pdf", body: Data("%PDF-1.4".utf8)), "may be damaged"),
+            (Stub.Reply(status: 403, json: [:]), "save it to Files"),
+        ] {
+            Fetcher.session = Stub.session([reply])
+            let id = library.add(url: URL(string: "http://127.0.0.1:9/\(UUID().uuidString).pdf")!).id
+            defer { library.remove(id) }
+            let record = try await found(id)
+            XCTAssertEqual(record.state, .failed)
+            XCTAssertEqual(record.failureKind, .unreadable)
+            XCTAssertTrue(record.failure?.contains(words) == true, record.failure ?? "")
+        }
+    }
+
+    /// Spine asks for http addresses over https. A PDF whose site has none can
+    /// still be opened in Safari, so it says that rather than to try again.
+    func testAPDFOnASiteWithoutHTTPSOffersSafari() async throws {
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+        for (address, code, kind) in [
+            ("http://example.com/a.pdf", URLError.Code.secureConnectionFailed, ArticleRecord.Failure.unreadable),
+            ("http://example.com/b.PDF", .cannotConnectToHost, .unreadable),
+            ("http://example.com/c.pdf", .notConnectedToInternet, .temporary),
+            ("https://example.com/d.pdf", .cannotConnectToHost, .temporary),
+        ] {
+            Fetcher.session = Unreachable.session(code)
+            let id = library.add(url: URL(string: address)!).id
+            defer { library.remove(id) }
+            let record = try await found(id)
+            XCTAssertEqual(record.state, .failed, address)
+            XCTAssertEqual(record.failureKind, kind, address)
+            XCTAssertEqual(record.failure == "This PDF’s site has no secure connection. Open it in Safari, save it to Files, then import it into Spine.",
+                           kind == .unreadable, record.failure ?? "")
+        }
+    }
+
+    /// The same book can sync here while its link's PDF is being read. The link
+    /// then leads to it, and doesn't stay behind looking for it.
+    func testABookThatSyncsWhileItsPDFIsReadTakesTheLinksPlace() async throws {
+        let library = Library.shared
+        let fetcher = Fetcher.session
+        defer {
+            Fetcher.session = fetcher
+            library.saveNow()
+        }
+        // Long enough to still be being read when the book arrives.
+        let long = try XCTUnwrap(PDFDocument(data: BookImporterTests.letter()))
+        for i in 0..<400 { long.insert(try XCTUnwrap(long.page(at: i % 2)?.copy() as? PDFPage), at: long.pageCount) }
+        let data = try XCTUnwrap(long.dataRepresentation())
+        let url = URL(string: "https://example.com/\(UUID().uuidString)/letter.pdf?download")!
+        let synced = try BookImporter.importPDF(data: BookImporterTests.letter(), sourceURL: url, fallback: "letter")
+        Fetcher.session = Stub.session([.init(status: 200, type: "application/pdf", body: data)])
+        let link = library.add(url: url)
+        while Stub.requests().isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(library.record(link.id)?.state, .finding, "The PDF was read before the book could arrive")
+        let book = try library.importBook(synced, conflictPolicy: .ask)
+        defer { library.remove(book.id) }
+        XCTAssertNotEqual(book.id, link.id)
+        for _ in 0..<300 where library.record(link.id)?.state == .finding { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertNil(library.record(link.id), library.record(link.id)?.failure ?? "")
+        XCTAssertEqual(library.home(link.id), book.id)
+    }
+
+    /// An article keeps its chat, as a book does, and gives its marks in the
+    /// order they come in it.
+    func testAnArticleKeepsItsChatAndGivesItsMarksInOrder() throws {
+        let library = Library.shared
+        let id = try XCTUnwrap(library.addSample()).id
+        let marks = library.highlights(id), chat = library.bookChat(id)
+        defer {
+            try? library.saveHighlights(id, marks)
+            library.saveBookChat(id, chat)
+        }
+        let thread = BookChatThread(messages: [BookChatMessage(role: .user, text: "What is this about?")])
+        library.saveBookChat(id, thread)
+        XCTAssertEqual(library.bookChat(id).messages.map(\.text), ["What is this about?"])
+        library.saveBookChat("nothing-here", thread)
+        XCTAssertTrue(library.bookChat("nothing-here").messages.isEmpty)
+
+        try library.saveHighlights(id, [
+            ["id": "c", "color": "blue", "quote": "Third", "at": 1.0, "parts": [["n": 9]]],
+            ["id": "b", "quote": "Second", "note": "Why?", "at": 5.0, "parts": [["n": 2]]],
+            ["id": "gone", "quote": "Removed", "removed": true, "at": 1.0, "parts": [["n": 1]]],
+            ["id": "a", "quote": "First", "at": 3.0, "parts": [["n": 2]]],
+        ])
+        let found = library.articleHighlights(id)
+        XCTAssertEqual(found.map(\.id), ["a", "b", "c"])
+        XCTAssertEqual(found.map(\.sentenceN), [2, 2, 9])
+        XCTAssertEqual(found.map(\.color), ["yellow", "yellow", "blue"])
+        XCTAssertEqual(found[1].note, "Why?")
+        XCTAssertTrue(found.allSatisfy { $0.chapter.isEmpty })
     }
 
     /// WebKit won't connect to port 9 and shows an empty page instead of
@@ -1375,4 +1577,21 @@ private final class LocalSite: @unchecked Sendable {
     func url(_ path: String, host: String = "127.0.0.1") -> URL {
         URL(string: "http://\(host):\(listener.port!.rawValue)\(path)")!
     }
+}
+
+/// A site that can't be reached, for one reason.
+private final class Unreachable: URLProtocol {
+    private static let code = Mutex(URLError.Code.unknown)
+
+    static func session(_ code: URLError.Code) -> URLSession {
+        self.code.withLock { $0 = code }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [Unreachable.self]
+        return URLSession(configuration: configuration)
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(Self.code.withLock { $0 })) }
+    override func stopLoading() {}
 }

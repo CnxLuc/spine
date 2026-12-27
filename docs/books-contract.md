@@ -290,7 +290,7 @@ All prompts live in `src/shared/prompts.js` (and compile into `ios/Spine/Web/pro
 - **Universal Converter Module (`share/lib/book-convert.js`)**:
   - `convertToBook(input, options)` detects and converts:
     1. **EPUB** (`.epub` file path or `Buffer` -> pure Node ZIP/XML parser, resolves cross-file footnotes, groups Part dividers, extracts & optimizes cover + chapter images, cleans via `clean-policy.js`).
-    2. **PDF** (`.pdf` file path -> `pdftohtml -xml` / `pdftotext` layout engine: strips running headers/footers/page numbers, repairs hyphenated line breaks, reconstructs paragraphs & headings by font scale, splits into chapters via PDF outline or top headings).
+    2. **PDF** (`.pdf` file path, `Buffer` or HTTP(S) link -> `pdftohtml -xml` / `pdftotext` layout engine: strips running headers/footers/page numbers, repairs hyphenated line breaks, reconstructs paragraphs & headings by font scale, splits into chapters via PDF outline or top headings, merges headings repeated on every page, keeps web links, fills title/author/date from `pdfinfo` and the cover page). A link stays the book's `meta.url`. Downloads stop at 50 MB and refuse private addresses.
     3. **Web Book / Multi-URL Series** (array of URLs -> fetches & extracts each page into a chapter of one Book).
     4. **Markdown Book** (single long `.md` split on `# ` / `## ` or directory of ordered `.md` files).
 - **CLI (`tools/spine-intake.mjs` & `tools/spine-book.mjs`)**:
@@ -303,6 +303,7 @@ All prompts live in `src/shared/prompts.js` (and compile into `ios/Spine/Web/pro
   - `spine_list`: returns both articles and books (with `kind`, `chapterCount`, `hasBookMap`, `progress`)
   - `spine_add_book`: accepts structured chapters (`[{ title, part?, matter?, markdown | blocks, footnotes? }]`) + book metadata (+ optional `bookMap`), chunks & uploads encrypted manifest + chapter blobs!
   - `spine_import_file` (local stdio MCP only): converts a local `.epub`, `.pdf`, or `.md` path directly into a synced Spine book!
+  - `spine_import_url` (local stdio MCP only): downloads a public PDF link and syncs it as a book. Web pages are refused; save those with `spine_add`.
   - `spine_get_book`: fetches manifest, BookMap, progress, highlights/margin notes, and optionally a specific chapter's text!
 
 ---

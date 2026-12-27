@@ -93,7 +93,14 @@ tools/spine-intake.mjs list --limit 5
 
 If Aside has compacted its storage, pipe a pairing code privately to `tools/spine-intake.mjs setup --code-stdin`. Both methods save only the server and code in `~/.config/spine/sync.json` with mode `0600`. Alternatively, set `SPINE_SYNC_CODE` through your secret manager and optionally `SPINE_SYNC_SERVER` for a custom server. Keep codes out of command arguments, source files, logs and chats.
 
-For local MCP, use command `node` with the absolute path to [mcp/spine-mcp.mjs](mcp/spine-mcp.mjs) as its only argument. The four tools are `spine_add`, `spine_list`, `spine_get` and `spine_remove`. The CLI offers the same operations.
+For local MCP, use command `node` with the absolute path to [mcp/spine-mcp.mjs](mcp/spine-mcp.mjs) as its only argument. It has eight tools:
+
+- `spine_list` lists or searches articles and books, and `spine_remove` deletes one.
+- `spine_add` saves an article, and `spine_get` reads one back.
+- `spine_add_book` saves a book from chapters you supply, and `spine_get_book` reads its details and chapters.
+- `spine_import_url` imports a public PDF link, and `spine_import_file` a local EPUB, PDF, Markdown or text file. Only the local server has these two.
+
+The CLI offers the same operations. `spine-intake.mjs` handles articles and imports, and `spine-book.mjs` reads books.
 
 ```sh
 tools/spine-intake.mjs add --title "The harbour" --byline "Ada" --site "Field notes" --url https://example.org/harbour --file article.md

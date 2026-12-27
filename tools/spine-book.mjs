@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,7 @@ import { claudeReading, codexReading, runRequest } from '../src/local.js';
 
 const usage = `spine-book inspect PATH|URL...
 spine-book convert PATH|URL... --out DIR
-spine-book import PATH|URL... [--title TITLE] [--byline NAME] [--overwrite] [--dry-run] [--map] [--engine ENGINE]
+spine-book import PATH|URL... [--title TITLE] [--byline NAME] [--url URL] [--published DATE] [--overwrite] [--dry-run] [--map] [--engine ENGINE]
 spine-book list [--limit N] [--query TEXT]
 spine-book get URL [--chapter ID] [--include-map] [--offset N] [--max-chars N]
 spine-book map URL [--engine claude-code|codex|chatgpt|api]
@@ -24,7 +25,8 @@ export function inspectBook({ manifest: { meta }, chapters }) {
   const sizes = chapters.map(c => JSON.stringify(chapterBody(c)));
   return {
     title: meta.title, byline: meta.byline, url: meta.url, format: meta.sourceFormat, bookMode: meta.bookMode,
-    chapters: chapters.length, words: meta.words, parts: new Set(chapters.map(c => c.part).filter(Boolean)).size,
+    ...(meta.subtitle && { subtitle: meta.subtitle }), ...(meta.published && { published: meta.published }),
+    chapters: chapters.length, chapterTitles: chapters.map(c => c.title), words: meta.words, parts: new Set(chapters.map(c => c.part).filter(Boolean)).size,
     footnotes: chapters.reduce((n, c) => n + Object.keys(c.footnotes).length, 0),
     noteChapters: chapters.filter(c => /^(?:footnote|endnote)[ _-]*\d+$/i.test(c.title)).length,
     images: chapters.reduce((n, c) => n + (c.blocks.join('').match(/<img\b/g)?.length || 0), 0),
@@ -112,7 +114,7 @@ export async function analyzeBook(book, engine = 'codex') {
 export async function bookCommand([command, ...args]) {
   if (!command || command === '--help') return usage;
   const string = { type: 'string' }, flag = { type: 'boolean' };
-  const common = { title: string, byline: string, url: string, 'book-mode': string };
+  const common = { title: string, byline: string, url: string, published: string, 'book-mode': string };
   const commands = {
     inspect: common, convert: { ...common, out: string },
     import: { ...common, overwrite: flag, map: flag, engine: string, 'dry-run': flag },
@@ -136,7 +138,7 @@ export async function bookCommand([command, ...args]) {
   });
   if (command === 'map') return refreshBookMap(await localLibrary(), source, book => analyzeBook(book, values.engine));
   const meta = {};
-  for (const key of ['title', 'byline', 'url', 'book-mode']) if (values[key]) meta[key === 'book-mode' ? 'bookMode' : key] = values[key];
+  for (const key of ['title', 'byline', 'url', 'published', 'book-mode']) if (values[key]) meta[key === 'book-mode' ? 'bookMode' : key] = values[key];
   let book;
   try { book = await convertToBook(positionals.length === 1 ? source : positionals, meta); }
   catch (error) {
@@ -157,7 +159,8 @@ export async function bookCommand([command, ...args]) {
   return callTool(remote, 'spine_add_book', { ...bookArguments(book), overwrite: !!values.overwrite, ...(map && { bookMap: map }) });
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// ~/.local/bin/spine-book is a link to this file.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const data = await bookCommand(process.argv.slice(2));
     console.log(typeof data === 'string' ? data : serialize(data));

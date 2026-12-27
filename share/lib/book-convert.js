@@ -16,16 +16,19 @@ export function matterFor(title) {
   return 'body';
 }
 
-function detectMode(chapters, subjects = '') {
+function detectMode(chapters, subjects = '', sourceFormat) {
   if (/\bnon[- ]?fiction\b/i.test(subjects)) return 'nonfiction';
   if (/\b(fiction|novels?|fantasy|thriller|romance)\b/i.test(subjects)) return 'fiction';
   let paragraphs = 0, dialogue = 0, evidence = 0;
+  // PDFs are mostly letters, papers and reports, full of “quoted terms”. Only a
+  // quoted sentence counts as speech there.
+  const speech = sourceFormat === 'pdf' ? /[“"][^”"<>]+[.,!?…—][”"]/ : /[“"][^”"<>]{2,}[”"]/;
   for (const chapter of chapters) {
     evidence += Object.keys(chapter.footnotes).length;
     for (const block of chapter.blocks) {
       if (/^<p\b/.test(block)) {
         paragraphs++;
-        if (/[“"][^”"<>]{2,}[”"]/.test(block.replace(/<[^>]*>/g, '').replaceAll('&quot;', '"'))) dialogue++;
+        if (speech.test(block.replace(/<[^>]*>/g, '').replaceAll('&quot;', '"'))) dialogue++;
       }
       if (/<(?:table|h[234])\b|\[\d+\]|\(\w+,? (?:19|20)\d\d\)/.test(block)) evidence++;
     }
@@ -112,7 +115,7 @@ export function buildBook(input, sources, { split = true } = {}) {
       chapters.push(chapter);
     }
   }
-  const bookMode = input.bookMode ?? detectMode(chapters, input.subjects);
+  const bookMode = input.bookMode ?? detectMode(chapters, input.subjects, sourceFormat);
   if (!['fiction', 'nonfiction'].includes(bookMode)) throw new IntakeError('Invalid book mode.');
   const meta = {
     url, title, byline, subtitle: squash(input.subtitle), siteName: 'Book', publisher: squash(input.publisher),
@@ -142,11 +145,22 @@ export async function convertToBook(input, options = {}) {
   const { basename, extname, join, resolve } = await import('node:path');
   const { markdownToBook, urlsToBook } = await import('./web-book.js');
   if (Array.isArray(input) || typeof input === 'string' && /^https?:\/\//i.test(input)) {
-    return urlsToBook([input].flat(), options, options);
+    const urls = [input].flat();
+    if (urls.length !== 1) return urlsToBook(urls, options, options);
+    const { loadPage, nameFromURL } = await import('./remote-page.js');
+    const page = await loadPage(urls[0], options);
+    if (page.pdf) {
+      const { pdfToBook } = await import('./pdf-converter.js');
+      // A redirect may sign the address it leads to, or change it. The link as
+      // given stays the same on every device and at every import.
+      return pdfToBook(page.pdf, { url: urls[0], fallback: nameFromURL(page.url), ...options });
+    }
+    if (options.pdfOnly) throw new IntakeError('That link isn’t a PDF. Save web pages with spine_add.');
+    return urlsToBook(urls, options, { fetchPage: () => page });
   }
   const buffer = Buffer.isBuffer(input);
   const path = buffer ? null : resolve(input);
-  const ext = buffer ? '.epub' : extname(path).toLowerCase();
+  const ext = buffer ? input.subarray(0, 5).toString('latin1') === '%PDF-' ? '.pdf' : '.epub' : extname(path).toLowerCase();
   const fallback = buffer ? 'Book' : basename(path, extname(path));
   const file = buffer ? null : await stat(path);
   if (file?.isDirectory()) {
@@ -168,7 +182,7 @@ export async function convertToBook(input, options = {}) {
   }
   if (ext === '.pdf') {
     const { pdfToBook } = await import('./pdf-converter.js');
-    return pdfToBook(path, { fallback, ...options });
+    return pdfToBook(buffer ? input : path, { fallback, ...options });
   }
   if (['.md', '.markdown', '.txt'].includes(ext)) {
     const text = await readFile(path, 'utf8');

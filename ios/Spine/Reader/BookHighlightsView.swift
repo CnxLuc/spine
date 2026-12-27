@@ -5,6 +5,7 @@ struct BookHighlightsView: View {
     let manifest: BookManifest
     let controller: ReaderController
     let navigate: (BookDestination) -> Void
+    let onAsk: (ChatPassage) -> Void
     @Environment(Library.self) private var library
     @Environment(\.palette) private var palette
     @State private var marks: [String: [BookHighlightRecord]] = [:]
@@ -38,6 +39,16 @@ struct BookHighlightsView: View {
                                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                                 }
                                 .buttonStyle(PressStyle())
+                                .contextMenu {
+                                    if let passage = passage(mark, entry) {
+                                        Button { onAsk(passage) } label: {
+                                            Label("Ask about this passage", systemImage: "bubble.left.and.bubble.right")
+                                        }
+                                    }
+                                    Button { navigate(.chapter(entry.id, sentence: mark.sentenceN)) } label: {
+                                        Label("Jump to passage", systemImage: "text.alignleft")
+                                    }
+                                }
                                 Divider()
                             }
                         }
@@ -48,6 +59,14 @@ struct BookHighlightsView: View {
         .onChange(of: controller.marksRevision, initial: true) {
             marks = Dictionary(grouping: library.bookHighlights(bookID), by: \.chapter)
         }
+    }
+
+    /// A mark made before Spine kept its words has nothing to ask about.
+    private func passage(_ mark: BookHighlightRecord, _ entry: BookChapterEntry) -> ChatPassage? {
+        guard let quote = mark.quote, !quote.isEmpty else { return nil }
+        return ChatPassage(quote: quote, chapterId: entry.id, chapterIndex: entry.index, chapterTitle: entry.title,
+                           firstSentence: mark.sentenceN, lastSentence: mark.sentenceN, note: mark.note,
+                           truncated: ChatPassage.isCut(markQuote: quote))
     }
 
     private func color(_ name: String) -> Color {

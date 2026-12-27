@@ -3,6 +3,7 @@
 // pages on the public internet.
 //
 //   GET /api/fetch?url=…   { url, html }: the page, and where it ended up
+import { BlockList, isIP } from 'node:net';
 import { authorized } from './key.js';
 
 const LARGEST = 6 * 1024 * 1024;
@@ -18,24 +19,18 @@ const CORS = {
 };
 const json = (body, status = 200) => Response.json(body, { status, headers: { ...CORS, 'cache-control': 'no-store' } });
 
+const reserved = new BlockList();
+for (const [net, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
+  ['172.16.0.0', 12], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]]) reserved.addSubnet(net, bits, 'ipv4');
+// 64:ff9b:: and 2002:: carry an IPv4 address inside, which may be a private one.
+for (const [net, bits] of [['::', 127], ['64:ff9b::', 96], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10],
+  ['ff00::', 8]]) reserved.addSubnet(net, bits, 'ipv6');
+
 // Addresses inside a network rather than on the internet.
-function inside(hostname) {
-  const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
-  return (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal') ||
-    /^(127|10|0)\./.test(host) ||
-    /^169\.254\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
-    host === '::1' ||
-    host === '::' ||
-    /^f[cd][0-9a-f]{2}:/.test(host) ||
-    /^fe80:/.test(host)
-  );
+export function inside(hostname) {
+  const host = hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
+  const family = isIP(host);
+  return family ? reserved.check(host, 'ipv' + family) : /(^|\.)localhost$|\.(local|internal)$/.test(host);
 }
 
 // The page's text in its own character set, up to LARGEST.

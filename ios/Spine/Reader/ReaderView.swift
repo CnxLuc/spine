@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum ReaderSheet: String, Identifiable {
-    case appearance, notes, contents
+    case appearance, notes, contents, chat
     var id: String { rawValue }
 }
 
@@ -32,7 +32,7 @@ enum CompanionTab: String, Identifiable {
     var id: String { rawValue }
 
     static func options(isBook: Bool) -> [Self] {
-        isBook ? [.bookMap, .contents, .chat, .highlights, .search] : [.contents, .notes]
+        isBook ? [.bookMap, .contents, .chat, .highlights, .search] : [.contents, .notes, .chat]
     }
 
     var panel: ReaderPanel {
@@ -86,10 +86,16 @@ struct ReaderView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var panel: ReaderPanel?
+    /// An article's sheet that opened on the chat keeps its tabs until it
+    /// closes. Contents and Notes opened by themselves have sheets of their own.
+    @State private var tabbedSheet = false
     @State private var showingSettings = false
     @State private var showingAppearance = false
     @State private var siteBrowser: SiteBrowserTarget?
     @State private var signInError: String?
+    /// Signing in took the reader away from the chat, or from a passage they
+    /// asked about: it leads back there.
+    @State private var reopenChatAfterSignIn = false
     @State private var insets = EdgeInsets(top: 107, leading: 0, bottom: 108, trailing: 0)
     @State private var stableTopInset: CGFloat = 107
     @State private var stableBottomSafe: CGFloat = 34
@@ -281,8 +287,9 @@ struct ReaderView: View {
             .task(id: retrying) { await holdWhileTrying() }
             .onChange(of: id) {
                 retrying = false
+                reopenChatAfterSignIn = false
                 bookOpenFailed = false
-                if record?.isBook != true && panel != .contents && panel != .notes { panel = nil }
+                if record?.isBook != true, let panel, CompanionTab.selected(panel, isBook: false) == nil { self.panel = nil }
                 if case .footnote = panel { panel = nil }
                 if case .regroup = panel { panel = nil }
             }
@@ -307,6 +314,16 @@ struct ReaderView: View {
                 if !latestGeometry.isBookCanvas || isSidebarVisible { showingAppearance = false }
                 withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = .footnote(note) }
                 controller.footnote = nil
+            }
+            .onChange(of: controller.pendingAsk) { _, passage in
+                guard let passage else { return }
+                controller.pendingAsk = nil
+                ask(about: passage)
+            }
+            .onChange(of: panel) { _, next in
+                if next == .chat { tabbedSheet = true } else if next == nil { tabbedSheet = false }
+                // Back in the chat already, or gone somewhere else meanwhile.
+                if next != nil { reopenChatAfterSignIn = false }
             }
             .onChange(of: controller.regroup) { _, choice in
                 guard let choice else { return }
@@ -384,6 +401,10 @@ struct ReaderView: View {
             .onChange(of: phase) {
                 if phase != .active { controller.send("save") }
             }
+            .onChange(of: ChatGPTWelcome.shared.showing) { before, now in
+                // OpenAI's notice came first: the chat follows once it has gone.
+                if before == .app, now == nil { reopenChat(after: Self.sheetGone) }
+            }
     }
 
     // MARK: Adaptive Bindings & Detents
@@ -412,6 +433,7 @@ struct ReaderView: View {
                 if let panel, !showsCompanionPane(latestGeometry) {
                     // Keep the same sheet alive when moving between book tabs.
                     if controller.isBook, CompanionTab.selected(panel, isBook: true) != nil { return .panel(.bookMap) }
+                    if tabbedSheet, CompanionTab.selected(panel, isBook: false) != nil { return .panel(.chat) }
                     return .panel(panel)
                 }
                 return nil
@@ -615,6 +637,7 @@ struct ReaderView: View {
                 case .appearance: showingAppearance = true
                 case .notes: panel = .notes
                 case .contents: panel = .contents
+                case .chat: panel = .chat
                 }
             }
             #endif
@@ -628,7 +651,9 @@ struct ReaderView: View {
 
     private func navigate(_ destination: BookDestination) {
         guard let manifest = controller.manifest, let record, controller.articleID == id else { return }
-        if !showsCompanionPane(latestGeometry) { panel = nil }
+        let covered = panel != nil && !showsCompanionPane(latestGeometry)
+        let start = ContinuousClock.now
+        closeSheet()
         session.requestChapter(id) {
             // Flush the reader’s debounced position before capturing the bookmark.
             await controller.command("save")
@@ -662,8 +687,11 @@ struct ReaderView: View {
                 remember = true
                 if origin.chapterId == chapter {
                     controller.remember(origin)
-                    if let n { controller.jumpToSentence(n) }
-                    else { controller.send("top") }
+                    if let n {
+                        if covered { try? await Task.sleep(until: start + Self.sheetGone) }
+                        guard !Task.isCancelled else { return }
+                        controller.jumpToSentence(n)
+                    } else { controller.send("top") }
                     return
                 }
             }
@@ -678,7 +706,11 @@ struct ReaderView: View {
             }
             if restore != nil { _ = controller.jumpBackStack.popLast() }
             if remember { controller.remember(origin) }
-            if let sentence { controller.jumpToSentence(sentence) }
+            if let sentence {
+                if covered { try? await Task.sleep(until: start + Self.sheetGone) }
+                guard !Task.isCancelled else { return }
+                controller.jumpToSentence(sentence)
+            }
             Haptics.tap("light")
         }
     }
@@ -708,7 +740,9 @@ struct ReaderView: View {
             // How long is left once past the title. Hidden on the full unfolded book canvas
             // (where the center nav bar sits over the vertical hinge and SpineUtilityPill
             // holds the live folio/time + Contents toggle in the bottom-left thumb zone).
-            if (!latestGeometry.isBookCanvas || isSidebarVisible) && (controller.isBook || controller.pastTitle || controller.spread.active) {
+            // Under 390 points an article's five buttons leave it no room: Contents is in the … menu.
+            if (!latestGeometry.isBookCanvas || isSidebarVisible) && (controller.isBook || controller.pastTitle || controller.spread.active)
+                && (controller.isBook || latestGeometry.size.width >= 390 || latestGeometry.isWideCanvas) {
                 let status = principalStatus
                 Button { togglePanel(.contents) } label: {
                     ViewThatFits(in: .horizontal) {
@@ -716,6 +750,17 @@ struct ReaderView: View {
                         if controller.isBook {
                             Text("Ch. \(controller.currentChapterIndex + 1) · \(Int((controller.bookRatio * 100).rounded()))%").fixedSize()
                             Text("Ch. \(controller.currentChapterIndex + 1)").minimumScaleFactor(0.75)
+                        } else {
+                            // Share and Chat leave an article little room on
+                            // a phone: “15 min”, then “15m”.
+                            if status.shown.hasSuffix(" min left") {
+                                Text(status.shown.dropLast(5)).fixedSize()
+                                Text("\(status.shown.dropLast(9))m").fixedSize()
+                            } else if controller.meter.finished {
+                                Image(systemName: "checkmark")
+                            } else {
+                                Text(status.shown).minimumScaleFactor(0.6)
+                            }
                         }
                     }
                         .lineLimit(1)
@@ -762,14 +807,14 @@ struct ReaderView: View {
         }
     }
 
-    /// Opens the chat with a book, where an article has Share.
+    /// Opens the chat with the book or the article.
     @ViewBuilder
     private var chatButton: some View {
-        if record?.isBook == true {
+        if let record, record.state == .ready {
             Button { togglePanel(.chat) } label: { Image(systemName: "bubble.left.and.bubble.right") }
-                .accessibilityLabel("Chat with book")
+                .accessibilityLabel(record.isBook ? "Chat with book" : "Chat with article")
                 .keyboardShortcut("l", modifiers: .command)
-                .disabled(!controller.isBook)
+                .disabled(record.isBook ? !controller.isBook : !session.shown)
         }
     }
 
@@ -915,6 +960,34 @@ struct ReaderView: View {
             }
         }
         if latestGeometry.isBookCanvas { Haptics.selection() }
+    }
+
+    /// Opens the chat with a passage in hand, or hands it to the one open.
+    private func ask(about passage: ChatPassage) {
+        BookChatSession.of(id).attach(passage)
+        if !latestGeometry.isBookCanvas || isSidebarVisible { showingAppearance = false }
+        guard panel != .chat else { return }
+        withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = .chat }
+    }
+
+    /// How long a sheet takes to leave the page. A flash on a sentence would be
+    /// over before then.
+    private static let sheetGone = Duration.milliseconds(280)
+
+    /// A sheet gets out of the way of the page. A pane beside it stays.
+    private func closeSheet() {
+        if !showsCompanionPane(latestGeometry) { panel = nil }
+    }
+
+    /// From a quoted passage in an article's chat back to its sentence.
+    private func jump(to sentence: Int) {
+        let covered = !showsCompanionPane(latestGeometry)
+        closeSheet()
+        Task {
+            if covered { try? await Task.sleep(for: Self.sheetGone) }
+            guard controller.articleID == id else { return }
+            controller.jumpToSentence(sentence)
+        }
     }
 
     private func toggleDuoLayout() {
@@ -1167,14 +1240,18 @@ struct ReaderView: View {
 
             Group {
                 switch activePanel {
-                case .bookMap, .chat, .highlights, .search:
+                case .chat:
+                    chatPanel
+                case .bookMap, .highlights, .search:
                     bookPanel(activePanel)
                 case .contents where controller.isBook:
                     bookPanel(activePanel)
                 case .contents:
                     ContentsLoader(controller: controller, title: record?.title ?? "", embedded: true) { index in
+                        closeSheet()
                         controller.send("jump", ["index": index])
                     } onTop: {
+                        closeSheet()
                         controller.send("top")
                     }
                 case .notes:
@@ -1184,11 +1261,11 @@ struct ReaderView: View {
                         failure: record?.state == .failed ? record?.failureKind ?? .temporary : nil,
                         embedded: true,
                         bookController: controller.isBook ? controller : nil,
-                        onSignIn: { signIn() },
-                        onRead: { force in controller.send("read", ["force": force]) },
-                        onConsent: { agree() },
+                        onSignIn: { closeSheet(); signIn() },
+                        onRead: { force in closeSheet(); controller.send("read", ["force": force]) },
+                        onConsent: { closeSheet(); agree() },
                         onStop: { controller.send("stop") },
-                        onToggleAll: { controller.send("toggleAll") }
+                        onToggleAll: { closeSheet(); controller.send("toggleAll") }
                     )
                 case .footnote(let note):
                     FootnoteSheet(note: note, embedded: true) {
@@ -1207,6 +1284,18 @@ struct ReaderView: View {
         .background(palette.surface.ignoresSafeArea())
     }
 
+    /// The chat with a book needs its chapters; an article's needs only itself.
+    @ViewBuilder
+    private var chatPanel: some View {
+        if let record, !record.isBook || controller.manifest != nil {
+            BookChatView(record: record, controller: controller, manifest: record.isBook ? controller.manifest : nil,
+                         navigate: navigate, jump: jump(to:), signingIn: reopenChatAfterSignIn,
+                         onSignIn: { reopenChatAfterSignIn = true; closeSheet(); signIn() },
+                         onConsent: agree, onSettings: { showingSettings = true })
+                .id(record.id)
+        }
+    }
+
     @ViewBuilder
     private func bookPanel(_ target: ReaderPanel) -> some View {
         if let manifest = controller.manifest, let record {
@@ -1217,14 +1306,8 @@ struct ReaderView: View {
                 }
             case .contents:
                 BookContentsView(bookID: id, manifest: manifest, controller: controller, navigate: navigate)
-            case .chat:
-                BookChatView(record: record, controller: controller, manifest: manifest, navigate: navigate,
-                             onSignIn: {
-                                 if !showsCompanionPane(latestGeometry) { panel = nil }
-                                 signIn()
-                             }, onConsent: agree, onSettings: { showingSettings = true })
             case .highlights:
-                BookHighlightsView(bookID: id, manifest: manifest, controller: controller, navigate: navigate)
+                BookHighlightsView(bookID: id, manifest: manifest, controller: controller, navigate: navigate, onAsk: ask(about:))
             case .search:
                 BookSearchView(bookID: id, manifest: manifest, navigate: navigate)
             default:
@@ -1250,7 +1333,7 @@ struct ReaderView: View {
                 }
                 // Five tabs leave a book's less room to grow.
                 .dynamicTypeSize(...(book ? DynamicTypeSize.xLarge : .xxxLarge))
-                .frame(maxWidth: book ? .infinity : 220)
+                .frame(maxWidth: book ? .infinity : 300)
             case .footnote(let note):
                 Text(note.label.isEmpty ? "Footnote" : "Footnote \(note.label)").kicker()
             case .regroup:
@@ -1261,14 +1344,19 @@ struct ReaderView: View {
                 Haptics.selection()
                 withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = nil }
             } label: {
+                // A fixed size: the circle doesn't grow with the text.
                 Image(systemName: "xmark")
-                    .font(.footnote.weight(.semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(palette.ink2)
                     .frame(width: 32, height: 32)
                     .background(palette.secondaryFill, in: Circle())
                     .overlay(Circle().strokeBorder(palette.buttonHairline, lineWidth: 0.75))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
+            // The circle, not the room to tap around it, keeps to the margin.
+            .padding(.horizontal, -6)
             .accessibilityLabel("Close panel")
         }
     }
@@ -1344,6 +1432,11 @@ struct ReaderView: View {
         library.reading.first { !$0.isBook && $0.id != id && $0.state == .ready && !$0.previewRead }
     }
 
+    /// The link is a PDF, by its address or by why it couldn't be read.
+    private var isPDF: Bool {
+        record?.url.pathExtension.lowercased() == "pdf" || record?.failure?.localizedCaseInsensitiveContains("PDF") == true
+    }
+
     @ViewBuilder
     private var placeholder: some View {
         if bookOpenFailed {
@@ -1361,7 +1454,7 @@ struct ReaderView: View {
                 && SiteSession.isGiftLink(record.url)
                 && record.failure?.contains("verify you’re human") == true
             VStack(spacing: 14) {
-                Text(giftChallenge ? "Open gift link" : kind == .signIn ? "Sign in to read" : kind == .noArticle ? "No article here" : "Couldn’t open this page")
+                Text(giftChallenge ? "Open gift link" : kind == .signIn ? "Sign in to read" : kind == .noArticle ? "No article here" : isPDF ? "Couldn’t open this PDF" : "Couldn’t open this page")
                     .font(.serif(28, weight: .semibold, relativeTo: .title))
                     .foregroundStyle(palette.ink)
                 Text(record.failure ?? "Spine couldn’t find a piece of writing on this page.")
@@ -1400,7 +1493,7 @@ struct ReaderView: View {
             VStack(spacing: 18) {
                 SpineMark(waiting: true)
                     .frame(width: 52, height: 52)
-                Text(record?.state == .finding || retrying ? "Finding the article…" : "Opening…")
+                Text(record?.state == .finding || retrying ? (isPDF ? "Getting the PDF…" : "Finding the article…") : "Opening…")
                     .font(.serif(17, relativeTo: .body))
                     .foregroundStyle(palette.ink2)
             }
@@ -1411,17 +1504,39 @@ struct ReaderView: View {
     // MARK: Actions
 
     private func signIn() {
+        if BookChatSession.of(id).attachedPassage != nil { reopenChatAfterSignIn = true }
         Task {
             do {
                 AppGroup.defaults.set(true, forKey: "consent")
                 try await account.signIn()
+                let firstTime = !AppGroup.defaults.bool(forKey: "chatgptWelcomed")
                 ChatGPTWelcome.shared.showIfFirst()
+                // After the sign-in sheet has finished going away. The first
+                // time, OpenAI's notice takes its place, and the chat waits.
+                if !firstTime { reopenChat(after: .milliseconds(800)) }
             } catch SignInError.cancelled {
                 // The reader closed the sheet.
+                reopenChatAfterSignIn = false
             } catch {
+                reopenChatAfterSignIn = false
                 signInError = error.localizedDescription
             }
             controller.send("access", access)
+        }
+    }
+
+    /// Back to the chat that signing in interrupted, unless the reader has
+    /// opened something else, or another article, since.
+    private func reopenChat(after delay: Duration) {
+        guard reopenChatAfterSignIn else { return }
+        let article = id
+        Task {
+            try? await Task.sleep(for: delay)
+            guard reopenChatAfterSignIn, session.isCurrent(article) else { return }
+            reopenChatAfterSignIn = false
+            guard account.signedIn, panel != .chat else { return }
+            showingAppearance = false
+            withAnimation(.spring(duration: 0.36, bounce: 0.08)) { panel = .chat }
         }
     }
 

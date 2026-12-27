@@ -337,6 +337,11 @@ export class MobileReader {
       // the article opens. Quotes filled in here are saved with the next edit.
       if (delta.action === 'quote') return;
       native.post('highlights', { articleID, ...this.chapterTag(), items });
+    }, {
+      onAsk: passage => {
+        native.post('haptic', { style: 'light' });
+        native.post('askSelection', { articleID, ...passage });
+      },
     });
     this.outline = new TouchOutline(article, this);
     const lens = book?.bookMode === 'fiction' && !settings.lens ? 'read' : this.settings.lens;

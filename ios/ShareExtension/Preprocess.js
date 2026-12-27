@@ -4,6 +4,12 @@ var Preprocess = function () {};
 
 Preprocess.prototype = {
   run: function (args) {
+    // Safari's PDF viewer is a page with only the PDF in it. Spine fetches the
+    // PDF itself, from its address.
+    if (document.contentType === 'application/pdf') {
+      args.completionFunction({ url: document.URL, canonical: '', title: document.title, html: '' });
+      return;
+    }
     var canonical = document.querySelector('link[rel="canonical"]');
     // In the HTML alone every div is a block, but some pages build a line of
     // text from divs they show inline, like the links in an X article. Those
