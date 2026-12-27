@@ -1,8 +1,9 @@
 // Spine's settings page. The key, model and API address live in local storage,
 // which only this extension can read; reading preferences sync with the browser.
-import { DEFAULTS, giveConsent, hasConsent, loadSettings, withdrawConsent } from '../content/settings.js';
+import { DEFAULTS, describeReadingSpeed, giveConsent, hasConsent, loadReadingSpeed, loadSettings, resetReadingSpeed, withdrawConsent } from '../content/settings.js';
 import { DEFAULT_MODEL, MODELS } from '../shared/prompts.js';
 import { money } from '../shared/pricing.js';
+import { sanitizeProfile } from '../shared/reading-speed.js';
 import { CHATGPT_LOGO } from '../shared/brands.js';
 import { WINDOWS_COMMAND } from '../shared/commands.js';
 import { encodeHandoff } from '../shared/handoff.js';
@@ -304,6 +305,27 @@ minWords.addEventListener('change', () => {
   chrome.storage.sync.set({ minWords: value });
 });
 
+// The pace reading times use, and a way to start it over.
+const learn = $('learnReadingSpeed');
+let readingSpeed = await loadReadingSpeed();
+function drawReadingSpeed() {
+  const { text, canReset } = describeReadingSpeed(readingSpeed, learn.checked);
+  $('reading-speed-status').textContent = text;
+  $('reset-reading-speed').hidden = !canReset;
+}
+learn.checked = synced.learnReadingSpeed;
+drawReadingSpeed();
+learn.addEventListener('change', () => {
+  chrome.storage.sync.set({ learnReadingSpeed: learn.checked });
+  drawReadingSpeed();
+});
+$('reset-reading-speed').addEventListener('click', async () => {
+  const profile = await resetReadingSpeed();
+  if (!profile) return void ($('reading-speed-status').textContent = 'Spine couldn’t reset it. Try again.');
+  readingSpeed = profile;
+  drawReadingSpeed();
+});
+
 for (const name of ['obsidianVault', 'obsidianFolder']) {
   const input = $(name);
   input.value = synced[name];
@@ -522,8 +544,16 @@ chrome.storage.onChanged.addListener((changes, area) => {
     if (changes.lens) markLens(changes.lens.newValue ?? DEFAULTS.lens);
     if (changes.autoRead) autoRead.checked = changes.autoRead.newValue ?? DEFAULTS.autoRead;
     if (changes.minWords) minWords.value = changes.minWords.newValue ?? DEFAULTS.minWords;
+    if (changes.learnReadingSpeed) {
+      learn.checked = changes.learnReadingSpeed.newValue ?? DEFAULTS.learnReadingSpeed;
+      drawReadingSpeed();
+    }
   }
   if (area !== 'local') return;
+  if (changes.readingSpeed) {
+    readingSpeed = sanitizeProfile(changes.readingSpeed.newValue);
+    drawReadingSpeed();
+  }
   if (changes.librarySync) void drawSync();
   else if (changes.syncStatus) {
     const status = $('sync-controls').querySelector('.sync-time');

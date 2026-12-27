@@ -76,7 +76,7 @@ function wrap(node, from, to) {
   return span;
 }
 
-function header(meta, words) {
+function header(meta, words, wpm) {
   const head = make('header', 'doc-head');
   const kicker = make('div', 'kicker');
   const icon = make('img', 'favicon');
@@ -96,7 +96,7 @@ function header(meta, words) {
   const parts = [];
   if (meta.byline) parts.push(make('span', 'author', meta.byline));
   if (meta.published) parts.push(make('span', 'date', meta.published));
-  const time = make('span', 'read-time', `${minutes(words)} min read`);
+  const time = make('span', 'read-time', `${minutes(words, wpm)} min read`);
   parts.push(time);
   parts.forEach((part, index) => {
     if (index) byline.append(make('span', 'sep', '·'));
@@ -156,8 +156,9 @@ function sectionShell(index, heading) {
 }
 
 // Lays out the extracted article and wraps its sentences. Returns the model
-// every reading idea works from.
-export function buildArticle({ meta, blocks, words }) {
+// every reading idea works from. wpm is the pace its reading time assumes; the
+// average reader's when left out.
+export function buildArticle({ meta, blocks, words, wpm }) {
   const root = make('article', 'doc');
   root.lang = meta.lang;
   root.dir = meta.dir === 'rtl' ? 'rtl' : 'ltr';
@@ -184,7 +185,7 @@ export function buildArticle({ meta, blocks, words }) {
     current.body.append(block);
   }
   for (const section of sections) body.append(section.el);
-  root.append(header(meta, words), body, footer(meta));
+  root.append(header(meta, words, wpm), body, footer(meta));
 
   // Notes and references close the piece but aren't part of its argument: they
   // read smaller and the reading ideas leave them alone.
@@ -302,7 +303,7 @@ export function buildArticle({ meta, blocks, words }) {
   const byId = new Map(sentences.map(sentence => [sentence.id, sentence]));
   const total = sentences.reduce((sum, s) => sum + s.words, 0);
   // The reading time counts the piece itself, not its notes.
-  if (total) root.querySelector('.read-time').textContent = `${minutes(total)} min read`;
+  if (total) root.querySelector('.read-time').textContent = `${minutes(total, wpm)} min read`;
   return {
     meta,
     root,

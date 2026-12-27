@@ -21,7 +21,19 @@ import { Outline, Rail, applyChapters } from './outline.js';
 import { Cards, Regroup } from './lists.js';
 import { Analysis } from './ai.js';
 import { MANAGE_USAGE, Onboard } from './onboard.js';
-import { giveConsent, loadHighlights, loadPosition, loadSettings, saveHighlights, saveSettings, savePosition } from './settings.js';
+import {
+  DEFAULTS,
+  giveConsent,
+  loadHighlights,
+  loadPosition,
+  loadReadingSpeed,
+  loadSettings,
+  saveHighlights,
+  saveReadingSample,
+  saveSettings,
+  savePosition,
+} from './settings.js';
+import { DEFAULT_WPM, ReadingPaceTracker, docHash, emptyProfile, estimateReadingSpeed, mergeProfiles, recordSample, sanitizeProfile } from '../shared/reading-speed.js';
 import { canonicalUrl, minutes, squash } from './text.js';
 import { icon } from './icons.js';
 import * as exporter from './exporter.js';
@@ -94,6 +106,8 @@ export class Reader {
     this.lists = null;
     this.ai = { state: 'idle' };
     this.xray = false;
+    this.readingSpeed = emptyProfile();
+    this.paceTracker = new ReadingPaceTracker({ enabled: false, onSample: sample => this.onReadingSample(sample) });
     // A phone or tablet has no ⌥ to hold, so there Skim keeps the fade on.
     this.touch = matchMedia('(hover: none) and (pointer: coarse)');
     this.touch.addEventListener('change', () => this.updateSkim());
@@ -101,6 +115,12 @@ export class Reader {
     this.systemDark.addEventListener('change', () => this.applyAppearance());
 
     const layer = this.layer;
+    // Every scroll Spine makes itself goes through here, and none of them is reading.
+    const scrollTo = layer.scrollTo.bind(layer);
+    layer.scrollTo = (...args) => {
+      this.paceJumped();
+      scrollTo(...args);
+    };
     layer.scroller.addEventListener('click', event => this.lightParagraph(event));
     layer.on('close', () => this.close());
     const settingsButton = this.root.querySelector('.open-settings');
@@ -122,7 +142,10 @@ export class Reader {
     });
     layer.on('blur', () => this.setXray(false));
     layer.on('scroll', () => this.updateSkim());
-    layer.on('rest', () => this.savePositionSoon());
+    layer.on('rest', () => {
+      this.savePositionSoon();
+      this.trackPace();
+    });
     layer.on('frame', (top, height, read) => this.onFrame(top, height, read));
     layer.on('panel', (name, panel) => this.fillPanel(name, panel));
     this.syncUpdated = (changes, area) => {
@@ -130,6 +153,11 @@ export class Reader {
         for (const name of ['lens', 'autoRead', 'minWords']) {
           if (changes[name]?.newValue != null) this.settings[name] = changes[name].newValue;
         }
+        if (changes.learnReadingSpeed) this.setLearning(changes.learnReadingSpeed.newValue ?? DEFAULTS.learnReadingSpeed);
+      }
+      if (area === 'local' && changes.readingSpeed && !this.shared) {
+        this.readingSpeed = sanitizeProfile(changes.readingSpeed.newValue);
+        this.refreshReadingTimes();
       }
       if (area !== 'local' || !this.article || this.shared) return;
       const key = this.article.key;
@@ -150,7 +178,11 @@ export class Reader {
   }
 
   async open() {
-    this.settings ??= await loadSettings();
+    // After this, storage changes keep both up to date.
+    if (!this.settings) {
+      const [settings] = await Promise.all([loadSettings(), this.loadPace()]);
+      this.settings ??= settings;
+    }
     this.applyAppearance();
     this.layer.reveal();
     const href = location.href;
@@ -167,6 +199,7 @@ export class Reader {
       return;
     }
     this.layer.show();
+    this.startPace();
     this.moved = false;
     this.lastTop = this.layer.scroller.scrollTop;
     this.captureForSync();
@@ -188,6 +221,7 @@ export class Reader {
   // iPhone app fetched: laid out and read the same way.
   async openFound(extracted) {
     this.settings ??= await loadSettings();
+    await this.loadPace();
     this.applyAppearance();
     this.layer.reveal();
     this.teardown();
@@ -198,6 +232,7 @@ export class Reader {
   async begin(extracted) {
     this.mount(extracted);
     this.layer.show();
+    this.syncPause();
     this.refreshShare();
     await this.restorePosition();
     this.analysis = new Analysis(this);
@@ -210,6 +245,7 @@ export class Reader {
     if (this.shared) return;
     this.highlighter?.dismiss();
     this.savePositionNow();
+    this.stopPace();
     this.setXray(false);
     this.layer.hide();
     this.onClose?.();
@@ -219,6 +255,7 @@ export class Reader {
   destroy() {
     window.removeEventListener('pagehide', this.onLeave);
     globalThis.chrome?.storage?.onChanged?.removeListener(this.syncUpdated);
+    this.stopPace();
     this.highlighter?.stop();
     try {
       this.analysis?.cancel();
@@ -227,6 +264,7 @@ export class Reader {
   }
 
   teardown() {
+    this.stopPace();
     this.highlighter?.stop();
     this.highlighter = null;
     this.analysis?.cancel();
@@ -286,8 +324,9 @@ export class Reader {
     this.snapshot = this.shared
       ? null
       : { meta: structuredClone(extracted.meta), blocks: extracted.blocks.map(snapshotOf), words: extracted.words };
-    const article = buildArticle(extracted);
-    article.key = key ?? canonicalUrl(article.meta.url || location.href);
+    key ??= canonicalUrl(extracted.meta.url || location.href);
+    const article = buildArticle({ ...extracted, wpm: this.readingWpm(key) });
+    article.key = key;
     this.article = article;
     this.moved = false;
     this.lastTop = 0;
@@ -345,6 +384,7 @@ export class Reader {
     this.hover = expandOnHover(this.root, () => this.lens === 'supercut');
     this.setLens(this.settings.lens, { anchor: false, remember: false });
     this.updateDock();
+    this.startPace();
   }
 
   // Layer helpers the ideas use.
@@ -454,6 +494,8 @@ export class Reader {
       button.setAttribute('aria-checked', String(id === lens));
     }
     this.placeThumb();
+    this.paceTracker.setLens(lens, { hasKeys: this.keys.size > 0 });
+    this.paceJumped();
     this.updateSkim();
     if (keep) this.restoreAnchor(keep);
     if (remember) {
@@ -478,10 +520,10 @@ export class Reader {
     const fades = hasKeys && (lensFades || this.xray);
     this.root.classList.toggle('has-keys', hasKeys);
     this.root.classList.toggle('fades', fades);
-    this.root.classList.toggle(
-      'skimming',
-      Boolean(fades && ((lensFades && (this.layer.scrolling || stays)) || this.xray)),
-    );
+    const skimming = Boolean(fades && ((lensFades && (this.layer.scrolling || stays)) || this.xray));
+    this.root.classList.toggle('skimming', skimming);
+    if (skimming && this.layer.scrolling) this.paceSkimmed = true;
+    this.paceTracker.setHasKeys(hasKeys);
     this.root.classList.toggle('emphasis', Boolean(this.settings?.emphasis && (lensFades || this.xray)));
   }
 
@@ -554,6 +596,7 @@ export class Reader {
     if (!target) return;
     const box = scroller.getBoundingClientRect();
     const now = target.getBoundingClientRect().top - box.top;
+    this.paceJumped();
     scroller.scrollTop += now - anchor.offset;
   }
 
@@ -850,22 +893,23 @@ export class Reader {
   lensMinutes(lens) {
     const article = this.article;
     if (!article) return null;
-    if (lens === 'read') return minutes(article.words);
+    const wpm = this.readingWpm();
+    if (lens === 'read') return minutes(article.words, wpm);
     if (lens === 'skim') {
       if (!this.keys.size) return null;
       const words = article.sentences.reduce(
         (sum, sentence) => sum + (this.keys.has(sentence.id) || sentence.lead ? sentence.words : 0),
         0,
       );
-      return minutes(words);
+      return minutes(words, wpm);
     }
     if (lens === 'supercut') {
       if (!this.runKeys) return null;
-      return minutes(supercutWords(article, this.runs, this.bridges, this.settings.bridges));
+      return minutes(supercutWords(article, this.runs, this.bridges, this.settings.bridges), wpm);
     }
     if (lens === 'outline') {
       if (!this.outline?.summaries.size) return null;
-      return minutes(this.outline.words());
+      return minutes(this.outline.words(), wpm);
     }
     return null;
   }
@@ -925,6 +969,178 @@ export class Reader {
     this.layer.meter.textContent = fraction > 0.985 ? 'Finished' : `${Math.round(fraction * 100)}% · ${left} min left`;
   }
 
+  /* Reading speed */
+
+  // The words a minute reading times assume here: the reader's own pace, leaning
+  // toward their pace in this piece. A book's chapters share one. A shared page
+  // knows nothing about whoever opens it, or whoever sent it.
+  readingWpm(key = this.article?.key) {
+    if (this.shared || !this.settings?.learnReadingSpeed) return DEFAULT_WPM;
+    const profile = this.readingSpeed;
+    // The meter asks on every frame of a scroll.
+    if (this.wpm?.profile !== profile || this.wpm.key !== key) {
+      this.wpm = { profile, key, value: estimateReadingSpeed(profile, { doc: docHash(key && highlightURL(key)) }).wpm };
+    }
+    return this.wpm.value;
+  }
+
+  // Merged, so a sample still being saved isn't lost.
+  async loadPace() {
+    if (!this.shared) this.readingSpeed = mergeProfiles(this.readingSpeed, await loadReadingSpeed());
+  }
+
+  setLearning(on) {
+    if (!this.settings) return;
+    this.settings.learnReadingSpeed = on;
+    this.paceTracker.setEnabled(!this.shared && Boolean(on));
+    this.refreshReadingTimes();
+  }
+
+  refreshReadingTimes() {
+    if (!this.article) return;
+    const time = this.article.root.querySelector('.doc-byline .read-time');
+    if (time) time.textContent = `${this.lensMinutes('read')} min read`;
+    this.addGistTime();
+    this.updateDock();
+  }
+
+  onReadingSample(sample) {
+    this.readingSpeed = recordSample(this.readingSpeed, sample);
+    this.refreshReadingTimes();
+    // Another tab may have saved samples of its own.
+    saveReadingSample(sample).then(profile => {
+      if (!profile) return;
+      this.readingSpeed = mergeProfiles(this.readingSpeed, profile);
+      this.refreshReadingTimes();
+    });
+  }
+
+  // Times the open article until stopPace. Nothing is timed on a shared page.
+  startPace() {
+    this.stopPace();
+    if (this.shared || !this.article) return;
+    this.paceTracker.setEnabled(Boolean(this.settings.learnReadingSpeed));
+    this.paceTracker.start({
+      docKey: highlightURL(this.article.key),
+      lens: this.lens,
+      hasKeys: this.keys.size > 0,
+      touch: this.touch.matches,
+    });
+    this.paceEvents = new AbortController();
+    const { signal } = this.paceEvents;
+    const pause = () => this.syncPause();
+    document.addEventListener('visibilitychange', pause, { signal });
+    window.addEventListener('blur', pause, { signal });
+    window.addEventListener('focus', pause, { signal });
+    // Only a new width moves the text. On a phone the height changes whenever
+    // the browser's bars slide away.
+    let width = window.innerWidth;
+    window.addEventListener('resize', () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      this.paceJumped();
+    }, { signal });
+    // Whatever opens or closes over the text does it by its hidden attribute.
+    const covers = new MutationObserver(pause);
+    for (const cover of [...Object.values(this.layer.panels), this.layer.lightbox, this.layer.help]) {
+      covers.observe(cover, { attributes: true, attributeFilter: ['hidden'] });
+    }
+    signal.addEventListener('abort', () => covers.disconnect());
+    pause();
+    this.paceJumped();
+  }
+
+  stopPace() {
+    clearTimeout(this.paceTimer);
+    this.paceEvents?.abort();
+    this.paceEvents = null;
+    this.paceTracker.stop();
+  }
+
+  // The clock runs only while the text is in front of the reader. On a phone,
+  // which shows one app at a time, being visible is enough.
+  syncPause() {
+    if (!this.paceEvents) return;
+    const { layer } = this;
+    this.paceTracker.setPaused(
+      document.hidden ||
+        (!this.touch.matches && !document.hasFocus()) ||
+        !layer.isOpen ||
+        Boolean(layer.modalOpen) ||
+        layer.anyPanelOpen() ||
+        !layer.lightbox.hidden ||
+        !layer.help.hidden,
+    );
+  }
+
+  // Spine moved the text, or laid it out again. The clock starts over from
+  // wherever that lands: once the scroll settles, or soon if nothing scrolls.
+  paceJumped() {
+    if (!this.paceEvents) return;
+    this.paceTracker.onJump();
+    clearTimeout(this.paceTimer);
+    this.paceTimer = setTimeout(() => {
+      if (!this.layer.scrolling) this.paceLanded();
+    }, 200);
+  }
+
+  paceLanded() {
+    clearTimeout(this.paceTimer);
+    this.paceTracker.onJump({ sentenceN: this.pacePlace().n });
+  }
+
+  // Once per settled scroll, as the tracker asks.
+  trackPace() {
+    const skimming = Boolean(this.paceSkimmed);
+    this.paceSkimmed = false;
+    const tracker = this.paceTracker;
+    if (!this.paceEvents || !tracker.enabled || this.lens === 'outline') return;
+    this.syncPause();
+    // Holding ⌥ fades the text in Read too, where the tracker doesn't expect it.
+    if (tracker.paused || (skimming && this.lens !== 'skim')) {
+      this.paceLanded();
+      return;
+    }
+    const { n, viewportWords } = this.pacePlace();
+    if (n === null) return;
+    // From the furthest sentence the tracker has counted, so going back a line
+    // or two never counts the same words twice.
+    const from = tracker.segment?.lastN ?? n;
+    const deltaWords = this.article.sentences.slice(from, n).reduce((sum, s) => sum + (this.paceCounts(s) ? s.words : 0), 0);
+    tracker.touch = this.touch.matches;
+    tracker.onScroll({ sentenceN: n, deltaWords, viewportWords: viewportWords || 200, isUser: true, skimming });
+  }
+
+  // The first sentence with a line below the top bar, and how many words are on
+  // screen from there. Measured from the sentences themselves: topSentence asks
+  // what's under one point, and between two lines that's only the paragraph.
+  pacePlace() {
+    const box = this.layer.scroller.getBoundingClientRect();
+    const top = box.top + 110;
+    let n = null;
+    let viewportWords = 0;
+    for (const block of this.article?.blocks ?? []) {
+      const rect = block.el.getBoundingClientRect();
+      if (!rect.height || rect.bottom <= top) continue;
+      if (rect.top >= box.bottom) break;
+      for (const sentence of block.sentences) {
+        const shown = sentence.frags.some(frag => [...frag.getClientRects()].some(line => line.bottom > top && line.top < box.bottom));
+        if (!shown) continue;
+        n ??= sentence.n;
+        if (this.paceCounts(sentence)) viewportWords += sentence.words;
+      }
+    }
+    return { n, viewportWords };
+  }
+
+  // Whether the lens leaves a sentence to be read: in Supercut unless it's
+  // folded, and on a phone in Skim unless it's faded.
+  paceCounts(sentence) {
+    if (this.lens === 'supercut') return !sentence.frags[0]?.closest('.h:not(.open), .hb:not(.open)');
+    if (this.lens !== 'skim' || !this.keys.size || !this.touch.matches) return true;
+    return this.keys.has(sentence.id) || sentence.lead || sentence.block.el.classList.contains('lit');
+  }
+
   /* Reading position */
 
   topSentence() {
@@ -956,6 +1172,7 @@ export class Reader {
       if (this.article !== article || this.moved || !this.layer.isOpen) return;
       const target = saved.n && [...this.article.root.querySelectorAll(`.s[data-s="${saved.n}"]`)].find(span => span.getClientRects().length);
       const scroller = this.layer.scroller;
+      this.paceJumped();
       if (target) scroller.scrollTop = Math.max(0, this.layer.offsetOf(target) - 110);
       else scroller.scrollTop = saved.ratio * (scroller.scrollHeight - scroller.clientHeight);
       this.lastTop = scroller.scrollTop;
@@ -1026,7 +1243,10 @@ export class Reader {
         this.set('rail', !this.settings.rail);
         return true;
       case 'e':
-        if (this.lens === 'supercut') toggleAll(this.article.root);
+        if (this.lens === 'supercut') {
+          toggleAll(this.article.root);
+          this.paceJumped();
+        }
         else if (this.lens === 'outline') {
           const allOpen = this.article.sections.every(s => !this.outline.summaries.has(s.index) || s.el.classList.contains('open'));
           if (allOpen) this.outline.foldAll();

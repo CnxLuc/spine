@@ -150,6 +150,14 @@
           <span>Skip pieces under</span>
           <input id="minWords" type="number" min="0" step="100" /> <em>words</em>
         </label>
+        <label class="toggle learn">
+          <input type="checkbox" id="learnReadingSpeed" />
+          <span><b>Learn my reading speed</b><small id="reading-speed-hint">Adjusts reading times as you read, starting from 238 words/min.</small></span>
+        </label>
+        <div id="reading-speed-row">
+          <p id="reading-speed-status" role="status"></p>
+          <button type="button" id="reset-reading-speed" class="ghost" hidden>Reset reading speed</button>
+        </div>
       </section>
 
       <section class="card">

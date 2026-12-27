@@ -7,6 +7,8 @@ import { BOOK_REQUESTS, DEFAULT_MODEL, INPUTS, SCHEMAS, SYSTEMS } from './shared
 import { ICONS } from './shared/lucide-icons.js';
 import * as chatgpt from './chatgpt.js';
 import { persistHighlights } from './shared/highlight-storage.js';
+import { recordSample, resetProfile } from './shared/reading-speed.js';
+import { persistReadingSpeed } from './shared/reading-speed-storage.js';
 import { browserSync } from './browser-sync.js';
 import { libraryAlarm } from './library-alarm.js';
 import * as shares from './shares.js';
@@ -84,6 +86,22 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.tab?.incognito) return false;
     persistHighlights(chrome.storage.local, message.url, message.items, message.delta)
       .then(changed => reply({ ok: true, changed }), () => reply({ ok: false }));
+    return true;
+  }
+  if (message?.type === 'spine:save-reading-sample' || message?.type === 'spine:reset-reading-speed') {
+    // A private tab never adds to what Spine remembers, or clears it.
+    if (sender.tab?.incognito) {
+      reply({ ok: false });
+      return false;
+    }
+    const reset = message.type === 'spine:reset-reading-speed';
+    persistReadingSpeed(chrome.storage.local, latest => (reset ? resetProfile() : recordSample(latest, message.sample))).then(
+      profile => {
+        librarySync.schedule();
+        reply({ ok: true, profile });
+      },
+      () => reply({ ok: false }),
+    );
     return true;
   }
   if (message?.type === 'spine:sync-edit') {

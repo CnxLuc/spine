@@ -367,7 +367,7 @@ input:disabled {
   font-weight: 600;
 }
 .settings h3 { font: 600 21px/1.2 var(--font-text); margin: 4px 0 0; }
-.settings .sync-controls + h3, .settings .preference + h3 { padding-top: 20px; border-top: 1px solid var(--line); }
+.settings .sync-controls + h3, .settings .preference + h3, .settings .speed-row + h3 { padding-top: 20px; border-top: 1px solid var(--line); }
 .sync-controls .result:empty { display: none; }
 .sync-controls .sync-time { color: var(--accent); }
 .sync-controls .sync-time.failed { color: var(--danger); }
@@ -377,6 +377,9 @@ input:disabled {
 .settings .preference { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 40px; }
 .settings .preference select { font: inherit; color: var(--ink); background: var(--chip); padding: 8px 10px; border: none; border-radius: 9px; }
 .settings .preference input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+.settings .speed-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-top: -8px; }
+.settings .speed-row .fact { flex: 1 1 15em; }
+.settings .speed-row .ghost { flex: none; padding: 0 14px; font-size: 15px; }
 .settings-title .done { border-radius: 10px; margin-right: -8px; }
 .settings-title .done:focus-visible { outline: none; background: var(--chip); }
 
