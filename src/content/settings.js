@@ -3,6 +3,8 @@
 // storage instead, and only the background worker reads the key.
 
 import { highlightURL, persistHighlights } from '../shared/highlight-storage.js';
+import { DEFAULT_WPM, emptyProfile, estimateReadingSpeed, recordSample, resetProfile, sanitizeProfile } from '../shared/reading-speed.js';
+import { persistReadingSpeed } from '../shared/reading-speed-storage.js';
 
 // A shared page has no extension behind it, so there everything stays in the
 // browser's storage for that page's site.
@@ -28,6 +30,10 @@ const pageStorage = {
   },
 };
 const storage = area => globalThis.chrome?.storage?.[area] ?? pageStorage;
+// Content scripts on different sites cannot share a Web Lock, so in the
+// extension the worker makes the edits that need one. The web app's own storage
+// (the only one with updateHighlights) and a shared page's are edited in place.
+const throughWorker = local => Boolean(globalThis.chrome?.runtime?.id) && local !== pageStorage && !local.updateHighlights;
 
 export const DEFAULTS = {
   theme: 'auto', // auto, paper, white, sepia, dusk, night
@@ -41,6 +47,7 @@ export const DEFAULTS = {
   regroup: true, // offer other ways to group lists
   cards: false, // chunky lists as cards you slide through
   rail: true, // the outline beside the text on wide screens
+  learnReadingSpeed: true, // reading times follow the reader's own pace
   autoRead: true, // ask Claude for notes as soon as Spine opens
   minWords: 500, // don't ask for notes on articles shorter than this
   askAbove: 1, // ask first when an article would cost more than this many dollars; null never asks
@@ -132,10 +139,8 @@ export async function saveHighlights(url, items, delta) {
   if (incognito()) return void privateEdits.set(key, items);
   const local = storage('local');
   let changed = true;
-  if (local === pageStorage || !globalThis.chrome?.runtime?.id || local.updateHighlights) {
-    changed = await persistHighlights(local, url, items, delta);
-  } else {
-    // Content scripts on different sites cannot share a Web Lock.
+  if (!throughWorker(local)) changed = await persistHighlights(local, url, items, delta);
+  else {
     const result = await chrome.runtime.sendMessage({ type: 'spine:save-highlights', url, delta, items: delta ? undefined : items });
     if (!result?.ok) throw new Error('Could not save highlights.');
     changed = result.changed !== false;
@@ -143,7 +148,7 @@ export async function saveHighlights(url, items, delta) {
   if (changed) requestSync(url);
 }
 
-function requestSync(url) {
+function requestSync(url = '') {
   if (!url.startsWith('share:')) globalThis.chrome?.runtime?.sendMessage({ type: 'spine:sync-edit' }).catch(() => {});
 }
 
@@ -165,4 +170,48 @@ export async function savePosition(url, position) {
   } catch {
     // Not worth interrupting reading for.
   }
+}
+
+// How fast this reader reads, learned from short stretches of reading. A private
+// tab starts from nothing and leaves nothing behind.
+export async function loadReadingSpeed() {
+  if (incognito()) return emptyProfile();
+  try {
+    return sanitizeProfile((await storage('local').get('readingSpeed')).readingSpeed);
+  } catch {
+    return emptyProfile();
+  }
+}
+
+// Both answer with the profile as stored, or null when nothing was saved.
+export const saveReadingSample = sample =>
+  editReadingSpeed({ type: 'spine:save-reading-sample', sample }, latest => recordSample(latest, sample));
+export const resetReadingSpeed = () => editReadingSpeed({ type: 'spine:reset-reading-speed' }, () => resetProfile());
+
+async function editReadingSpeed(message, update) {
+  if (incognito()) return null;
+  try {
+    const local = storage('local');
+    if (throughWorker(local)) {
+      const result = await chrome.runtime.sendMessage(message);
+      return result?.ok ? result.profile : null;
+    }
+    const profile = await persistReadingSpeed(local, update);
+    requestSync();
+    return profile;
+  } catch {
+    // Not worth interrupting reading for.
+    return null;
+  }
+}
+
+// The learned pace in a line, for the settings page and the web app's settings.
+export function describeReadingSpeed(profile, learning) {
+  const { personalized, roundedAccountWpm, totalSeconds, sampleCount } = estimateReadingSpeed(profile);
+  const text = !learning
+    ? `Using the standard ${DEFAULT_WPM} words/min.`
+    : !personalized
+      ? `Learning as you read (starting at ${DEFAULT_WPM} words/min).`
+      : `About ${roundedAccountWpm} words/min, learned from ${Math.max(1, Math.round(totalSeconds / 60))} min of reading.`;
+  return { text, canReset: sampleCount > 0 };
 }

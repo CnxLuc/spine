@@ -11,6 +11,9 @@
 # once the tests pass: builds Spine for the App Store, uploads it and sets it
 # up in TestFlight with ios/tools/asc.mjs. ios/TESTFLIGHT.md and ios/README.md
 # say which secrets it needs and where they come from.
+#
+# invite, only when run by hand with invite_only: invites one friend to
+# TestFlight and does nothing else, so it takes seconds and needs no Mac.
 name: iPhone
 on:
   push:
@@ -31,10 +34,16 @@ on:
         description: Optional first name for the invited TestFlight tester
         type: string
         default: ""
+      invite_only:
+        description: Only invite the friend to TestFlight without building or uploading
+        type: boolean
+        default: false
 permissions:
   contents: read
+# An invitation gets a group of its own: it must not cancel a release under way,
+# nor a second friend's invitation the first.
 concurrency:
-  group: iphone-${{ github.ref }}-${{ github.event_name }}
+  group: iphone-${{ github.ref }}-${{ github.event_name }}${{ github.event_name == 'workflow_dispatch' && inputs.invite_only && format('-invite-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 jobs:
   # Three Macs share the tests, because one took 25 minutes. With duo below and
@@ -44,7 +53,7 @@ jobs:
   test:
     # A push to a branch of this repository already ran these tests on the same
     # commit, so its pull request does not run them again. A fork's does.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) && !(github.event_name == 'workflow_dispatch' && inputs.invite_only)
     name: test (${{ matrix.suite }})
     strategy:
       fail-fast: false
@@ -230,7 +239,7 @@ jobs:
   duo:
     # A push to a branch of this repository already ran these tests on the same
     # commit, so its pull request does not run them again. A fork's does.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) && !(github.event_name == 'workflow_dispatch' && inputs.invite_only)
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -290,8 +299,65 @@ jobs:
             build/*.xcresult
           retention-days: 14
 
+  invite:
+    if: github.event_name == 'workflow_dispatch' && inputs.invite_only
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Stop unless there is someone to invite and every secret is set
+        env:
+          INVITE_EMAIL: ${{ inputs.invite_email }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -z "$INVITE_EMAIL" ]; then
+            echo "::error title=No one to invite::Fill in invite_email when invite_only is on."
+            exit 1
+          fi
+          missing=""
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=TestFlight needs secrets::Add these repository secrets, under Settings, Secrets and variables, Actions:$missing. ios/TESTFLIGHT.md says where each comes from."
+            exit 1
+          fi
+      # No npm ci: asc.mjs needs only Node.
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Put the API key in a file
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$key"
+          if ! node -e 'require("node:crypto").createPrivateKey(require("node:fs").readFileSync(process.argv[1]))' "$key" 2>/dev/null; then
+            echo "::error title=The API key is not a .p8 file::ASC_KEY_P8 must hold the whole .p8 file, from -----BEGIN PRIVATE KEY----- to -----END PRIVATE KEY-----."
+            exit 1
+          fi
+          echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
+      - name: Invite friend to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          INVITE_EMAIL: ${{ inputs.invite_email }}
+          INVITE_FIRST_NAME: ${{ inputs.invite_first_name }}
+        run: |
+          if [ -n "$INVITE_FIRST_NAME" ]; then
+            node ios/tools/asc.mjs invite --email "$INVITE_EMAIL" --first-name "$INVITE_FIRST_NAME"
+          else
+            node ios/tools/asc.mjs invite --email "$INVITE_EMAIL"
+          fi
+      - name: Forget the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
+
   testflight:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.invite_only
     needs: [test, duo]
     runs-on: xcode-27
     timeout-minutes: 100

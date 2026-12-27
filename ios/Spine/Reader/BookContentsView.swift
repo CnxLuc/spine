@@ -6,6 +6,7 @@ struct BookContentsView: View {
     let controller: ReaderController
     let navigate: (BookDestination) -> Void
     @Environment(Library.self) private var library
+    @Environment(ReadingSpeedStore.self) private var speeds
     @Environment(\.palette) private var palette
     @State private var progress: [String: ChapterProgressState] = [:]
     @State private var counts: [String: Int] = [:]
@@ -60,8 +61,9 @@ struct BookContentsView: View {
         let digest = Self.visibleDigest(controller.bookMap?.chapters[entry.id], mode: controller.bookMode,
                                         index: entry.index, current: controller.currentChapterIndex, finished: saved?.finished == true)
         let fraction = active ? controller.meter.fraction : saved?.ratio ?? 0
-        let minutes = max(1, Int((Double(entry.words) / 238).rounded()))
-        let cut = max(1, Int((Double(entry.words) * 0.34 / 238).rounded()))
+        let wpm = speeds.effectiveWPM(for: URL(string: manifest.meta.url))
+        let minutes = ReadingSpeed.minutes(words: entry.words, wpm: wpm)
+        let cut = ReadingSpeed.minutes(words: Int((Double(entry.words) * 0.34).rounded()), wpm: wpm)
         return VStack(alignment: .leading, spacing: 8) {
             Button { navigate(.chapter(entry.id)) } label: {
                 VStack(alignment: .leading, spacing: 7) {

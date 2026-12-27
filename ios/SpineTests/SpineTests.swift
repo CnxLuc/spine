@@ -236,7 +236,7 @@ final class SpineTests: XCTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        window.rootViewController = UIHostingController(rootView: view.environment(ReaderSettings.shared))
+        window.rootViewController = UIHostingController(rootView: view.environment(ReaderSettings.shared).environment(ReadingSpeedStore.shared))
         window.isHidden = false
         defer { window.isHidden = true }
         try await Task.sleep(for: .milliseconds(300))
@@ -296,7 +296,7 @@ final class SpineTests: XCTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
-        window.rootViewController = UIHostingController(rootView: view.environment(ReaderSettings.shared))
+        window.rootViewController = UIHostingController(rootView: view.environment(ReaderSettings.shared).environment(ReadingSpeedStore.shared))
         window.isHidden = false
         defer { window.isHidden = true }
         try await Task.sleep(for: .milliseconds(300))

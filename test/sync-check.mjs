@@ -139,6 +139,8 @@ try {
     window.webkit = { messageHandlers: { library: { postMessage: async change => {
       if (change.type === 'scan') return window.rows ?? [];
       if (change.type === 'apply') window.applied = change;
+      if (change.type === 'readReadingSpeed') return window.speed ?? null;
+      if (change.type === 'applyReadingSpeed') window.speed = change.profile;
       return true;
     } } } };
   });
@@ -157,6 +159,42 @@ try {
   assert.equal(final.position.n, 12);
   assert.ok(Object.values(final.marks)[0].removed);
   console.log('✓ iPhone sync bundle downloads the article and sends position and highlight deletion back');
+
+  // Each device reads a little, and all three end up with one pace.
+  const sample = id => ({ id, at: Date.now() - 1000, words: 200, seconds: 30, lens: 'read', weight: 1 });
+  const ids = profile => (profile?.samples ?? []).map(s => s.id).sort();
+  const everyone = ['app-sample', 'desk-sample', 'phone-sample'];
+  const paces = {
+    server: async () => (await remote.read()).value.readingSpeed,
+    extension: () => worker.evaluate(async () => (await chrome.storage.local.get('readingSpeed')).readingSpeed),
+    'web app': () => phone.evaluate(async () => (await window.__spineApp.local.get('readingSpeed')).readingSpeed),
+    iPhone: () => native.evaluate(() => window.speed),
+  };
+  // As an edit on each does: the sync that follows brings the others' news too.
+  const syncAll = async () => {
+    await native.evaluate(code => window.syncLibrary(code), code);
+    for (const browser of [settings, phone]) await browser.evaluate(() => { chrome.runtime.sendMessage({ type: 'spine:sync-edit' }); });
+  };
+  await settings.evaluate(sample => chrome.runtime.sendMessage({ type: 'spine:save-reading-sample', sample }), sample('desk-sample'));
+  await until(async () => ids(await paces.server()).includes('desk-sample'));
+  await phone.evaluate(sample => window.__spineTest.onReadingSample(sample), sample('phone-sample'));
+  await until(async () => ids(await paces.server()).includes('phone-sample'));
+  await native.evaluate(sample => { window.speed = { v: 1, resetAt: 0, samples: [sample] }; }, sample('app-sample'));
+  await syncAll();
+  for (const [name, pace] of Object.entries(paces)) {
+    await until(async () => ids(await pace()).length === everyone.length);
+    assert.deepEqual(ids(await pace()), everyone, name);
+  }
+  assert.ok(![...server.files.values()].some(file => file.data.includes('sample')), 'The server can read a pace');
+  // Starting over on one starts over on all, though the others still had samples.
+  await settings.evaluate(() => chrome.runtime.sendMessage({ type: 'spine:reset-reading-speed' }));
+  await until(async () => (await paces.server()).resetAt > 0);
+  await syncAll();
+  for (const [name, pace] of Object.entries(paces)) {
+    await until(async () => (await pace()).resetAt > 0);
+    assert.deepEqual(ids(await pace()), [], name);
+  }
+  console.log('✓ The extension, the web app and the iPhone share one encrypted reading speed, and one reset');
 
   const second = 'https://harbour.example/sea';
   await phone.route('**/api/fetch?*', route => route.fulfill({

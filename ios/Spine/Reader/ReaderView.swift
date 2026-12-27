@@ -77,6 +77,7 @@ struct ReaderView: View {
 
     @Environment(Library.self) private var library
     @Environment(ReaderSettings.self) private var settings
+    @Environment(ReadingSpeedStore.self) private var speeds
     @Environment(ChatGPTAccount.self) private var account
     @Environment(\.colorScheme) private var scheme
     @Environment(\.scenePhase) private var phase
@@ -137,6 +138,13 @@ struct ReaderView: View {
         ) == .book
     }
 
+    /// Whether anything lies over the page. A pane beside it doesn't.
+    private var pageCovered: Bool {
+        compactSheetBinding.wrappedValue != nil || showingAppearance || siteBrowser != nil
+            || controller.image != nil || controller.link != nil
+            || signInError != nil || namingSender || confirmingStop || ChatGPTWelcome.shared.showing != nil
+    }
+
     private var openTaskID: String {
         "\(id)|\(record?.state.rawValue ?? "none")|\(session.presentationEpoch)"
     }
@@ -144,9 +152,20 @@ struct ReaderView: View {
     var body: some View {
         withStateObservers(
             withNavigationObservers(
-                withPresentations(readerCanvas)
+                withPaceObservers(withPresentations(readerCanvas))
             )
         )
+    }
+
+    /// Reading time counts only while the page is in front of the reader, and
+    /// the page's times follow what it teaches Spine.
+    private func withPaceObservers<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: phase == .active && !pageCovered, initial: true) { _, active in
+                controller.setReadingActive(active)
+            }
+            .onChange(of: settings.learnReadingSpeed) { controller.refreshReadingSpeed() }
+            .onChange(of: speeds.profile) { controller.refreshReadingSpeed() }
     }
 
     private var readerCanvas: some View {
@@ -615,7 +634,7 @@ struct ReaderView: View {
             if let next = upNext {
                 // The card shows its source line as it comes, so the line goes
                 // whole: "Noahpinion · 1 min left" for a piece already begun.
-                let line = [next.source, next.readingTime].compactMap { $0 }.joined(separator: " · ")
+                let line = [next.source, next.readingTime(at: speeds.effectiveWPM(for: next.url))].compactMap { $0 }.joined(separator: " · ")
                 controller.send("upNext", ["title": next.title, "source": line])
                 let activeController = session.controller
                 controller.onNext = { [weak activeController] in
@@ -845,7 +864,7 @@ struct ReaderView: View {
             return (controller.spread.folioLabel, controller.spread.spokenFolio)
         }
         if !controller.meter.finished, controller.meter.left == 0, controller.meter.fraction == 0,
-           let minutes = record?.minutes {
+           let record, let minutes = record.minutes(at: speeds.effectiveWPM(for: record.url)) {
             return ("\(minutes) min", Minutes.spoken(minutes))
         }
         return Self.timeLeft(controller.meter, preview: record?.isPreview == true)

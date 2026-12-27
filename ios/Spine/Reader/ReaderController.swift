@@ -60,6 +60,19 @@ struct SpreadState: Equatable, Sendable {
     }
 }
 
+/// The pace the page works out its times at.
+private struct ReadingPace: Equatable {
+    let wpm: Double
+    let enabled: Bool
+
+    init(for url: URL?) {
+        enabled = ReaderSettings.shared.learnReadingSpeed
+        wpm = ReadingSpeedStore.shared.effectiveWPM(for: url, enabled: enabled)
+    }
+
+    var payload: [String: Any] { ["wpm": wpm, "enabled": enabled] }
+}
+
 struct SectionEntry: Identifiable, Equatable, Hashable {
     let index: Int
     let heading: String
@@ -186,6 +199,12 @@ final class ReaderController: NSObject {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var reflowWatchdog: Task<Void, Never>?
     @ObservationIgnored private var lastSentLayout: ReaderWebLayout?
+    /// The address of the piece that's open, to time it at the reader's pace in it.
+    @ObservationIgnored private var activeDocURL: URL?
+    @ObservationIgnored private var lastSentSpeed: ReadingPace?
+    /// Whether the page is in front of the reader, not under a sheet or away
+    /// in the background. Only then does reading time count.
+    @ObservationIgnored private var readingActive = true
     /// What a tap on Up next at the end of the page does.
     @ObservationIgnored var onNext: (() -> Void)?
     /// The words of the preview the reader shows, if it shows one: the whole
@@ -254,7 +273,10 @@ final class ReaderController: NSObject {
         await ready()
         guard !Task.isCancelled else { return nil }
         articleID = record.id
+        activeDocURL = record.url
         LibrarySync.shared.reader = self
+        let speed = ReadingPace(for: record.url)
+        lastSentSpeed = speed
         var payload: [String: Any] = [
             "content": content.json,
             "articleID": record.id,
@@ -269,6 +291,7 @@ final class ReaderController: NSObject {
                 "left": insets.leading,
                 "right": insets.trailing,
             ],
+            "readingSpeed": speed.payload.merging(["docKey": Canonical.syncURL(record.url).absoluteString]) { _, new in new },
         ]
         payload["sharedBy"] = record.sharedBy
         if let book, let chapter = currentChapterID {
@@ -282,6 +305,10 @@ final class ReaderController: NSObject {
         }
         let opened = await command("open", payload) as? [String: Any]
         isOpen = opened != nil
+        // A sheet may already be over the page, or have gone while it opened.
+        if isOpen { send("active", ["active": readingActive]) }
+        // As may the pace have changed, with a sync.
+        refreshReadingSpeed()
         if Task.isCancelled {
             await close()
             resetTransientUI()
@@ -312,6 +339,7 @@ final class ReaderController: NSObject {
         reflowWatchdog?.cancel()
         reflowWatchdog = nil
         articleID = nil
+        activeDocURL = nil
         manifest = nil
         bookMap = nil
         bookMode = .nonfiction
@@ -394,6 +422,20 @@ final class ReaderController: NSObject {
         lastSentLayout = layout
         updateScrollBehavior(spreadActive: layout.turnsPages)
         if isReady { send("layout", layout.payload) }
+    }
+
+    /// Tells the page the reader's pace, when it's no longer what the page has.
+    func refreshReadingSpeed() {
+        guard isOpen else { return }
+        let speed = ReadingPace(for: activeDocURL)
+        guard speed != lastSentSpeed else { return }
+        lastSentSpeed = speed
+        send("readingSpeed", speed.payload)
+    }
+
+    func setReadingActive(_ active: Bool) {
+        readingActive = active
+        if isOpen { send("active", ["active": active]) }
     }
 
     private func updateScrollBehavior(spreadActive: Bool) {
@@ -594,7 +636,12 @@ final class ReaderController: NSObject {
                 return
             }
             guard body["chapterId"] == nil else { return }
-            Library.shared.saveNotes(id, notes, supercut: (body["supercut"] as? NSNumber)?.intValue, outline: (body["outline"] as? NSNumber)?.intValue)
+            Library.shared.saveNotes(id, notes, supercut: (body["supercut"] as? NSNumber)?.intValue, outline: (body["outline"] as? NSNumber)?.intValue,
+                                     supercutWords: (body["supercutWords"] as? NSNumber)?.intValue,
+                                     outlineWords: (body["outlineWords"] as? NSNumber)?.intValue)
+        case "readingSample":
+            guard ReaderSettings.shared.learnReadingSpeed else { return }
+            if ReadingSpeedStore.shared.record(raw: body) { refreshReadingSpeed() }
         case "setting":
             if body["name"] as? String == "lens", let value = body["value"] as? String, let lens = Lens(rawValue: value) {
                 if isBook, let id = articleID, let chapter = body["chapterId"] as? String {

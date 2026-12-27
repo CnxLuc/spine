@@ -8,7 +8,21 @@ import WebKit
 final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
     static let shared = LibrarySync()
 
-    private(set) var connected = Keychain.read("librarySync") != nil
+    /// Where the pairing code is kept. The unit tests keep it in memory: a
+    /// build that isn't signed, as on GitHub, has no Keychain.
+    struct Vault {
+        var read: () -> Data?
+        var write: (Data) -> Bool
+        var delete: () -> Void
+
+        static let keychain = Vault(
+            read: { Keychain.read("librarySync") },
+            write: { Keychain.write($0, "librarySync") },
+            delete: { Keychain.delete("librarySync") }
+        )
+    }
+
+    private(set) var connected: Bool
     private(set) var busy = false
     private(set) var status = ""
     @ObservationIgnored weak var reader: ReaderController?
@@ -17,6 +31,15 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var watchdog: Task<Void, Never>?
     @ObservationIgnored private var again = false
+    @ObservationIgnored private let vault: Vault
+    /// Tests answer for the server from here, before the sync page loads.
+    @ObservationIgnored var prepare: (WKWebViewConfiguration) -> Void = { _ in }
+
+    init(vault: Vault = .keychain) {
+        self.vault = vault
+        connected = vault.read() != nil
+        super.init()
+    }
 
     func schedule(after delay: Duration = .seconds(2)) {
         guard connected else { return }
@@ -37,7 +60,7 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
     func disconnect() {
         pending?.cancel()
         stop()
-        Keychain.delete("librarySync")
+        vault.delete()
         connected = false
         status = ""
         AppGroup.defaults.removeObject(forKey: "syncRemoved")
@@ -54,6 +77,7 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "library")
+        prepare(configuration)
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = self
         page = view
@@ -97,7 +121,7 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView === page else { return }
-        guard let code = candidate ?? Keychain.read("librarySync").flatMap({ String(data: $0, encoding: .utf8) }) else {
+        guard let code = candidate ?? vault.read().flatMap({ String(data: $0, encoding: .utf8) }) else {
             finish(false)
             return
         }
@@ -136,7 +160,7 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
                 replyHandler(library.syncRows(), nil)
             case "paired":
                 if let candidate {
-                    guard Keychain.write(Data(candidate.utf8), "librarySync") else { throw CocoaError(.fileWriteUnknown) }
+                    guard vault.write(Data(candidate.utf8)) else { throw CocoaError(.fileWriteUnknown) }
                     connected = true
                     self.candidate = nil
                 }
@@ -158,6 +182,13 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
                         : library.syncReadChapterNotes(url: url, chapterId: key)
                 }
                 replyHandler(value ?? NSNull(), nil)
+            case "readReadingSpeed":
+                replyHandler(ReadingSpeedStore.shared.syncPayload() ?? NSNull(), nil)
+            case "applyReadingSpeed":
+                guard connected, let profile = body["profile"] as? [String: Any] else { throw CocoaError(.fileWriteUnknown) }
+                let changed = ReadingSpeedStore.shared.applySynced(profile)
+                if changed { reader?.refreshReadingSpeed() }
+                replyHandler(changed, nil)
             case "apply":
                 guard connected else { throw CocoaError(.fileWriteUnknown) }
                 replyHandler(try library.applySync(body), nil)

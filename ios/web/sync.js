@@ -38,6 +38,24 @@ window.syncLibrary = async code => {
     readBookChapter: ({ url }, chapterId) => call('readBookChapter', { url, chapterId }),
     readBookMap: ({ url }) => call('readBookMap', { url }),
     readChapterNotes: ({ url }, chapterId) => call('readChapterNotes', { url, chapterId }),
+    // An app from before reading speed doesn't know these requests. Null and
+    // false leave what other devices saved alone.
+    async readReadingSpeed() {
+      try {
+        return await call('readReadingSpeed');
+      } catch (error) {
+        if (String(error).includes('Unknown request')) return null;
+        throw error;
+      }
+    },
+    async applyReadingSpeed(profile) {
+      try {
+        return Boolean(await call('applyReadingSpeed', { profile }));
+      } catch (error) {
+        if (String(error).includes('Unknown request')) return false;
+        throw error;
+      }
+    },
     async apply(change) {
       try {
         return await call('apply', change);

@@ -41,7 +41,7 @@ Spine is free. The first time you open it on an article, it asks who reads:
 Without any of them, Spine is still a calm reader view.
 
 PRIVACY
-Spine collects nothing for its developer and has no analytics or tracking. When you agree, it sends the text of the articles you open to the reader you chose: ChatGPT, your Claude Code or Codex, or Anthropic with your key. Your sign-in, key, notes and settings stay in your browser. Spine’s server hosts share links. If you pair your devices, Spine also sends it encrypted copies of articles, highlights and reading progress.
+Spine collects nothing for its developer and has no analytics or tracking. When you agree, it sends the text of the articles you open to the reader you chose: ChatGPT, your Claude Code or Codex, or Anthropic with your key. Your sign-in, key, notes and settings stay in your browser. Spine’s server hosts share links. If you pair your devices, Spine also sends it encrypted copies of articles, highlights, reading progress and reading speed.
 
 CREDITS
 Spine's reading ideas come from Tareq Ismail's Reading Long Form, episode 2 of Interfaces that think. Spine is open source under the MIT licence.
@@ -88,7 +88,7 @@ Permission justifications:
 | alarms | Checks for library changes every 15 minutes while paired, and once more soon after a failed check. |
 | Host permission for https://read-with-spine.vercel.app/* | Syncs the encrypted library when paired and manages share links on request. |
 | scripting | Adds Spine’s reader to the current tab when the user opens it there. Spine does not run on any page until the user asks. |
-| storage | Keeps the user’s settings, their Anthropic API key, the notes written for articles they read, and their place in each, in the browser. |
+| storage | Keeps the user’s settings, their Anthropic API key, the notes written for articles they read, their place in each, and their reading speed, in the browser. |
 | unlimitedStorage | Saved notes for up to 400 articles can exceed the default storage limit. Keeping them means reopening an article is instant and costs nothing. |
 | contextMenus | Adds Read with Spine to the page’s right-click menu. |
 | nativeMessaging | Connects to Spine’s optional connector, which the user installs themselves, so their own Claude Code or Codex on their computer can read articles on their own plan. Spine never sees their sign-in. |
@@ -104,7 +104,7 @@ Data usage, what the extension collects:
 - Website content: yes. The text of the article the user chooses to read, sent to the reader they chose to make the notes, after they agree in the extension: OpenAI’s API under their ChatGPT plan, their own Claude Code or Codex on their computer (which send it to Anthropic or OpenAI under the user’s own plan), or Anthropic’s API with their key. When a user with a share key makes a share link, the article and its notes go to Spine’s share server, which publishes them at that link until the user stops sharing.
 - Authentication information: yes. The user’s own Anthropic API key, sent only to Anthropic, and the tokens OpenAI issues when they sign in with ChatGPT, sent only to OpenAI. Both are stored in the browser, to authorise the user’s own requests.
 - Personally identifiable information: yes. The name and email address of the ChatGPT account the user signs in with, kept in the browser to show which account is signed in. Spine sends them nowhere.
-- Web history and user activity include the URLs of articles the user opens in Spine, highlights and reading progress. When paired, Spine sends these and the rebuilt articles to its server in encrypted form.
+- Web history and user activity include the URLs of articles the user opens in Spine, highlights, reading progress and reading speed. Reading speed is up to 80 short samples of how many words the user read and how long they took. The user can turn it off or reset it in Spine’s settings. When paired, Spine sends these and the rebuilt articles to its server in encrypted form.
 - Health, financial, personal communications and location data are not requested.
 
 Tick all three certifications:

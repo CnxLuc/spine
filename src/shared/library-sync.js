@@ -1,6 +1,7 @@
 // Each reader keeps the last index entry it applied. Comparing with that
 // entry distinguishes offline edits from data this device has never seen.
 import { markID } from './highlight-storage.js';
+import { hasProfileData, mergeProfiles, sanitizeProfile } from './reading-speed.js';
 import { checkIndexVersion, indexForWrite, UPDATE_REQUIRED } from '../../share/lib/encrypted-library.js';
 import { syncURL } from '../../share/lib/article-text.js';
 import {
@@ -325,6 +326,8 @@ async function download(remote, blobs, url, item, row) {
   return change;
 }
 
+const readingSpeed = raw => hasProfileData(raw) ? sanitizeProfile(raw) : null;
+
 // scan gives metadata only. A changed revision means the reader edited the
 // piece during the request. Keep that edit on disk until the next pass.
 export async function syncLibrary(remote, local, initial = null) {
@@ -334,6 +337,9 @@ export async function syncLibrary(remote, local, initial = null) {
     const url = syncURL(row.url);
     if (url && (!rows.has(url) || !row.removed)) rows.set(url, row);
   }
+  // Reading speed is one profile for the whole library. A caller that doesn't
+  // handle it leaves whatever other devices saved alone.
+  const localSpeed = readingSpeed(await local.readReadingSpeed?.());
   const failed = new Set();
   for (let attempt = 0; attempt < 4; attempt++) {
     const { value, version } = attempt === 0 && initial ? initial : await remote.read();
@@ -365,8 +371,10 @@ export async function syncLibrary(remote, local, initial = null) {
         failed.add(url);
       }
     }
-    const index = indexForWrite(value, next);
-    if (index.v !== value.v || !same(next, value.items)) {
+    const remoteSpeed = readingSpeed(value.readingSpeed);
+    const speed = remoteSpeed || localSpeed ? mergeProfiles(remoteSpeed, localSpeed) : null;
+    const index = indexForWrite(speed ? { ...value, readingSpeed: speed } : value, next);
+    if (index.v !== value.v || !same(next, value.items) || !same(speed, remoteSpeed)) {
       try {
         await remote.write('index', index, version);
       } catch (error) {
@@ -376,6 +384,9 @@ export async function syncLibrary(remote, local, initial = null) {
     }
     await retire(remote, retired, next, blobs);
     let changed = false;
+    if (speed && local.applyReadingSpeed && !same(speed, localSpeed)) {
+      changed = Boolean(await local.applyReadingSpeed(speed));
+    }
     for (const [url, item] of Object.entries(next)) {
       const row = rows.get(url);
       if (failed.has(url) || (!row && item.removed)) continue;
