@@ -12,6 +12,7 @@ import { applyBridges, applyRuns, clearRuns, computeRuns, setBridge, supercutWor
 import { Outline, applyChapters } from '../../src/content/outline.js';
 import { Cards, Regroup } from '../../src/content/lists.js';
 import { minutes, squash } from '../../src/content/text.js';
+import { DEFAULT_WPM, ReadingPaceTracker } from '../../src/shared/reading-speed.js';
 import * as exporter from '../../src/content/exporter.js';
 import { Analysis } from './analysis.js';
 import { BookTurn } from './book-turn.js';
@@ -27,6 +28,11 @@ const SKIM_AFTER = 0.6;
 const END = 0.985;
 // How long after the page changes size its scrolling is still its own.
 const RELAID_MS = 300;
+// Changing text the page already shows the same would only cost the page curl
+// its clones: the pace moves a little after every few pages.
+const setText = (element, text) => {
+  if (element && element.textContent !== text) element.textContent = text;
+};
 const sameSet = (a, b) => a.size === b.size && [...a].every(value => b.has(value));
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // Where the reader takes the page itself, from the contents, a link or a
@@ -101,11 +107,15 @@ class TouchOutline extends Outline {
   set(index, summary) {
     super.set(index, summary);
     this.hide();
+    if (summary) this.showLength(index);
+  }
+
+  showLength(index) {
     const section = this.article.sections[index];
     const pill = section?.callout.querySelector('.callout-pill');
-    if (!pill || !summary) return;
-    const length = section.words ? ` · ${minutes(section.words)} min` : '';
-    pill.textContent = `Read the section${length}`;
+    if (!pill) return;
+    const length = section.words ? ` · ${minutes(section.words, this.layer.wpm)} min` : '';
+    setText(pill, `Read the section${length}`);
     pill.classList.add('callout-read');
   }
 
@@ -146,6 +156,7 @@ class TouchOutline extends Outline {
   }
 }
 
+const validWpm = wpm => (Number.isFinite(wpm) && wpm > 0 ? wpm : DEFAULT_WPM);
 const layoutMode = next => (['spread', 'paged'].includes(next?.mode) ? next.mode : 'scroll');
 
 export class MobileReader {
@@ -171,6 +182,11 @@ export class MobileReader {
     this.measure = 627;
     this.internalScrollTarget = null;
     this.internalScrollUntil = 0;
+    this.wpm = DEFAULT_WPM;
+    this.readingSpeedEnabled = true;
+    // False while one of the app's sheets covers the page.
+    this.readingActive = true;
+    this.paceTracker = new ReadingPaceTracker({ onSample: sample => native.post('readingSample', sample), enabled: true });
     this.reset();
     this.bookTurn = new BookTurn(this);
     // main.js publishes the bridge after construction, before the ready event.
@@ -214,6 +230,9 @@ export class MobileReader {
       if (event.key === 'Alt') this.setXray(false);
     });
     window.addEventListener('blur', () => this.setXray(false));
+    document.addEventListener('visibilitychange', () => this.syncPacePaused());
+    window.addEventListener('blur', () => this.syncPacePaused());
+    window.addEventListener('focus', () => this.syncPacePaused());
     document.addEventListener('click', event => this.onClick(event));
     // The choice above a list opens the app's own sheet, before the list's
     // dropdown hears the tap.
@@ -274,6 +293,11 @@ export class MobileReader {
     this.lastHapticSpread = -1;
     this.turningTo = null;
     this.turningUntil = 0;
+    this.paceTracker.stop();
+    // The sentence and the spread the pace was last read from.
+    this.paceAnchorN = null;
+    this.lastTrackedSpread = null;
+    this.paceLayout = '';
     cancelAnimationFrame(this.appearanceFrame);
     this.appearanceFrame = 0;
     clearTimeout(this.spreadSettleTimer);
@@ -288,9 +312,13 @@ export class MobileReader {
     return this.bookTurn.across(options.book, () => this.load(options));
   }
 
-  load({ content, articleID, highlights = [], notes = null, position = null, settings = {}, access = {}, insets, layout, book = null, sharedBy }) {
+  load({ content, articleID, highlights = [], notes = null, position = null, settings = {}, access = {}, insets, layout, book = null, sharedBy, readingSpeed = null }) {
     this.close();
     this.reset();
+    if (readingSpeed) {
+      this.wpm = validWpm(readingSpeed.wpm);
+      this.readingSpeedEnabled = readingSpeed.enabled !== false;
+    }
     this.book = book;
     this.explicitBookLens = book && LENSES.includes(settings.lens);
     Object.assign(this.settings, settings);
@@ -323,13 +351,14 @@ export class MobileReader {
       head.replaceChildren();
       if (book.part) head.append(chapterLine('part', book.part));
       head.append(chapterLine('number', `Chapter ${book.chapterIndex + 1} of ${book.chapterCount}`),
-        this.titleEl, chapterLine('time', `${minutes(article.words)} min read`));
+        this.titleEl, chapterLine('time', ''));
       this.renderChapterNav();
       highlights = this.chapterMarks(highlights);
     } else {
       if (sharedBy) article.root.querySelector('.doc-head').prepend(senderLine(sharedBy));
       if (article.meta.preview) article.root.querySelector('.doc-foot')?.prepend(previewNote(article.meta));
     }
+    this.showReadTimes();
     this.watchImages(article);
 
     this.highlighter = new Highlighter(this, highlights, (items, delta) => {
@@ -366,6 +395,17 @@ export class MobileReader {
     this.placed = false;
     this.liveAnchor = { atTop: true, n: null, ratio: 0 };
     if (!book?.startAtEnd) this.restorePosition(position);
+    this.paceTracker.setEnabled(this.readingSpeedEnabled);
+    this.paceTracker.start({
+      docKey: readingSpeed?.docKey || content?.meta?.url || articleID,
+      lens: this.lens,
+      mode: this.layout.mode,
+      hasKeys: this.keys.size > 0,
+      touch: true,
+    });
+    this.syncPacePaused();
+    this.paceAnchorN = null;
+    this.lastTrackedSpread = this.spread;
     // At once, not in the next animation frame, which WebKit can hold back
     // from a web view it doesn't yet treat as visible. The page doesn't slide
     // in either way: restyling keeps transitions off for two frames.
@@ -375,11 +415,12 @@ export class MobileReader {
     if (this.settings.autoRead || notes?.notes) this.analysis.start();
     else this.setAI('paused');
     if (book?.startAtEnd) this.placeAtChapterEnd();
-    return { words: article.words, minutes: minutes(article.words), sections: article.sections.length };
+    return { words: article.words, minutes: minutes(article.words, this.wpm), sections: article.sections.length };
   }
 
   close() {
     if (!this.article) return;
+    this.paceTracker.stop();
     clearTimeout(this.flashTimer);
     this.bookTurn.cancel({ snap: true });
     this.savePositionNow();
@@ -576,6 +617,8 @@ export class MobileReader {
         this.appearanceFrame = 0;
         this.turningTo = null;
         this.turningUntil = 0;
+        this.paceTracker.setMode(nextMode);
+        this.forgetPace();
         if (nextMode !== 'scroll') {
           window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
         } else {
@@ -620,6 +663,7 @@ export class MobileReader {
     this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
     if (!this.article) return;
     if (this.bookTurn.active) this.bookTurn.cancel({ snap: true });
+    this.forgetPace();
 
     if (widthChanged) {
       const place = this.placeForReflow();
@@ -705,6 +749,7 @@ export class MobileReader {
     }
     this.placed = true;
     this.liveAnchor = place;
+    this.forgetPace();
     const apply = () => {
       if (!this.article) return;
       if (this.isSpread()) {
@@ -795,6 +840,12 @@ export class MobileReader {
     this.spread = Math.max(0, Math.min(this.spreads - 1, Math.round(this.scroller.scrollLeft / usableW)));
     this.emitSpread();
     this.bookTurn?.markDirty();
+    // Other words on the page than the ones she started reading.
+    const laidOut = [usableW, spreadH, colW, this.totalPages].join();
+    if (laidOut !== this.paceLayout) {
+      this.paceLayout = laidOut;
+      this.forgetPace();
+    }
   }
 
   // The gutter between facing pages, over the fold.
@@ -904,6 +955,7 @@ export class MobileReader {
       this.lastHapticSpread = clamped;
       native.post('haptic', { style: 'soft' });
     }
+    this.paceSpread(user);
     return changed;
   }
 
@@ -948,6 +1000,9 @@ export class MobileReader {
       return this.bookTurn.animateTo(clamped, { user, haptic });
     }
     this.bookTurn.cancel({ snap: false });
+    // Turning a page asks for a smooth turn. The rest are jumps, as from the
+    // contents, and one that lands on the next page didn't read this one.
+    if (!smooth) this.lastTrackedSpread = null;
     return this.snapToSpread(clamped, { user, haptic });
   }
 
@@ -1014,6 +1069,7 @@ export class MobileReader {
       if (Math.abs(this.scroller.scrollLeft - targetLeft) > 2) {
         this.setScrollerLeftInstant(targetLeft);
       }
+      if (this.spread !== this.lastTrackedSpread) this.paceSpread(!quiet && !this.placed);
       this.updateSection();
       this.recordLiveAnchor();
       this.savePositionSoon();
@@ -1140,6 +1196,7 @@ export class MobileReader {
       this.goToSpread(target, { smooth: false, user: true });
       return;
     }
+    this.forgetPace();
     window.scrollTo(0, (document.scrollingElement.scrollHeight - innerHeight) * clamped);
   }
 
@@ -1251,6 +1308,7 @@ export class MobileReader {
     cancelAnimationFrame(this.appearanceFrame);
     this.appearanceFrame = 0;
     this.keepPlace();
+    this.forgetPace();
     const anchor = this.article ? this.captureAnchor() : null;
     const movesAtStart = this.moves;
     Object.assign(this.settings, changes);
@@ -1342,6 +1400,8 @@ export class MobileReader {
       if (this.book) this.explicitBookLens = true;
       native.post('setting', { name: 'lens', value: lens, ...this.chapterTag() });
     }
+    this.paceTracker.setLens(lens, { hasKeys: this.keys.size > 0 });
+    this.forgetPace();
     this.updateDock();
   }
 
@@ -1365,6 +1425,7 @@ export class MobileReader {
     this.root.classList.toggle('skimming', Boolean(fades && ((lensFades && (this.scrolling || stays)) || this.xray)));
     this.root.classList.toggle('emphasis', Boolean(this.settings.emphasis && (lensFades || this.xray)));
     this.bookTurn?.syncHostAttrs();
+    this.paceTracker.setHasKeys(hasKeys);
   }
 
   // Holding the Skim button shows the key sentences without scrolling.
@@ -1714,6 +1775,7 @@ export class MobileReader {
         applyBridges(this.runs, this.bridges, { on: this.settings.bridges });
         this.runKeys = keys;
         this.runFolds = folds;
+        if (this.lens === 'supercut') this.forgetPace();
         if (this.isSpread()) this.updateSpreadMetrics();
         if (anchor) this.restoreAnchor(anchor);
       }
@@ -1855,7 +1917,15 @@ export class MobileReader {
 
   saveNotes(saved) {
     this.savedNotes = saved;
-    native.post('notes', { notes: saved, ...this.chapterTag(), supercut: this.lensMinutes('supercut'), outline: this.lensMinutes('outline') });
+    native.post('notes', {
+      notes: saved,
+      ...this.chapterTag(),
+      supercut: this.lensMinutes('supercut'),
+      outline: this.lensMinutes('outline'),
+      // The app works the minutes out again from these when her pace changes.
+      supercutWords: this.lensWords('supercut'),
+      outlineWords: this.lensWords('outline'),
+    });
   }
 
   setAI(state, detail = {}) {
@@ -1987,27 +2057,32 @@ export class MobileReader {
 
   /* What the app's chrome shows */
 
-  lensMinutes(lens) {
+  // How many words a lens asks her to read, once its notes are in.
+  lensWords(lens) {
     const article = this.article;
     if (!article) return null;
-    if (lens === 'read') return minutes(article.words);
+    if (lens === 'read') return article.words;
     if (lens === 'skim') {
       if (!this.keys.size) return null;
-      const words = article.sentences.reduce(
+      return article.sentences.reduce(
         (sum, sentence) => sum + (this.keys.has(sentence.id) || sentence.lead ? sentence.words : 0),
         0,
       );
-      return minutes(words);
     }
     if (lens === 'supercut') {
       if (!this.runKeys) return null;
-      return minutes(supercutWords(article, this.runs, this.bridges, this.settings.bridges));
+      return supercutWords(article, this.runs, this.bridges, this.settings.bridges);
     }
     if (lens === 'outline') {
       if (!this.outline?.summaries.size) return null;
-      return minutes(this.outline.words());
+      return this.outline.words();
     }
     return null;
+  }
+
+  lensMinutes(lens) {
+    const words = this.lensWords(lens);
+    return words === null ? null : minutes(words, this.wpm);
   }
 
   updateDock() {
@@ -2091,7 +2166,7 @@ export class MobileReader {
           synthetic: Boolean(section.synthetic),
           back: Boolean(section.back),
           summary: this.outline?.summaries.get(section.index) ?? null,
-          minutes: section.words ? minutes(section.words) : null,
+          minutes: section.words ? minutes(section.words, this.wpm) : null,
           done,
         });
       }
@@ -2110,7 +2185,7 @@ export class MobileReader {
         synthetic: Boolean(section.synthetic),
         back: Boolean(section.back),
         summary: this.outline?.summaries.get(section.index) ?? null,
-        minutes: section.words ? minutes(section.words) : null,
+        minutes: section.words ? minutes(section.words, this.wpm) : null,
         done,
       });
     }
@@ -2177,7 +2252,118 @@ export class MobileReader {
     this.settling?.disconnect();
     this.settlingAnchor = null;
     this.moves++;
+    this.forgetPace();
     scrollToY(top);
+  }
+
+  /* Reading speed */
+
+  // The app sends her pace with each article, and again whenever it changes.
+  // The times on the page change where they stand; the page doesn't move. An
+  // article's Up next card keeps the minutes the app worked out for it.
+  setReadingSpeed({ wpm, enabled } = {}) {
+    this.wpm = validWpm(wpm);
+    if (typeof enabled === 'boolean') this.readingSpeedEnabled = enabled;
+    this.paceTracker.setEnabled(this.readingSpeedEnabled);
+    if (!this.article) return;
+    this.showReadTimes();
+    for (const index of this.outline.summaries.keys()) this.outline.showLength(index);
+    this.dockSignature = '';
+    this.meter = '';
+    this.updateDock();
+    this.postSections();
+  }
+
+  showReadTimes() {
+    const { root, words } = this.article;
+    const time = `${minutes(words, this.wpm)} min read`;
+    setText(root.querySelector('.doc-byline .read-time'), time);
+    setText(root.querySelector('.chapter-opener .chapter-time'), time);
+    const next = this.book?.nextChapter;
+    if (next?.words) setText(root.querySelector('.chapter-next .chapter-time'), this.nextChapterTime(next));
+  }
+
+  setReadingActive(active) {
+    this.readingActive = Boolean(active);
+    this.syncPacePaused();
+  }
+
+  syncPacePaused() {
+    this.paceTracker.setPaused(!this.readingActive || document.hidden);
+  }
+
+  // The page moved, or changed what it shows, without her reading: her pace is
+  // timed afresh from here.
+  forgetPace() {
+    this.paceAnchorN = null;
+    this.lastTrackedSpread = this.spread;
+    this.paceTracker.onJump({ spread: this.spread });
+  }
+
+  // Once a scroll of hers comes to rest: the words it moved past the top.
+  paceScroll() {
+    if (this.isSpread()) return;
+    if (!this.paceTracker.tracking) {
+      this.paceAnchorN = null;
+      return;
+    }
+    const { n } = this.topPlace();
+    if (!Number.isFinite(n)) return;
+    const from = this.paceAnchorN;
+    this.paceAnchorN = n;
+    if (from === null) {
+      this.paceTracker.onJump({ sentenceN: n });
+      return;
+    }
+    const reads = this.sentenceFilter();
+    const deltaWords = this.article.sentences.slice(from, Math.max(from, n)).reduce((sum, sentence) => sum + (reads(sentence) ? sentence.words : 0), 0);
+    const viewportWords = this.wordsIn(this.readingBox()) || 200;
+    this.paceTracker.onScroll({ sentenceN: n, deltaWords, viewportWords, isUser: true, skimming: false });
+  }
+
+  // Once the page shows another spread: by her turning to it, or not.
+  paceSpread(user) {
+    const prev = this.lastTrackedSpread;
+    if (!user || prev === null || !this.paceTracker.tracking) {
+      this.forgetPace();
+      return;
+    }
+    const nextSpread = this.spread;
+    if (nextSpread === prev) return;
+    this.lastTrackedSpread = nextSpread;
+    const prevSpreadWords = nextSpread === prev + 1 ? this.wordsOnSpread(prev) : 0;
+    this.paceTracker.onSpreadChange({ prevSpread: prev, nextSpread, prevSpreadWords, isUser: true });
+  }
+
+  wordsOnSpread(spread) {
+    return this.wordsIn(this.readingBox(spread));
+  }
+
+  // The words to read in a box. A sentence that runs over the page counts on
+  // each by how much of it is there, or both pages would count it whole.
+  wordsIn(box) {
+    const reads = this.sentenceFilter();
+    let words = 0;
+    for (const [n, share] of this.sentencesIn(box)) {
+      const sentence = this.article.sentences[n - 1];
+      if (sentence && reads(sentence)) words += sentence.words * share;
+    }
+    return Math.round(words);
+  }
+
+  // Which sentences this lens gives her to read: not the ones Skim fades,
+  // unless she tapped their paragraph, nor the ones Supercut keeps folded. By
+  // the folds, not by what has a box: a list shown as cards is a copy, and the
+  // author's own has none.
+  sentenceFilter() {
+    if (this.lens === 'skim' && this.keys.size) {
+      return sentence => this.keys.has(sentence.id) || sentence.lead || sentence.block.el.classList.contains('lit');
+    }
+    if (this.lens === 'supercut') {
+      const folded = new Set(this.runs.filter(run => !run.pill?.classList.contains('open')).flatMap(run => run.hidden));
+      return sentence => !folded.has(sentence);
+    }
+    return () => true;
   }
 
   /* Scrolling */
@@ -2207,6 +2393,7 @@ export class MobileReader {
       this.recordLiveAnchor();
       this.savePositionSoon();
       this.updateSection();
+      if (!quiet && !this.placed) this.paceScroll();
     }, REST_MS);
     if (!this.frame) {
       this.frame = requestAnimationFrame(() => {
@@ -2343,45 +2530,57 @@ export class MobileReader {
   // just opened answers before she has moved.
   visiblePage() {
     if (!this.article) return null;
-    const { sentences, root } = this.article;
-    const spread = this.isSpread();
+    const shown = [...this.sentencesIn(this.readingBox()).keys()];
+    return {
+      chapterId: this.book?.chapterId ?? null,
+      sentences: this.article.sentences.map(sentence => sentence.text),
+      firstSentence: shown.length ? Math.min(...shown) : null,
+      lastSentence: shown.length ? Math.max(...shown) : null,
+      lens: this.lens,
+      layout: this.layout.mode,
+      folio: this.isSpread() ? this.folio() : null,
+      chapterRatio: this.pageRatio(),
+    };
+  }
+
+  // The part of the screen the words show in, or where a spread's words are
+  // now: spreads lie side by side, so one that isn't showing has its place too.
+  readingBox(spread = this.spread) {
     // While a page turns, the folio is already the next one's and the scroller
     // still the last one's, so pages are measured from the folio's.
-    const left = spread ? root.getBoundingClientRect().left + this.spread * this.spreadWidth : this.insets.left;
-    const right = left + this.usableWidth();
+    const left = this.isSpread() ? this.article.root.getBoundingClientRect().left + spread * this.spreadWidth : this.insets.left;
     let top = this.insets.top;
     let bottom = innerHeight - this.insets.bottom;
     if (bottom - top < 80) [top, bottom] = [0, innerHeight];
+    return { left, right: left + this.usableWidth(), top, bottom };
+  }
+
+  // The sentences with a line in a box, by number, and how much of each is in
+  // it, from 0 to 1.
+  sentencesIn(box) {
     // Closer than this to an edge, no part of a letter shows.
     const edge = 2;
     const meets = (rect, box) =>
       rect.right > box.left + edge && rect.left < box.right - edge && rect.bottom > box.top + edge && rect.top < box.bottom - edge;
-    let first = Infinity;
-    let last = 0;
+    const width = boxes => boxes.reduce((sum, rect) => sum + rect.width, 0);
+    const whole = new Map();
+    const inside = new Map();
+    const add = (map, n, value) => map.set(n, (map.get(n) ?? 0) + value);
     // Not the sentences' own spans alone: a list shown as cards or in other
     // groups is a copy, with the author's hidden. Supercut's folds take no
     // room, so they have no boxes to find.
-    for (const span of root.querySelectorAll('.s')) {
-      const boxes = [...span.getClientRects()].filter(
-        rect => rect.width > 0.5 && rect.height > 0.5 && meets(rect, { left, right, top, bottom }),
-      );
+    for (const span of this.article.root.querySelectorAll('.s')) {
+      const lines = [...span.getClientRects()].filter(rect => rect.width > 0.5 && rect.height > 0.5);
+      if (!lines.length) continue;
+      const n = Number(span.dataset.s);
+      add(whole, n, width(lines));
+      const boxes = lines.filter(rect => meets(rect, box));
       if (!boxes.length || span.closest(FOLDED)) continue;
       const track = span.closest('.carousel-track')?.getBoundingClientRect();
       if (track && !boxes.some(rect => meets(rect, track))) continue;
-      const n = Number(span.dataset.s);
-      first = Math.min(first, n);
-      last = Math.max(last, n);
+      add(inside, n, width(boxes));
     }
-    return {
-      chapterId: this.book?.chapterId ?? null,
-      sentences: sentences.map(sentence => sentence.text),
-      firstSentence: last ? first : null,
-      lastSentence: last || null,
-      lens: this.lens,
-      layout: this.layout.mode,
-      folio: spread ? this.folio() : null,
-      chapterRatio: this.pageRatio(),
-    };
+    return new Map([...inside].map(([n, part]) => [n, part / whole.get(n)]));
   }
 
   // Her place, saved before the reader moves the page away from it.
@@ -2405,6 +2604,7 @@ export class MobileReader {
   restorePosition(saved) {
     if (this.bookTurn?.active) this.bookTurn.cancel({ snap: false });
     if (!saved || saved.ratio > END) return;
+    this.forgetPace();
     if (saved.ratio < 0.03) {
       if (!this.moves && (scrollY > 10 || (this.isSpread() && this.spread > 0))) {
         this.placed = true;
@@ -2804,7 +3004,7 @@ export class MobileReader {
       card.append(chapterLine('kicker', `Next · Chapter ${number}`), chapterLine('title', next.title));
       if (next.words) {
         // Until the next chapter is analysed, use the notes engine's expected share.
-        card.append(chapterLine('time', `Full ${minutes(next.words)} min · Supercut ~${minutes(next.words * 0.34)} min`));
+        card.append(chapterLine('time', this.nextChapterTime(next)));
       }
       if (this.book?.bookMode !== 'fiction' && next.role) card.append(chapterLine('role', next.role));
       if (this.book?.bookMode !== 'fiction' && next.summary) card.append(chapterLine('summary', next.summary));
@@ -2812,6 +3012,10 @@ export class MobileReader {
     }
     if (prevChapter) action('prev', -1).textContent = '← Previous chapter';
     foot.replaceChildren(end, nav);
+  }
+
+  nextChapterTime(next) {
+    return `Full ${minutes(next.words, this.wpm)} min · Supercut ~${minutes(next.words * 0.34, this.wpm)} min`;
   }
 
   updateBookContext(changes) {
