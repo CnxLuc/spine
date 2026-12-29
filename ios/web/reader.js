@@ -1789,8 +1789,18 @@ export class MobileReader {
     this.setLens(lens, { remember: false });
   }
 
+  applyTitle(title) {
+    if (!title || !this.article || this.book || !this.article.meta.untitled) return;
+    if (this.article.meta.title === title) return;
+    this.article.meta.title = title;
+    setText(this.titleEl, title);
+    if (this.isSpread()) this.updateSpreadMetrics();
+    native.post('articleTitle', { articleID: this.articleID, title });
+  }
+
   applyNotes(notes, { settled = false, partial = false } = {}) {
     if (!this.article) return;
+    if (notes.title) this.applyTitle(notes.title);
     const keys = new Set(notes.keySentences ?? []);
     if (keys.size || !partial) this.setKeys(keys);
     if (settled && notes.collapseFolds) {
@@ -1951,6 +1961,7 @@ export class MobileReader {
     native.post('notes', {
       notes: saved,
       ...this.chapterTag(),
+      title: this.article?.meta?.untitled ? (saved.notes?.title ?? null) : null,
       supercut: this.lensMinutes('supercut'),
       outline: this.lensMinutes('outline'),
       // The app works the minutes out again from these when her pace changes.

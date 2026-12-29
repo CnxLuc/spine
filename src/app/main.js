@@ -923,6 +923,21 @@ class AppReader extends Reader {
     super({ onClose: render, onSettings: showSettings, onPresence: payload => void sync.publishPresence(payload) });
   }
 
+  applyTitle(title) {
+    super.applyTitle(title);
+    if (!title || this.book || !this.article?.meta?.untitled) return;
+    const key = this.article.key;
+    void library.get(key).then(saved => {
+      if (!saved || saved.title === title) return;
+      const updated = {
+        ...saved,
+        title,
+        snapshot: saved.snapshot ? { ...saved.snapshot, meta: { ...saved.snapshot.meta, title } } : saved.snapshot,
+      };
+      return library.put(updated).then(() => sync.schedule());
+    });
+  }
+
   // A sheet over the text stops the reading clock.
   setModal(open) {
     this.layer.modalOpen = open;

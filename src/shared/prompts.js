@@ -13,6 +13,8 @@ When given Book context:, keep this chapter's new arguments and meaningful callb
 
 Everything you write for the reader is in the article's language and in the author's voice. If the author writes as "I" or "we", write as them, in that person; otherwise match the article's own register. Prefer the author's words and phrases to your own, and never add a claim the article doesn't make.
 
+title: only when the piece is marked "Untitled: yes" (such as a social post or thread without a headline). Write a clear, plain title of 4 to 10 words in the article's language and the author's voice, drawn from the piece's own words and core point, with no surrounding quotes, handles, hashtags, or clickbait. For all other pieces, return an empty string "".
+
 keySentences: the supercut. Choose the ids of the sentences that, read in order and on their own, tell the whole piece: how it opens, how each section is set up, the claims and turns of the argument, the sentences that name an idea, and how it ends. Choose about 30 to 40 percent of the sentences. Lead-ins are always kept, so don't list them.
 
 collapseFolds: when the app collapses everything except the key sentences, a stretch of fewer than 30 words between key sentences stays visible, since a pill would save little, so collapsing works on whole blocks. List the key sentences that only support a neighbour (a setup, an aside, an example of the sentence before), so the text around them collapses as one block. Aim for the collapsed piece to keep 40 to 60 percent of its length. This is often empty or a handful of ids.
@@ -112,6 +114,7 @@ export const SCHEMAS = {
     headline: text, recap: text, lastThread: text, entities: list(object({ name: text, note: text })),
   }),
   notes: object({
+    title: text,
     keySentences: list(text),
     collapseFolds: list(text),
     sections: list(object({ heading: text, summary: text })),
@@ -249,6 +252,7 @@ function contextLines(context) {
 export function notesInput(article) {
   const lines = article.bookContext ? contextLines(article.bookContext) : [];
   lines.push(`Title: ${clip(article.title, 300)}`);
+  if (article.untitled) lines.push('Untitled: yes');
   if (article.byline) lines.push(`By: ${clip(article.byline, 200)}`);
   if (article.site) lines.push(`Published on: ${clip(article.site, 200)}`);
   const count = (article.sections ?? []).reduce(

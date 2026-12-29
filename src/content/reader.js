@@ -721,8 +721,24 @@ export class Reader {
     this.setLens(lens, { remember: false });
   }
 
+  applyTitle(title) {
+    if (!title || !this.article || this.book || !this.article.meta.untitled) return;
+    if (this.article.meta.title === title) return;
+    this.article.meta.title = title;
+    if (this.titleEl) this.titleEl.textContent = title;
+    const barTitle = this.root.querySelector('.bar-title');
+    if (barTitle) barTitle.textContent = title;
+    const railTitle = this.rail?.el.querySelector('.title');
+    if (railTitle) railTitle.textContent = title;
+    if (this.snapshot?.meta) this.snapshot.meta.title = title;
+    if (!this.shared && !this.onClose && !globalThis.chrome?.extension?.inIncognitoContext) {
+      globalThis.chrome?.runtime?.sendMessage?.({ type: 'spine:sync-title', url: this.article.meta.url || this.article.key, title }).catch(() => {});
+    }
+  }
+
   applyNotes(notes, { settled = false, partial = false } = {}) {
     if (!this.article) return;
+    if (notes.title) this.applyTitle(notes.title);
     const keys = new Set(notes.keySentences ?? []);
     if (keys.size || !partial) this.setKeys(keys);
     if (settled && notes.collapseFolds) {

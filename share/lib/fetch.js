@@ -5,6 +5,7 @@
 //   GET /api/fetch?url=…   { url, html }: the page, and where it ended up
 import { BlockList, isIP } from 'node:net';
 import { authorized } from './key.js';
+import { fxTweetToHtml, parseXStatus } from './x-tweet-html.js';
 
 const LARGEST = 6 * 1024 * 1024;
 const PATIENCE = 20_000;
@@ -59,7 +60,7 @@ async function textOf(response) {
 }
 
 // local lets the tests fetch pages on this computer.
-export async function fetchPage(request, { key, local = false }) {
+export async function fetchPage(request, { key, local = false, fxBase = 'https://api.fxtwitter.com' } = {}) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (request.method !== 'GET') return json({ error: 'Spine’s server doesn’t do that.' }, 405);
   if (!authorized(request, key)) return json({ error: 'Spine’s server didn’t accept the key. Connect Spine again from your Mac.' }, 401);
@@ -75,6 +76,23 @@ export async function fetchPage(request, { key, local = false }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PATIENCE);
   try {
+    const xStatus = parseXStatus(target);
+    if (xStatus && fxBase) {
+      try {
+        const apiUrl = `${fxBase.replace(/\/+$/, '')}/${encodeURIComponent(xStatus.author)}/status/${xStatus.id}`;
+        const apiResponse = await fetch(apiUrl, {
+          signal: controller.signal,
+          headers: { accept: 'application/json', 'user-agent': 'Spine/1.5' },
+        });
+        if (apiResponse.ok) {
+          const payload = await apiResponse.json().catch(() => null);
+          const rendered = fxTweetToHtml(payload, xStatus.canonical);
+          if (rendered) return json(rendered);
+        }
+      } catch {
+        // Fall through to the direct fetch below.
+      }
+    }
     let response;
     try {
       response = await fetch(target, {

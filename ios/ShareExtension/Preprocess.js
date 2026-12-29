@@ -20,9 +20,29 @@ Preprocess.prototype = {
     for (var i = 0; i < divs.length; i++) {
       if (getComputedStyle(divs[i]).display === 'inline') inline.push(divs[i]);
     }
+    // X styles bold and italic runs in long posts with CSS classes rather than
+    // <strong>/<em>, so carry those marks into the snapshot too.
+    var strong = [];
+    var em = [];
+    var tweets = document.querySelectorAll('[data-testid="tweetText"]');
+    for (var t = 0; t < tweets.length; t++) {
+      var baseStyle = getComputedStyle(tweets[t]);
+      var baseWeight = parseInt(baseStyle.fontWeight, 10) || 400;
+      var spans = tweets[t].querySelectorAll('span');
+      for (var s = 0; s < spans.length; s++) {
+        var cs = getComputedStyle(spans[s]);
+        var w = cs.fontWeight === 'bold' || cs.fontWeight === 'bolder' ? 700 : parseInt(cs.fontWeight, 10) || 400;
+        if (w >= 600 && w > baseWeight) strong.push(spans[s]);
+        if (cs.fontStyle === 'italic' && baseStyle.fontStyle !== 'italic') em.push(spans[s]);
+      }
+    }
     for (var j = 0; j < inline.length; j++) inline[j].setAttribute('data-spine-inline', '');
+    for (var sb = 0; sb < strong.length; sb++) strong[sb].setAttribute('data-spine-strong', '');
+    for (var se = 0; se < em.length; se++) em[se].setAttribute('data-spine-em', '');
     var html = document.documentElement.outerHTML;
     for (var k = 0; k < inline.length; k++) inline[k].removeAttribute('data-spine-inline');
+    for (var ub = 0; ub < strong.length; ub++) strong[ub].removeAttribute('data-spine-strong');
+    for (var ue = 0; ue < em.length; ue++) em[ue].removeAttribute('data-spine-em');
     args.completionFunction({
       url: document.URL,
       canonical: canonical ? canonical.href : '',

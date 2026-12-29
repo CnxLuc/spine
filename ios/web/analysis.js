@@ -20,6 +20,7 @@ import * as native from './native.js';
 
 // The same version as the extension's, so notes keep one shape everywhere.
 const VERSION = 1;
+const CLOSED_TITLE = /"title"\s*:\s*"(?:[^"\\]|\\.)*"/;
 const CLOSED_KEYS = /"keySentences"\s*:\s*\[[^\]]*\]/;
 const CLOSED_FOLDS = /"collapseFolds"\s*:\s*\[[^\]]*\]/;
 
@@ -144,6 +145,7 @@ export class Analysis {
     const total = this.article.sentences.length;
     const expected = Math.max(4, total * 0.34);
     let settled = false;
+    let titled = false;
     let bridges = null;
     let lastKeys = 0;
     let lastSections = 0;
@@ -154,6 +156,11 @@ export class Analysis {
         frame = 0;
         if (this.cancelled) return;
         const partial = safeParse(text);
+        if (!titled && this.shape.untitled && CLOSED_TITLE.test(text) && partial?.title) {
+          titled = true;
+          const checked = checkNotes({ title: partial.title }, this.shape);
+          if (checked.title) reader.applyTitle(checked.title);
+        }
         const keys = partial?.keySentences ?? [];
         if (keys.length !== lastKeys) {
           lastKeys = keys.length;

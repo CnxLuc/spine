@@ -323,6 +323,7 @@ export function buildArticle({ meta, blocks, words, wpm }) {
 export function describe(article) {
   return {
     title: article.meta.title,
+    ...(article.meta.untitled ? { untitled: true } : {}),
     byline: article.meta.byline,
     site: article.meta.siteName,
     lang: article.meta.lang,

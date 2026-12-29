@@ -48,6 +48,11 @@ enum Fetcher {
         return URLSession(configuration: configuration)
     }()
 
+    /// Public tweet metadata endpoint used for direct X status links so Spine
+    /// gets the full note-tweet text, images and quoted post without hitting X's
+    /// JavaScript shell. Tests may override or nil this out.
+    static var fxTwitterBase: URL? = URL(string: "https://api.fxtwitter.com")
+
     /// The page at url, for callers that can only read one.
     static func page(for url: URL) async throws -> Page {
         guard case .html(let page) = try await resource(for: url) else {
@@ -69,6 +74,9 @@ enum Fetcher {
         if target.scheme == "http", var parts = URLComponents(url: target, resolvingAgainstBaseURL: false) {
             parts.scheme = "https"
             target = parts.url ?? target
+        }
+        if let status = xStatus(for: target), let page = await fetchXTweet(status, fallbackURL: target) {
+            return .html(page)
         }
         let data: Data, whole: Bool, response: URLResponse?
         do {
@@ -132,6 +140,349 @@ enum Fetcher {
         let cf = CFStringConvertIANACharSetNameToEncoding(name as CFString)
         guard cf != kCFStringEncodingInvalidId else { return nil }
         return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cf))
+    }
+
+    // MARK: - X / Twitter status fetch via FxTwitter
+
+    struct XStatus {
+        let author: String
+        let id: String
+        var canonical: String {
+            author.lowercased() == "i" ? "https://x.com/i/status/\(id)" : "https://x.com/\(author)/status/\(id)"
+        }
+    }
+
+    static func xStatus(for url: URL) -> XStatus? {
+        guard let host = url.host()?.lowercased(),
+              host == "x.com" || host.hasSuffix(".x.com") || host == "twitter.com" || host.hasSuffix(".twitter.com") else {
+            return nil
+        }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard parts.count >= 3,
+              parts[1].lowercased() == "status" || parts[1].lowercased() == "statuses",
+              parts[2].allSatisfy(\.isASCII) && parts[2].allSatisfy(\.isNumber),
+              !parts[2].isEmpty else {
+            return nil
+        }
+        return XStatus(author: parts[0], id: parts[2])
+    }
+
+    private static func fetchXTweet(_ status: XStatus, fallbackURL: URL) async -> Page? {
+        guard let base = fxTwitterBase,
+              let authorEncoded = status.author.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            return nil
+        }
+        let apiURL = base.appendingPathComponent(authorEncoded).appendingPathComponent("status").appendingPathComponent(status.id)
+        var request = URLRequest(url: apiURL)
+        request.timeoutInterval = 12
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rendered = fxTweetToHTML(payload: payload, fallbackURL: status.canonical) else {
+            return nil
+        }
+        return Page(html: rendered.html, url: URL(string: rendered.url) ?? fallbackURL)
+    }
+
+    /// Converts an FxTwitter JSON envelope into X-compatible HTML so
+    /// Extractor / tweet.js renders direct links the same way as Safari shares.
+    static func fxTweetToHTML(payload: [String: Any], fallbackURL: String) -> (url: String, html: String)? {
+        guard let tweet = payload["tweet"] as? [String: Any] else { return nil }
+        let author = tweet["author"] as? [String: Any] ?? [:]
+        let screenName = (author["screen_name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = (tweet["id"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let canonical = (!screenName.isEmpty && !id.isEmpty)
+            ? "https://x.com/\(screenName)/status/\(id)"
+            : (safeWebURL(tweet["url"] as? String) ?? fallbackURL)
+        let lang = escapeHTML(((tweet["lang"] as? String) ?? "en").replacingOccurrences(of: "_", with: "-"))
+        let authorName = ((author["name"] as? String) ?? screenName).trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let article = tweet["article"] as? [String: Any] {
+            guard let content = article["content"] as? [String: Any],
+                  let blocks = content["blocks"] as? [[String: Any]], !blocks.isEmpty else {
+                return nil
+            }
+            let title = (article["title"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let coverMedia = article["cover_media"] as? [String: Any]
+            let coverInfo = coverMedia?["media_info"] as? [String: Any]
+            let cover = safeWebURL((coverInfo?["original_img_url"] as? String) ?? (coverMedia?["url"] as? String))
+            let datetime = isoDate(tweet)
+            let body = renderArticleBlocks(blocks)
+            guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            let coverHTML = cover.map { "<div data-testid=\"tweetPhoto\"><img src=\"\(escapeHTML($0))\" alt=\"\"></div>" } ?? ""
+            let titleHTML = title.isEmpty ? "" : "<div data-testid=\"twitter-article-title\">\(escapeHTML(title))</div>"
+            let timeHTML = datetime.isEmpty ? "" : "<time datetime=\"\(escapeHTML(datetime))\"></time>"
+            let html = """
+            <!doctype html>
+            <html lang="\(lang)">
+            <head>
+            <meta charset="utf-8">
+            <link rel="canonical" href="\(escapeHTML(canonical))">
+            <meta property="og:site_name" content="X">
+            <title>\(escapeHTML(title.isEmpty ? "\(authorName) on X" : title))</title>
+            </head>
+            <body>
+            <main><article data-testid="tweet">
+            <div data-testid="User-Name"><a href="https://x.com/\(escapeHTML(screenName))">\(escapeHTML(authorName))</a></div>
+            \(timeHTML)
+            <article data-testid="twitterArticleReadView">
+            \(coverHTML)
+            \(titleHTML)
+            <div data-testid="twitterArticleRichTextView">\(body)</div>
+            </article>
+            </article></main>
+            </body>
+            </html>
+            """
+            return (canonical, html)
+        }
+
+        let hasText = !(tweet["text"] as? String ?? "").isEmpty || !((tweet["raw_text"] as? [String: Any])?["text"] as? String ?? "").isEmpty
+        let hasPhotos = !(((tweet["media"] as? [String: Any])?["photos"] as? [[String: Any]]) ?? []).isEmpty
+        guard hasText || hasPhotos else { return nil }
+        let body = renderTweetBody(tweet, isQuote: false)
+        let html = """
+        <!doctype html>
+        <html lang="\(lang)">
+        <head>
+        <meta charset="utf-8">
+        <link rel="canonical" href="\(escapeHTML(canonical))">
+        <meta property="og:site_name" content="X">
+        <title>\(escapeHTML("\(authorName.isEmpty ? "X" : authorName) on X"))</title>
+        </head>
+        <body>
+        <main><div aria-label="Timeline: Conversation">
+        <article data-testid="tweet">
+        \(body)
+        </article>
+        </div></main>
+        </body>
+        </html>
+        """
+        return (canonical, html)
+    }
+
+    private static func escapeHTML(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&#39;")
+    }
+
+    private static func safeWebURL(_ raw: String?) -> String? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty,
+              let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else {
+            return nil
+        }
+        return url.absoluteString
+    }
+
+    private static func isoDate(_ tweet: [String: Any]) -> String {
+        if let ts = (tweet["created_timestamp"] as? NSNumber)?.doubleValue, ts > 0 {
+            return ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: ts))
+        }
+        if let raw = tweet["created_at"] as? String {
+            let parser = DateFormatter()
+            parser.locale = Locale(identifier: "en_US_POSIX")
+            parser.dateFormat = "EEE MMM dd HH:mm:ss Z yyyy"
+            if let date = parser.date(from: raw) {
+                return ISO8601DateFormatter().string(from: date)
+            }
+        }
+        return ""
+    }
+
+    private static func renderStyledSlice(_ scalars: [Unicode.Scalar], start: Int, end: Int,
+                                          bold: [(Int, Int)], italic: [(Int, Int)]) -> String {
+        guard end > start else { return "" }
+        var cuts: Set<Int> = [start, end]
+        for (a, b) in bold + italic {
+            if a > start && a < end { cuts.insert(a) }
+            if b > start && b < end { cuts.insert(b) }
+        }
+        let points = cuts.sorted()
+        var out = ""
+        for i in 0..<(points.count - 1) {
+            let a = points[i], b = points[i + 1]
+            let raw = String(String.UnicodeScalarView(scalars[a..<b]))
+            let chunk = escapeHTML(raw)
+            guard !chunk.isEmpty else { continue }
+            let isBold = bold.contains { $0.0 <= a && b <= $0.1 }
+            let isItalic = italic.contains { $0.0 <= a && b <= $0.1 }
+            var wrapped = chunk
+            if isItalic { wrapped = "<em>\(wrapped)</em>" }
+            if isBold { wrapped = "<strong>\(wrapped)</strong>" }
+            out += wrapped
+        }
+        return out
+    }
+
+    private static func renderRichText(_ tweet: [String: Any]) -> String {
+        let rawObj = tweet["raw_text"] as? [String: Any]
+        let text = (rawObj?["text"] as? String) ?? (tweet["text"] as? String) ?? ""
+        guard !text.isEmpty else { return "" }
+        let scalars = Array(text.unicodeScalars)
+        let range = rawObj?["display_text_range"] as? [Any]
+        let rangeEnd = (range?.count ?? 0) >= 2 ? (range?[1] as? NSNumber)?.intValue : nil
+        let maxEnd = (rangeEnd ?? 0) > 0 ? min(rangeEnd!, scalars.count) : scalars.count
+        let facets = rawObj?["facets"] as? [[String: Any]] ?? []
+
+        var bold: [(Int, Int)] = []
+        var italic: [(Int, Int)] = []
+        struct Entity { let start: Int; let end: Int; let href: String?; let label: String; let drop: Bool }
+        var entities: [Entity] = []
+
+        for facet in facets {
+            guard let indices = facet["indices"] as? [Any], indices.count >= 2,
+                  let start = (indices[0] as? NSNumber)?.intValue,
+                  let end = (indices[1] as? NSNumber)?.intValue,
+                  start >= 0, end > start, start < maxEnd else { continue }
+            let clampedEnd = min(end, maxEnd)
+            let type = (facet["type"] as? String ?? "").lowercased()
+            let sliceText = String(String.UnicodeScalarView(scalars[start..<clampedEnd]))
+            switch type {
+            case "bold": bold.append((start, clampedEnd))
+            case "italic": italic.append((start, clampedEnd))
+            case "media": entities.append(Entity(start: start, end: clampedEnd, href: nil, label: "", drop: true))
+            case "url":
+                if let href = safeWebURL((facet["replacement"] as? String) ?? (facet["original"] as? String)) {
+                    let label = ((facet["display"] as? String) ?? (facet["replacement"] as? String) ?? sliceText).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !label.isEmpty { entities.append(Entity(start: start, end: clampedEnd, href: href, label: label, drop: false)) }
+                }
+            case "mention":
+                let handle = sliceText.hasPrefix("@") ? String(sliceText.dropFirst()) : sliceText
+                if !handle.isEmpty, let enc = handle.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) {
+                    entities.append(Entity(start: start, end: clampedEnd, href: "https://x.com/\(enc)", label: "@\(handle)", drop: false))
+                }
+            case "hashtag":
+                let tag = sliceText.hasPrefix("#") ? String(sliceText.dropFirst()) : sliceText
+                if !tag.isEmpty, let enc = tag.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) {
+                    entities.append(Entity(start: start, end: clampedEnd, href: "https://x.com/hashtag/\(enc)", label: "#\(tag)", drop: false))
+                }
+            default: break
+            }
+        }
+
+        entities.sort { $0.start != $1.start ? $0.start < $1.start : $0.end > $1.end }
+        var filtered: [Entity] = []
+        var cursor = 0
+        for entity in entities where entity.start >= cursor {
+            filtered.append(entity)
+            cursor = entity.end
+        }
+
+        var html = ""
+        var pos = 0
+        for entity in filtered {
+            if entity.start > pos { html += renderStyledSlice(scalars, start: pos, end: entity.start, bold: bold, italic: italic) }
+            if !entity.drop, let href = entity.href {
+                let isBold = bold.contains { $0.0 <= entity.start && entity.end <= $0.1 }
+                let isItalic = italic.contains { $0.0 <= entity.start && entity.end <= $0.1 }
+                var label = escapeHTML(entity.label)
+                if isItalic { label = "<em>\(label)</em>" }
+                if isBold { label = "<strong>\(label)</strong>" }
+                html += "<a href=\"\(escapeHTML(href))\">\(label)</a>"
+            }
+            pos = entity.end
+        }
+        if pos < maxEnd { html += renderStyledSlice(scalars, start: pos, end: maxEnd, bold: bold, italic: italic) }
+        return html
+    }
+
+    private static func renderMedia(_ tweet: [String: Any]) -> String {
+        let media = tweet["media"] as? [String: Any]
+        var parts: [String] = []
+        for photo in media?["photos"] as? [[String: Any]] ?? [] {
+            guard let src = safeWebURL(photo["url"] as? String) else { continue }
+            let alt = escapeHTML((photo["altText"] as? String) ?? (photo["alt_text"] as? String) ?? "")
+            let w = (photo["width"] as? NSNumber)?.intValue
+            let h = (photo["height"] as? NSNumber)?.intValue
+            let wAttr = (w ?? 0) > 0 ? " width=\"\(w!)\"" : ""
+            let hAttr = (h ?? 0) > 0 ? " height=\"\(h!)\"" : ""
+            parts.append("<div data-testid=\"tweetPhoto\"><img src=\"\(escapeHTML(src))\" alt=\"\(alt)\"\(wAttr)\(hAttr)></div>")
+        }
+        for video in media?["videos"] as? [[String: Any]] ?? [] {
+            if let poster = safeWebURL((video["thumbnail_url"] as? String) ?? (video["poster"] as? String)) {
+                parts.append("<div data-testid=\"videoPlayer\"><video poster=\"\(escapeHTML(poster))\"></video></div>")
+            }
+        }
+        return parts.joined(separator: "\n")
+    }
+
+    private static func renderTweetBody(_ tweet: [String: Any], isQuote: Bool) -> String {
+        let author = tweet["author"] as? [String: Any] ?? [:]
+        let authorName = (author["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let screenName = (author["screen_name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let handle = screenName.isEmpty ? "" : "@\(screenName)"
+        let id = (tweet["id"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let encoded = screenName.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? screenName
+        let profileURL = screenName.isEmpty ? "https://x.com" : "https://x.com/\(encoded)"
+        let statusURL = (!screenName.isEmpty && !id.isEmpty) ? "https://x.com/\(encoded)/status/\(id)" : (safeWebURL(tweet["url"] as? String) ?? "")
+        let datetime = isoDate(tweet)
+        let lang = escapeHTML(((tweet["lang"] as? String) ?? "en").replacingOccurrences(of: "_", with: "-"))
+        let rich = renderRichText(tweet)
+        let media = renderMedia(tweet)
+
+        var quoteHTML = ""
+        if !isQuote, let quote = tweet["quote"] as? [String: Any], (quote["type"] as? String) != "tombstone" {
+            let quoteHasText = !(quote["text"] as? String ?? "").isEmpty || !((quote["raw_text"] as? [String: Any])?["text"] as? String ?? "").isEmpty
+            let quoteHasPhotos = !(((quote["media"] as? [String: Any])?["photos"] as? [[String: Any]]) ?? []).isEmpty
+            if quoteHasText || quoteHasPhotos {
+                quoteHTML = "<div data-testid=\"quoteTweet\">\(renderTweetBody(quote, isQuote: true))</div>"
+            }
+        }
+
+        var parts: [String] = []
+        var userInner: [String] = []
+        if !authorName.isEmpty { userInner.append("<a href=\"\(escapeHTML(profileURL))\"><span>\(escapeHTML(authorName))</span></a>") }
+        if !handle.isEmpty { userInner.append("<a href=\"\(escapeHTML(profileURL))\"><span>\(escapeHTML(handle))</span></a>") }
+        parts.append("<div data-testid=\"User-Name\">\(userInner.joined())</div>")
+        if !statusURL.isEmpty {
+            let time = datetime.isEmpty ? "" : "<time datetime=\"\(escapeHTML(datetime))\"></time>"
+            parts.append("<a href=\"\(escapeHTML(statusURL))\">\(time)</a>")
+        }
+        if !rich.isEmpty { parts.append("<div data-testid=\"tweetText\" lang=\"\(lang)\"><span>\(rich)</span></div>") }
+        if !media.isEmpty { parts.append(media) }
+        if !quoteHTML.isEmpty { parts.append(quoteHTML) }
+        return parts.joined(separator: "\n")
+    }
+
+    private static func renderArticleBlocks(_ blocks: [[String: Any]]) -> String {
+        var out: [String] = []
+        var listTag: String?
+        func closeList() {
+            if let tag = listTag { out.append("</\(tag)>"); listTag = nil }
+        }
+        for block in blocks {
+            let text = escapeHTML(block["text"] as? String ?? "")
+            let type = block["type"] as? String ?? "unstyled"
+            if type == "unordered-list-item" || type == "ordered-list-item" {
+                let wanted = type == "ordered-list-item" ? "ol" : "ul"
+                if listTag != wanted {
+                    closeList()
+                    listTag = wanted
+                    out.append("<\(wanted)>")
+                }
+                if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { out.append("<li>\(text)</li>") }
+                continue
+            }
+            closeList()
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            switch type {
+            case "header-one", "header-two": out.append("<h2>\(text)</h2>")
+            case "header-three": out.append("<h3>\(text)</h3>")
+            case "blockquote": out.append("<blockquote><p>\(text)</p></blockquote>")
+            case "code-block": out.append("<pre><code>\(text)</code></pre>")
+            default: out.append("<p>\(text)</p>")
+            }
+        }
+        closeList()
+        return out.joined(separator: "\n")
     }
 }
 

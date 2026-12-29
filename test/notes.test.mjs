@@ -101,6 +101,20 @@ test('smart quotes', () => {
   assert.equal(smarten(`I'm "sure" it's the '90s.`), 'I’m “sure” it’s the ’90s.');
 });
 
+test('untitled posts accept a clean AI title and titled articles ignore it', () => {
+  const untitled = { ...shape, untitled: true };
+  const cleaned = checkNotes(
+    { title: `"How to move faster with 'lots' of agents."`, keySentences: ['s1'], collapseFolds: [], sections: [], chapters: [] },
+    untitled,
+  );
+  assert.equal(cleaned.title, 'How to move faster with ‘lots’ of agents');
+  // Too short (1 word) or too long (>16 words) titles are ignored.
+  assert.equal(checkNotes({ title: 'Agents', keySentences: [], collapseFolds: [], sections: [], chapters: [] }, untitled).title, undefined);
+  assert.equal(checkNotes({ title: 'word '.repeat(18), keySentences: [], collapseFolds: [], sections: [], chapters: [] }, untitled).title, undefined);
+  // Regular titled articles never get their headline replaced.
+  assert.equal(checkNotes({ title: 'Invented headline', keySentences: ['s1'], collapseFolds: [], sections: [], chapters: [] }, shape).title, undefined);
+});
+
 // Folding: blocks of text fold, short stretches stay, list items keep their first sentence.
 function article(blocks) {
   let n = 0;

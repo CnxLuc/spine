@@ -37,7 +37,14 @@ ${Array.from(
 function replyFor(name, input) {
   if (name === 'notes') {
     const ids = [...input.matchAll(/\b(s\d+)(?: \[lead\])?: /g)].map(match => match[1]);
-    return { keySentences: ids.filter((_, at) => at % 3 === 0), collapseFolds: [], sections: [], chapters: [] };
+    const untitled = /^Untitled: yes$/m.test(input);
+    return {
+      title: untitled ? 'Moving faster with agent teams' : '',
+      keySentences: ids.filter((_, at) => at % 3 === 0),
+      collapseFolds: [],
+      sections: [],
+      chapters: [],
+    };
   }
   if (name === 'lists') return { groupings: [], carousels: [] };
   const runs = [...input.matchAll(/^Run (\d+)$/gm)].map(match => Number(match[1]));

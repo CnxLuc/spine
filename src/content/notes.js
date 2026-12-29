@@ -24,6 +24,16 @@ const tidy = (text, shape) => (shape.curly ? smarten(squash(text)) : squash(text
 //   paragraphStarts: Set of ids that open a block in the opening section
 //   lists: [{ index, items: [text] }]
 export function checkNotes(raw, shape) {
+  let title = '';
+  if (shape?.untitled && typeof raw?.title === 'string') {
+    const candidate = tidy(raw.title, shape)
+      .replace(/^["“‘'«]+|["”’'»]+$/g, '')
+      .replace(/[.。]+$/, '')
+      .trim();
+    if (candidate && words(candidate) >= 2 && words(candidate) <= 16 && candidate.length <= 120) {
+      title = candidate;
+    }
+  }
   const keySentences = [...new Set((raw?.keySentences ?? []).filter(id => shape.ids.has(id)))].sort(
     (a, b) => shape.order(a) - shape.order(b),
   );
@@ -66,7 +76,7 @@ export function checkNotes(raw, shape) {
   }
   if (chapters.length) for (const key of Object.keys(sections)) delete sections[key];
 
-  return { keySentences, collapseFolds, sections, chapters };
+  return title ? { title, keySentences, collapseFolds, sections, chapters } : { keySentences, collapseFolds, sections, chapters };
 }
 
 export function checkLists(raw, shape, icons) {
@@ -145,6 +155,7 @@ export function shapeOf(article) {
   const curly = (sample.match(/[’‘“”]/g)?.length ?? 0) > (sample.match(/['"]/g)?.length ?? 0);
   return {
     curly,
+    untitled: Boolean(article.meta.untitled),
     ids: new Set(order.keys()),
     order: id => order.get(id) ?? Infinity,
     first: article.sentences[0]?.id,

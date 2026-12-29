@@ -7,6 +7,7 @@
 // their sources, sizes and captions.
 import { Readability } from '@mozilla/readability';
 import { squash, wordCount } from './text.js';
+import { extractXTweet } from './tweet.js';
 
 const HOST_ID = 'spine-reader-host';
 
@@ -671,7 +672,7 @@ class Rebuilder {
     const height = number(img.getAttribute('height'));
     if (width && height && (width <= 2 || height <= 2)) return false;
     if (width && height && width <= 48 && height <= 48) return false;
-    if (/emoji|icon|avatar|gravatar|badge/i.test(`${img.className} ${img.getAttribute('src')}`)) {
+    if (/profile_images|emoji|icon|avatar|gravatar|badge/i.test(`${img.className} ${img.getAttribute('src')}`)) {
       return Boolean(width && width > 160);
     }
     return Boolean(img.getAttribute('src') || img.getAttribute('srcset'));
@@ -1158,6 +1159,8 @@ export function extractArticle(doc = document, { force = false, url = null } = {
   const page = new URL(url ?? location.href);
   // A page from somewhere else: its own base, if any, read against its address.
   const base = url ? (absolute(doc.querySelector('base[href]')?.getAttribute('href'), page.href) ?? page.href) : doc.baseURI;
+  const tweet = extractXTweet(doc, { url: page.href, base, force });
+  if (tweet) return tweet;
   const clone = doc.cloneNode(true);
   inlineDivs(doc, clone);
   clone.getElementById(HOST_ID)?.remove();

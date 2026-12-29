@@ -119,6 +119,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     librarySync.capture(message.snapshot).then(() => reply({}), () => reply({}));
     return true;
   }
+  if (message?.type === 'spine:sync-title') {
+    if (sender.tab?.incognito) return false;
+    librarySync.updateTitle(message.url, message.title).then(() => reply({}), () => reply({}));
+    return true;
+  }
   if (message?.type === 'spine:library' && sender.url?.startsWith(chrome.runtime.getURL(''))) {
     const run = async () => {
       if (message.action === 'pair') {

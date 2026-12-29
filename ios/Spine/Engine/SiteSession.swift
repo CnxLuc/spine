@@ -19,12 +19,28 @@ final class SiteSession {
     /// Normalized site domains the reader has signed into inside Spine (e.g. "ft.com").
     private(set) var sites: [String] = []
 
-    /// Marks inline divs before snapshotting HTML, matching ShareExtension/Preprocess.js.
+    /// Marks inline divs and X bold/italic runs before snapshotting HTML, matching ShareExtension/Preprocess.js.
     nonisolated static let captureScript = """
         const inline = [...document.getElementsByTagName('div')].filter(div => getComputedStyle(div).display === 'inline');
+        const strong = [];
+        const em = [];
+        for (const box of document.querySelectorAll('[data-testid="tweetText"]')) {
+          const base = getComputedStyle(box);
+          const baseWeight = parseInt(base.fontWeight, 10) || 400;
+          for (const span of box.querySelectorAll('span')) {
+            const cs = getComputedStyle(span);
+            const w = cs.fontWeight === 'bold' || cs.fontWeight === 'bolder' ? 700 : parseInt(cs.fontWeight, 10) || 400;
+            if (w >= 600 && w > baseWeight) strong.push(span);
+            if (cs.fontStyle === 'italic' && base.fontStyle !== 'italic') em.push(span);
+          }
+        }
         for (const div of inline) div.setAttribute('data-spine-inline', '');
+        for (const span of strong) span.setAttribute('data-spine-strong', '');
+        for (const span of em) span.setAttribute('data-spine-em', '');
         const html = document.documentElement.outerHTML;
         for (const div of inline) div.removeAttribute('data-spine-inline');
+        for (const span of strong) span.removeAttribute('data-spine-strong');
+        for (const span of em) span.removeAttribute('data-spine-em');
         return html;
         """
 
@@ -41,7 +57,7 @@ final class SiteSession {
         );
         const paragraphs = document.querySelectorAll(
           'article p, main p, .n-content-body p, .article__content-body p, .js-article__content-body p, .article__content p, .o-editorial-layout-body p, [data-trackable="article-body"] p, [itemprop="articleBody"] p'
-        ).length;
+        ).length + (document.querySelector('[data-testid="tweetText"], [data-testid="twitterArticleRichTextView"]') ? 4 : 0);
         const hasBarrier = paragraphs < 4 && Boolean(
           /^subscribe to read$/i.test(title) ||
           document.querySelector('[data-component="heroOffer"], .o-barrier, [class*="barrier"]')

@@ -183,14 +183,25 @@ export function browserSync(local, library = null, changed = () => {}) {
       if (notes) updates['notes:' + url] = notes;
       if (item.notes) clocks.notes = timestamp(notes ?? data['notes:' + url]) ?? null;
       if (!item.notes && data[baseKey(url)]?.notes) stale.add('notes:' + url);
+      const effectiveNotes = notes ?? data['notes:' + url];
+      const aiTitle = effectiveNotes?.notes?.title;
       if (snapshot) {
         const { meta, words } = snapshot;
-        const info = { id: url, url, title: meta.title, site: meta.siteName, favicon: meta.favicon, words, addedAt: item.added, preview: !!meta.preview };
-        if (library) await library.put({ ...info, snapshot });
-        else Object.assign(updates, { [savedKey(url)]: info, [bodyKey(url)]: snapshot });
+        const resolvedTitle = meta.untitled && aiTitle ? aiTitle : meta.title;
+        const nextSnapshot = resolvedTitle !== meta.title ? { ...snapshot, meta: { ...meta, title: resolvedTitle } } : snapshot;
+        const info = { id: url, url, title: resolvedTitle, site: meta.siteName, favicon: meta.favicon, words, addedAt: item.added, preview: !!meta.preview };
+        if (library) await library.put({ ...info, snapshot: nextSnapshot });
+        else Object.assign(updates, { [savedKey(url)]: info, [bodyKey(url)]: nextSnapshot });
         if (previous) {
           stale.add(bookKey(url)).add(manifestKey(url)).add('bookMode:' + url).add('bookMap:' + url).add('bookProgress:' + url);
           for (const key of chapterKeys(url, previous)) stale.add(key);
+        }
+      } else if (aiTitle && article) {
+        const storedSnapshot = library ? article.snapshot : await get(bodyKey(url));
+        if (storedSnapshot?.meta?.untitled && article.title !== aiTitle) {
+          const nextSnapshot = { ...storedSnapshot, meta: { ...storedSnapshot.meta, title: aiTitle } };
+          if (library) await library.put({ ...article, title: aiTitle, snapshot: nextSnapshot });
+          else Object.assign(updates, { [savedKey(url)]: { ...article, title: aiTitle }, [bodyKey(url)]: nextSnapshot });
         }
       }
     }
@@ -324,5 +335,17 @@ export function browserSync(local, library = null, changed = () => {}) {
     await erase(url, await get(manifestKey(url)), paired);
     schedule();
   }
-  return { sync, schedule, pair, disconnect, capture, captureBook, remove, publishPresence };
+  async function updateTitle(rawUrl, title) {
+    const url = syncURL(rawUrl);
+    if (!url || !title || !await get('syncEnabled')) return;
+    const saved = await get(savedKey(url));
+    const snapshot = await get(bodyKey(url));
+    if (!saved || !snapshot?.meta?.untitled || saved.title === title) return;
+    await local.set({
+      [savedKey(url)]: { ...saved, title },
+      [bodyKey(url)]: { ...snapshot, meta: { ...snapshot.meta, title } },
+    });
+    schedule();
+  }
+  return { sync, schedule, pair, disconnect, capture, captureBook, remove, publishPresence, updateTitle };
 }

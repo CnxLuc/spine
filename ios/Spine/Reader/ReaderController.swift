@@ -648,6 +648,11 @@ final class ReaderController: NSObject {
         case "askSelection":
             guard let id = articleID, body["articleID"] as? String == id else { return }
             pendingAsk = passage(body)
+        case "articleTitle":
+            guard !isBook, let id = articleID, body["articleID"] as? String == id,
+                  let title = (body["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !title.isEmpty else { return }
+            Library.shared.updateUntitledTitle(id, title)
         case "notes":
             guard let id = articleID, let notes = body["notes"] else { return }
             if isBook {
@@ -658,7 +663,8 @@ final class ReaderController: NSObject {
             guard body["chapterId"] == nil else { return }
             Library.shared.saveNotes(id, notes, supercut: (body["supercut"] as? NSNumber)?.intValue, outline: (body["outline"] as? NSNumber)?.intValue,
                                      supercutWords: (body["supercutWords"] as? NSNumber)?.intValue,
-                                     outlineWords: (body["outlineWords"] as? NSNumber)?.intValue)
+                                     outlineWords: (body["outlineWords"] as? NSNumber)?.intValue,
+                                     title: body["title"] as? String)
         case "readingSample":
             guard ReaderSettings.shared.learnReadingSpeed else { return }
             if ReadingSpeedStore.shared.record(raw: body) { refreshReadingSpeed() }

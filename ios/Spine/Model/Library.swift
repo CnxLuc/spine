@@ -842,9 +842,20 @@ final class Library {
         read(id, "notes.json").flatMap { try? JSONSerialization.jsonObject(with: $0) }
     }
 
-    func saveNotes(_ id: String, _ notes: Any, supercut: Int?, outline: Int?, supercutWords: Int? = nil, outlineWords: Int? = nil) {
+    /// Upgrades the library title of an untitled post (such as a tweet or
+    /// thread) once the background model pass names it.
+    func updateUntitledTitle(_ id: String, _ rawTitle: String) {
+        let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, let existing = record(id), !existing.isBook, existing.title != title,
+              content(id)?.meta["untitled"] as? Bool == true else { return }
+        update(id) { $0.title = title }
+    }
+
+    func saveNotes(_ id: String, _ notes: Any, supercut: Int?, outline: Int?, supercutWords: Int? = nil, outlineWords: Int? = nil, title: String? = nil) {
         guard let data = try? localNoteData(notes, id, "notes.json") else { return }
         guard (try? write(data, id, "notes.json")) != nil else { return }
+        let upgraded = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let allowTitle = upgraded?.isEmpty == false && content(id)?.meta["untitled"] as? Bool == true
         update(id) {
             $0.hasNotes = true
             $0.supercutMinutes = supercut
@@ -852,6 +863,7 @@ final class Library {
             // Always, so new notes never keep the last ones' words.
             $0.supercutWords = supercutWords
             $0.outlineWords = outlineWords
+            if allowTitle, let upgraded { $0.title = upgraded }
         }
         LibrarySync.shared.schedule()
     }
@@ -1206,6 +1218,10 @@ extension Library {
         if let notes = change["notes"] as? [String: Any] {
             try write(JSONSerialization.data(withJSONObject: notes), id, "notes.json")
             record.hasNotes = true
+            if let titled = ((notes["notes"] as? [String: Any])?["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !titled.isEmpty, content(id)?.meta["untitled"] as? Bool == true {
+                record.title = titled
+            }
         } else if item["notes"] as? [String: Any] == nil, (existingRow?["base"] as? [String: Any])?["notes"] != nil {
             try discard(id, "notes.json")
             record.hasNotes = false
