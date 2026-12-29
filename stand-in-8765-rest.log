@@ -1,0 +1,40 @@
+21:26:53 OpenAI stand-in on http://127.0.0.1:8765
+21:29:04 authorize dynamic_agent_client http://127.0.0.1:36838/auth/callback Spine for iPhone
+21:29:05 token authorization_code oaiapp_standin
+21:29:05 models
+21:29:38 responses chat, 1 turn(s) gpt-6.1 1790 chars effort low
+21:29:38 done chat 273 chars
+21:30:31 authorize dynamic_agent_client http://127.0.0.1:57219/auth/callback Spine for iPhone
+21:30:32 token authorization_code oaiapp_standin
+21:30:32 models
+21:30:49 responses chat, 1 turn(s) gpt-6.1 51417 chars effort low
+21:30:49 done chat 194 chars
+21:31:46 authorize dynamic_agent_client http://127.0.0.1:29951/auth/callback Spine for iPhone
+21:31:47 token authorization_code oaiapp_standin
+21:31:47 models
+21:32:57 authorize dynamic_agent_client http://127.0.0.1:44204/auth/callback Spine for iPhone
+21:32:58 token authorization_code oaiapp_standin
+21:32:59 models
+21:32:59 models
+21:32:59 responses notes gpt-6.1 848 chars effort medium
+21:33:00 done notes 312 chars
+21:33:00 responses bridges gpt-6.1 1116 chars effort low
+21:33:01 done bridges 111 chars
+21:33:59 authorize dynamic_agent_client http://127.0.0.1:30556/auth/callback Spine for iPhone
+21:34:00 token authorization_code oaiapp_standin
+21:34:00 models
+21:34:12 responses chat, 1 turn(s) gpt-6.1 2021 chars effort low
+21:34:13 done chat 506 chars
+21:34:43 authorize dynamic_agent_client http://127.0.0.1:27240/auth/callback Spine for iPhone
+21:34:44 token authorization_code oaiapp_standin
+21:34:44 models
+21:35:09 responses chat, 1 turn(s) gpt-6.1 2291 chars effort low
+21:35:09 done chat 194 chars
+21:36:10 authorize dynamic_agent_client http://127.0.0.1:29350/auth/callback Spine for iPhone
+21:36:11 token authorization_code oaiapp_standin
+21:36:11 models
+21:36:57 responses chat, 1 turn(s) gpt-6.1 52026 chars effort low
+21:36:58 done chat 194 chars
+21:40:31 authorize dynamic_agent_client http://127.0.0.1:42893/auth/callback Spine for iPhone
+21:40:32 token authorization_code oaiapp_standin
+21:40:32 models

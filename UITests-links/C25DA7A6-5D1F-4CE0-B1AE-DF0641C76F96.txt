@@ -1,0 +1,4 @@
+Query chain:
+ →Find: Target Application 'com.cnxluc.spine'
+  ↪︎Find: Descendants matching type Other
+    ↪︎Find: Elements matching predicate '"ActivityListView" IN identifiers'
