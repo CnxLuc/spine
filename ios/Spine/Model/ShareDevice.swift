@@ -6,7 +6,8 @@ import Foundation
 /// server's signature for it, which it shows with every link it makes, updates
 /// or deletes. The server signs once Apple's App Attest has vouched that a
 /// genuine copy of Spine asks (share/lib/device.js), so nobody needs an account
-/// or a pairing code to share, and nothing says whose iPhone it is.
+/// or a pairing code to share, and nothing says whose iPhone it is. The same
+/// word lets it start a library to sync.
 ///
 /// It's kept in a file beside the links it made, so that whatever brings those
 /// to a new iPhone brings the means to stop them.
@@ -55,7 +56,7 @@ final class ShareDevice {
     private static func askApple(_ hash: Data) async throws -> Data {
         let service = DCAppAttestService.shared
         guard service.isSupported else {
-            throw SpineLinkError.refused("This \(DeviceCopy.modelName) can’t make Spine links.")
+            throw SpineLinkError.refused("Apple can’t confirm this copy of Spine, so it can’t make links or turn on sync.")
         }
         do {
             let key = if let untried { untried } else { try await service.generateKey() }
@@ -64,12 +65,12 @@ final class ShareDevice {
             untried = nil
             return attestation
         } catch DCError.serverUnavailable {
-            throw SpineLinkError.refused("Spine couldn’t reach Apple to set up sharing. Check your connection and try again.")
+            throw SpineLinkError.refused("Spine couldn’t reach Apple to confirm this copy. Check your connection and try again.")
         } catch {
             // Any other key is as good, so the next try makes one.
             untried = nil
             log.error("App Attest failed: \(error)")
-            throw SpineLinkError.refused("Apple couldn’t set up sharing on this \(DeviceCopy.modelName) (error \((error as NSError).code)). Try again.")
+            throw SpineLinkError.refused("Apple couldn’t confirm this copy of Spine (error \((error as NSError).code)). Try again.")
         }
     }
 }

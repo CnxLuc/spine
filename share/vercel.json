@@ -10,6 +10,7 @@
   },
   "redirects": [
     { "source": "/", "destination": "https://cnxluc.github.io/spine/", "permanent": false },
+    { "source": "/llms.txt", "destination": "https://cnxluc.github.io/spine/llms.txt", "permanent": false },
     { "source": "/app", "destination": "/app/", "permanent": true }
   ],
   "rewrites": [

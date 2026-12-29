@@ -36,7 +36,11 @@ Touch and hold a word, adjust the selection, then tap a colour. Tap a highlight 
 
 ## Sync with your browser
 
-Under Library sync in the extension settings, start a library and copy the pairing code. In the app, open Settings → Library sync, paste the code and select Pair this iPhone or Pair this iPad. Paste the same code on both devices to keep your Mac, iPhone and iPad in sync. Keep the code private. The app includes existing articles and excludes its sample. Reading and highlighting work offline, and pulling down on the library list checks for changes right away. Once you reconnect, changes and deletions reach your other devices. Disconnect stops further transfers and keeps your local articles.
+In the app, open Settings and select Turn on sync. To add your browser, copy the pairing code under Assistant (MCP) and paste it under Library sync in the extension settings. If you already have a library in your browser, copy its code there, paste it in the app and select Pair this iPhone or Pair this iPad. Use the same code on every device to keep your Mac, iPhone and iPad in sync. Keep the code private. The app includes existing articles and excludes its sample. Reading and highlighting work offline, and pulling down on the library list checks for changes right away. Once you reconnect, changes and deletions reach your other devices. Disconnect stops further transfers and keeps your local articles.
+
+## Connect Claude or another assistant
+
+Once sync is on, an assistant can see the page you have open, or the last one after you leave Spine or lock the phone. [The guide](https://cnxluc.github.io/spine/assistant.html) has the steps. To stop sharing the page, turn off Share open screen under Assistant (MCP).
 
 ## Share an article
 

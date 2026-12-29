@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 enum SpineLinkError: LocalizedError {
@@ -14,8 +15,8 @@ enum SpineLinkError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .gone: "This link doesn’t work any more. Whoever shared it may have stopped sharing it."
-        case .unknownDevice: "The share server didn’t accept this copy of Spine. Try again later."
-        case .unreachable: "Spine couldn’t reach the share server. Check your connection and try again."
+        case .unknownDevice: "Spine’s server didn’t accept this copy of Spine. Try again later."
+        case .unreachable: "Spine couldn’t reach its server. Check your connection and try again."
         case .notMine(let message), .refused(let message): message
         }
     }
@@ -93,14 +94,31 @@ enum SpineLink {
     static func register(_ id: String, _ attestation: Data) async throws -> String {
         let body = try JSONSerialization.data(withJSONObject: ["id": id, "attestation": attestation.base64EncodedString()])
         guard let signature = try await answer("POST", server.appending(path: "api/device"), body)["signature"] as? String else {
-            throw SpineLinkError.refused("The share server couldn’t set up sharing. Try again.")
+            throw SpineLinkError.refused("Spine’s server couldn’t set up this device. Try again.")
         }
         return signature
+    }
+
+    /// The pairing code for a new, empty library. Its secret is made up here,
+    /// and the server signs a digest of it, as for the browser (createCode in
+    /// src/shared/sync-transport.js).
+    static func startLibrary(as device: ShareDevice) async throws -> String {
+        let secret = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
+        let id = Data(SHA256.hash(data: secret)).base64URL
+        let address = server.appending(path: "api/sync").appending(queryItems: [URLQueryItem(name: "create", value: id)])
+        guard let signature = try await ask("POST", address, as: device)["signature"] as? String else {
+            throw SpineLinkError.refused("Spine couldn’t turn on sync. Try again.")
+        }
+        return "spine1.\(secret.base64URL).\(signature)"
     }
 
     private static func ask(_ method: String, _ id: String?, _ body: Data? = nil, as device: ShareDevice) async throws -> [String: Any] {
         var address = server.appending(path: "api/share")
         if let id { address.append(queryItems: [URLQueryItem(name: "id", value: id)]) }
+        return try await ask(method, address, body, as: device)
+    }
+
+    private static func ask(_ method: String, _ address: URL, _ body: Data? = nil, as device: ShareDevice) async throws -> [String: Any] {
         do {
             return try await answer(method, address, body, credential: device.credential())
         } catch SpineLinkError.unknownDevice {

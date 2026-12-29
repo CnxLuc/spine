@@ -57,6 +57,9 @@ final class Library {
         load()
     }
 
+    /// The code for a new library to sync, which this device may start.
+    func newPairingCode() async throws -> String { try await SpineLink.startLibrary(as: shareDevice) }
+
     // MARK: Lists
 
     /// Newest activity first, with previews read as far as they go after the

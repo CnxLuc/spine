@@ -36,6 +36,8 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
 
     private(set) var connected: Bool
     private(set) var busy = false
+    /// While the server signs for a new library, before the first sync.
+    private(set) var turningOn = false
     private(set) var status = ""
     @ObservationIgnored weak var reader: ReaderController?
     @ObservationIgnored private var page: WKWebView?
@@ -73,6 +75,19 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
         guard !connected, !busy else { return }
         candidate = code
         refresh()
+    }
+
+    /// Starts a library of this device's own, with a code nobody had to paste.
+    func turnOn(_ newCode: () async throws -> String) async {
+        guard !connected, !busy, !turningOn else { return }
+        turningOn = true
+        status = "Turning on sync…"
+        defer { turningOn = false }
+        do {
+            pair(try await newCode())
+        } catch {
+            status = error.localizedDescription
+        }
     }
 
     func disconnect() {

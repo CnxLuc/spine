@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Connect Claude to Spine</title>
+    <meta name="description" content="Let Claude, Claude Code, Codex or another MCP assistant see what you’re reading in Spine. Setup takes about 3 minutes." />
+    <meta property="og:title" content="Connect Claude to Spine" />
+    <meta property="og:description" content="Ask about the page in front of you, out loud or in a chat." />
+    <meta property="og:image" content="https://cnxluc.github.io/spine/assets/promo-marquee-1400x560.jpg" />
+    <link rel="icon" href="assets/icon-128.png" />
+    <link rel="alternate" type="text/plain" href="llms.txt" title="Setup steps for AI assistants" />
+    <link rel="stylesheet" href="site.css" />
+    <style>
+      .guide { width: min(820px, 100% - 32px); margin: 0 auto; }
+      .guide h1 { margin: 44px 0 14px; font: 600 clamp(38px, 6vw, 54px) / 1.06 var(--serif); letter-spacing: -0.02em; text-wrap: balance; }
+      .guide .dek { margin: 0; font: 21px/1.45 var(--serif); color: var(--ink-2); }
+      .guide h2 { margin: 64px 0 18px; font: 600 30px/1.2 var(--serif); }
+      .guide .card { margin-bottom: 18px; }
+      .guide .card img { display: block; width: min(437px, 100%); height: auto; margin: 16px 0 6px; border-radius: 14px; }
+      .flow { display: grid; grid-template-columns: 1fr 72px 1fr 72px 1fr; align-items: center; margin: 36px 0 8px; }
+      .flow .node { padding: 18px 12px; border-radius: 16px; background: var(--raised); box-shadow: 0 0 0 1px var(--line); text-align: center; font-weight: 600; font-size: 16px; }
+      .flow .node small { display: block; margin-top: 4px; font-weight: 400; font-size: 13.5px; line-height: 1.35; color: var(--ink-2); }
+      .flow .wire { position: relative; height: 2px; background: var(--line); }
+      .flow .wire::after { content: ''; position: absolute; top: -4px; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: along 2.4s ease-in-out infinite; }
+      .flow .wire.second::after { animation-delay: 1.2s; }
+      @keyframes along { 0% { left: 0; opacity: 0; } 15%, 85% { opacity: 1; } 100% { left: calc(100% - 10px); opacity: 0; } }
+      .copy { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0 14px; padding: 12px 12px 12px 14px; border-radius: 12px; background: var(--chip); }
+      .copy code { flex: 1; min-width: 0; padding: 4px 0; background: none; color: var(--ink); overflow-wrap: anywhere; white-space: pre-wrap; }
+      .copy button { flex: none; padding: 6px 12px; border: 0; border-radius: 8px; background: var(--ink); color: var(--bg); font: 600 13.5px/1.3 var(--sans); cursor: pointer; }
+      details { margin-bottom: 12px; padding: 16px 20px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+      summary { font: 600 19px/1.3 var(--serif); cursor: pointer; }
+      details p, details li { font-size: 15.5px; color: var(--ink-2); }
+      @media (max-width: 640px) {
+        .flow { grid-template-columns: 1fr; justify-items: stretch; }
+        .flow .wire { justify-self: center; width: 2px; height: 34px; }
+        .flow .wire::after { left: -4px; animation-name: down; }
+        @keyframes down { 0% { top: 0; opacity: 0; } 15%, 85% { opacity: 1; } 100% { top: calc(100% - 10px); opacity: 0; } }
+      }
+      @media (prefers-reduced-motion: reduce) { .flow .wire::after { animation: none; opacity: 0; } }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <a class="home" href="./"><img src="assets/icon-128.png" alt="" width="30" height="30" /> Spine</a>
+      <nav>
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/CnxLuc/spine">GitHub</a>
+      </nav>
+    </header>
+    <main class="guide">
+      <h1>Talk to Claude about what you’re reading</h1>
+      <p class="dek">Connect Spine once. Then ask about the page in front of you, out loud or in a chat, even after you lock your phone. Setup takes about 3 minutes.</p>
+
+      <div class="flow" role="img" aria-label="Your iPhone shares the page you have open with Spine’s server. Claude asks the server for it.">
+        <div class="node">Your iPhone<small>shares the page you have open</small></div>
+        <div class="wire"></div>
+        <div class="node">Spine’s server<small>keeps it encrypted</small></div>
+        <div class="wire second"></div>
+        <div class="node">Claude<small>reads it when you ask</small></div>
+      </div>
+
+      <h2>Have your assistant do it</h2>
+      <div class="card">
+        <p>If your assistant can run commands or use your browser, as Claude Code and Codex can, send it this. You paste your pairing code into the sign-in page yourself.</p>
+        <div class="copy"><code>Connect yourself to my Spine reading library. Follow the steps at https://cnxluc.github.io/spine/llms.txt and do as much as you can for me. When Spine asks for my pairing code, let me paste it into the sign-in page myself. Don’t ask me to send it in this chat.</code><button type="button">Copy</button></div>
+      </div>
+
+      <h2>Or do it yourself</h2>
+      <div class="card">
+        <h3>1. Turn on sync in Spine</h3>
+        <p>On your iPhone or iPad, update Spine in TestFlight. Open Settings in Spine and tap Turn on sync. If you already sync with Spine on a computer, paste that code instead.</p>
+        <img src="assets/assistant-turn-on-sync.png" width="874" height="663" alt="Spine’s settings. Turn on sync is the first button, under Library sync." loading="lazy" />
+        <p>No Turn on sync button? <a href="https://testflight.apple.com/join/XtqdvDAX">Get the latest Spine from TestFlight</a>.</p>
+      </div>
+      <div class="card">
+        <h3>2. Add Spine to Claude</h3>
+        <ol>
+          <li>On a computer, open <a href="https://claude.ai/customize/connectors">claude.ai/customize/connectors</a>. Select Add, then Add custom connector.</li>
+          <li>Paste this address and select Continue. Name it Spine and select Add.
+            <div class="copy"><code>https://read-with-spine.vercel.app/api/mcp</code><button type="button">Copy</button></div></li>
+          <li>Select Connect. Spine’s sign-in page opens and asks for your pairing code.</li>
+        </ol>
+        <p class="fine">Claude’s Free plan allows one custom connector.</p>
+      </div>
+      <div class="card">
+        <h3>3. Paste your pairing code</h3>
+        <p>On your iPhone, in Spine’s settings, scroll to Assistant (MCP) and tap Copy pairing code. If your Mac uses the same Apple Account and is nearby, paste straight into the sign-in page there. The copy lasts 10 minutes.</p>
+        <img src="assets/assistant-copy-code.png" width="874" height="732" alt="The Assistant section of Spine’s settings, with buttons to copy the MCP address and the pairing code." loading="lazy" />
+        <p>Keep the code private. Anyone who has it can read and change your library. Paste it only on read-with-spine.vercel.app, never in a chat.</p>
+      </div>
+      <div class="card">
+        <h3>4. Let Claude read without asking</h3>
+        <p>Open Spine in Claude’s connectors and find its tool permissions. Set these five to Always allow. They only read.</p>
+        <p><code>spine_screen</code> <code>spine_list</code> <code>spine_get</code> <code>spine_get_section</code> <code>spine_get_book</code></p>
+        <p>This matters most in voice mode, where stopping to approve breaks the conversation.</p>
+      </div>
+      <div class="card">
+        <h3>5. Try it</h3>
+        <p>Open an article in Spine, then ask Claude, on your computer or your phone: “What am I reading?” Use an article you added, because the sample essay doesn’t sync.</p>
+      </div>
+
+      <h2>Other assistants</h2>
+      <details>
+        <summary>Claude Code</summary>
+        <p>Run these in your terminal. The second opens the sign-in page.</p>
+        <div class="copy"><code>claude mcp add --transport http --scope user spine https://read-with-spine.vercel.app/api/mcp</code><button type="button">Copy</button></div>
+        <div class="copy"><code>claude mcp login spine</code><button type="button">Copy</button></div>
+      </details>
+      <details>
+        <summary>Codex</summary>
+        <p>Run this in your terminal. It opens the sign-in page.</p>
+        <div class="copy"><code>codex mcp add spine --url https://read-with-spine.vercel.app/api/mcp</code><button type="button">Copy</button></div>
+      </details>
+      <details>
+        <summary>ChatGPT</summary>
+        <p>On the web, open <a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a>, select the plus button, then Add custom MCP server. Paste Spine’s address and choose OAuth. OpenAI lists this for Business, Enterprise and Edu plans, and it doesn’t work in ChatGPT’s phone app.</p>
+      </details>
+
+      <h2>What your assistant can see</h2>
+      <div class="card">
+        <ul>
+          <li>The page open in Spine, or the last one after you leave the app or lock your phone. To stop this, turn off Share open screen in Spine’s settings.</li>
+          <li>Your synced articles, books, highlights and notes. It can also add, change and remove them.</li>
+          <li>When it asks for something, Spine’s server uses your code to decrypt it in memory and sends it to the assistant.</li>
+        </ul>
+        <p>To disconnect, remove Spine from your assistant’s connectors. The <a href="privacy.html#assistant">privacy policy</a> says more.</p>
+      </div>
+    </main>
+    <footer class="credits"><p>Building or running an assistant? The same steps are in <a href="llms.txt">llms.txt</a>.</p></footer>
+    <script>
+      for (const button of document.querySelectorAll('.copy button')) {
+        button.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+          button.textContent = 'Copied';
+          setTimeout(() => (button.textContent = 'Copy'), 2000);
+        });
+      }
+    </script>
+  </body>
+</html>

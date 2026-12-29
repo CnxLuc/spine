@@ -10,6 +10,9 @@ const validVerifier = /^[A-Za-z0-9._~-]{43,128}$/;
 const customScheme = /^[a-z][a-z0-9+.-]{1,31}:\/\//i;
 const forbiddenSchemes = /^(javascript|data|vbscript|file|blob):/i;
 
+// How to connect, for people. Assistants read the same steps at /llms.txt.
+const GUIDE = 'https://cnxluc.github.io/spine/assistant.html';
+
 const cors = {
   'cache-control': 'private, no-store',
   'pragma': 'no-cache',
@@ -79,6 +82,22 @@ function allowedRedirect(uri) {
   if (parsed.protocol === 'https:') return Boolean(parsed.hostname);
   if (parsed.protocol === 'http:') return ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
   return customScheme.test(uri);
+}
+
+// A program on the person's own computer, such as Claude Code or Codex, listens
+// on whichever port is free, so there the port may differ (RFC 8252, 7.3).
+// Everything else must match exactly.
+function registeredRedirect(client, uri) {
+  if (client.redirect_uris.includes(uri)) return true;
+  if (!allowedRedirect(uri)) return false;
+  const asked = new URL(uri);
+  if (asked.protocol !== 'http:' || asked.username || asked.password) return false;
+  asked.port = '';
+  return client.redirect_uris.some(known => {
+    const url = new URL(known);
+    url.port = '';
+    return url.href === asked.href;
+  });
 }
 
 function isPrivateHost(hostname) {
@@ -159,7 +178,8 @@ function authorizePage({ clientName, reqToken, error = '' }) {
 <body>
 <main>
   <h1>Connect ${escape(clientName)} to Spine</h1>
-  <p>Paste your Spine library pairing code from Settings &rarr; Library sync to allow <strong>${escape(clientName)}</strong> to access your synced library, see what you’re reading (including visible text and images), and read, save or remove articles, books, highlights and notes.</p>
+  <p>Paste your Spine pairing code to allow <strong>${escape(clientName)}</strong> to access your synced library, see what you’re reading (including visible text and images), and read, save or remove articles, books, highlights and notes.</p>
+  <p>To get the code on your iPhone or iPad, open Spine, then Settings &rarr; Assistant (MCP) &rarr; Copy pairing code. In the browser extension, it’s in Settings &rarr; Library sync. <a href="${GUIDE}" target="_blank" rel="noopener noreferrer">See the full guide</a></p>
   ${errHtml}
   <form method="POST" action="/api/oauth?step=authorize">
     <input type="hidden" name="req" value="${escape(reqToken)}">
@@ -204,6 +224,8 @@ export async function oauthRequest(request, { key, origin: configuredOrigin } = 
       authorization_servers: [origin],
       bearer_methods_supported: ['header'],
       scopes_supported: ['spine:library'],
+      resource_name: 'Spine',
+      resource_documentation: GUIDE,
     });
   }
 
@@ -220,6 +242,7 @@ export async function oauthRequest(request, { key, origin: configuredOrigin } = 
       code_challenge_methods_supported: ['S256'],
       scopes_supported: ['spine:library'],
       client_id_metadata_document_supported: true,
+      service_documentation: GUIDE,
     });
   }
 
@@ -263,7 +286,7 @@ export async function oauthRequest(request, { key, origin: configuredOrigin } = 
         return json({ error: 'invalid_request', error_description: 'Requires response_type=code and PKCE S256.' }, 400);
       }
       const client = await resolveClient(clientId, key);
-      if (!client || !client.redirect_uris.includes(redirectUri)) {
+      if (!client || !registeredRedirect(client, redirectUri)) {
         return json({ error: 'invalid_client', error_description: 'Unknown client or redirect_uri.' }, 400);
       }
       const reqToken = seal(key, 'spine-oauth-req-v1', {
@@ -284,7 +307,7 @@ export async function oauthRequest(request, { key, origin: configuredOrigin } = 
         return authorizePage({
           clientName: pending.client_name || 'MCP client',
           reqToken,
-          error: 'Invalid pairing code. Copy the full spine1 code from Spine Settings → Library sync.',
+          error: 'Invalid pairing code. Copy the whole code from Spine again. It starts with spine1.',
         });
       }
       const authCode = 'spine_ac1.' + seal(key, 'spine-oauth-code-v1', {

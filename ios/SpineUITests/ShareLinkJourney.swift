@@ -44,6 +44,34 @@ final class ShareLinkJourney: Journey {
         shot("the link is deleted")
     }
 
+    /// With no computer and no code to paste, one tap starts a library, and the
+    /// assistant's section then has the code to sign in with.
+    @MainActor
+    func testSyncTurnsOnWithoutACode() throws {
+        launchAsNewInstall(["-SpineOnboarded", "YES", "-SpineShareServer", server, "-SpineShareDevice", device, "-SpineMemorySyncVault", "YES"])
+        tapButton("Settings")
+        let turnOn = app.buttons["Turn on sync"].firstMatch
+        XCTAssertTrue(turnOn.waitForExistence(timeout: 10), "Settings can’t turn on sync")
+        shot("sync is off")
+        turnOn.tap()
+        XCTAssertTrue(app.staticTexts["Sync is on"].waitForExistence(timeout: 30), "Sync never turned on")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Last synced")).firstMatch.waitForExistence(timeout: 30), "The new library never synced")
+        shot("sync is on")
+        let code = app.buttons["Copy pairing code"]
+        let guide = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "See the setup guide")).firstMatch
+        for _ in 0..<14 where !(code.exists && guide.exists && guide.isHittable) {
+            // A swipe coasts past the section, and the form drops rows off screen.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4)),
+                       withVelocity: .default, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(code.exists, "There’s no code to sign an assistant in with")
+        XCTAssertTrue(guide.exists, "There’s no way to the guide")
+        shot("the assistant section")
+        code.tap()
+        XCTAssertTrue(app.buttons["Copied (expires in 10 min)"].waitForExistence(timeout: 5), "The code wasn’t copied")
+    }
+
     /// From “Open in the app” on the link's page: the piece says who sent it,
     /// every lens works at once with nobody signed in, and it stays in the
     /// library under its own name.
