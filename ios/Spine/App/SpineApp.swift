@@ -226,6 +226,9 @@ struct RootView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var compactColumn: NavigationSplitViewColumn = .sidebar
     @State private var rootSize: CGSize = .zero
+    /// Width of the library sidebar when an unfolded iPhone Duo is on its side:
+    /// from the leading safe area (plus the sidebar's 10 pt outer margin) to the fold.
+    @State private var sidebarToFold: CGFloat?
     @AppStorage("onboarded", store: AppGroup.defaults) private var onboarded = false
     @Environment(Arrival.self) private var arrival: Arrival?
 
@@ -242,9 +245,11 @@ struct RootView: View {
             }) { id in
                 selectFromLibrary(id)
             }
-            // Keep the sidebar cleanly left of the 475.5 pt vertical hinge on unfolded Duo
-            // while leaving a roomy detail column on 669×951 upright portrait.
-            .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 455)
+            // On an unfolded Duo on its side, the library is the left page and ends at the
+            // fold. Elsewhere it leaves a roomy detail column, as on 669×951 upright portrait.
+            .navigationSplitViewColumnWidth(
+                min: sidebarToFold ?? 300, ideal: sidebarToFold ?? 340, max: sidebarToFold ?? 455
+            )
         } detail: {
             if let id = selectedID {
                 ReaderView(id: id, session: session, columnVisibility: $columnVisibility)
@@ -291,6 +296,9 @@ struct RootView: View {
             Text("“\(pending.existingTitle)” has different contents. Replacing it removes its notes, highlights and reading progress.")
         }
         .onOpenURL { url in handle(url) }
+        .onGeometryChange(for: CGFloat?.self) { proxy in
+            proxy.verticalFoldX.map { max(300, $0 - proxy.safeAreaInsets.leading - 10) }
+        } action: { sidebarToFold = $0 }
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
         } action: { old, next in

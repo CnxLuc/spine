@@ -16,6 +16,8 @@ struct BookChatView: View {
     let onSignIn: () -> Void
     let onConsent: () -> Void
     let onSettings: () -> Void
+    /// The room under the composer, inside the safe area.
+    var foot: CGFloat = 10
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(ChatGPTAccount.self) private var account
@@ -326,7 +328,7 @@ struct BookChatView: View {
             composer.padding(.horizontal, 16)
         }
         .padding(.top, 14)
-        .padding(.bottom, 10)
+        .padding(.bottom, foot)
         .animation(.spring(duration: 0.3, bounce: 0.1), value: session.attachedPassage?.id)
         // It shares the screen with the keyboard, so it grows only so far.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)

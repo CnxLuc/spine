@@ -10,6 +10,8 @@
 //   5. Full fold/unfold continuity journey keeping the exact same sentence
 //      visible across 382×678 → 951×669 Book Spread → 455×669 Split → 382×678
 //   6. Wide-image breakout safety across lateral rails, portraits, and spreads
+//   7. The gutter and the page curl's axis dead on the fold, with the bars down
+//      either side of the screen, in Display Zoom, and on iPad
 //
 //   node ios/web/build.mjs --dev && node ios/web/test/duo.mjs
 import { webkit } from 'playwright';
@@ -1263,6 +1265,86 @@ try {
     );
 
     await page.close();
+  }
+
+  // ── 7. The spine lies on the fold, whatever stands beside the pages ───────
+  {
+    // The middle of the gap between the two columns of words on screen, and
+    // the line a turning page bends from.
+    const spineOf = (page, spread) =>
+      page.evaluate(async spread => {
+        const { reader } = window.spine;
+        const { bookTurn } = reader;
+        reader.goToSpread(spread, { smooth: false, user: false });
+        await new Promise(done => setTimeout(done, 60));
+        const rects = [...document.querySelectorAll('.doc-body p')]
+          .flatMap(p => [...p.getClientRects()])
+          .filter(r => r.width > 200 && r.right > 0 && r.left < innerWidth);
+        const lefts = [...new Set(rects.map(r => r.left))].sort((a, b) => a - b);
+        const box = reader.scroller.getBoundingClientRect();
+        const [left, right] = lefts.filter(x => x >= box.left && x < box.right);
+        const column = rects.find(r => r.left === left).width;
+        bookTurn.begin({ from: spread, to: spread + 1, direction: 1 });
+        const axis = bookTurn.stage.getBoundingClientRect().left + bookTurn.leaf.spine;
+        bookTurn.hideStage();
+        return { gutter: (left + column + right) / 2, axis, outer: [left, innerWidth - right - column] };
+      }, spread);
+    const screens = [
+      { name: 'Duo 951×669', width: 951, height: 669, gap: 60, rails: [[0, 0], [0, 84], [84, 0], [10, 31]] },
+      { name: 'Duo Display Zoom 890×626', width: 890, height: 626, gap: 60, rails: [[0, 0], [0, 84], [84, 0]] },
+      { name: 'iPad mini 1133×744', width: 1133, height: 744, gap: 96, rails: [[0, 0]] },
+      { name: 'iPad 11″ 1210×834', width: 1210, height: 834, gap: 118, rails: [[0, 0]] },
+      { name: 'iPad 13″ 1376×1032', width: 1376, height: 1032, gap: 158, rails: [[0, 0]] },
+    ];
+    await Promise.all(screens.map(async ({ name, width, height, gap, rails }) => {
+      const page = await openReaderPage(browser, { width, height });
+      const fold = width / 2;
+      const layout = (left, right) => ({ top: 54, bottom: 76, left, right, mode: 'spread', hingeX: fold, hingeGap: gap, canvas: 'inner-book' });
+      await page.evaluate(
+        ({ content, notes, layout }) =>
+          window.spine.command('open', { content, notes, settings: { lens: 'read', theme: 'paper', size: 19, autoRead: false }, access: {}, layout }),
+        { content, notes, layout: layout(...rails[0]) },
+      );
+      await page.waitForFunction(() => window.spine.reader.bookTurn.stylesReady && window.spine.reader.spreads > 3);
+      for (const [left, right] of rails) {
+        // As when the phone is turned round, or the bars come and go: live, on an open article.
+        await page.evaluate(layout => window.spine.command('layout', layout), layout(left, right));
+        await page.waitForTimeout(200);
+        const spines = [];
+        for (const spread of [0, 1, 2]) spines.push(await spineOf(page, spread));
+        check(
+          spines.every(s => Math.abs(s.gutter - fold) < 0.05 && Math.abs(s.axis - fold) < 0.05),
+          `${name}, bars ${left}/${right}: gutter and curl axis on the fold at ${fold} on spreads 0, 1 and 2`,
+          JSON.stringify(spines.map(s => [s.gutter, s.axis])),
+        );
+        check(spines.every(s => s.outer[0] >= left + gap / 2 - 1 && s.outer[1] >= right + gap / 2 - 1), `${name}, bars ${left}/${right}: words keep clear of the bars`, JSON.stringify(spines[0].outer));
+      }
+      if (width === 951) {
+        // Even a small (<=16 px) live inset or hinge tweak must re-align scrollLeft to a spread boundary.
+        for (const [label, start, next] of [
+          ['bars 0/84 → 0/80', layout(0, 84), layout(0, 80)],
+          ['hinge 475.5 → 470', layout(0, 84), { ...layout(0, 84), hingeX: 470 }],
+          ['bars 0/0 → 0/8', layout(0, 0), layout(0, 8)],
+        ]) {
+          await page.evaluate(start => window.spine.command('layout', start), start);
+          await page.waitForTimeout(200);
+          await page.evaluate(() => window.spine.reader.goToSpread(10, { smooth: false, user: true }));
+          await page.waitForTimeout(80);
+          await page.evaluate(next => window.spine.command('layout', next), next);
+          await page.waitForTimeout(200);
+          const aligned = await page.evaluate(() => {
+            const { scroller, spread, spreadWidth } = window.spine.reader;
+            return { scrollLeft: scroller.scrollLeft, expected: spread * spreadWidth, spread, spreadWidth };
+          });
+          check(
+            aligned.spread > 0 && Math.abs(aligned.scrollLeft - aligned.expected) <= 1,
+            `${name}, live small resize (${label}): scrollLeft stays aligned on spread boundary`,
+            JSON.stringify(aligned),
+          );
+        }
+      }
+      await page.close();
+    }));
   }
 } finally {
   await browser.close();

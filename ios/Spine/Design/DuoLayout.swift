@@ -99,6 +99,9 @@ struct DuoGeometry: Equatable {
     let safeArea: EdgeInsets
     let horizontalSizeClass: UserInterfaceSizeClass?
     let verticalSizeClass: UserInterfaceSizeClass?
+    /// Where iOS says the fold runs down the screen, in the same full-frame
+    /// coordinates as `size`. Nil on iPad, and wherever the fold runs across.
+    var foldX: CGFloat? = nil
 
     /// True when iOS moves navigation/status chrome into a side-anchored lateral
     /// rail (~84 pt) along the leading or trailing edge (Duo outer & Split View).
@@ -124,9 +127,11 @@ struct DuoGeometry: Equatable {
         horizontalSizeClass == .regular && verticalSizeClass == .regular && size.width >= 780 && size.width > size.height
     }
 
-    /// The x-coordinate of the vertical spine fold on the unfolded book canvas.
+    /// The x-coordinate of the vertical spine fold on the unfolded book canvas, from
+    /// the frame's leading edge. The safe area never moves it: iOS stands the reader's
+    /// bars along one side of the inner screen, so the insets are rarely even.
     var hingeX: CGFloat {
-        isBookCanvas ? size.width / 2 : 0
+        isBookCanvas ? foldX ?? size.width / 2 : 0
     }
 
     /// The center gutter reserved between facing pages in Book Spread mode:
@@ -177,20 +182,18 @@ struct DuoGeometry: Equatable {
         return preferred
     }
 
-    /// Width of a single facing page up to the center spine.
-    var halfWidth: CGFloat {
-        floor(size.width / 2)
-    }
-
-    /// Width of the left Companion Split pane: exact half-screen up to the
-    /// physical fold on iPhone Duo, and a poised editorial sidebar on wider iPads.
+    /// Width of the left Companion Split pane, which starts at the leading safe area:
+    /// up to the physical fold on iPhone Duo, and a poised editorial sidebar on wider iPads.
     var companionWidth: CGFloat {
-        size.width >= 1020 ? min(420, floor(size.width * 0.34)) : halfWidth
+        if foldX == nil, size.width >= 1020 { return min(420, floor(size.width * 0.34)) }
+        return max(0, hingeX - safeArea.leading)
     }
 
-    /// Available width on each side of the center gutter for bottom chrome.
+    /// Available width on each side of the center gutter for bottom chrome, on the
+    /// side the bars leave narrower.
     private var halfChromeClearance: CGFloat {
-        floor(hingeX - hingeGap / 2) - 22
+        let narrower = min(hingeX - safeArea.leading, size.width - safeArea.trailing - hingeX)
+        return floor(narrower - hingeGap / 2) - 22
     }
 
     /// Max width for the right-thumb `LensBar` so it stays cleanly clear of the center gutter.
@@ -211,6 +214,48 @@ struct DuoGeometry: Equatable {
     /// Compact `LensBar` segment height on short viewports (outer 678 pt, book 669 pt).
     var lensBarHeight: CGFloat {
         isCompactHeight ? 40 : 46
+    }
+
+    // MARK: Bottom chrome
+
+    /// How far the lens dock and the utility pill sit from the sides of the book
+    /// canvas, and from the foot of every screen with a home indicator. The same
+    /// both ways, so the round chat button nests in the screen's rounded corner.
+    static let chromeCornerInset: CGFloat = 18
+
+    /// The top of the home indicator, up from the edge of the screen: a 5 pt bar, 8 pt up.
+    static let homeIndicatorTop: CGFloat = 13
+
+    /// The lens dock's height: the bar's segments and its 4 pt rim. The chat
+    /// button beside it is a circle of this diameter.
+    var chromeHeight: CGFloat { lensBarHeight + 8 }
+
+    /// How far the chrome's foot sits from the physical bottom edge. It is measured
+    /// from the edge, not from the safe area: on top of the safe area it floated
+    /// 28 pt up on iPhone Duo, beside an 18 pt side margin.
+    func chromeBottomFromEdge(safeBottom: CGFloat) -> CGFloat {
+        // A square-cornered screen with a home button.
+        if safeBottom <= 0 { return 12 }
+        // No home indicator takes more than 34 pt: this is the keyboard, and the chrome rides over it.
+        if safeBottom > 40 { return safeBottom + 8 }
+        // Upright iPhones reserve 34 pt, and there the dock lies right over the indicator: 21 pt.
+        return max(Self.chromeCornerInset, safeBottom - Self.homeIndicatorTop)
+    }
+
+    /// The same distance as padding inside the safe area. Negative where the chrome reaches into it.
+    var chromeBottomPadding: CGFloat {
+        chromeBottomFromEdge(safeBottom: safeArea.bottom) - safeArea.bottom
+    }
+
+    /// The room the page leaves at its foot: the chrome, and a little air over it.
+    func pageBottomInset(safeBottom: CGFloat) -> CGFloat {
+        chromeBottomFromEdge(safeBottom: safeBottom) + chromeHeight + (isCompactHeight ? 10 : 12)
+    }
+
+    /// The height of the fade behind the chrome, from the physical bottom edge. It starts
+    /// well over the chrome, so a line of text has mostly gone by the time it gets there.
+    var bottomShadeHeight: CGFloat {
+        chromeBottomFromEdge(safeBottom: safeArea.bottom) + chromeHeight + (isCompactHeight ? 48 : 56)
     }
 
     func webLayout(insets: EdgeInsets, mode: DuoReadingMode) -> ReaderWebLayout {
@@ -244,14 +289,35 @@ struct DuoGeometry: Equatable {
             size: full,
             safeArea: safe,
             horizontalSizeClass: horizontalSizeClass,
-            verticalSizeClass: verticalSizeClass
+            verticalSizeClass: verticalSizeClass,
+            foldX: proxy.verticalFoldX
         )
+    }
+}
+
+extension GeometryProxy {
+    /// Where the fold of iPhone Duo runs down this view, from the leading edge of its
+    /// full frame, safe area included. The fold counts as inactive while the phone lies
+    /// fully open, which is how people read, so inactive ones are asked for too.
+    nonisolated var verticalFoldX: CGFloat? {
+        // Xcode 26, which some CI jobs use, doesn't know of reserved regions.
+        #if compiler(>=6.4)
+        if #available(iOS 27.1, *) {
+            return reservedRegions(kind: .division, options: .includeInactive)
+                .first { $0.frame.height > $0.frame.width }
+                .map { $0.frame.midX + safeAreaInsets.leading }
+        }
+        #endif
+        return nil
     }
 }
 
 /// A whisper-quiet bookbinding crease centered on the vertical fold of iPhone Duo:
 /// a soft feather of paper shadow in light themes, and a delicate hairline with faint
 /// depth in dark themes. Purely atmospheric; never intercepts touches or VoiceOver.
+///
+/// It takes no width, so its hairline falls exactly where it's put, whatever the
+/// width of the shadow around it.
 struct SpineCreaseOverlay: View {
     /// Draws a crisp center hairline to ground the seam between companion pane and prose.
     var showDivider = false
@@ -277,11 +343,11 @@ struct SpineCreaseOverlay: View {
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: palette.ink.opacity(0.018), location: 0.34),
-                        .init(color: palette.ink.opacity(0.055), location: 0.48),
+                        .init(color: palette.ink.opacity(0.016), location: 0.34),
+                        .init(color: palette.ink.opacity(0.05), location: 0.48),
                         .init(color: palette.ink.opacity(0.085), location: 0.50),
-                        .init(color: palette.ink.opacity(0.045), location: 0.52),
-                        .init(color: palette.ink.opacity(0.014), location: 0.66),
+                        .init(color: palette.ink.opacity(0.05), location: 0.52),
+                        .init(color: palette.ink.opacity(0.016), location: 0.66),
                         .init(color: .clear, location: 1),
                     ],
                     startPoint: .leading,
@@ -293,8 +359,15 @@ struct SpineCreaseOverlay: View {
                     .frame(width: 0.5)
             }
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: .vertical)
+        .frame(width: 0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// Lays the crease over the fold, in a view that fills the reader's safe area.
+    func onHinge(of geometry: DuoGeometry) -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .offset(x: geometry.hingeX - geometry.safeArea.leading)
     }
 }

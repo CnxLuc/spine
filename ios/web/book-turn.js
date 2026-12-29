@@ -526,13 +526,15 @@ export class BookTurn {
     this.shadow = shadow;
   }
 
+  // On the whole document, not the scroller: that stops short of the status bar
+  // and the Dynamic Island when they are at the side, and a swipe from there
+  // turned nothing.
   bindEvents() {
-    const scroller = this.reader.scroller;
-    scroller.addEventListener('touchstart', event => this.onTouchStart(event), { passive: true });
-    scroller.addEventListener('touchmove', event => this.onTouchMove(event), { passive: false });
-    scroller.addEventListener('touchend', event => this.onTouchEnd(event), { passive: true });
-    scroller.addEventListener('touchcancel', () => this.onTouchCancel(), { passive: true });
-    scroller.addEventListener('wheel', event => this.onWheel(event), { passive: false });
+    document.addEventListener('touchstart', event => this.onTouchStart(event), { passive: true });
+    document.addEventListener('touchmove', event => this.onTouchMove(event), { passive: false });
+    document.addEventListener('touchend', event => this.onTouchEnd(event), { passive: true });
+    document.addEventListener('touchcancel', () => this.onTouchCancel(), { passive: true });
+    document.addEventListener('wheel', event => this.onWheel(event), { passive: false });
     document.addEventListener('selectionchange', () => {
       if (this.touch && !this.touch.committed && hasActiveSelection()) {
         this.touch.rejected = true;
@@ -1058,6 +1060,10 @@ export class BookTurn {
   // Forward, the page's edge comes to the fingertip within the first stretch
   // of the drag and stays under it. Back on one page, where that edge is off
   // the screen, it is the roll itself that the finger brings in.
+  //
+  // A finger that starts beside the page, over the status bar or the Dynamic
+  // Island, is ahead of what it holds. The page sets off with it all the same,
+  // slower, and the finger catches it up.
   follow(g, x, y) {
     const { width, stageWidth, spine, side, reversed } = this.leaf;
     const across = clientX => side * (clientX - (this.reader.insets.left || 0) - spine);
@@ -1069,15 +1075,12 @@ export class BookTurn {
       // Elastic: ever less page for the same pull.
       return { progress: 0.115 * (1 - Math.exp(-travel / (stageWidth * 0.3))), tilt: this.lean(g, y, 0.1) };
     }
+    // How far what the finger holds is from it still. Below zero the stretch has
+    // to be longer than the gap, or the page would first move the wrong way.
+    const left = (gap, most) => gap * Math.exp(-travel / (gap < 0 ? Math.max(36, -gap * 1.6) : clamp(gap * 0.6, 36, most)));
     let progress;
-    if (reversed) {
-      const gap = Math.max(0, start);
-      progress = (at - gap * Math.exp(-travel / clamp(gap * 0.6, 36, 180))) / width;
-    } else {
-      const gap = Math.max(0, width - start);
-      const edge = at + gap * Math.exp(-travel / clamp(gap * 0.6, 36, 320));
-      progress = (width - edge) / (2 * width);
-    }
+    if (reversed) progress = (at - left(start, 180)) / width;
+    else progress = (width - at - left(width - start, 320)) / (2 * width);
     progress = travel > 0 ? clamp(progress, 0, 1) : 0;
     return { progress, tilt: this.lean(g, y, reversed ? 1 - progress : progress) };
   }
@@ -1159,6 +1162,8 @@ export class BookTurn {
     const reader = this.reader;
     if (!reader.isSpread() || !reader.article) return;
     if (event.ctrlKey) return;
+    // The highlighter's note scrolls its own words.
+    if (event.target instanceof Element && event.target.closest('.highlight-bar')) return;
 
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 120 : 1;
     const dx = event.deltaX * unit;

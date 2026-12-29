@@ -169,7 +169,8 @@ export class MobileReader {
     this.scroller = document.querySelector('.scroller');
     this.settings = { ...DEFAULTS };
     this.access = { ready: false, consent: false };
-    this.insets = { top: 0, bottom: 0, left: 0, right: 0 };
+    this.safe = { top: 0, bottom: 0, left: 0, right: 0 };
+    this.insets = this.safe;
     this.layout = { mode: 'scroll', hingeX: 0, hingeGap: 0, canvas: 'compact' };
     this.lens = 'read';
     this.restY = 0;
@@ -539,34 +540,40 @@ export class MobileReader {
   }
 
   setInsets({ top = 0, bottom = 0, left = 0, right = 0 }) {
-    this.insets = { top, bottom, left, right };
-    this.root.style.setProperty('--top-inset', `${top}px`);
-    this.root.style.setProperty('--bottom-inset', `${bottom}px`);
-    this.root.style.setProperty('--left-inset', `${left}px`);
-    this.root.style.setProperty('--right-inset', `${right}px`);
+    this.applyInsets({ top, bottom, left, right });
     this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
     if (this.isSpread() && this.article) this.updateSpreadMetrics();
   }
 
+  // Facing pages meet on the hinge. A bar down one side of the screen would
+  // push the middle of the room it leaves off the fold, so both pages take the
+  // width of the narrower side. `safe` keeps the insets as the app gave them.
+  facingInsets({ left, right, ...rest }, { mode, hingeX }) {
+    if (mode !== 'spread' || !(hingeX > 0)) return { ...rest, left, right };
+    const width = Math.floor(2 * Math.min(hingeX - left, innerWidth - right - hingeX));
+    // Mid-rotation, the hinge is still the last screen's.
+    if (width < 600) return { ...rest, left, right };
+    return { ...rest, left: hingeX - width / 2, right: innerWidth - hingeX - width / 2 };
+  }
+
+  applyInsets(safe, layout = this.layout) {
+    this.safe = safe;
+    this.insets = this.facingInsets(safe, layout);
+    for (const side of ['top', 'bottom', 'left', 'right']) this.root.style.setProperty(`--${side}-inset`, `${this.insets[side]}px`);
+  }
+
   applyLayoutConfig(next = {}) {
-    const top = next.top ?? this.insets.top ?? 0;
-    const bottom = next.bottom ?? this.insets.bottom ?? 0;
-    const left = next.left ?? this.insets.left ?? 0;
-    const right = next.right ?? this.insets.right ?? 0;
+    const top = next.top ?? this.safe.top;
+    const bottom = next.bottom ?? this.safe.bottom;
+    const left = next.left ?? this.safe.left;
+    const right = next.right ?? this.safe.right;
     const mode = layoutMode(next);
     const hingeX = Number.isFinite(next.hingeX) ? next.hingeX : 0;
     const hingeGap = Number.isFinite(next.hingeGap) ? next.hingeGap : 0;
     const canvas = next.canvas || 'compact';
 
-    this.insets = { top, bottom, left, right };
     this.layout = { mode, hingeX, hingeGap, canvas };
-
-    this.root.style.setProperty('--top-inset', `${top}px`);
-    this.root.style.setProperty('--bottom-inset', `${bottom}px`);
-    this.root.style.setProperty('--left-inset', `${left}px`);
-    this.root.style.setProperty('--right-inset', `${right}px`);
-    this.root.style.setProperty('--hinge-x', `${hingeX}px`);
-    this.root.style.setProperty('--hinge-gap', `${hingeGap}px`);
+    this.applyInsets({ top, bottom, left, right });
     this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
     this.root.dataset.layout = mode;
     if (mode === 'scroll') delete this.root.dataset.pages;
@@ -583,18 +590,21 @@ export class MobileReader {
     const prevBottom = this.insets.bottom;
 
     const nextMode = layoutMode(next);
-    const nextLeft = next.left ?? this.insets.left ?? 0;
-    const nextRight = next.right ?? this.insets.right ?? 0;
-    const nextUsableW = Math.max(1, Math.round(innerWidth - nextLeft - nextRight));
+    const nextInsets = this.facingInsets(
+      { left: next.left ?? this.safe.left, right: next.right ?? this.safe.right },
+      { mode: nextMode, hingeX: next.hingeX },
+    );
+    const nextUsableW = Math.max(1, Math.round(innerWidth - nextInsets.left - nextInsets.right));
     const nextCanvas = next.canvas || 'compact';
     const nextHingeGap = Number.isFinite(next.hingeGap) ? next.hingeGap : 0;
-    const nextTop = next.top ?? this.insets.top ?? 0;
-    const nextBottom = next.bottom ?? this.insets.bottom ?? 0;
+    const nextTop = next.top ?? this.safe.top;
+    const nextBottom = next.bottom ?? this.safe.bottom;
 
     const modeChanged = nextMode !== prevMode;
     const widthChanged = Math.abs(nextUsableW - prevUsableW) > 16;
     const spreadDimsChanged =
-      nextMode !== 'scroll' && (nextHingeGap !== prevHingeGap || nextTop !== prevTop || nextBottom !== prevBottom);
+      nextMode !== 'scroll' &&
+      (nextUsableW !== prevUsableW || nextHingeGap !== prevHingeGap || nextTop !== prevTop || nextBottom !== prevBottom);
     const geometryChanged = modeChanged || widthChanged || nextCanvas !== prevCanvas || spreadDimsChanged;
 
     if (this.bookTurn.active) this.bookTurn.cancel({ snap: true });
@@ -667,6 +677,7 @@ export class MobileReader {
     const newWidth = innerWidth;
     const widthChanged = Math.abs(newWidth - this.lastWidth) > 16;
     this.lastWidth = newWidth;
+    this.applyInsets(this.safe);
     this.root.style.setProperty('--canvas-w', `${this.usableWidth()}px`);
     if (!this.article) return;
     if (this.bookTurn.active) this.bookTurn.cancel({ snap: true });

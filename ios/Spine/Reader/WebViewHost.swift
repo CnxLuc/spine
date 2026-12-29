@@ -49,25 +49,58 @@ struct WebViewHost: UIViewRepresentable {
 /// Holds the page. While its pages turn, iOS 26's swipe back from anywhere on the
 /// screen is off: a quick flick to the page before closed the article instead.
 /// The back button and a swipe from the screen's edge still leave.
+///
+/// Beside the library's column there is nothing to go back to, and the column's
+/// own swipe from the edge is off too: whenever the page was slow to answer a
+/// touch, the column came in instead of the page before. Its button still opens it.
 final class PageContainer: UIView {
+    /// The swipes held off, to give back.
+    private var held: [UIGestureRecognizer] = []
+
     var turnsPages = false {
-        didSet { if turnsPages != oldValue { setSwipeBack(!turnsPages) } }
+        didSet { if turnsPages != oldValue { holdSwipes() } }
     }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil { setSwipeBack(!turnsPages) }
+        if window != nil { holdSwipes() }
+    }
+
+    /// A fold or a resize can bring the column, and its swipe, anew.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if window != nil { holdSwipes() }
     }
 
     override func willMove(toWindow newWindow: UIWindow?) {
-        if newWindow == nil { setSwipeBack(true) }
+        if newWindow == nil { giveBackSwipes() }
         super.willMove(toWindow: newWindow)
     }
 
-    private func setSwipeBack(_ enabled: Bool) {
-        for responder in sequence(first: self as UIResponder, next: \.next) {
-            (responder as? UINavigationController)?.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+    private func holdSwipes() {
+        guard turnsPages else { return giveBackSwipes() }
+        for swipe in swipes() where swipe.isEnabled {
+            swipe.isEnabled = false
+            held.append(swipe)
         }
+    }
+
+    private func giveBackSwipes() {
+        for swipe in held { swipe.isEnabled = true }
+        held = []
+    }
+
+    private func swipes() -> [UIGestureRecognizer] {
+        var swipes: [UIGestureRecognizer] = []
+        for responder in sequence(first: self as UIResponder, next: \.next) {
+            if let navigation = responder as? UINavigationController {
+                if let swipe = navigation.interactiveContentPopGestureRecognizer { swipes.append(swipe) }
+            } else if let view = responder as? UIView, !(view.next is UINavigationController) {
+                // On a navigation controller's own view, that is the way back.
+                swipes += (view.gestureRecognizers ?? []).filter { $0 is UIScreenEdgePanGestureRecognizer }
+            }
+        }
+        return swipes
     }
 }
 

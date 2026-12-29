@@ -98,7 +98,7 @@ struct ReaderView: View {
     /// Signing in took the reader away from the chat, or from a passage they
     /// asked about: it leads back there.
     @State private var reopenChatAfterSignIn = false
-    @State private var insets = EdgeInsets(top: 107, leading: 0, bottom: 108, trailing: 0)
+    @State private var insets = EdgeInsets(top: 107, leading: 0, bottom: 87, trailing: 0)
     @State private var stableTopInset: CGFloat = 107
     @State private var stableBottomSafe: CGFloat = 34
     @State private var stableLeadingSafe: CGFloat = 0
@@ -212,7 +212,6 @@ struct ReaderView: View {
                         .frame(width: geometry.companionWidth)
                         .overlay(alignment: .trailing) {
                             SpineCreaseOverlay(showDivider: true)
-                                .offset(x: 14)
                         }
                         .zIndex(1)
                         .transition(.move(edge: .leading).combined(with: .opacity))
@@ -229,7 +228,7 @@ struct ReaderView: View {
                                 if geometry.isBookCanvas && !companionOpen && !isSidebarVisible {
                                     // Keep loading/failure copy on the right page so it never splits across the hinge.
                                     HStack(spacing: 0) {
-                                        Spacer().frame(width: geometry.halfWidth)
+                                        Spacer().frame(width: max(0, geometry.hingeX - geometry.safeArea.leading))
                                         placeholder.frame(maxWidth: .infinity)
                                     }
                                 } else {
@@ -241,13 +240,14 @@ struct ReaderView: View {
                     if spreadActive && session.shown {
                         // A turning page passes over the binding.
                         SpineCreaseOverlay(showDivider: false)
+                            .onHinge(of: geometry)
                             .opacity(controller.spread.turning ? 0 : 1)
                             .transition(.opacity)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .top) { topShade(proxy, geometry: geometry) }
-                .overlay(alignment: .bottom) { bottomShade(proxy, geometry: geometry) }
+                .overlay(alignment: .bottom) { bottomShade(geometry) }
             }
             .overlay(alignment: .bottom) {
                 // On compact screens the appearance sheet leaves the page live behind it
@@ -272,6 +272,9 @@ struct ReaderView: View {
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
             .statusBarHidden(controller.chromeHidden)
+            // A page turns from the very edge of the screen, the status bar's
+            // side too: iOS waits for a second swipe there before it takes one.
+            .defersSystemGestures(on: controller.spread.active ? .horizontal : [])
             .preferredColorScheme(palette.colorScheme)
             .sheet(item: compactSheetBinding) { activeSheet in
                 compactSheetContent(activeSheet)
@@ -569,8 +572,9 @@ struct ReaderView: View {
 
         let chromeInsets = EdgeInsets(
             top: geometry.isLateralChrome ? max(proxy.safeAreaInsets.top, 12) : stableTopInset,
-            leading: stableLeadingSafe,
-            bottom: stableBottomSafe + (geometry.isCompactHeight ? 66 : 74),
+            // Beside the companion pane, the page starts at the fold, clear of a leading bar.
+            leading: companionOpen ? 0 : stableLeadingSafe,
+            bottom: geometry.pageBottomInset(safeBottom: stableBottomSafe),
             trailing: stableTrailingSafe
         )
         insets = chromeInsets
@@ -1049,7 +1053,7 @@ struct ReaderView: View {
     }
 
     /// A soft fade under the lenses, so they sit on paper, not on a line of text.
-    private func bottomShade(_ proxy: GeometryProxy, geometry: DuoGeometry) -> some View {
+    private func bottomShade(_ geometry: DuoGeometry) -> some View {
         LinearGradient(
             stops: [
                 .init(color: palette.bg.opacity(0), location: 0),
@@ -1059,8 +1063,10 @@ struct ReaderView: View {
             startPoint: .top,
             endPoint: .bottom
         )
-        .frame(height: proxy.safeAreaInsets.bottom + (geometry.isCompactHeight ? 84 : 96))
-        .ignoresSafeArea(edges: .bottom)
+        .frame(height: geometry.bottomShadeHeight)
+        // Down to the edge of the screen. Ignoring the safe area doesn't move a view
+        // of a fixed height, and a line of text showed again under the lenses.
+        .padding(.bottom, -geometry.safeArea.bottom)
         .allowsHitTesting(false)
         .opacity(session.shown && !controller.chromeHidden && !controller.spread.active ? 1 : 0)
         .animation(.easeInOut(duration: 0.3), value: controller.chromeHidden)
@@ -1074,7 +1080,7 @@ struct ReaderView: View {
         geometry: DuoGeometry,
         companionOpen: Bool
     ) -> some View {
-        let bottomPadding: CGFloat = proxy.safeAreaInsets.bottom > 0 ? 8 : 12
+        let bottomPadding = geometry.chromeBottomPadding
         if geometry.isBookCanvas && !isSidebarVisible {
             if companionOpen {
                 // Companion Split open: keep bottom chrome cleanly aligned with the
@@ -1095,7 +1101,7 @@ struct ReaderView: View {
                         )
                     }
                     .padding(.leading, centerInPane ? 20 : 24)
-                    .padding(.trailing, centerInPane ? 20 : 16)
+                    .padding(.trailing, centerInPane ? 20 : DuoGeometry.chromeCornerInset)
                     .frame(width: rightWidth)
                 }
                 .padding(.bottom, bottomPadding)
@@ -1117,7 +1123,7 @@ struct ReaderView: View {
                                 onToggleLayout: { toggleDuoLayout() }
                             )
                             .frame(maxWidth: geometry.utilityPillMaxWidth, alignment: .leading)
-                            .padding(.leading, 18)
+                            .padding(.leading, DuoGeometry.chromeCornerInset)
                             .offset(y: controller.chromeHidden ? 220 : 0)
                             .opacity(controller.chromeHidden ? 0 : 1)
                         }
@@ -1147,7 +1153,7 @@ struct ReaderView: View {
                             .opacity(controller.chromeHidden ? 0 : 1)
                         }
                         .frame(maxWidth: geometry.statusCardMaxWidth, alignment: .trailing)
-                        .padding(.trailing, 18)
+                        .padding(.trailing, DuoGeometry.chromeCornerInset)
                     }
                 }
                 .padding(.bottom, bottomPadding)
@@ -1271,7 +1277,8 @@ struct ReaderView: View {
             Group {
                 switch activePanel {
                 case .chat:
-                    chatPanel
+                    // Beside the page, the composer lines up with the lens dock.
+                    chatPanel(foot: showsCompanionPane(geometry) ? geometry.chromeBottomPadding : 10)
                 case .bookMap, .highlights, .search:
                     bookPanel(activePanel)
                 case .contents where controller.isBook:
@@ -1316,12 +1323,12 @@ struct ReaderView: View {
 
     /// The chat with a book needs its chapters; an article's needs only itself.
     @ViewBuilder
-    private var chatPanel: some View {
+    private func chatPanel(foot: CGFloat) -> some View {
         if let record, !record.isBook || controller.manifest != nil {
             BookChatView(record: record, controller: controller, manifest: record.isBook ? controller.manifest : nil,
                          navigate: navigate, jump: jump(to:), signingIn: reopenChatAfterSignIn,
                          onSignIn: { reopenChatAfterSignIn = true; closeSheet(); signIn() },
-                         onConsent: agree, onSettings: { showingSettings = true })
+                         onConsent: agree, onSettings: { showingSettings = true }, foot: foot)
                 .id(record.id)
         }
     }

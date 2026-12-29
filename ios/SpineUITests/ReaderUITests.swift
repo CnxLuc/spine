@@ -76,4 +76,43 @@ final class ReaderUITests: XCTestCase {
         shot("after the edge")
         XCTAssertTrue(left, "A swipe from the screen’s edge leaves the article")
     }
+
+    /// In a spread, a swipe that starts at the very edge of the screen turns the
+    /// page, from either side: neither iOS nor the library's column takes it.
+    @MainActor
+    func testSwipesFromBothEdgesTurnTheSpread() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "Two facing pages, on an iPad on its side")
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments = ["-SpineOpen", "first", "-SpineOnboarded", "YES", "-SpineLens", "read", "-duoLayout", "book"]
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 10), "No article opened: -SpineOpen first needs an article in the library")
+        // Tapping the open article in the library's column gives it the screen.
+        let folio = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*Pages? [0-9]+.* of [0-9]+.*")).firstMatch
+        if !folio.waitForExistence(timeout: 5) {
+            app.buttons.matching(NSPredicate(format: "label CONTAINS 'Self-Reliance'")).firstMatch.tap()
+        }
+        XCTAssertTrue(folio.waitForExistence(timeout: 15), "Book didn’t lay the article out in facing pages")
+
+        func swipe(from start: CGFloat, to end: CGFloat) -> String {
+            app.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.5))
+                .press(forDuration: 0.03, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5)),
+                       withVelocity: .default, thenHoldForDuration: 0)
+            sleep(2)
+            return folio.exists ? folio.label : "no pages"
+        }
+        let first = folio.label
+        let second = swipe(from: 0.997, to: 0.5)
+        XCTAssertNotEqual(second, first, "A swipe from the right edge turns the page")
+        XCTAssertNotEqual(second, "no pages", "A swipe from the right edge stays in the article")
+        XCTAssertEqual(swipe(from: 0.003, to: 0.5), first, "A swipe from the left edge turns it back")
+
+        // The library's column still comes by its button.
+        let library = app.buttons["Show Sidebar"].firstMatch
+        XCTAssertTrue(library.isHittable, "The library's column keeps its button")
+        library.tap()
+        XCTAssertTrue(app.buttons["Add a link"].firstMatch.waitForExistence(timeout: 5), "The button opens the library's column")
+    }
 }

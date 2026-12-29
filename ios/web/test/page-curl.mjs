@@ -5,7 +5,8 @@
 //      lifted and the page beneath tile the screen, the leaf never leaves the
 //      binding, and its reverse is never upside down or mirrored where a facing
 //      page reads.
-//   2. A turn starts and lands pixel for pixel on the live page.
+//   2. A turn starts and lands pixel for pixel on the live page, also with a bar
+//      down either side of the spread, where the leaf still bends from the fold.
 //   3. The finger: a corner peels from that corner, the middle comes straight
 //      across, the page's edge stays under the fingertip, up and down swings it.
 //   4. The release: it keeps the finger's speed and settles without passing the
@@ -13,6 +14,9 @@
 //   5. Nothing sticks: quick turns, a flick over a turning page, a change of
 //      size, theme or lens mid-turn, the ends of an article and of a chapter,
 //      and Reduce Motion.
+//   6. The screen's edges: on its side, a phone keeps the page clear of the
+//      status bar or the Dynamic Island. A finger that starts there turns the
+//      page all the same, from its first move.
 //
 // The turns it photographs in every theme, at 18, 38, 58 and 80%, go to
 // test/out/page-curl.
@@ -70,9 +74,11 @@ async function reader(canvas, { reducedMotion = 'no-preference', article = { con
   await page.addInitScript(() => {
     window.__posts = [];
     window.webkit = { messageHandlers: { spine: { postMessage: m => window.__posts.push(m) }, spineReply: { postMessage: async () => null } } };
-    // A finger, as the app's web view reports one.
+    // A finger, as the app's web view reports one: on whatever is under it when
+    // it comes down, until it lifts.
+    let target = null;
     window.finger = (type, x, y) => {
-      const target = document.querySelector('.scroller');
+      if (type === 'touchstart') target = document.elementFromPoint(x, y);
       const point = { identifier: 1, target, clientX: x, clientY: y, pageX: x, pageY: y, screenX: x, screenY: y };
       const up = type === 'touchend' || type === 'touchcancel';
       const event = new Event(type, { bubbles: true, cancelable: true });
@@ -274,6 +280,24 @@ async function landing({ name }, page) {
       `${name}: a turn ${direction > 0 ? 'forward' : 'back'} starts and lands pixel for pixel on the live page`,
       { start, end },
     );
+  }
+}
+
+// iOS stands the bars down one side of an unfolded Duo: the binding stays on the fold.
+async function besideBars(canvas) {
+  if (canvas.name !== 'spread') return;
+  for (const [left, right] of [[0, 84], [84, 0]]) {
+    const { page } = await reader({ ...canvas, layout: { ...canvas.layout, left, right } });
+    await landing({ name: `spread, bars ${left}/${right}` }, page);
+    const axis = await page.evaluate(() => {
+      const { bookTurn } = window.spine.reader;
+      bookTurn.begin({ from: 1, to: 2, direction: 1 });
+      const at = bookTurn.stage.getBoundingClientRect().left + bookTurn.leaf.spine;
+      bookTurn.hideStage();
+      return at;
+    });
+    check(Math.abs(axis - canvas.leaf) < 0.05, `spread, bars ${left}/${right}: the leaf bends from the fold`, axis);
+    await page.context().close();
   }
 }
 
@@ -827,6 +851,123 @@ async function still(canvas) {
   await page.context().close();
 }
 
+/* 6. The screen's edges */
+
+// The page stops short of the status bar and the Dynamic Island, on whichever
+// side they are. The band beside it belongs to the page all the same.
+const edged = [
+  { name: 'Duo, status bar on the right', width: 951, height: 669, layout: { top: 12, bottom: 76, left: 0, right: 84, mode: 'spread', hingeX: 475.5, hingeGap: 60, canvas: 'inner-book' } },
+  { name: 'Duo, status bar on the left', width: 951, height: 669, layout: { top: 12, bottom: 76, left: 84, right: 0, mode: 'spread', hingeX: 475.5, hingeGap: 60, canvas: 'inner-book' } },
+  { name: 'Duo closed, on its side', width: 678, height: 466, layout: { top: 12, bottom: 76, left: 0, right: 84, mode: 'paged', hingeX: 0, hingeGap: 0, canvas: 'outer' } },
+  { name: 'iPhone on its side', width: 874, height: 402, layout: { top: 12, bottom: 76, left: 62, right: 62, mode: 'paged', hingeX: 0, hingeGap: 0, canvas: 'outer' } },
+];
+
+async function edges(canvas) {
+  const { name, width, height } = canvas;
+  const { page, errors } = await reader(canvas);
+  const insets = await page.evaluate(() => ({ ...window.spine.reader.insets }));
+  for (const dir of [1, -1]) {
+    const inset = dir > 0 ? insets.right : insets.left;
+    if (!inset) continue;
+    const side = dir > 0 ? 'right' : 'left';
+    // From the glass's edge, the middle of the band, and just short of the page.
+    for (const depth of [3, inset / 2, inset - 4]) {
+      const from = dir > 0 ? width - depth : depth;
+      const label = `${name}: from ${Math.round(depth)} px in at the ${side}`;
+
+      await goTo(page, 3);
+      const drag = await page.evaluate(
+        async ({ from, dir, y, across }) => {
+          const { bookTurn, scroller } = window.spine.reader;
+          window.finger('touchstart', from, y);
+          const outside = !scroller.contains(document.elementFromPoint(from, y));
+          const trace = [];
+          // The first move is past the slop; the page starts from rest there.
+          for (let travel = 8; travel <= across; travel += travel < 24 ? 4 : 24) {
+            const x = from - dir * travel;
+            window.finger('touchmove', x, y);
+            const { leaf, frame, progress } = bookTurn;
+            let gap = null;
+            if (bookTurn.active) {
+              // What the finger holds: the page's edge, or the roll coming back.
+              const edge = { x: leaf.spine + leaf.side * leaf.width, y: bookTurn.grip };
+              const free = frame.mirror[0] * edge.x + frame.mirror[2] * edge.y + frame.mirror[4];
+              const held = leaf.reversed ? leaf.spine + leaf.side * frame.middle : free;
+              gap = Math.abs(held + window.spine.reader.insets.left - x);
+            }
+            trace.push({ travel, progress, gap });
+            await window.frames(1);
+          }
+          window.finger('touchend', from - dir * across, y);
+          return { outside, trace };
+        },
+        { from, dir, y: height * 0.5, across: Math.round(width * 0.7) },
+      );
+      await landed(page);
+      const { trace } = drag;
+      const first = trace[1].progress;
+      const rising = trace.every((at, i) => i < 2 || at.progress > trace[i - 1].progress);
+      const last = trace.at(-1);
+      check(
+        drag.outside && first > 0 && rising && last.gap <= 14 && settled(await resting(page), 3 + dir),
+        `${label}, the page lifts at once, comes under the finger and turns`,
+        { outside: drag.outside, first: +first.toFixed(4), rising, gap: Math.round(last.gap), spread: (await resting(page)).spread },
+      );
+
+      // A short flick that hardly leaves the band.
+      await goTo(page, 3);
+      const flick = await page.evaluate(
+        async ({ from, dir, y }) => {
+          const { bookTurn } = window.spine.reader;
+          window.finger('touchstart', from, y);
+          let x = from;
+          const at = [];
+          for (let i = 0; i < 4; i++) {
+            await window.wait(12);
+            x -= dir * 14;
+            window.finger('touchmove', x, y);
+            at.push(+bookTurn.progress.toFixed(4));
+          }
+          window.finger('touchend', x, y);
+          return at;
+        },
+        { from, dir, y: height * 0.6 },
+      );
+      await landed(page);
+      check(flick[1] > 0 && flick[3] > flick[1] && settled(await resting(page), 3 + dir), `${label}, a short flick turns the page`, { flick, spread: (await resting(page)).spread });
+
+      // A tap there, and what isn't a turn: a scroll, and a touch that never moves.
+      await goTo(page, 3);
+      await page.waitForTimeout(400);
+      await page.mouse.click(from, height * 0.5);
+      await landed(page);
+      const tapped = await resting(page);
+      await goTo(page, 3);
+      const still = await page.evaluate(
+        async ({ from, y }) => {
+          const { bookTurn } = window.spine.reader;
+          window.finger('touchstart', from, y);
+          for (let i = 1; i <= 5; i++) window.finger('touchmove', from, y + i * 20);
+          const active = bookTurn.active;
+          window.finger('touchend', from, y + 100);
+          return active;
+        },
+        { from, y: height * 0.3 },
+      );
+      check(settled(tapped, 3 + dir) && !still && settled(await resting(page), 3), `${label}, a tap turns the page and a finger moving down doesn't`, { tapped: tapped.spread, still });
+    }
+
+    await goTo(page, 3);
+    await page.mouse.move(dir > 0 ? width - inset / 2 : inset / 2, height / 2);
+    await page.mouse.wheel(dir * 60, 0);
+    await page.waitForTimeout(60);
+    await landed(page);
+    check(settled(await resting(page), 3 + dir), `${name}: a trackpad swipe over the ${side} edge turns the page`, await resting(page));
+  }
+  check(errors.length === 0, `${name}: no errors at the edges`, errors);
+  await page.context().close();
+}
+
 /* The photographs */
 
 async function photographs({ name }, page) {
@@ -875,7 +1016,8 @@ try {
     await page.context().close();
     await chapters(canvas);
     await still(canvas);
-  }));
+    await besideBars(canvas);
+  }).concat(edged.map(edges)));
 } finally {
   await browser.close();
 }
