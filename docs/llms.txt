@@ -13,18 +13,28 @@ These are the steps to connect yourself, or another assistant, to someone's Spin
 - The code starts with `spine1.` Anyone who has it can read, change and delete the whole library.
 - Never ask for it in a chat. Never print it, log it, put it in a command or save it in a file.
 - The person pastes it into Spine's sign-in page themselves. That page is on read-with-spine.vercel.app and nowhere else.
+- If a code leaks, they turn on sync again to get a new one: in Spine's settings, Disconnect on every device, then Turn on sync on one. The articles on that device go to the new library. The old code still opens the old copy on the server, so do this soon.
 
-## 1. The person gets their code
+## 1. The person turns on sync
 
 Ask them to do this on their iPhone or iPad:
 
 1. Install or update Spine from TestFlight: https://testflight.apple.com/join/XtqdvDAX. It needs iOS 26 or iPadOS 26, or later.
 2. In Spine, open Settings. Under Library sync, tap Turn on sync. If Spine already syncs on another device, they paste that device's code instead, so both share one library.
-3. Under Assistant (MCP), tap Copy pairing code. The copy lasts 10 minutes. If their computer uses the same Apple Account, with Handoff on and the phone nearby, they can paste it there straight away.
 
 If there is no Turn on sync button, their Spine is out of date. Update it in TestFlight.
 
 ## 2. Add the server
+
+Which route:
+
+- To use Spine on their phone or in voice mode, add it to Claude on the web. It then also shows up in Claude Code when they use the same account there.
+- For Claude Code or Codex alone, use that section below. If a server named `spine` is already there, check it before adding another.
+
+When the sign-in page is open, and not before, the person gets their code: in Spine's settings, under Assistant (MCP), they tap Copy pairing code. The copy lasts 10 minutes.
+
+- With a Mac on the same Apple Account, Handoff on and the phone nearby, they can paste it on the Mac straight away.
+- Without that, they can add Spine to Claude in Safari on the phone itself, and paste it there. Or they can save the code in a password manager that both devices use. They shouldn't send it by email or message.
 
 ### Claude, on the web, the desktop app and phones
 
@@ -51,6 +61,8 @@ The person then runs this in their own terminal, because it needs one. It opens 
 claude mcp login spine
 ```
 
+If the tools don't appear in the session that is already open, start a new one.
+
 ### Codex
 
 This adds the server and opens the sign-in page. Leave it running until the person has signed in:
@@ -59,7 +71,7 @@ This adds the server and opens the sign-in page. Leave it running until the pers
 codex mcp add spine --url https://read-with-spine.vercel.app/api/mcp
 ```
 
-If the sign-in page closed too early, run `codex mcp login spine`.
+If the sign-in page closed too early, run `codex mcp login spine`. Then start a new session to load the tools.
 
 ### ChatGPT
 
