@@ -82,6 +82,17 @@ class Journey: XCTestCase {
         return match
     }
 
+    /// Scrolls a form until this shows. A form makes rows only as they come into
+    /// view, and a swipe coasts past them, so this drags and holds.
+    @MainActor
+    func scrollDown(to element: XCUIElement) {
+        for _ in 0..<14 where !(element.exists && element.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4)),
+                       withVelocity: .default, thenHoldForDuration: 0.2)
+        }
+    }
+
     /// Taps the first button whose label contains the text.
     @MainActor
     func tapButton(_ text: String, timeout: TimeInterval = 10) {

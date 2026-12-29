@@ -40,6 +40,8 @@ final class SignedInNotesJourney: Journey {
         // with ChatGPT: signing in there agrees to it, so the reader's card
         // that asks never shows (skeptic review of 3bcb500).
         let signIn = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Continue with ChatGPT")).firstMatch
+        XCTAssertTrue(app.buttons["Turn on sync"].firstMatch.waitForExistence(timeout: 15), "Settings never opened")
+        scrollDown(to: signIn)
         XCTAssertTrue(signIn.waitForExistence(timeout: 15), "Settings has no Continue with ChatGPT")
         let disclosure = app.staticTexts["Once you sign in, Spine sends OpenAI’s ChatGPT the text you open. Book chats also send your questions and marks."]
         XCTAssertTrue(disclosure.exists, "Signed out, Settings doesn’t say what Spine sends to ChatGPT")

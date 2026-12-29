@@ -59,12 +59,7 @@ final class ShareLinkJourney: Journey {
         shot("sync is on")
         let code = app.buttons["Copy pairing code"]
         let guide = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "See the setup guide")).firstMatch
-        for _ in 0..<14 where !(code.exists && guide.exists && guide.isHittable) {
-            // A swipe coasts past the section, and the form drops rows off screen.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4)),
-                       withVelocity: .default, thenHoldForDuration: 0.2)
-        }
+        scrollDown(to: guide)
         XCTAssertTrue(code.exists, "There’s no code to sign an assistant in with")
         XCTAssertTrue(guide.exists, "There’s no way to the guide")
         shot("the assistant section")

@@ -33,13 +33,7 @@ final class McpScreenJourney: Journey {
         // Scroll down to Assistant (MCP) section and verify live connected controls
         // The button reads out its address too.
         let copyAddress = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Copy MCP address")).firstMatch
-        for _ in 0..<12 {
-            if copyAddress.exists && copyAddress.isHittable { break }
-            // A swipe coasts past the section, and the form drops rows off screen.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
-                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4)),
-                       withVelocity: .default, thenHoldForDuration: 0.2)
-        }
+        scrollDown(to: copyAddress)
         XCTAssertTrue(copyAddress.waitForExistence(timeout: 5))
         XCTAssertTrue(app.switches["Share open screen"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Copy pairing code"].waitForExistence(timeout: 5))
