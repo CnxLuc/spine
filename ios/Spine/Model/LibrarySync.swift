@@ -159,6 +159,13 @@ final class LibrarySync: NSObject, WKNavigationDelegate, WKScriptMessageHandlerW
         sendNextPresence()
     }
 
+    /// Waits for queued presence to upload, for as long as iOS lets a closing app run.
+    func presenceSent() async {
+        for _ in 0..<200 where publishing || queuedPresence != nil {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+    }
+
     /// Serialize writes so a slow upload can't replace a newer page or a close.
     private func sendNextPresence() {
         guard !publishing, presenceReady, let view = presencePage,

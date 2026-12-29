@@ -387,7 +387,7 @@ private struct AssistantSection: View {
         } header: {
             Text("Assistant (MCP)")
         } footer: {
-            Text("Connect Claude, ChatGPT or another MCP assistant using the address above. When asked to sign in, paste your pairing code. Your assistant can see what’s on your screen, read your synced library and add highlights or notes.")
+            Text("Connect Claude, ChatGPT or another MCP assistant using the address above. When asked to sign in, paste your pairing code. Your assistant can see what’s on your screen, or the last page you had open after you leave Spine or lock your \(DeviceCopy.modelName), read your synced library and add highlights or notes.")
         }
         .task(id: feedbackID) {
             guard copied != nil else { return }

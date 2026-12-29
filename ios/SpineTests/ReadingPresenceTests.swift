@@ -61,7 +61,7 @@ final class ReadingPresenceTests: XCTestCase {
         XCTAssertTrue(JSONSerialization.isValidJSONObject(ReadingPresence.wirePayload(from: context)))
     }
 
-    func testSnapshotsUseImageIndexAndNeverIncludeEmbeddedBytesOrClosedPage() throws {
+    func testSnapshotsUseImageIndexAndNeverIncludeEmbeddedBytesAndAClosedPageKeepsItsText() throws {
         var context = try XCTUnwrap(ScreenContext(article))
         let snapshots = [3: ("image/jpeg", "chart"), 7: ("image/jpeg", "embedded"), 55: ("image/jpeg", "offscreen")]
         let payload = ReadingPresence.wirePayload(from: context, snapshots: snapshots)
@@ -79,10 +79,11 @@ final class ReadingPresenceTests: XCTestCase {
         context.open = false
         let closed = ReadingPresence.wirePayload(from: context, snapshots: snapshots)
         XCTAssertEqual(closed["open"] as? Bool, false)
-        XCTAssertNil(closed["firstSentence"])
-        XCTAssertNil(closed["lastSentence"])
-        XCTAssertNil(closed["visibleImages"])
-        XCTAssertNil(closed["visibleText"])
+        XCTAssertEqual(closed["firstSentence"] as? Int, 8)
+        XCTAssertEqual(closed["lastSentence"] as? Int, 12)
+        XCTAssertEqual(closed["visibleText"] as? String, "The chart shows the results.")
+        let kept = try XCTUnwrap(closed["visibleImages"] as? [[String: Any]])
+        XCTAssertEqual(kept[0]["snapshot"] as? [String: String], ["mimeType": "image/jpeg", "data": "chart"])
     }
 
     func testDeduplicationExpiresAndDetectsPageChanges() throws {
@@ -93,6 +94,7 @@ final class ReadingPresenceTests: XCTestCase {
         }
         XCTAssertTrue(try matches(["ratio": 0.31], after: 30))
         XCTAssertFalse(try matches([:], after: 31))
+        XCTAssertTrue(upload.showsSameScreen(as: try XCTUnwrap(ScreenContext(article))))
         XCTAssertFalse(try matches(["lastSentence": 13]))
         XCTAssertFalse(try matches(["chapterId": "ch1"]))
         XCTAssertFalse(try matches(["lens": "read"]))

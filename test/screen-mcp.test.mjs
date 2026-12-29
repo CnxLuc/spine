@@ -103,6 +103,13 @@ test('OAuth screen reads an encrypted short piece and attaches original image by
   assert.equal(stale.wholePiece.mode, 'map');
   assert.deepEqual(stale.attachments, []);
   assert.equal(stale.onScreen.visibleImages[0].attached, false);
+  // A piece the reader has closed keeps its last screen, until sharing is turned off.
+  await remote.write('presence', { ...open, open: false, visibleText: 'Sales rose.' });
+  const closed = await call('screen');
+  assert.equal(closed.status, 'recent');
+  assert.equal(closed.onScreen.visibleText, 'Sales rose.');
+  await remote.write('presence', { open: false, updatedAt: Date.now() });
+  assert.equal((await call('screen')).status, 'none');
   await assert.rejects(remote.remove('presence'), { status: 405 });
   await assert.rejects(remote.write('presence', { data: randomBytes(420000).toString('base64') }), { status: 413 });
 });
