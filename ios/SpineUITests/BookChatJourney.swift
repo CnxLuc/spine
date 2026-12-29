@@ -365,7 +365,7 @@ final class BookChatJourney: Journey {
     @MainActor
     private func signIn(fromChat: Bool = true) {
         tapButton("Continue with ChatGPT")
-        allowSignInSheet(timeout: 20)
+        allowSignInSheet()
         let gotIt = app.buttons["Got it"]
         XCTAssertTrue(gotIt.waitForExistence(timeout: 45), "Signing in never finished")
         gotIt.tap()

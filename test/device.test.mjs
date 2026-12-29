@@ -8,7 +8,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
 import { readFile } from 'node:fs/promises';
 import { checkAttestation } from '../share/lib/device.js';
 import { sampleShare, startShareServer } from './share-server.mjs';
-import { createCode, pairingToken } from '../src/shared/sync-transport.js';
+import { connect, createCode, pairingToken } from '../src/shared/sync-transport.js';
 
 const sha256 = data => createHash('sha256').update(data).digest();
 const appId = 'ABCDE12345.com.example.spine';
@@ -225,4 +225,35 @@ test('a device shares 100 times a day at most, and the owner as often as they li
   made.set(path, { data: JSON.stringify({ day: '2026-01-01', count: 100 }), version: made.get(path).version });
   assert.equal((await post(mine)).status, 201);
   assert.deepEqual(JSON.parse(made.get(path).data), { day: today, count: 1 });
+});
+
+test('anyone with the app starts a library of their own, and opens no other', async t => {
+  const { ask, device, origin, key, files, made } = await setup(t);
+  const mine = await device();
+  const remote = await connect(origin, await createCode(origin, mine));
+  assert.equal((await remote.read()).version, null);
+  await remote.write('index', { v: 1, items: {} }, null);
+  const [library] = [...files.keys()].map(path => path.split('/')[2]);
+
+  // The id of a library in use is worth nothing, to this device or another.
+  for (const credential of [mine, await device()]) {
+    const { status, signature } = await ask(`/api/sync?create=${library}`, { method: 'POST', credential });
+    assert.equal(status, 409);
+    assert.equal(signature, undefined);
+    assert.equal((await ask('/api/sync', { credential })).status, 401);
+  }
+  const forged = `${newID()}.${randomBytes(32).toString('base64url')}`;
+  await assert.rejects(createCode(origin, forged), { status: 401 });
+  await assert.rejects(createCode(origin, await pairingToken(await createCode(origin, key))), { status: 401 });
+
+  // Ten a day, counted apart from its links.
+  const path = `made/library/device/${mine.split('.')[0]}`;
+  const { data, version } = made.get(path);
+  made.set(path, { data: JSON.stringify({ ...JSON.parse(data), count: 9 }), version });
+  await createCode(origin, mine);
+  const { status, error } = await ask(`/api/sync?create=${newID()}`, { method: 'POST', credential: mine });
+  assert.equal(status, 429);
+  assert.match(error, /too many times today/);
+  assert.equal((await ask('/api/share', { method: 'POST', credential: mine, body: await sampleShare('Ada') })).status, 201);
+  await createCode(origin, key);
 });

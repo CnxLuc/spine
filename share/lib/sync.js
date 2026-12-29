@@ -1,9 +1,14 @@
-// A share key can issue access to a private library. Paired devices get a
-// signed, library-specific credential, never the share key. The credential
+// A share key can issue access to a private library, and so can the app on any
+// iPhone or iPad (device.js), which can start one of its own. Paired devices get
+// a signed, library-specific credential, never the share key. The credential
 // contains a digest of a random secret. Only the opt-in MCP endpoint receives the secret.
+import { counted } from './daily.js';
+import { knownDevice } from './device.js';
 import { authorized, isID, sign, signed, signedID } from './key.js';
 
 const USE = 'spine-sync-v1';
+// Libraries one device may start in a day. Nobody needs more than one or two.
+const DAILY = 10;
 
 const headers = {
   'cache-control': 'private, no-store',
@@ -77,19 +82,23 @@ export function blobSyncStore({ get, put, del, BlobPreconditionFailedError }) {
   };
 }
 
-export async function syncRequest(request, { key, setupKey, store }) {
+export async function syncRequest(request, { key, setupKey, store, counts = store }) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   const query = new URL(request.url).searchParams;
   if (request.method === 'POST') {
     if (!key || key.length < 16) return json({}, 503);
     const owner = authorized(request, key);
-    if (!owner && !authorized(request, setupKey)) return json({}, 401);
+    const device = owner || authorized(request, setupKey) ? null : knownDevice(request, key);
+    if (!owner && !device && !authorized(request, setupKey)) return json({}, 401);
     const id = query.get('create');
     if (!isID(id)) return json({}, 400);
-    // The setup key can provision a new library, never reissue access to
-    // one that already has data. Only the server key signs credentials.
+    // The setup key and a device can provision a new library, never reissue
+    // access to one that already has data. Only the server key signs credentials.
     if (!owner) {
       try {
+        if (device && !(await counted(`library/${device}`, DAILY, counts))) {
+          return json({ error: 'You’ve turned on sync too many times today. Try again tomorrow.' }, 429);
+        }
         if (await store.read('sync/v1/' + id + '/index')) return json({}, 409);
       } catch {
         return json({}, 503);

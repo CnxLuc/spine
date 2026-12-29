@@ -63,9 +63,10 @@ class Journey: XCTestCase {
         add(attachment)
     }
 
-    /// iOS asks before an app opens a sign-in sheet; a person taps Continue.
+    /// iOS asks before an app opens a sign-in sheet; a person taps Continue. On
+    /// a busy Mac it has taken over 20 seconds to ask.
     @MainActor
-    func allowSignInSheet(timeout: TimeInterval = 10) {
+    func allowSignInSheet(timeout: TimeInterval = 60) {
         let alert = springboard.alerts.firstMatch
         guard alert.waitForExistence(timeout: timeout) else { return }
         shot("iOS asks to sign in")
@@ -80,6 +81,17 @@ class Journey: XCTestCase {
         let match = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
         XCTAssertTrue(match.waitForExistence(timeout: timeout), "Never saw “\(text)”")
         return match
+    }
+
+    /// Scrolls a form until this shows. A form makes rows only as they come into
+    /// view, and a swipe coasts past them, so this drags and holds.
+    @MainActor
+    func scrollDown(to element: XCUIElement) {
+        for _ in 0..<14 where !(element.exists && element.isHittable) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.4)),
+                       withVelocity: .default, thenHoldForDuration: 0.2)
+        }
     }
 
     /// Taps the first button whose label contains the text.

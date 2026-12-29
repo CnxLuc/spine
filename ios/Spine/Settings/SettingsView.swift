@@ -298,7 +298,8 @@ private struct LibrarySyncSection: View {
                 Button("Sync now") { sync.refresh() }.disabled(sync.busy)
                 Button("Disconnect this \(DeviceCopy.modelName)", role: .destructive) { confirmDisconnect = true }
             } else {
-                Text("On your computer, open Spine → Settings → Copy pairing code. Paste it here.")
+                TurnOnSyncButton()
+                Text("Already syncing on another device? Copy the pairing code from Spine’s settings there and paste it here instead.")
                     .font(.subheadline)
                     .foregroundStyle(palette.ink2)
                 HStack {
@@ -315,9 +316,9 @@ private struct LibrarySyncSection: View {
                     .controlSize(.small)
                     .tint(palette.solidAccent)
                 }
-                .disabled(sync.busy)
+                .disabled(sync.busy || sync.turningOn)
                 Button("Pair this \(DeviceCopy.modelName)", action: pair)
-                    .disabled(trimmedCode.isEmpty || sync.busy)
+                    .disabled(trimmedCode.isEmpty || sync.busy || sync.turningOn)
             }
             if !sync.status.isEmpty {
                 Text(sync.status).font(.footnote).foregroundStyle(palette.ink2)
@@ -331,7 +332,7 @@ private struct LibrarySyncSection: View {
             Button("Disconnect", role: .destructive) { sync.disconnect() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your articles and highlights will stay on this \(DeviceCopy.modelName). You’ll need the pairing code to sync again.")
+            Text("Your articles and highlights will stay on this \(DeviceCopy.modelName). To sync with the same library again, you’ll need its pairing code. If no other device has it, copy it first, under Assistant (MCP).")
         }
         .onChange(of: sync.connected) { if sync.connected { code = "" } }
     }
@@ -342,11 +343,29 @@ private struct LibrarySyncSection: View {
     }
 }
 
+/// Starts a library on Spine's server, for someone with no code to paste.
+private struct TurnOnSyncButton: View {
+    @Environment(Library.self) private var library
+    private let sync = LibrarySync.shared
+
+    var body: some View {
+        Button {
+            Task { await sync.turnOn { try await library.newPairingCode() } }
+        } label: {
+            Label(sync.turningOn || sync.busy ? "Turning on sync…" : "Turn on sync", systemImage: "icloud")
+        }
+        .disabled(sync.busy || sync.turningOn)
+    }
+}
+
 private struct AssistantSection: View {
     @Environment(\.palette) private var palette
     private let sync = LibrarySync.shared
     private let address = "https://read-with-spine.vercel.app/api/mcp"
-    private enum CopyTarget { case address, code }
+    private let guide = URL(string: "https://cnxluc.github.io/spine/assistant.html")!
+    /// For an assistant that can run commands or use a browser. It never holds the code.
+    private let request = "Connect yourself to my Spine reading library. Follow the steps at https://cnxluc.github.io/spine/llms.txt and do as much as you can for me. When Spine asks for my pairing code, let me paste it into the sign-in page myself. Don’t ask me to send it in this chat."
+    private enum CopyTarget { case address, code, request }
     @State private var copied: CopyTarget?
     @State private var feedbackID = 0
 
@@ -372,22 +391,33 @@ private struct AssistantSection: View {
                     .foregroundStyle(palette.ink)
                 Button {
                     guard let code = sync.pairingCodeForCopy() else { return }
+                    // Not only here: Apple's Universal Clipboard takes it to
+                    // the person's own computer, where most assistants sign in.
                     UIPasteboard.general.setItems([[UIPasteboard.typeAutomatic: code]],
-                        options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+                        options: [.expirationDate: Date().addingTimeInterval(600)])
                     confirm(.code)
                 } label: {
-                    Label(copied == .code ? "Copied (expires in 2 min)" : "Copy pairing code",
+                    Label(copied == .code ? "Copied (expires in 10 min)" : "Copy pairing code",
                           systemImage: copied == .code ? "checkmark" : "doc.on.doc")
                 }
             } else {
-                Text("Turn on Library sync above to connect an assistant.")
+                TurnOnSyncButton()
+                Text(sync.status.isEmpty ? "Your assistant reads your synced library, so turn on sync first." : sync.status)
                     .font(.footnote)
                     .foregroundStyle(palette.ink2)
             }
+            Button {
+                UIPasteboard.general.string = request
+                confirm(.request)
+            } label: {
+                Label(copied == .request ? "Copied" : "Copy instructions for your assistant",
+                      systemImage: copied == .request ? "checkmark" : "text.bubble")
+            }
+            Link(destination: guide) { Label("See the setup guide", systemImage: "book") }
         } header: {
             Text("Assistant (MCP)")
         } footer: {
-            Text("Connect Claude, ChatGPT or another MCP assistant using the address above. When asked to sign in, paste your pairing code. Your assistant can see what’s on your screen, or the last page you had open after you leave Spine or lock your \(DeviceCopy.modelName), read your synced library and add highlights or notes.")
+            Text("Add the address above to Claude or another assistant that takes MCP servers. When it asks you to sign in, paste your pairing code. Keep the code private: anyone with it can read and change your library. Your assistant can see what’s on your screen, or the last page you had open after you leave Spine or lock your \(DeviceCopy.modelName), read your synced library and add highlights or notes.")
         }
         .task(id: feedbackID) {
             guard copied != nil else { return }

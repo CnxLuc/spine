@@ -74,13 +74,17 @@ Anyone with the iPhone and iPad app can make links. There is no account to creat
 
 Pair once to have every article you open with the extension appear on your iPhone and iPad. Articles you add on your phone or iPad also appear under **Library sync** in the extension settings. Choose a title there to open the saved copy.
 
-1. Open **Settings** next to the close button in the reader, or right-click the extension icon and choose **Spine settings**. Under **Library sync**, select **Copy pairing code**. If you haven’t created a library yet, open **Library and all settings**, add the server’s setup or share key under **Advanced** and choose **Start a new library** first.
+1. Open **Settings** next to the close button in the reader, or right-click the extension icon and choose **Spine settings**. Under **Library sync**, select **Copy pairing code**. If you don’t have a library yet, start one on your iPhone or iPad instead: open **Settings** in the app, select **Turn on sync**, then copy the code under **Assistant (MCP)** and paste it in the extension. With the server’s own key, you can also start one in the extension.
 2. In the [iPhone and iPad app](ios/README.md) or the home-screen web app, go to **Settings → Library sync** and paste the code. Select **Pair this iPhone**, **Pair this iPad** or **Pair this device**. On the web app’s welcome screen, you can also choose **Pair a library without ChatGPT**. To connect another device or browser, paste the same code in its settings.
 3. Keep the code private. Anyone with it can read and change your library. Disconnecting stops future sync on that device and keeps the local copies.
 
 On iPhone and iPad, open **Settings** from the library. While reading, it’s in the … menu on iPhone and at the top left on iPad. After pairing, edits sync automatically. Spine checks for changes on launch, when the app becomes active, when you pull down on the library list, and about once a minute while open. **Sync now** is optional.
 
 Sync covers saved articles, including subscriber text, their AI notes, highlights, reading progress and reading speed. It includes existing phone articles and browser articles opened in Spine after pairing. Reopen an older browser article to include it. It leaves out sign-ins, original page HTML, public share pages and the bundled sample. Devices encrypt the library before sending it to the server. You can read and highlight offline. Spine checks for changes when active and retries after reconnecting. Changes to different highlights merge. The latest saved position wins, even when you scroll back. Removing an article removes it from paired libraries too.
+
+## Connect Claude or another assistant
+
+Claude can see the page you have open in Spine, read your library and add highlights and notes. [The setup guide](https://cnxluc.github.io/spine/assistant.html) takes about 3 minutes. Assistants can follow [llms.txt](https://cnxluc.github.io/spine/llms.txt) and do most of it for you.
 
 ## Save articles from an agent
 

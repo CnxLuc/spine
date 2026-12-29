@@ -42,6 +42,9 @@ test('MCP OAuth 2.0 discovery, DCR, PKCE authorize/token exchange, and authentic
   assert.equal(unauth.status, 401);
   assert.match(unauth.headers.get('www-authenticate') ?? '', /resource_metadata="https:\/\/read-with-spine\.vercel\.app\/\.well-known\/oauth-protected-resource"/);
 
+  // An assistant with only the address finds the steps.
+  assert.match((await unauth.json()).error.message, /https:\/\/read-with-spine\.vercel\.app\/llms\.txt/);
+
   // 2. Protected resource & authorization server metadata
   const prm = await (await oauthRequest(new Request(origin + '/api/oauth?step=protected-resource'), { key: KEY })).json();
   assert.equal(prm.resource, origin + '/api/mcp');
@@ -183,4 +186,27 @@ test('MCP OAuth 2.0 discovery, DCR, PKCE authorize/token exchange, and authentic
   const listed = await listRes.json();
   assert.equal(listed.result.structuredContent.total, 1);
   assert.equal(listed.result.structuredContent.items[0].title, 'OAuth Smoke Article');
+});
+
+test('a program on this computer may listen on any port, and nothing else may differ', async () => {
+  const origin = 'https://read-with-spine.vercel.app';
+  const register = async uris => (await (await oauthRequest(new Request(origin + '/api/oauth?step=register', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ client_name: 'Claude Code', redirect_uris: uris }),
+  }), { key: KEY })).json()).client_id;
+  const local = await register(['http://localhost/callback', 'http://127.0.0.1/callback/abc']);
+  const remote = await register(['https://client.example.com/callback']);
+  const status = async (client, redirect) => (await oauthRequest(new Request(origin + '/api/oauth?' + new URLSearchParams({
+    step: 'authorize', response_type: 'code', client_id: client, redirect_uri: redirect,
+    code_challenge: 'a'.repeat(43), code_challenge_method: 'S256',
+  })), { key: KEY })).status;
+  for (const uri of ['http://localhost/callback', 'http://localhost:61628/callback', 'http://127.0.0.1:5000/callback/abc']) {
+    assert.equal(await status(local, uri), 200, uri);
+  }
+  for (const uri of ['http://localhost:61628/other', 'http://127.0.0.1:5000/callback', 'http://localhost:1/callback?x=1', 'https://localhost:1/callback',
+    'http://me@localhost:1/callback', 'http://localhost.example.com:1/callback', 'http://example.com/callback', 'not a url']) {
+    assert.equal(await status(local, uri), 400, uri);
+  }
+  assert.equal(await status(remote, 'https://client.example.com/callback'), 200);
+  assert.equal(await status(remote, 'https://client.example.com:8443/callback'), 400);
 });

@@ -144,8 +144,50 @@ final class SpineLinkTests: XCTestCase {
             _ = try await library.spineLink(try save(), from: "Luc")
             XCTFail("Made a link without Apple’s word")
         } catch SpineLinkError.refused(let reason) {
-            XCTAssertEqual(reason, "This \(DeviceCopy.modelName) can’t make Spine links.")
+            XCTAssertEqual(reason, "Apple can’t confirm this copy of Spine, so it can’t make links or turn on sync.")
         }
+    }
+
+    // MARK: Turning on sync
+
+    /// Nobody needs a computer or a code to start a library. The code is this
+    /// device's to keep: the server only ever sees a digest of its secret.
+    func testAnyDeviceCanStartALibrary() async throws {
+        let vouched = vouch()
+        SpineLink.session = Stub.session([.init(status: 200, json: ["signature": "signed"]), .init(status: 200, json: ["signature": "library"]),
+                                          .init(status: 200, json: ["signature": "library"])])
+        let code = try await library.newPairingCode()
+        let parts = code.split(separator: ".").map(String.init)
+        XCTAssertEqual(parts.count, 3)
+        XCTAssertEqual(parts.first, "spine1")
+        XCTAssertEqual(parts.last, "library")
+        XCTAssertNotNil(parts[1].wholeMatch(of: /[A-Za-z0-9_-]{43}/))
+        let base64 = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/") + "="
+        let secret = try XCTUnwrap(Data(base64Encoded: base64))
+        XCTAssertEqual(secret.count, 32)
+        XCTAssertEqual(Stub.requests(), ["POST /api/device", "POST /api/sync?create=\(Data(SHA256.hash(data: secret)).base64URL)"])
+        XCTAssertTrue(Stub.tokens().last?.hasSuffix(".signed") == true)
+        XCTAssertFalse(Stub.requests().joined().contains(parts[1]), "The server was sent the secret")
+        // Another is another library, and Apple isn't asked again.
+        let another = try await library.newPairingCode()
+        XCTAssertNotEqual(another, code)
+        XCTAssertEqual(vouched.hashes.count, 1)
+    }
+
+    func testSyncStaysOffWhenTheServerSaysNo() async throws {
+        var kept: Data?
+        let sync = LibrarySync(vault: .init(read: { kept }, write: { kept = $0; return true }, delete: { kept = nil }))
+        let library = self.library!
+        SpineLink.session = Stub.session([.init(status: 429, json: ["error": "Try again tomorrow."])])
+        await sync.turnOn { try await library.newPairingCode() }
+        XCTAssertEqual(sync.status, "Try again tomorrow.")
+        SpineLink.session = unreachable()
+        await sync.turnOn { try await library.newPairingCode() }
+        XCTAssertEqual(sync.status, SpineLinkError.unreachable.errorDescription)
+        XCTAssertFalse(sync.connected)
+        XCTAssertFalse(sync.busy)
+        XCTAssertFalse(sync.turningOn)
+        XCTAssertNil(kept)
     }
 
     // MARK: Making links

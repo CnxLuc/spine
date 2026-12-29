@@ -1415,7 +1415,11 @@ final class LibraryTests: XCTestCase {
             site.pages[article.path()] = .init(redirect: site.url("/login"))
             let (browser, id) = try browser(over: article)
             browser.loadInitial()
-            try await wait { browser.webView.url?.path() == "/login" && !browser.webView.isLoading }
+            // Until the sign-in page is up, the first load could still get the
+            // whole article below. A busy Mac can take a while.
+            let atSignIn = { browser.webView.url?.path() == "/login" && !browser.webView.isLoading }
+            try await wait(40, until: atSignIn)
+            guard atSignIn() else { return XCTFail("The sign-in page never loaded, before \(landing)") }
             site.pages[article.path()] = .init(html: sitePage("The whole article"))
             let next = landing.replacingOccurrences(of: "%@", with: article.path())
             _ = try? await browser.webView.evaluateJavaScript("location.assign('\(next)'); 0")

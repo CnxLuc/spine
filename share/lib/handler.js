@@ -14,6 +14,7 @@
 // store keeps the shares: get, create (never over another), put and delete.
 // counts keeps how many each device and library made today: read and write.
 import { randomInt } from 'node:crypto';
+import { counted } from './daily.js';
 import { knownDevice } from './device.js';
 import { authorized } from './key.js';
 import { missing, page } from './page.js';
@@ -24,8 +25,7 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 const ID = /^[A-Za-z0-9]{8}$/;
 const LARGEST = 4 * 1024 * 1024;
 const LONGEST_NAME = 40;
-// Links one device or library may make or update in a day, so that one gone
-// wrong, or in the wrong hands, can't fill the store.
+// Links one device or library may make or update in a day.
 const DAILY = 100;
 const CORS = {
   'access-control-allow-origin': '*',
@@ -90,21 +90,6 @@ async function read(request) {
   }
 }
 
-// Counts one more for today, unless it's one too many. The store refuses a write
-// over a count it hasn't shown, so requests sent together all count.
-async function counted(maker, counts) {
-  const path = `made/${maker}`;
-  const day = new Date().toISOString().slice(0, 10);
-  for (let tries = 0; tries < 5; tries++) {
-    const saved = await counts.read(path);
-    const last = saved ? JSON.parse(saved.data) : {};
-    const count = last.day === day ? last.count + 1 : 1;
-    if (count > DAILY) return false;
-    if (await counts.write(path, JSON.stringify({ day, count }), saved?.version ?? null)) return true;
-  }
-  return false;
-}
-
 async function showPage(id, store, origin) {
   const share = ID.test(id) ? await store.get(id) : null;
   // Shares change and go, so pages are kept for a minute at most.
@@ -139,7 +124,7 @@ export async function handle(request, { store, counts, key, origin = null }) {
       const { share, tooBig } = await read(request);
       if (tooBig) return json({ error: 'This article is too big to share.' }, 413);
       if (!valid(share)) return json({ error: 'That isn’t a share Spine can show.' }, 400);
-      if (maker && !(await counted(maker, counts))) {
+      if (maker && !(await counted(maker, DAILY, counts))) {
         return json({ error: `You’ve shared ${DAILY} times today, which is the most for one day. Try again tomorrow.` }, 429);
       }
       const now = Date.now();

@@ -14,7 +14,7 @@ const response = (data, status, extra) => new Response(data ? serialize(data) : 
 
 export async function mcpRequest(request, { key, store }) {
   if (request.method === 'OPTIONS') return response(null, 204);
-  if (request.method !== 'POST') return response(failure(null, -32600, 'Method not allowed.'), 405, { allow: 'POST, OPTIONS' });
+  if (request.method !== 'POST') return response(failure(null, -32600, `This is Spine’s MCP server. To connect, see ${new URL('/llms.txt', request.url).href}`), 405, { allow: 'POST, OPTIONS' });
   const bearer = request.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1] ?? '';
   const code = resolvePairingCode(bearer, key);
   let remote;
@@ -22,7 +22,7 @@ export async function mcpRequest(request, { key, store }) {
     remote = await encryptedLibrary(code, (id, signature) => libraryFiles(id, signature, key, store));
   } catch {
     const resourceMetadata = new URL('/.well-known/oauth-protected-resource', request.url).href;
-    return response(failure(null, -32001, 'Unauthorized.'), 401, {
+    return response(failure(null, -32001, `Unauthorized. To connect, see ${new URL('/llms.txt', request.url).href}`), 401, {
       'www-authenticate': `Bearer realm="spine-mcp", resource_metadata="${resourceMetadata}"`,
     });
   }
