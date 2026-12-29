@@ -1,0 +1,4 @@
+20:50:13 OpenAI stand-in on http://127.0.0.1:8765
+20:58:40 authorize dynamic_agent_client http://127.0.0.1:31210/auth/callback Spine for iPhone
+20:58:41 token authorization_code oaiapp_standin
+20:58:41 models

@@ -1,0 +1,2763 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project ios/Spine.xcodeproj -scheme Spine -destination id=8060E8D6-ADAF-40E7-B4A5-AB3667C76B6F -derivedDataPath build/DerivedData "-only-testing:SpineUITests" "-skip-testing:SpineUITests/ChapterThenLensJourney" "-skip-testing:SpineUITests/AddLinkJourney" "-skip-testing:SpineUITests/ShareLinkJourney" "-skip-testing:SpineUITests/SignedInNotesJourney" -resultBundlePath build/UITests-rest.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/spine/spine/build/UITests-rest.xcresult
+
+2026-12-29 20:52:13.743348+0000 SpineUITests-Runner[18573:55744] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-29 20:52:16.011.
+Test Suite 'SpineUITests.xctest' started at 2026-12-29 20:52:16.017.
+Test Suite 'BookChatJourney' started at 2026-12-29 20:52:16.017.
+Test Case '-[SpineUITests.BookChatJourney testABookAnswersAndItsCitationsLeadBack]' started.
+    t =     0.19s Start Test at 2026-12-29 20:52:16.206
+objc[18573]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x1095b4310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x1085d8398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     0.92s Set Up
+    t =     0.92s Setting device orientation to Portrait
+    t =     0.94s     Device orientation changed to Portrait
+    t =     1.01s     Wait for com.apple.springboard to idle
+    t =     1.12s Open com.cnxluc.spine
+    t =     1.12s     Launch com.cnxluc.spine
+    t =     6.08s         Setting up automation session
+    t =    14.77s         Wait for com.cnxluc.spine to idle
+    t =    20.37s Terminate com.cnxluc.spine:18997
+    t =    21.43s Setting device orientation to Portrait
+    t =    21.43s     Wait for com.apple.springboard to idle
+    t =    21.44s Open com.cnxluc.spine
+    t =    21.44s     Launch com.cnxluc.spine
+    t =    22.55s         Setting up automation session
+    t =    23.59s         Wait for com.cnxluc.spine to idle
+    t =    26.64s Waiting 30.0s for "Chat with book" Button to exist
+    t =    27.70s     Checking `Expect predicate `existsNoRetry == 1` for object "Chat with book" Button`
+    t =    27.71s         Checking existence of `"Chat with book" Button`
+    t =    29.14s Waiting 20.0s for Any (First Match) to exist
+    t =    30.18s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    30.18s         Checking existence of `Any (First Match)`
+    t =    30.44s Checking existence of `"Close panel" Button`
+    t =    31.55s Checking `Expect predicate `exists == 1 AND isHittable == 1` for object "Chat with book" Button`
+    t =    31.55s     Checking existence of `"Chat with book" Button`
+    t =    31.62s     Find the "Chat with book" Button
+    t =    34.75s Tap "bubble.left.and.bubble.right" Button
+    t =    34.75s     Wait for com.cnxluc.spine to idle
+    t =    34.75s     Find the "bubble.left.and.bubble.right" Button
+    t =    34.83s     Check for interrupting elements affecting "bubble.left.and.bubble.right" Button
+    t =    35.53s     Synthesize event
+    t =    35.98s     Wait for com.cnxluc.spine to idle
+    t =    37.50s Waiting 15.0s for Any (First Match) to exist
+    t =    38.52s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    38.52s         Checking existence of `Any (First Match)`
+    t =    39.84s Added attachment named 'BookChatJourney 01 before signing in'
+    t =    39.84s Waiting 10.0s for Button (First Match) to exist
+    t =    40.92s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    40.92s         Checking existence of `Button (First Match)`
+    t =    40.98s Checking existence of `Button (First Match)`
+    t =    41.02s Tap Button (First Match)
+    t =    41.02s     Wait for com.cnxluc.spine to idle
+    t =    41.03s     Find the Button (First Match)
+    t =    41.06s     Check for interrupting elements affecting "Continue with ChatGPT" Button
+    t =    41.12s     Synthesize event
+    t =    41.42s     Wait for com.cnxluc.spine to idle
+    t =    41.68s Waiting 60.0s for Alert (First Match) to exist
+    t =    42.70s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    42.70s         Checking existence of `Alert (First Match)`
+    t =    42.95s         Capturing element debug description
+    t =    43.68s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    43.68s         Checking existence of `Alert (First Match)`
+    t =    43.82s         Capturing element debug description
+    t =    44.77s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    44.77s         Checking existence of `Alert (First Match)`
+    t =    45.06s Added attachment named 'BookChatJourney 02 iOS asks to sign in'
+    t =    45.07s Checking existence of `"Continue" Button`
+    t =    45.13s Tap "Continue" Button
+    t =    45.13s     Wait for com.apple.springboard to idle
+    t =    45.13s     Find the "Continue" Button
+    t =    45.26s     Check for interrupting elements affecting "Continue" Button
+    t =    45.31s     Synthesize event
+    t =    45.68s     Wait for com.apple.springboard to idle
+    t =    46.01s Waiting 45.0s for "Got it" Button to exist
+    t =    47.17s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    47.17s         Checking existence of `"Got it" Button`
+    t =    49.61s         Capturing element debug description
+    t =    50.02s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    50.02s         Checking existence of `"Got it" Button`
+    t =    51.06s         Capturing element debug description
+    t =    52.03s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    52.03s         Checking existence of `"Got it" Button`
+    t =    52.16s         Capturing element debug description
+    t =    53.04s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    53.04s         Checking existence of `"Got it" Button`
+    t =    53.19s         Capturing element debug description
+    t =    54.04s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    54.04s         Checking existence of `"Got it" Button`
+    t =    54.85s Tap "Got it" Button
+    t =    54.85s     Wait for com.cnxluc.spine to idle
+    t =    54.86s     Find the "Got it" Button
+    t =    54.97s     Check for interrupting elements affecting "Got it" Button
+    t =    55.08s     Synthesize event
+    t =    55.39s     Wait for com.cnxluc.spine to idle
+    t =    55.96s Waiting 5.0s for "Got it" Button to not exist
+    t =    57.03s     Checking `Expect predicate `existsNoRetry == 0` for object "Got it" Button`
+    t =    57.03s         Checking existence of `"Got it" Button`
+    t =    57.16s Waiting 10.0s for "Close panel" Button to exist
+    t =    58.19s     Checking `Expect predicate `existsNoRetry == 1` for object "Close panel" Button`
+    t =    58.19s         Checking existence of `"Close panel" Button`
+    t =    58.24s Checking existence of `"Close panel" Button`
+    t =    58.32s Tap "Chat" Any
+    t =    58.32s     Wait for com.cnxluc.spine to idle
+    t =    58.32s     Find the "Chat" Any
+    t =    58.36s     Check for interrupting elements affecting "Chat" Button
+    t =    58.45s     Synthesize event
+    t =    58.74s     Wait for com.cnxluc.spine to idle
+    t =    58.75s Waiting 5.0s for "Contents" Any to exist
+    t =    59.78s     Checking `Expect predicate `existsNoRetry == 1` for object "Contents" Any`
+    t =    59.78s         Checking existence of `"Contents" Any`
+    t =    59.82s Tap "Contents" Any
+    t =    59.82s     Wait for com.cnxluc.spine to idle
+    t =    59.82s     Find the "Contents" Any
+    t =    59.87s     Check for interrupting elements affecting "Contents" Button
+    t =    59.97s     Synthesize event
+    t =    60.28s     Wait for com.cnxluc.spine to idle
+    t =    60.51s Waiting 10.0s for Button (First Match) to exist
+    t =    61.56s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    61.56s         Checking existence of `Button (First Match)`
+    t =    61.71s Checking existence of `Button (First Match)`
+    t =    61.83s Tap Button (First Match)
+    t =    61.83s     Wait for com.cnxluc.spine to idle
+    t =    61.83s     Find the Button (First Match)
+    t =    62.03s     Check for interrupting elements affecting "Ch. 3, Solitude, Full 1 min · Supercut ~1 min" Button
+    t =    62.15s     Synthesize event
+    t =    62.47s     Wait for com.cnxluc.spine to idle
+    t =    62.91s Waiting 15.0s for Any (First Match) to exist
+    t =    63.97s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    63.97s         Checking existence of `Any (First Match)`
+    t =    64.21s Checking existence of `"Close panel" Button`
+    t =    65.31s Checking `Expect predicate `exists == 1 AND isHittable == 1` for object "Chat with book" Button`
+    t =    65.31s     Checking existence of `"Chat with book" Button`
+    t =    65.43s     Find the "Chat with book" Button
+    t =    65.52s Tap "bubble.left.and.bubble.right" Button
+    t =    65.53s     Wait for com.cnxluc.spine to idle
+    t =    65.53s     Find the "bubble.left.and.bubble.right" Button
+    t =    65.61s     Check for interrupting elements affecting "bubble.left.and.bubble.right" Button
+    t =    65.66s     Synthesize event
+    t =    65.97s     Wait for com.cnxluc.spine to idle
+    t =    66.84s Waiting 10.0s for Any (First Match) to exist
+    t =    67.86s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    67.86s         Checking existence of `Any (First Match)`
+    t =    67.89s Checking existence of `"Map" Any`
+    t =    67.93s Checking existence of `"Contents" Any`
+    t =    67.97s Checking existence of `"Chat" Any`
+    t =    68.02s Checking existence of `"Marks" Any`
+    t =    68.05s Checking existence of `"Search" Any`
+    t =    69.45s Added attachment named 'BookChatJourney 03 nothing asked yet'
+    t =    69.45s Get all elements bound by index for: Descendants matching type Button
+    t =    69.56s Checking existence of `Button (Element at index 0)`
+    t =    69.64s Find the Button (Element at index 0)
+    t =    69.73s Find the "Sheet Grabber" Button
+    t =    69.80s Checking existence of `Button (Element at index 1)`
+    t =    69.88s Find the Button (Element at index 1)
+    t =    69.98s Find the "Map" Button
+    t =    70.05s Checking existence of `Button (Element at index 2)`
+    t =    70.13s Find the Button (Element at index 2)
+    t =    70.21s Find the "Contents" Button
+    t =    70.29s Checking existence of `Button (Element at index 3)`
+    t =    70.35s Find the Button (Element at index 3)
+    t =    70.43s Find the "Chat" Button
+    t =    70.49s Checking existence of `Button (Element at index 4)`
+    t =    70.55s Find the Button (Element at index 4)
+    t =    70.64s Find the "Marks" Button
+    t =    70.70s Checking existence of `Button (Element at index 5)`
+    t =    70.78s Find the Button (Element at index 5)
+    t =    70.86s Find the "Search" Button
+    t =    70.91s Checking existence of `Button (Element at index 6)`
+    t =    70.97s Find the Button (Element at index 6)
+    t =    71.05s Find the "xmark" Button
+    t =    71.11s Checking existence of `Button (Element at index 7)`
+    t =    71.17s Find the Button (Element at index 7)
+    t =    71.24s Find the "arrow.up" Button
+    t =    71.30s Checking existence of `Button (Element at index 8)`
+    t =    71.35s Find the Button (Element at index 8)
+    t =    71.44s Find the "Main argument" Button
+    t =    71.51s Checking existence of `Button (Element at index 9)`
+    t =    71.59s Find the Button (Element at index 9)
+    t =    71.68s Find the "Strongest objection" Button
+    t =    71.74s Checking existence of `Button (Element at index 10)`
+    t =    71.80s Find the Button (Element at index 10)
+    t =    71.90s Find the "Connect to Ch. 1" Button
+    t =    71.98s Checking existence of `Button (Element at index 11)`
+    t =    72.04s Find the Button (Element at index 11)
+    t =    72.14s Checking existence of `Button (Element at index 12)`
+    t =    72.20s Find the Button (Element at index 12)
+    t =    72.28s Checking existence of `Button (Element at index 13)`
+    t =    72.34s Find the Button (Element at index 13)
+    t =    72.42s Checking existence of `Button (Element at index 14)`
+    t =    72.49s Find the Button (Element at index 14)
+    t =    72.56s Checking existence of `Button (Element at index 15)`
+    t =    72.63s Find the Button (Element at index 15)
+    t =    72.71s Checking existence of `Button (Element at index 16)`
+    t =    72.77s Find the Button (Element at index 16)
+    t =    72.85s Checking existence of `Button (Element at index 17)`
+    t =    72.91s Find the Button (Element at index 17)
+    t =    73.01s Checking existence of `Button (Element at index 18)`
+    t =    73.07s Find the Button (Element at index 18)
+    t =    73.16s Checking existence of `Button (Element at index 19)`
+    t =    73.23s Find the Button (Element at index 19)
+    t =    73.31s Checking existence of `Button (Element at index 20)`
+    t =    73.37s Find the Button (Element at index 20)
+    t =    73.46s Checking existence of `Button (Element at index 21)`
+    t =    73.53s Find the Button (Element at index 21)
+    t =    73.62s Checking existence of `Button (Element at index 22)`
+    t =    73.68s Find the Button (Element at index 22)
+    t =    73.77s Checking existence of `Button (Element at index 23)`
+    t =    73.83s Find the Button (Element at index 23)
+    t =    73.92s Checking existence of `Button (Element at index 24)`
+    t =    73.98s Tap Any (First Match)
+    t =    73.98s     Wait for com.cnxluc.spine to idle
+    t =    73.99s     Find the Any (First Match)
+    t =    74.03s     Check for interrupting elements affecting "Ask the book…" TextField
+    t =    74.10s     Synthesize event
+    t =    74.40s     Wait for com.cnxluc.spine to idle
+    t =    75.26s Type 'Is he ever lonely?' into Any (First Match)
+    t =    75.27s     Wait for com.cnxluc.spine to idle
+    t =    75.47s     Find the Any (First Match)
+    t =    75.78s     Check for interrupting elements affecting "Ask the book…" TextField
+    t =    75.99s     Synthesize event
+    t =    76.49s     Wait for com.cnxluc.spine to idle
+    t =    76.72s Added attachment named 'BookChatJourney 04 a question typed'
+    t =    76.72s Tap "Send" Button
+    t =    76.72s     Wait for com.cnxluc.spine to idle
+    t =    76.73s     Find the "Send" Button
+    t =    76.84s     Check for interrupting elements affecting "arrow.up" Button
+    t =    76.95s     Synthesize event
+    t =    77.37s     Wait for com.cnxluc.spine to idle
+    t =    77.37s Waiting 20.0s for "Open chapter 1, Economy" Button to exist
+    t =    78.44s     Checking `Expect predicate `existsNoRetry == 1` for object "Open chapter 1, Economy" Button`
+    t =    78.44s         Checking existence of `"Open chapter 1, Economy" Button`
+    t =    78.61s Checking existence of `"You asked: Is he ever lonely?" Any`
+    t =    79.01s Checking existence of `Keyboard (First Match)`
+    t =    80.33s Added attachment named 'BookChatJourney 05 answered'
+    t =    80.33s Tap "Open chapter 1, Economy" Button
+    t =    80.33s     Wait for com.cnxluc.spine to idle
+    t =    80.33s     Find the "Open chapter 1, Economy" Button
+    t =    80.40s     Check for interrupting elements affecting "Open chapter 1, Economy" Button
+    t =    80.49s     Synthesize event
+    t =    80.82s     Wait for com.cnxluc.spine to idle
+    t =    81.32s Waiting 15.0s for Any (First Match) to exist
+    t =    82.37s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    82.37s         Checking existence of `Any (First Match)`
+    t =    83.67s Added attachment named 'BookChatJourney 06 back in the text'
+    t =    83.67s Checking existence of `"Close panel" Button`
+    t =    84.86s Checking `Expect predicate `exists == 1 AND isHittable == 1` for object "Chat with book" Button`
+    t =    84.86s     Checking existence of `"Chat with book" Button`
+    t =    84.95s     Find the "Chat with book" Button
+    t =    85.04s Tap "bubble.left.and.bubble.right" Button
+    t =    85.04s     Wait for com.cnxluc.spine to idle
+    t =    85.05s     Find the "bubble.left.and.bubble.right" Button
+    t =    85.12s     Check for interrupting elements affecting "bubble.left.and.bubble.right" Button
+    t =    85.20s     Synthesize event
+    t =    85.51s     Wait for com.cnxluc.spine to idle
+    t =    86.38s Waiting 10.0s for "Open chapter 1, Economy" Button to exist
+    t =    87.41s     Checking `Expect predicate `existsNoRetry == 1` for object "Open chapter 1, Economy" Button`
+    t =    87.41s         Checking existence of `"Open chapter 1, Economy" Button`
+    t =    87.53s Tap "New chat" Button
+    t =    87.53s     Wait for com.cnxluc.spine to idle
+    t =    87.54s     Find the "New chat" Button
+    t =    87.63s     Check for interrupting elements affecting "square.and.pencil" Button
+    t =    87.71s     Synthesize event
+    t =    88.04s     Wait for com.cnxluc.spine to idle
+    t =    94.48s Tap "Clear chat" Button
+    t =    94.48s     Wait for com.cnxluc.spine to idle
+    t =    94.98s     Find the "Clear chat" Button
+    t =    95.17s     Check for interrupting elements affecting "Clear chat" Button
+    t =    95.27s     Synthesize event
+    t =    95.56s     Wait for com.cnxluc.spine to idle
+    t =    95.91s Waiting 5.0s for "Open chapter 1, Economy" Button to not exist
+    t =    96.93s     Checking `Expect predicate `existsNoRetry == 0` for object "Open chapter 1, Economy" Button`
+    t =    96.94s         Checking existence of `"Open chapter 1, Economy" Button`
+    t =    97.02s Tear Down
+Test Case '-[SpineUITests.BookChatJourney testABookAnswersAndItsCitationsLeadBack]' passed (97.392 seconds).
+Test Case '-[SpineUITests.BookChatJourney testALongChatInLargeTextLeadsBackToItsEnd]' started.
+    t =     0.00s Start Test at 2026-12-29 20:53:53.600
+    t =     0.06s Set Up
+    t =     0.06s Setting device orientation to Portrait
+    t =     0.07s     Wait for com.cnxluc.spine to idle
+    t =     0.07s Open com.cnxluc.spine
+    t =     0.07s     Launch com.cnxluc.spine
+    t =     0.07s         Terminate com.cnxluc.spine:20063
+    t =     2.70s         Setting up automation session
+    t =     4.88s         Wait for com.cnxluc.spine to idle
+    t =     7.91s Terminate com.cnxluc.spine:23324
+    t =     8.92s Setting device orientation to Portrait
+    t =     9.13s     Wait for com.apple.springboard to idle
+    t =     9.42s Open com.cnxluc.spine
+    t =     9.42s     Launch com.cnxluc.spine
+    t =    10.14s         Setting up automation session
+    t =    11.10s         Wait for com.cnxluc.spine to idle
+    t =    13.64s Waiting 10.0s for Button (First Match) to exist
+    t =    14.67s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    14.67s         Checking existence of `Button (First Match)`
+    t =    16.34s         Capturing element debug description
+    t =    16.66s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    16.66s         Checking existence of `Button (First Match)`
+    t =    16.96s Checking existence of `Button (First Match)`
+    t =    17.03s Tap Button (First Match)
+    t =    17.03s     Wait for com.cnxluc.spine to idle
+    t =    17.03s     Find the Button (First Match)
+    t =    17.11s     Check for interrupting elements affecting "Continue with ChatGPT" Button
+    t =    17.28s     Synthesize event
+    t =    17.59s     Wait for com.cnxluc.spine to idle
+    t =    18.06s Waiting 60.0s for Alert (First Match) to exist
+    t =    19.12s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    19.12s         Checking existence of `Alert (First Match)`
+    t =    20.73s Added attachment named 'BookChatJourney 01 iOS asks to sign in'
+    t =    20.73s Checking existence of `"Continue" Button`
+    t =    20.77s Tap "Continue" Button
+    t =    20.77s     Wait for com.apple.springboard to idle
+    t =    20.78s     Find the "Continue" Button
+    t =    20.81s     Check for interrupting elements affecting "Continue" Button
+    t =    20.86s     Synthesize event
+    t =    21.47s     Wait for com.apple.springboard to idle
+    t =    21.69s Waiting 45.0s for "Got it" Button to exist
+    t =    22.75s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    22.75s         Checking existence of `"Got it" Button`
+    t =    23.55s Ignoring failure to get hierarchy for remote element in process 20677 (Error getting main window kAXErrorInvalidUIElement)
+    t =    23.56s         Capturing element debug description
+    t =    23.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    23.76s         Checking existence of `"Got it" Button`
+    t =    24.07s         Capturing element debug description
+    t =    24.71s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    24.71s         Checking existence of `"Got it" Button`
+    t =    25.24s Tap "Got it" Button
+    t =    25.24s     Wait for com.cnxluc.spine to idle
+    t =    25.24s     Find the "Got it" Button
+    t =    25.61s     Check for interrupting elements affecting "Got it" Button
+    t =    25.77s     Synthesize event
+    t =    26.07s     Wait for com.cnxluc.spine to idle
+    t =    26.53s Waiting 5.0s for "Got it" Button to not exist
+    t =    27.59s     Checking `Expect predicate `existsNoRetry == 0` for object "Got it" Button`
+    t =    27.59s         Checking existence of `"Got it" Button`
+    t =    27.95s Waiting 10.0s for "Close panel" Button to exist
+    t =    28.97s     Checking `Expect predicate `existsNoRetry == 1` for object "Close panel" Button`
+    t =    28.97s         Checking existence of `"Close panel" Button`
+    t =    29.00s Waiting 5.0s for Any (First Match) to exist
+    t =    30.01s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    30.01s         Checking existence of `Any (First Match)`
+    t =    30.05s Waiting 10.0s for "Key takeaways" Button to exist
+    t =    31.08s     Checking `Expect predicate `existsNoRetry == 1` for object "Key takeaways" Button`
+    t =    31.08s         Checking existence of `"Key takeaways" Button`
+    t =    31.14s Tap "Key takeaways" Button
+    t =    31.14s     Wait for com.cnxluc.spine to idle
+    t =    31.14s     Find the "Key takeaways" Button
+    t =    31.18s     Check for interrupting elements affecting "Key takeaways" Button
+    t =    31.34s     Synthesize event
+    t =    31.64s     Wait for com.cnxluc.spine to idle
+    t =    31.65s Waiting 20.0s for Any (First Match) to exist
+    t =    32.68s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    32.68s         Checking existence of `Any (First Match)`
+    t =    36.95s Added attachment named 'BookChatJourney 02 a long answer'
+    t =    36.95s Checking existence of `"Scroll to the latest" Button`
+    t =    37.52s Press Target Application 'com.cnxluc.spine'[0.50, 0.30] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.70] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    37.52s     Wait for com.cnxluc.spine to idle
+    t =    37.52s     Find the Target Application 'com.cnxluc.spine'
+    t =    37.69s     Check for interrupting elements affecting "Spine" Application
+    t =    37.86s     Synthesize event
+    t =    37.89s         Find the Target Application 'com.cnxluc.spine'
+    t =    38.05s         Find the Target Application 'com.cnxluc.spine'
+    t =    38.18s         Find the Target Application 'com.cnxluc.spine'
+    t =    38.32s         Find the Target Application 'com.cnxluc.spine'
+    t =    38.48s         Find the Target Application 'com.cnxluc.spine'
+    t =    39.62s     Wait for com.cnxluc.spine to idle
+    t =    40.09s Waiting 5.0s for "Scroll to the latest" Button to exist
+    t =    41.10s     Checking `Expect predicate `existsNoRetry == 1` for object "Scroll to the latest" Button`
+    t =    41.10s         Checking existence of `"Scroll to the latest" Button`
+    t =    41.36s Added attachment named 'BookChatJourney 03 scrolled up'
+    t =    41.36s Tap "Scroll to the latest" Button
+    t =    41.36s     Wait for com.cnxluc.spine to idle
+    t =    41.36s     Find the "Scroll to the latest" Button
+    t =    41.43s     Check for interrupting elements affecting "arrow.down" Button
+    t =    41.62s     Synthesize event
+    t =    41.95s     Wait for com.cnxluc.spine to idle
+    t =    42.77s Waiting 5.0s for "arrow.down" Button to not exist
+    t =    43.78s     Checking `Expect predicate `existsNoRetry == 0` for object "arrow.down" Button`
+    t =    43.78s         Checking existence of `"arrow.down" Button`
+    t =    44.22s Tear Down
+Test Case '-[SpineUITests.BookChatJourney testALongChatInLargeTextLeadsBackToItsEnd]' passed (44.848 seconds).
+Test Case '-[SpineUITests.BookChatJourney testAskingSignedOutComesBackToTheWords]' started.
+    t =     0.00s Start Test at 2026-12-29 20:54:38.450
+    t =     0.07s Set Up
+    t =     0.07s Setting device orientation to Portrait
+    t =     0.08s     Wait for com.cnxluc.spine to idle
+    t =     0.08s Open com.cnxluc.spine
+    t =     0.09s     Launch com.cnxluc.spine
+    t =     0.09s         Terminate com.cnxluc.spine:23687
+    t =     1.92s         Setting up automation session
+    t =     3.53s         Wait for com.cnxluc.spine to idle
+    t =     6.59s Terminate com.cnxluc.spine:25542
+    t =     7.60s Setting device orientation to Portrait
+    t =     7.61s     Wait for com.apple.springboard to idle
+    t =     7.62s Open com.cnxluc.spine
+    t =     7.62s     Launch com.cnxluc.spine
+    t =     8.17s         Setting up automation session
+    t =     9.54s         Wait for com.cnxluc.spine to idle
+    t =    12.18s Waiting 30.0s for Any (First Match) to exist
+    t =    13.22s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    13.22s         Checking existence of `Any (First Match)`
+    t =    14.31s Waiting 15.0s for StaticText (First Match) to exist
+    t =    15.33s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    15.33s         Checking existence of `StaticText (First Match)`
+    t =    16.11s Press StaticText (First Match)[0.45, 0.50] for 1.2 seconds
+    t =    16.11s     Wait for com.cnxluc.spine to idle
+    t =    16.11s     Find the StaticText (First Match)
+    t =    16.78s     Check for interrupting elements affecting "I read the other day some verses written by an eminent painter which were original and not conventional." StaticText
+    t =    16.99s     Synthesize event
+    t =    16.99s         Find the "I read the other day some verses written by an eminent painter which were original and not conventional." StaticText
+    t =    17.59s         Find the "I read the other day some verses written by an eminent painter which were original and not conventional." StaticText
+    t =    18.17s         Find the "I read the other day some verses written by an eminent painter which were original and not conventional." StaticText
+    t =    20.06s     Wait for com.cnxluc.spine to idle
+    t =    21.25s Waiting 6.0s for "Ask about this passage" Button to exist
+    t =    22.28s     Checking `Expect predicate `existsNoRetry == 1` for object "Ask about this passage" Button`
+    t =    22.28s         Checking existence of `"Ask about this passage" Button`
+    t =    23.23s Tap "Ask about this passage" Button
+    t =    23.23s     Wait for com.cnxluc.spine to idle
+    t =    23.23s     Find the "Ask about this passage" Button
+    t =    23.63s     Check for interrupting elements affecting "Ask about this passage" Button
+    t =    23.80s     Synthesize event
+    t =    24.12s     Wait for com.cnxluc.spine to idle
+    t =    25.21s Waiting 15.0s for Any (First Match) to exist
+    t =    26.25s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    26.25s         Checking existence of `Any (First Match)`
+    t =    26.30s Checking existence of `Any (First Match)`
+    t =    26.35s Checking existence of `Keyboard (First Match)`
+    t =    27.78s Added attachment named 'BookChatJourney 01 asked about, signed out'
+    t =    27.78s Waiting 10.0s for Button (First Match) to exist
+    t =    28.80s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    28.80s         Checking existence of `Button (First Match)`
+    t =    28.84s Checking existence of `Button (First Match)`
+    t =    28.89s Tap Button (First Match)
+    t =    28.89s     Wait for com.cnxluc.spine to idle
+    t =    28.89s     Find the Button (First Match)
+    t =    28.95s     Check for interrupting elements affecting "Continue with ChatGPT" Button
+    t =    29.12s     Synthesize event
+    t =    29.44s     Wait for com.cnxluc.spine to idle
+    t =    29.95s Waiting 60.0s for Alert (First Match) to exist
+    t =    30.95s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    30.95s         Checking existence of `Alert (First Match)`
+    t =    31.44s Added attachment named 'BookChatJourney 02 iOS asks to sign in'
+    t =    31.44s Checking existence of `"Continue" Button`
+    t =    31.47s Tap "Continue" Button
+    t =    31.47s     Wait for com.apple.springboard to idle
+    t =    31.48s     Find the "Continue" Button
+    t =    31.51s     Check for interrupting elements affecting "Continue" Button
+    t =    31.57s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    31.57s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    31.59s     Synthesize event
+    t =    31.96s     Wait for com.apple.springboard to idle
+    t =    32.13s Waiting 45.0s for "Got it" Button to exist
+    t =    33.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    33.23s         Checking existence of `"Got it" Button`
+    t =    33.65s         Capturing element debug description
+    t =    34.32s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    34.32s         Checking existence of `"Got it" Button`
+    t =    35.44s Ignoring failure to get hierarchy for remote element in process 20677 (Error getting main window kAXErrorInvalidUIElement)
+    t =    35.45s         Capturing element debug description
+    t =    36.29s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    36.30s         Checking existence of `"Got it" Button`
+    t =    37.00s Tap "Got it" Button
+    t =    37.00s     Wait for com.cnxluc.spine to idle
+    t =    37.00s     Find the "Got it" Button
+    t =    37.38s     Check for interrupting elements affecting "Got it" Button
+    t =    37.63s     Synthesize event
+    t =    37.95s     Wait for com.cnxluc.spine to idle
+    t =    38.51s Waiting 5.0s for "Got it" Button to not exist
+    t =    39.64s     Checking `Expect predicate `existsNoRetry == 0` for object "Got it" Button`
+    t =    39.64s         Checking existence of `"Got it" Button`
+    t =    40.67s Waiting 10.0s for "Close panel" Button to exist
+    t =    41.69s     Checking `Expect predicate `existsNoRetry == 1` for object "Close panel" Button`
+    t =    41.69s         Checking existence of `"Close panel" Button`
+    t =    41.83s Waiting 10.0s for "Explain" Button to exist
+    t =    42.86s     Checking `Expect predicate `existsNoRetry == 1` for object "Explain" Button`
+    t =    42.86s         Checking existence of `"Explain" Button`
+    t =    42.97s Checking existence of `Any (First Match)`
+    t =    43.02s Waiting 5.0s for Keyboard (First Match) to exist
+    t =    44.06s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    44.06s         Checking existence of `Keyboard (First Match)`
+    t =    45.38s Added attachment named 'BookChatJourney 03 ready to ask after signing in'
+    t =    45.39s Find the "Explain" Button
+    t =    45.85s Tear Down
+Test Case '-[SpineUITests.BookChatJourney testAskingSignedOutComesBackToTheWords]' passed (46.210 seconds).
+Test Case '-[SpineUITests.BookChatJourney testTheChatAsksBeforeTheFirstQuestion]' started.
+    t =     0.00s Start Test at 2026-12-29 20:55:24.662
+    t =     0.08s Set Up
+    t =     0.08s Setting device orientation to Portrait
+    t =     0.59s     Wait for com.cnxluc.spine to idle
+    t =     0.60s Open com.cnxluc.spine
+    t =     0.60s     Launch com.cnxluc.spine
+    t =     0.60s         Terminate com.cnxluc.spine:25564
+    t =     2.35s         Setting up automation session
+    t =     4.21s         Wait for com.cnxluc.spine to idle
+    t =     7.50s Terminate com.cnxluc.spine:27498
+    t =     8.57s Setting device orientation to Portrait
+    t =     8.57s     Wait for com.apple.springboard to idle
+    t =     8.77s Open com.cnxluc.spine
+    t =     8.77s     Launch com.cnxluc.spine
+    t =     9.26s         Setting up automation session
+    t =    10.56s         Wait for com.cnxluc.spine to idle
+    t =    13.28s Waiting 30.0s for "Chat with book" Button to exist
+    t =    14.37s     Checking `Expect predicate `existsNoRetry == 1` for object "Chat with book" Button`
+    t =    14.37s         Checking existence of `"Chat with book" Button`
+    t =    15.93s Waiting 20.0s for Any (First Match) to exist
+    t =    16.99s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    16.99s         Checking existence of `Any (First Match)`
+    t =    17.22s Tap "Reading notes" Button
+    t =    17.22s     Wait for com.cnxluc.spine to idle
+    t =    17.22s     Find the "Reading notes" Button
+    t =    17.29s     Check for interrupting elements affecting "sparkles" Button
+    t =    17.37s     Synthesize event
+    t =    17.70s     Wait for com.cnxluc.spine to idle
+    t =    18.55s Waiting 10.0s for Button (First Match) to exist
+    t =    19.59s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    19.59s         Checking existence of `Button (First Match)`
+    t =    19.65s Checking existence of `Button (First Match)`
+    t =    19.71s Tap Button (First Match)
+    t =    19.71s     Wait for com.cnxluc.spine to idle
+    t =    19.71s     Find the Button (First Match)
+    t =    19.75s     Check for interrupting elements affecting "Read it anyway" Button
+    t =    19.83s     Synthesize event
+    t =    20.17s     Wait for com.cnxluc.spine to idle
+    t =    20.69s Waiting 10.0s for Button (First Match) to exist
+    t =    21.76s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    21.76s         Checking existence of `Button (First Match)`
+    t =    21.81s Checking existence of `Button (First Match)`
+    t =    21.87s Tap Button (First Match)
+    t =    21.87s     Wait for com.cnxluc.spine to idle
+    t =    21.87s     Find the Button (First Match)
+    t =    21.94s     Check for interrupting elements affecting "Continue with ChatGPT" Button
+    t =    22.00s     Synthesize event
+    t =    22.34s     Wait for com.cnxluc.spine to idle
+    t =    22.36s Waiting 60.0s for Alert (First Match) to exist
+    t =    23.37s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    23.37s         Checking existence of `Alert (First Match)`
+    t =    23.63s Added attachment named 'BookChatJourney 01 iOS asks to sign in'
+    t =    23.64s Checking existence of `"Continue" Button`
+    t =    23.67s Tap "Continue" Button
+    t =    23.67s     Wait for com.apple.springboard to idle
+    t =    23.68s     Find the "Continue" Button
+    t =    23.71s     Check for interrupting elements affecting "Continue" Button
+    t =    23.79s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    23.79s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    23.81s     Synthesize event
+    t =    24.30s     Wait for com.apple.springboard to idle
+    t =    24.43s Waiting 45.0s for "Got it" Button to exist
+    t =    25.51s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    25.51s         Checking existence of `"Got it" Button`
+    t =    25.93s         Capturing element debug description
+    t =    26.44s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    26.44s         Checking existence of `"Got it" Button`
+    t =    26.84s         Capturing element debug description
+    t =    27.46s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    27.47s         Checking existence of `"Got it" Button`
+    t =    27.64s         Capturing element debug description
+    t =    28.48s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    28.48s         Checking existence of `"Got it" Button`
+    t =    28.88s Tap "Got it" Button
+    t =    28.88s     Wait for com.cnxluc.spine to idle
+    t =    29.07s     Find the "Got it" Button
+    t =    29.27s     Check for interrupting elements affecting "Got it" Button
+    t =    29.38s     Synthesize event
+    t =    29.82s     Wait for com.cnxluc.spine to idle
+    t =    30.24s Waiting 5.0s for "Got it" Button to not exist
+    t =    31.29s     Checking `Expect predicate `existsNoRetry == 0` for object "Got it" Button`
+    t =    31.29s         Checking existence of `"Got it" Button`
+    t =    31.37s Checking existence of `"Close panel" Button`
+    t =    31.43s Checking existence of `"Close panel" Button`
+    t =    32.56s Checking `Expect predicate `exists == 1 AND isHittable == 1` for object "Chat with book" Button`
+    t =    32.56s     Checking existence of `"Chat with book" Button`
+    t =    32.64s     Find the "Chat with book" Button
+    t =    32.73s Tap "bubble.left.and.bubble.right" Button
+    t =    32.73s     Wait for com.cnxluc.spine to idle
+    t =    32.73s     Find the "bubble.left.and.bubble.right" Button
+    t =    32.83s     Check for interrupting elements affecting "bubble.left.and.bubble.right" Button
+    t =    32.91s     Synthesize event
+    t =    33.21s     Wait for com.cnxluc.spine to idle
+    t =    34.10s Waiting 10.0s for "Allow ChatGPT" Button to exist
+    t =    35.14s     Checking `Expect predicate `existsNoRetry == 1` for object "Allow ChatGPT" Button`
+    t =    35.14s         Checking existence of `"Allow ChatGPT" Button`
+    t =    35.23s Checking existence of `Any (First Match)`
+    t =    35.57s Added attachment named 'BookChatJourney 02 asking first'
+    t =    35.57s Tap "Close panel" Button
+    t =    35.57s     Wait for com.cnxluc.spine to idle
+    t =    35.57s     Find the "Close panel" Button
+    t =    35.65s     Check for interrupting elements affecting "xmark" Button
+    t =    35.75s     Synthesize event
+    t =    36.05s     Wait for com.cnxluc.spine to idle
+    t =    36.47s Waiting 15.0s for StaticText (First Match) to exist
+    t =    37.49s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    37.49s         Checking existence of `StaticText (First Match)`
+    t =    37.99s Press StaticText (First Match)[0.45, 0.50] for 1.2 seconds
+    t =    37.99s     Wait for com.cnxluc.spine to idle
+    t =    38.00s     Find the StaticText (First Match)
+    t =    38.08s     Check for interrupting elements affecting "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    38.14s     Synthesize event
+    t =    38.14s         Find the "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    38.24s         Find the "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    38.34s         Find the "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    39.88s     Wait for com.cnxluc.spine to idle
+    t =    41.06s Waiting 6.0s for "Ask about this passage" Button to exist
+    t =    42.10s     Checking `Expect predicate `existsNoRetry == 1` for object "Ask about this passage" Button`
+    t =    42.10s         Checking existence of `"Ask about this passage" Button`
+    t =    43.68s Tap "Ask about this passage" Button
+    t =    43.68s     Wait for com.cnxluc.spine to idle
+    t =    43.68s     Find the "Ask about this passage" Button
+    t =    43.85s     Check for interrupting elements affecting "Ask about this passage" Button
+    t =    43.92s     Synthesize event
+    t =    44.27s     Wait for com.cnxluc.spine to idle
+    t =    45.04s Waiting 10.0s for "Allow ChatGPT" Button to exist
+    t =    46.09s     Checking `Expect predicate `existsNoRetry == 1` for object "Allow ChatGPT" Button`
+    t =    46.09s         Checking existence of `"Allow ChatGPT" Button`
+    t =    46.18s Checking existence of `Any (First Match)`
+    t =    46.22s Tap "Allow ChatGPT" Button
+    t =    46.22s     Wait for com.cnxluc.spine to idle
+    t =    46.22s     Find the "Allow ChatGPT" Button
+    t =    46.30s     Check for interrupting elements affecting "Allow ChatGPT" Button
+    t =    46.36s     Synthesize event
+    t =    46.66s     Wait for com.cnxluc.spine to idle
+    t =    46.80s Waiting 10.0s for "Explain" Button to exist
+    t =    47.84s     Checking `Expect predicate `existsNoRetry == 1` for object "Explain" Button`
+    t =    47.84s         Checking existence of `"Explain" Button`
+    t =    48.79s Checking existence of `Any (First Match)`
+    t =    48.94s Waiting 5.0s for Keyboard (First Match) to exist
+    t =    49.97s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    49.97s         Checking existence of `Keyboard (First Match)`
+    t =    51.24s Added attachment named 'BookChatJourney 03 ready to ask after agreeing'
+    t =    51.24s Find the "Explain" Button
+    t =    51.55s Tear Down
+Test Case '-[SpineUITests.BookChatJourney testTheChatAsksBeforeTheFirstQuestion]' passed (52.099 seconds).
+Test Case '-[SpineUITests.BookChatJourney testThePageStaysPutWhileAQuestionIsTyped]' started.
+    t =     0.00s Start Test at 2026-12-29 20:56:16.761
+    t =     0.08s Set Up
+    t =     0.08s Setting device orientation to Portrait
+    t =     0.09s     Wait for com.cnxluc.spine to idle
+    t =     0.09s Open com.cnxluc.spine
+    t =     0.09s     Launch com.cnxluc.spine
+    t =     0.09s         Terminate com.cnxluc.spine:27670
+    t =     2.75s         Setting up automation session
+    t =     4.41s         Wait for com.cnxluc.spine to idle
+    t =     7.25s Terminate com.cnxluc.spine:30090
+    t =     8.33s Setting device orientation to Portrait
+    t =     8.33s     Wait for com.apple.springboard to idle
+    t =     8.34s Open com.cnxluc.spine
+    t =     8.34s     Launch com.cnxluc.spine
+    t =     8.69s         Setting up automation session
+    t =     9.98s         Wait for com.cnxluc.spine to idle
+    t =    12.96s Waiting 30.0s for "Chat with book" Button to exist
+    t =    14.05s     Checking `Expect predicate `existsNoRetry == 1` for object "Chat with book" Button`
+    t =    14.05s         Checking existence of `"Chat with book" Button`
+    t =    15.05s Waiting 20.0s for Any (First Match) to exist
+    t =    16.06s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    16.06s         Checking existence of `Any (First Match)`
+    t =    16.26s Checking existence of `"Close panel" Button`
+    t =    17.36s Checking `Expect predicate `exists == 1 AND isHittable == 1` for object "Chat with book" Button`
+    t =    17.36s     Checking existence of `"Chat with book" Button`
+    t =    17.46s     Find the "Chat with book" Button
+    t =    17.58s Tap "bubble.left.and.bubble.right" Button
+    t =    17.58s     Wait for com.cnxluc.spine to idle
+    t =    17.59s     Find the "bubble.left.and.bubble.right" Button
+    t =    17.70s     Check for interrupting elements affecting "bubble.left.and.bubble.right" Button
+    t =    17.77s     Synthesize event
+    t =    18.08s     Wait for com.cnxluc.spine to idle
+    t =    19.02s Waiting 10.0s for Button (First Match) to exist
+    t =    20.07s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    20.07s         Checking existence of `Button (First Match)`
+    t =    20.15s Checking existence of `Button (First Match)`
+    t =    20.20s Tap Button (First Match)
+    t =    20.20s     Wait for com.cnxluc.spine to idle
+    t =    20.20s     Find the Button (First Match)
+    t =    20.28s     Check for interrupting elements affecting "Continue with ChatGPT" Button
+    t =    20.36s     Synthesize event
+    t =    20.70s     Wait for com.cnxluc.spine to idle
+    t =    21.27s Waiting 60.0s for Alert (First Match) to exist
+    t =    22.31s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    22.31s         Checking existence of `Alert (First Match)`
+    t =    22.49s Added attachment named 'BookChatJourney 01 iOS asks to sign in'
+    t =    22.49s Checking existence of `"Continue" Button`
+    t =    22.52s Tap "Continue" Button
+    t =    22.52s     Wait for com.apple.springboard to idle
+    t =    22.52s     Find the "Continue" Button
+    t =    22.55s     Check for interrupting elements affecting "Continue" Button
+    t =    22.60s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    22.60s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    22.62s     Synthesize event
+    t =    23.01s     Wait for com.apple.springboard to idle
+    t =    23.27s Waiting 45.0s for "Got it" Button to exist
+    t =    24.32s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    24.32s         Checking existence of `"Got it" Button`
+    t =    24.47s         Capturing element debug description
+    t =    25.30s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    25.30s         Checking existence of `"Got it" Button`
+    t =    25.43s         Capturing element debug description
+    t =    26.28s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    26.28s         Checking existence of `"Got it" Button`
+    t =    26.58s Tap "Got it" Button
+    t =    26.58s     Wait for com.cnxluc.spine to idle
+    t =    26.88s     Find the "Got it" Button
+    t =    27.11s     Check for interrupting elements affecting "Got it" Button
+    t =    27.19s     Synthesize event
+    t =    27.52s     Wait for com.cnxluc.spine to idle
+    t =    28.02s Waiting 5.0s for "Got it" Button to not exist
+    t =    29.06s     Checking `Expect predicate `existsNoRetry == 0` for object "Got it" Button`
+    t =    29.06s         Checking existence of `"Got it" Button`
+    t =    29.16s Waiting 10.0s for "Close panel" Button to exist
+    t =    30.22s     Checking `Expect predicate `existsNoRetry == 1` for object "Close panel" Button`
+    t =    30.22s         Checking existence of `"Close panel" Button`
+    t =    30.28s Checking existence of `"Close panel" Button`
+    t =    30.40s Tap "Chat" Any
+    t =    30.40s     Wait for com.cnxluc.spine to idle
+    t =    30.40s     Find the "Chat" Any
+    t =    30.48s     Check for interrupting elements affecting "Chat" Button
+    t =    30.60s     Synthesize event
+    t =    30.90s     Wait for com.cnxluc.spine to idle
+    t =    30.90s Waiting 10.0s for StaticText (First Match) to exist
+    t =    31.95s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    31.95s         Checking existence of `StaticText (First Match)`
+    t =    32.00s Find the StaticText (First Match)
+    t =    32.07s Tap Any (First Match)
+    t =    32.07s     Wait for com.cnxluc.spine to idle
+    t =    32.07s     Find the Any (First Match)
+    t =    32.12s     Check for interrupting elements affecting "Ask the book…" TextField
+    t =    32.25s     Synthesize event
+    t =    32.55s     Wait for com.cnxluc.spine to idle
+    t =    33.08s Waiting 5.0s for Keyboard (First Match) to exist
+    t =    34.15s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    34.15s         Checking existence of `Keyboard (First Match)`
+    t =    34.19s Type 'What’s on this pag...' into Any (First Match)
+    t =    34.19s     Wait for com.cnxluc.spine to idle
+    t =    34.19s     Find the Any (First Match)
+    t =    34.27s     Check for interrupting elements affecting "Ask the book…" TextField
+    t =    34.38s     Synthesize event
+    t =    34.92s     Wait for com.cnxluc.spine to idle
+    t =    36.12s Added attachment named 'BookChatJourney 02 typing over the page'
+    t =    36.13s Find the "Ch. 1 · p. 1 / 2" StaticText
+    t =    36.24s Tap "Send" Button
+    t =    36.25s     Wait for com.cnxluc.spine to idle
+    t =    36.25s     Find the "Send" Button
+    t =    36.32s     Check for interrupting elements affecting "arrow.up" Button
+    t =    36.42s     Synthesize event
+    t =    36.72s     Wait for com.cnxluc.spine to idle
+    t =    36.86s Waiting 20.0s for StaticText (First Match) to exist
+    t =    37.93s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    37.93s         Checking existence of `StaticText (First Match)`
+    t =    38.00s Find the StaticText (First Match)
+    t =    38.32s Added attachment named 'BookChatJourney 03 the page read back'
+    t =    38.32s Tear Down
+Test Case '-[SpineUITests.BookChatJourney testThePageStaysPutWhileAQuestionIsTyped]' passed (38.793 seconds).
+Test Case '-[SpineUITests.BookChatJourney testWordsInABookAreAskedAbout]' started.
+    t =     0.00s Start Test at 2026-12-29 20:56:55.556
+    t =     0.08s Set Up
+    t =     0.09s Setting device orientation to Portrait
+    t =     0.09s     Wait for com.cnxluc.spine to idle
+    t =     0.10s Open com.cnxluc.spine
+    t =     0.10s     Launch com.cnxluc.spine
+    t =     0.10s         Terminate com.cnxluc.spine:30113
+    t =     2.00s         Setting up automation session
+    t =     3.69s         Wait for com.cnxluc.spine to idle
+    t =     6.42s Terminate com.cnxluc.spine:31529
+    t =     7.47s Setting device orientation to Portrait
+    t =     7.47s     Wait for com.apple.springboard to idle
+    t =     7.48s Open com.cnxluc.spine
+    t =     7.48s     Launch com.cnxluc.spine
+    t =     7.80s         Setting up automation session
+    t =     9.15s         Wait for com.cnxluc.spine to idle
+    t =    12.72s Waiting 30.0s for "Chat with book" Button to exist
+    t =    13.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Chat with book" Button`
+    t =    13.77s         Checking existence of `"Chat with book" Button`
+    t =    15.84s Waiting 20.0s for Any (First Match) to exist
+    t =    16.87s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    16.87s         Checking existence of `Any (First Match)`
+    t =    17.04s Checking existence of `"Close panel" Button`
+    t =    18.16s Checking `Expect predicate `exists == 1 AND isHittable == 1` for object "Chat with book" Button`
+    t =    18.16s     Checking existence of `"Chat with book" Button`
+    t =    18.26s     Find the "Chat with book" Button
+    t =    18.35s Tap "bubble.left.and.bubble.right" Button
+    t =    18.36s     Wait for com.cnxluc.spine to idle
+    t =    18.36s     Find the "bubble.left.and.bubble.right" Button
+    t =    18.43s     Check for interrupting elements affecting "bubble.left.and.bubble.right" Button
+    t =    18.50s     Synthesize event
+    t =    18.82s     Wait for com.cnxluc.spine to idle
+    t =    19.82s Waiting 10.0s for Button (First Match) to exist
+    t =    20.83s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    20.84s         Checking existence of `Button (First Match)`
+    t =    20.93s Checking existence of `Button (First Match)`
+    t =    21.05s Tap Button (First Match)
+    t =    21.05s     Wait for com.cnxluc.spine to idle
+    t =    21.05s     Find the Button (First Match)
+    t =    21.16s     Check for interrupting elements affecting "Continue with ChatGPT" Button
+    t =    21.25s     Synthesize event
+    t =    21.58s     Wait for com.cnxluc.spine to idle
+    t =    22.09s Waiting 60.0s for Alert (First Match) to exist
+    t =    23.14s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    23.15s         Checking existence of `Alert (First Match)`
+    t =    23.50s Added attachment named 'BookChatJourney 01 iOS asks to sign in'
+    t =    23.50s Checking existence of `"Continue" Button`
+    t =    23.54s Tap "Continue" Button
+    t =    23.54s     Wait for com.apple.springboard to idle
+    t =    23.54s     Find the "Continue" Button
+    t =    23.57s     Check for interrupting elements affecting "Continue" Button
+    t =    23.66s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    23.66s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    23.69s     Synthesize event
+    t =    24.17s     Wait for com.apple.springboard to idle
+    t =    24.44s Waiting 45.0s for "Got it" Button to exist
+    t =    25.45s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    25.45s         Checking existence of `"Got it" Button`
+    t =    26.21s         Capturing element debug description
+    t =    26.54s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    26.54s         Checking existence of `"Got it" Button`
+    t =    31.28s Ignoring failure to get hierarchy for remote element in process 20677 (Error getting main window kAXErrorInvalidUIElement)
+    t =    31.30s         Capturing element debug description
+    t =    31.51s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    31.51s         Checking existence of `"Got it" Button`
+    t =    31.60s Tap "Got it" Button
+    t =    31.60s     Wait for com.cnxluc.spine to idle
+    t =    31.60s     Find the "Got it" Button
+    t =    31.67s     Check for interrupting elements affecting "Got it" Button
+    t =    31.73s     Synthesize event
+    t =    32.05s     Wait for com.cnxluc.spine to idle
+    t =    32.53s Waiting 5.0s for "Got it" Button to not exist
+    t =    33.60s     Checking `Expect predicate `existsNoRetry == 0` for object "Got it" Button`
+    t =    33.60s         Checking existence of `"Got it" Button`
+    t =    33.73s Waiting 10.0s for "Close panel" Button to exist
+    t =    34.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Close panel" Button`
+    t =    34.77s         Checking existence of `"Close panel" Button`
+    t =    34.85s Tap "Close panel" Button
+    t =    34.85s     Wait for com.cnxluc.spine to idle
+    t =    34.85s     Find the "Close panel" Button
+    t =    34.91s     Check for interrupting elements affecting "xmark" Button
+    t =    35.01s     Synthesize event
+    t =    35.49s     Wait for com.cnxluc.spine to idle
+    t =    35.85s Waiting 15.0s for StaticText (First Match) to exist
+    t =    36.88s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    36.88s         Checking existence of `StaticText (First Match)`
+    t =    37.45s Press StaticText (First Match)[0.45, 0.50] for 1.2 seconds
+    t =    37.45s     Wait for com.cnxluc.spine to idle
+    t =    37.46s     Find the StaticText (First Match)
+    t =    37.66s     Check for interrupting elements affecting "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    37.74s     Synthesize event
+    t =    37.74s         Find the "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    37.90s         Find the "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    38.08s         Find the "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    39.72s     Wait for com.cnxluc.spine to idle
+    t =    40.96s Waiting 6.0s for "Ask about this passage" Button to exist
+    t =    41.97s     Checking `Expect predicate `existsNoRetry == 1` for object "Ask about this passage" Button`
+    t =    41.97s         Checking existence of `"Ask about this passage" Button`
+    t =    42.74s Tap "Ask about this passage" Button
+    t =    42.74s     Wait for com.cnxluc.spine to idle
+    t =    42.75s     Find the "Ask about this passage" Button
+    t =    43.06s     Check for interrupting elements affecting "Ask about this passage" Button
+    t =    43.16s     Synthesize event
+    t =    43.60s     Wait for com.cnxluc.spine to idle
+    t =    44.79s Waiting 10.0s for Any (First Match) to exist
+    t =    45.84s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    45.84s         Checking existence of `Any (First Match)`
+    t =    46.05s Find the Any (First Match)
+    t =    46.20s Type 'Why so far?' into Target Application 'com.cnxluc.spine'
+    t =    46.20s     Wait for com.cnxluc.spine to idle
+    t =    46.21s     Find the Target Application 'com.cnxluc.spine'
+    t =    46.39s     Check for interrupting elements affecting "Spine" Application
+    t =    46.54s     Synthesize event
+    t =    46.57s         Get number of matches for: Elements containing elements matching predicate 'hasKeyboardFocus == 1'
+    t =    47.22s     Wait for com.cnxluc.spine to idle
+    t =    48.54s Added attachment named 'BookChatJourney 02 a question about the words'
+    t =    48.54s Tap "Send" Button
+    t =    48.54s     Wait for com.cnxluc.spine to idle
+    t =    48.55s     Find the "Send" Button
+    t =    48.73s     Check for interrupting elements affecting "arrow.up" Button
+    t =    48.83s     Synthesize event
+    t =    49.15s     Wait for com.cnxluc.spine to idle
+    t =    49.28s Waiting 20.0s for "Open chapter 1, Economy" Button to exist
+    t =    50.36s     Checking `Expect predicate `existsNoRetry == 1` for object "Open chapter 1, Economy" Button`
+    t =    50.36s         Checking existence of `"Open chapter 1, Economy" Button`
+    t =    51.80s Added attachment named 'BookChatJourney 03 the words answered'
+    t =    51.80s Tap "Close panel" Button
+    t =    51.80s     Wait for com.cnxluc.spine to idle
+    t =    51.81s     Find the "Close panel" Button
+    t =    51.85s     Check for interrupting elements affecting "xmark" Button
+    t =    51.93s     Synthesize event
+    t =    52.27s     Wait for com.cnxluc.spine to idle
+    t =    52.76s Waiting 15.0s for StaticText (First Match) to exist
+    t =    53.80s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    53.80s         Checking existence of `StaticText (First Match)`
+    t =    54.34s Press StaticText (First Match)[0.45, 0.50] for 1.2 seconds
+    t =    54.34s     Wait for com.cnxluc.spine to idle
+    t =    54.34s     Find the StaticText (First Match)
+    t =    54.51s     Check for interrupting elements affecting "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    54.61s     Synthesize event
+    t =    54.61s         Find the "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    54.81s         Find the "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    54.95s         Find the "When I wrote the following pages, or rather the bulk of them, I lived alone, in the woods, a mile from any neighbor, in a house which I had built myself, on the shore of Walden Pond, in Concord, Massachusetts, and earned my living by the labor of my hands only." StaticText
+    t =    56.63s     Wait for com.cnxluc.spine to idle
+    t =    57.95s Waiting 6.0s for "Ask about this passage" Button to exist
+    t =    59.01s     Checking `Expect predicate `existsNoRetry == 1` for object "Ask about this passage" Button`
+    t =    59.01s         Checking existence of `"Ask about this passage" Button`
+    t =    59.69s Tap "Highlight in blue" Switch
+    t =    59.69s     Wait for com.cnxluc.spine to idle
+    t =    59.69s     Find the "Highlight in blue" Switch
+    t =    59.90s     Check for interrupting elements affecting "Highlight in blue" Switch
+    t =    60.01s     Synthesize event
+    t =    60.34s     Wait for com.cnxluc.spine to idle
+    t =    60.99s Checking existence of `"Close panel" Button`
+    t =    62.17s Checking `Expect predicate `exists == 1 AND isHittable == 1` for object "Chat with book" Button`
+    t =    62.17s     Checking existence of `"Chat with book" Button`
+    t =    62.40s     Find the "Chat with book" Button
+    t =    62.75s Tap "bubble.left.and.bubble.right" Button
+    t =    62.75s     Wait for com.cnxluc.spine to idle
+    t =    62.75s     Find the "bubble.left.and.bubble.right" Button
+    t =    63.00s     Check for interrupting elements affecting "bubble.left.and.bubble.right" Button
+    t =    63.27s     Synthesize event
+    t =    63.62s     Wait for com.cnxluc.spine to idle
+    t =    64.60s Tap "Marks" Any
+    t =    64.60s     Wait for com.cnxluc.spine to idle
+    t =    64.61s     Find the "Marks" Any
+    t =    65.01s     Check for interrupting elements affecting "Marks" Button
+    t =    65.21s     Synthesize event
+    t =    65.52s     Wait for com.cnxluc.spine to idle
+    t =    65.53s Waiting 5.0s for Button (First Match) to exist
+    t =    66.60s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    66.60s         Checking existence of `Button (First Match)`
+    t =    66.80s Press Button (First Match) for 1.2 seconds
+    t =    66.80s     Wait for com.cnxluc.spine to idle
+    t =    66.80s     Find the Button (First Match)
+    t =    67.00s     Check for interrupting elements affecting "blue, on" Button
+    t =    67.14s     Synthesize event
+    t =    68.61s     Wait for com.cnxluc.spine to idle
+    t =    69.63s Waiting 5.0s for "Ask about this passage" Button to exist
+    t =    70.66s     Checking `Expect predicate `existsNoRetry == 1` for object "Ask about this passage" Button`
+    t =    70.66s         Checking existence of `"Ask about this passage" Button`
+    t =    71.01s Added attachment named 'BookChatJourney 04 a mark's menu'
+    t =    71.01s Tap "Ask about this passage" Button
+    t =    71.01s     Wait for com.cnxluc.spine to idle
+    t =    71.01s     Find the "Ask about this passage" Button
+    t =    71.10s     Check for interrupting elements affecting "bubble.left.and.bubble.right" Button
+    t =    71.18s     Synthesize event
+    t =    71.51s     Wait for com.cnxluc.spine to idle
+    t =    73.28s Waiting 5.0s for Any (First Match) to exist
+    t =    74.30s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    74.30s         Checking existence of `Any (First Match)`
+    t =    74.38s Tap "Remove passage" Button
+    t =    74.38s     Wait for com.cnxluc.spine to idle
+    t =    74.38s     Find the "Remove passage" Button
+    t =    74.60s     Check for interrupting elements affecting "xmark" Button
+    t =    74.72s     Synthesize event
+    t =    75.03s     Wait for com.cnxluc.spine to idle
+    t =    75.03s Waiting 5.0s for Any (First Match) to not exist
+    t =    76.09s     Checking `Expect predicate `existsNoRetry == 0` for object Any (First Match)`
+    t =    76.09s         Checking existence of `Any (First Match)`
+    t =    76.42s Waiting 5.0s for Any (First Match) to exist
+    t =    77.45s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    77.45s         Checking existence of `Any (First Match)`
+    t =    77.53s Tear Down
+Test Case '-[SpineUITests.BookChatJourney testWordsInABookAreAskedAbout]' passed (77.980 seconds).
+Test Case '-[SpineUITests.BookChatJourney testWordsInAnArticleAreAskedAbout]' started.
+    t =     0.00s Start Test at 2026-12-29 20:58:13.539
+    t =     0.12s Set Up
+    t =     0.12s Setting device orientation to Portrait
+    t =     0.13s     Wait for com.cnxluc.spine to idle
+    t =     0.13s Open com.cnxluc.spine
+    t =     0.13s     Launch com.cnxluc.spine
+    t =     0.13s         Terminate com.cnxluc.spine:31552
+    t =     2.75s         Setting up automation session
+    t =     5.23s         Wait for com.cnxluc.spine to idle
+    t =     8.73s Terminate com.cnxluc.spine:34288
+    t =     9.75s Setting device orientation to Portrait
+    t =     9.99s     Wait for com.apple.springboard to idle
+    t =    10.09s Open com.cnxluc.spine
+    t =    10.09s     Launch com.cnxluc.spine
+    t =    10.97s         Setting up automation session
+    t =    12.42s         Wait for com.cnxluc.spine to idle
+    t =    15.96s Waiting 30.0s for Any (First Match) to exist
+    t =    17.01s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    17.13s         Checking existence of `Any (First Match)`
+    t =    20.38s         Capturing element debug description
+    t =    21.01s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    21.02s         Checking existence of `Any (First Match)`
+    t =    22.02s Waiting 10.0s for "Chat with article" Button to exist
+    t =    23.06s     Checking `Expect predicate `existsNoRetry == 1` for object "Chat with article" Button`
+    t =    23.06s         Checking existence of `"Chat with article" Button`
+    t =    23.39s Checking existence of `"Share" Button`
+    t =    25.05s Added attachment named 'BookChatJourney 01 the essay, with its chat'
+    t =    26.09s Checking `Expect predicate `exists == 1 AND isHittable == 1` for object "Chat with article" Button`
+    t =    26.09s     Checking existence of `"Chat with article" Button`
+    t =    26.93s     Find the "Chat with article" Button
+    t =    27.50s Tap "bubble.left.and.bubble.right" Button
+    t =    27.50s     Wait for com.cnxluc.spine to idle
+    t =    27.50s     Find the "bubble.left.and.bubble.right" Button
+    t =    27.84s     Check for interrupting elements affecting "bubble.left.and.bubble.right" Button
+    t =    28.11s     Synthesize event
+    t =    28.47s     Wait for com.cnxluc.spine to idle
+    t =    29.58s Waiting 15.0s for Any (First Match) to exist
+    t =    30.62s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    30.62s         Checking existence of `Any (First Match)`
+    t =    31.01s Added attachment named 'BookChatJourney 02 the article's chat, signed out'
+    t =    31.01s Checking existence of `"Contents" Any`
+    t =    31.52s Checking existence of `"Notes" Any`
+    t =    32.64s Checking existence of `"Chat" Any`
+    t =    32.88s Waiting 10.0s for Button (First Match) to exist
+    t =    33.89s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    33.89s         Checking existence of `Button (First Match)`
+    t =    33.95s Checking existence of `Button (First Match)`
+    t =    33.99s Tap Button (First Match)
+    t =    33.99s     Wait for com.cnxluc.spine to idle
+    t =    34.00s     Find the Button (First Match)
+    t =    34.03s     Check for interrupting elements affecting "Continue with ChatGPT" Button
+    t =    34.27s     Synthesize event
+    t =    34.58s     Wait for com.cnxluc.spine to idle
+    t =    34.73s Waiting 60.0s for Alert (First Match) to exist
+    t =    35.78s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    35.78s         Checking existence of `Alert (First Match)`
+    t =    36.26s Added attachment named 'BookChatJourney 03 iOS asks to sign in'
+    t =    36.26s Checking existence of `"Continue" Button`
+    t =    36.34s Tap "Continue" Button
+    t =    36.34s     Wait for com.apple.springboard to idle
+    t =    36.35s     Find the "Continue" Button
+    t =    36.40s     Check for interrupting elements affecting "Continue" Button
+    t =    36.48s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    36.48s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    36.51s     Synthesize event
+    t =    36.96s     Wait for com.apple.springboard to idle
+    t =    37.36s Waiting 45.0s for "Got it" Button to exist
+    t =    38.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    38.42s         Checking existence of `"Got it" Button`
+    t =    39.10s         Capturing element debug description
+    t =    39.41s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    39.41s         Checking existence of `"Got it" Button`
+    t =    40.88s Ignoring failure to get hierarchy for remote element in process 20677 (Error getting main window kAXErrorInvalidUIElement)
+    t =    40.88s Ignoring failure to get hierarchy for remote element in process 20677 (Error getting main window kAXErrorInvalidUIElement)
+    t =    40.89s         Capturing element debug description
+    t =    41.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    41.42s         Checking existence of `"Got it" Button`
+    t =    42.45s Tap "Got it" Button
+    t =    42.45s     Wait for com.cnxluc.spine to idle
+    t =    42.45s     Find the "Got it" Button
+    t =    42.87s     Check for interrupting elements affecting "Got it" Button
+    t =    43.06s     Synthesize event
+    t =    43.37s     Wait for com.cnxluc.spine to idle
+    t =    43.89s Waiting 5.0s for "Got it" Button to not exist
+    t =    44.94s     Checking `Expect predicate `existsNoRetry == 0` for object "Got it" Button`
+    t =    44.94s         Checking existence of `"Got it" Button`
+    t =    45.53s Waiting 10.0s for "Close panel" Button to exist
+    t =    46.59s     Checking `Expect predicate `existsNoRetry == 1` for object "Close panel" Button`
+    t =    46.59s         Checking existence of `"Close panel" Button`
+    t =    46.86s Waiting 10.0s for Any (First Match) to exist
+    t =    47.89s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    47.89s         Checking existence of `Any (First Match)`
+    t =    47.93s Checking existence of `"Key takeaways" Button`
+    t =    49.43s Added attachment named 'BookChatJourney 04 nothing asked of the article yet'
+    t =    49.43s Tap "Notes" Any
+    t =    49.43s     Wait for com.cnxluc.spine to idle
+    t =    49.44s     Find the "Notes" Any
+    t =    49.48s     Check for interrupting elements affecting "Notes" Button
+    t =    49.70s     Synthesize event
+    t =    50.02s     Wait for com.cnxluc.spine to idle
+    t =    50.04s Waiting 15.0s for Any (First Match) to exist
+    t =    51.10s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    51.10s         Checking existence of `Any (First Match)`
+    t =    51.18s Tap "Chat" Any
+    t =    51.18s     Wait for com.cnxluc.spine to idle
+    t =    51.19s     Find the "Chat" Any
+    t =    51.24s     Check for interrupting elements affecting "Chat" Button
+    t =    51.57s     Synthesize event
+    t =    51.93s     Wait for com.cnxluc.spine to idle
+    t =    51.98s Waiting 5.0s for Any (First Match) to exist
+    t =    53.02s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    53.02s         Checking existence of `Any (First Match)`
+    t =    53.06s Tap "Close panel" Button
+    t =    53.06s     Wait for com.cnxluc.spine to idle
+    t =    53.06s     Find the "Close panel" Button
+    t =    53.11s     Check for interrupting elements affecting "xmark" Button
+    t =    53.32s     Synthesize event
+    t =    53.63s     Wait for com.cnxluc.spine to idle
+    t =    54.08s Waiting 15.0s for StaticText (First Match) to exist
+    t =    55.11s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    55.12s         Checking existence of `StaticText (First Match)`
+    t =    55.85s Press StaticText (First Match)[0.45, 0.50] for 1.2 seconds
+    t =    55.85s     Wait for com.cnxluc.spine to idle
+    t =    55.85s     Find the StaticText (First Match)
+    t =    56.48s     Check for interrupting elements affecting "I read the other day some verses written by an eminent painter which were original and not conventional." StaticText
+    t =    56.66s     Synthesize event
+    t =    56.66s         Find the "I read the other day some verses written by an eminent painter which were original and not conventional." StaticText
+    t =    57.02s         Find the "I read the other day some verses written by an eminent painter which were original and not conventional." StaticText
+    t =    57.38s         Find the "I read the other day some verses written by an eminent painter which were original and not conventional." StaticText
+    t =    59.39s     Wait for com.cnxluc.spine to idle
+    t =    60.25s Waiting 6.0s for "Ask about this passage" Button to exist
+    t =    61.29s     Checking `Expect predicate `existsNoRetry == 1` for object "Ask about this passage" Button`
+    t =    61.29s         Checking existence of `"Ask about this passage" Button`
+    t =    62.53s Added attachment named 'BookChatJourney 05 words picked out'
+    t =    62.53s Tap "Ask about this passage" Button
+    t =    62.53s     Wait for com.cnxluc.spine to idle
+    t =    62.54s     Find the "Ask about this passage" Button
+    t =    63.02s     Check for interrupting elements affecting "Ask about this passage" Button
+    t =    63.18s     Synthesize event
+    t =    63.49s     Wait for com.cnxluc.spine to idle
+    t =    64.50s Waiting 10.0s for "Explain" Button to exist
+    t =    65.57s     Checking `Expect predicate `existsNoRetry == 1` for object "Explain" Button`
+    t =    65.57s         Checking existence of `"Explain" Button`
+    t =    66.08s Checking existence of `Any (First Match)`
+    t =    66.17s Waiting 8.0s for Keyboard (First Match) to exist
+    t =    67.18s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =    67.18s         Checking existence of `Keyboard (First Match)`
+    t =    68.03s Added attachment named 'BookChatJourney 06 the words in the chat, over the keyboard'
+    t =    68.03s Find the "Explain" Button
+    t =    68.20s Get all elements bound by index for: Descendants matching type Button
+    t =    68.44s Checking existence of `Button (Element at index 0)`
+    t =    68.62s Find the Button (Element at index 0)
+    t =    68.82s Find the "Sheet Grabber" Button
+    t =    69.01s Checking existence of `Button (Element at index 1)`
+    t =    69.23s Find the Button (Element at index 1)
+    t =    69.47s Find the "Emoji" Button
+    t =    69.64s Checking existence of `Button (Element at index 2)`
+    t =    69.82s Find the Button (Element at index 2)
+    t =    70.04s Find the "dictation" Button
+    t =    70.21s Checking existence of `Button (Element at index 3)`
+    t =    70.37s Find the Button (Element at index 3)
+    t =    70.57s Find the "Contents" Button
+    t =    70.78s Checking existence of `Button (Element at index 4)`
+    t =    70.95s Find the Button (Element at index 4)
+    t =    71.14s Find the "Notes" Button
+    t =    71.33s Checking existence of `Button (Element at index 5)`
+    t =    71.55s Find the Button (Element at index 5)
+    t =    71.75s Find the "Chat" Button
+    t =    71.91s Checking existence of `Button (Element at index 6)`
+    t =    72.11s Find the Button (Element at index 6)
+    t =    72.34s Find the "xmark" Button
+    t =    72.57s Checking existence of `Button (Element at index 7)`
+    t =    72.76s Find the Button (Element at index 7)
+    t =    72.99s Find the "xmark" Button
+    t =    73.26s Checking existence of `Button (Element at index 8)`
+    t =    73.45s Find the Button (Element at index 8)
+    t =    73.70s Find the "arrow.up" Button
+    t =    73.88s Checking existence of `Button (Element at index 9)`
+    t =    74.08s Find the Button (Element at index 9)
+    t =    74.33s Find the "shift" Button
+    t =    74.56s Checking existence of `Button (Element at index 10)`
+    t =    74.75s Find the Button (Element at index 10)
+    t =    74.97s Find the "Return" Button
+    t =    75.17s Checking existence of `Button (Element at index 11)`
+    t =    75.35s Find the Button (Element at index 11)
+    t =    75.62s Find the "Explain" Button
+    t =    75.85s Checking existence of `Button (Element at index 12)`
+    t =    76.09s Find the Button (Element at index 12)
+    t =    76.40s Find the "In context" Button
+    t =    76.68s Checking existence of `Button (Element at index 13)`
+    t =    76.98s Find the Button (Element at index 13)
+    t =    77.28s Find the "Critique" Button
+    t =    77.51s Checking existence of `Button (Element at index 14)`
+    t =    77.73s Find the Button (Element at index 14)
+    t =    77.95s Find the "Simplify" Button
+    t =    78.20s Checking existence of `Button (Element at index 15)`
+    t =    78.39s Find the Button (Element at index 15)
+    t =    78.59s Checking existence of `Button (Element at index 16)`
+    t =    78.77s Find the Button (Element at index 16)
+    t =    78.97s Checking existence of `Button (Element at index 17)`
+    t =    79.20s Find the Button (Element at index 17)
+    t =    79.40s Checking existence of `Button (Element at index 18)`
+    t =    79.57s Find the Button (Element at index 18)
+    t =    79.82s Checking existence of `Button (Element at index 19)`
+    t =    80.04s Find the Button (Element at index 19)
+    t =    80.32s Checking existence of `Button (Element at index 20)`
+    t =    80.53s Find the Button (Element at index 20)
+    t =    80.75s Checking existence of `Button (Element at index 21)`
+    t =    80.94s Find the Button (Element at index 21)
+    t =    81.16s Checking existence of `Button (Element at index 22)`
+    t =    81.33s Find the Button (Element at index 22)
+    t =    81.57s Checking existence of `Button (Element at index 23)`
+    t =    81.78s Find the Button (Element at index 23)
+    t =    82.00s Checking existence of `Button (Element at index 24)`
+    t =    82.20s Find the Button (Element at index 24)
+    t =    82.42s Tap "Explain" Button
+    t =    82.42s     Wait for com.cnxluc.spine to idle
+    t =    82.42s     Find the "Explain" Button
+    t =    82.54s     Check for interrupting elements affecting "Explain" Button
+    t =    82.73s     Synthesize event
+    t =    83.04s     Wait for com.cnxluc.spine to idle
+    t =    83.08s Waiting 3.0s for Any (First Match) to not exist
+    t =    84.10s     Checking `Expect predicate `existsNoRetry == 0` for object Any (First Match)`
+    t =    84.10s         Checking existence of `Any (First Match)`
+    t =    85.13s Waiting 10.0s for Any (First Match) to not exist
+    t =    86.18s     Checking `Expect predicate `existsNoRetry == 0` for object Any (First Match)`
+    t =    86.18s         Checking existence of `Any (First Match)`
+    t =    86.79s Added attachment named 'BookChatJourney 07 reading the passage'
+    t =    86.80s Waiting 20.0s for Any (First Match) to exist
+    t =    87.81s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    87.81s         Checking existence of `Any (First Match)`
+    t =    91.07s Added attachment named 'BookChatJourney 08 the passage explained'
+    t =    91.07s Waiting 5.0s for Button (First Match) to exist
+    t =    92.17s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    92.17s         Checking existence of `Button (First Match)`
+    t =    92.26s Tap Button (First Match)
+    t =    92.26s     Wait for com.cnxluc.spine to idle
+    t =    92.26s     Find the Button (First Match)
+    t =    92.31s     Check for interrupting elements affecting "About: which" Button
+    t =    92.52s     Synthesize event
+    t =    92.85s     Wait for com.cnxluc.spine to idle
+    t =    93.38s Waiting 5.0s for "About: which" Button to not exist
+    t =    94.42s     Checking `Expect predicate `existsNoRetry == 0` for object "About: which" Button`
+    t =    94.42s         Checking existence of `"About: which" Button`
+    t =    94.94s Waiting 15.0s for Any (First Match) to exist
+    t =    95.99s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    95.99s         Checking existence of `Any (First Match)`
+    t =    96.54s Added attachment named 'BookChatJourney 09 back at the words'
+    t =    96.55s Tear Down
+Test Case '-[SpineUITests.BookChatJourney testWordsInAnArticleAreAskedAbout]' passed (98.090 seconds).
+Test Suite 'BookChatJourney' passed at 2026-12-29 20:59:51.630.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 455.412 (455.613) seconds
+Test Suite 'GalleryJourney' started at 2026-12-29 20:59:51.632.
+Test Case '-[SpineUITests.GalleryJourney testTheGalleryIsKeptUntilAReset]' started.
+    t =     0.00s Start Test at 2026-12-29 20:59:51.632
+    t =     0.09s Set Up
+    t =     0.09s Setting device orientation to Portrait
+    t =     0.10s     Wait for com.cnxluc.spine to idle
+    t =     0.10s Open com.cnxluc.spine
+    t =     0.10s     Launch com.cnxluc.spine
+    t =     0.10s         Terminate com.cnxluc.spine:34357
+    t =     3.48s         Setting up automation session
+    t =     6.40s         Wait for com.cnxluc.spine to idle
+    t =     9.89s Terminate com.cnxluc.spine:38168
+    t =    10.92s Setting device orientation to Portrait
+    t =    10.92s     Wait for com.apple.springboard to idle
+    t =    10.93s Open com.cnxluc.spine
+    t =    10.93s     Launch com.cnxluc.spine
+    t =    11.36s         Setting up automation session
+    t =    13.59s         Wait for com.cnxluc.spine to idle
+    t =    16.10s Waiting 20.0s for "List view" Button to exist
+    t =    17.15s     Checking `Expect predicate `existsNoRetry == 1` for object "List view" Button`
+    t =    17.15s         Checking existence of `"List view" Button`
+    t =    17.77s Terminate com.cnxluc.spine:38546
+    t =    18.80s Setting device orientation to Portrait
+    t =    18.81s     Wait for com.apple.springboard to idle
+    t =    18.82s Open com.cnxluc.spine
+    t =    18.82s     Launch com.cnxluc.spine
+    t =    20.55s         Setting up automation session
+    t =    22.49s         Wait for com.cnxluc.spine to idle
+    t =    25.00s Waiting 20.0s for "List view" Button to exist
+    t =    26.02s     Checking `Expect predicate `existsNoRetry == 1` for object "List view" Button`
+    t =    26.02s         Checking existence of `"List view" Button`
+    t =    26.36s Terminate com.cnxluc.spine:38782
+    t =    27.39s Setting device orientation to Portrait
+    t =    27.39s     Wait for com.apple.springboard to idle
+    t =    27.40s Open com.cnxluc.spine
+    t =    27.40s     Launch com.cnxluc.spine
+    t =    28.22s         Setting up automation session
+    t =    29.20s         Wait for com.cnxluc.spine to idle
+    t =    31.70s Terminate com.cnxluc.spine:39224
+    t =    32.75s Setting device orientation to Portrait
+    t =    33.09s     Wait for com.apple.springboard to idle
+    t =    33.32s Open com.cnxluc.spine
+    t =    33.32s     Launch com.cnxluc.spine
+    t =    34.32s         Setting up automation session
+    t =    35.57s         Wait for com.cnxluc.spine to idle
+    t =    37.98s Waiting 20.0s for "Gallery view" Button to exist
+    t =    39.02s     Checking `Expect predicate `existsNoRetry == 1` for object "Gallery view" Button`
+    t =    39.02s         Checking existence of `"Gallery view" Button`
+    t =    39.24s Tear Down
+Test Case '-[SpineUITests.GalleryJourney testTheGalleryIsKeptUntilAReset]' passed (39.598 seconds).
+Test Case '-[SpineUITests.GalleryJourney testTheGalleryOpensAPieceAndTurnsBackIntoAList]' started.
+    t =     0.00s Start Test at 2026-12-29 21:00:31.231
+    t =     0.08s Set Up
+    t =     0.08s Setting device orientation to Portrait
+    t =     0.09s     Wait for com.cnxluc.spine to idle
+    t =     0.09s Open com.cnxluc.spine
+    t =     0.09s     Launch com.cnxluc.spine
+    t =     0.09s         Terminate com.cnxluc.spine:39444
+    t =     1.88s         Setting up automation session
+    t =     3.02s         Wait for com.cnxluc.spine to idle
+    t =     5.45s Terminate com.cnxluc.spine:39724
+    t =     6.50s Setting device orientation to Portrait
+    t =     6.50s     Wait for com.apple.springboard to idle
+    t =     6.51s Open com.cnxluc.spine
+    t =     6.51s     Launch com.cnxluc.spine
+    t =     6.99s         Setting up automation session
+    t =     8.52s         Wait for com.cnxluc.spine to idle
+    t =    10.63s Waiting 20.0s for "Gallery view" Button to exist
+    t =    11.66s     Checking `Expect predicate `existsNoRetry == 1` for object "Gallery view" Button`
+    t =    11.66s         Checking existence of `"Gallery view" Button`
+    t =    11.82s Checking existence of `"List view" Button`
+    t =    11.90s Waiting 10.0s for Button (First Match) to exist
+    t =    12.93s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    12.93s         Checking existence of `Button (First Match)`
+    t =    13.07s Find the Button (First Match)
+    t =    13.37s Added attachment named 'GalleryJourney 01 list view'
+    t =    13.37s Tap "Gallery view" Button
+    t =    13.37s     Wait for com.cnxluc.spine to idle
+    t =    13.37s     Find the "Gallery view" Button
+    t =    13.44s     Check for interrupting elements affecting "square.grid.2x2" Button
+    t =    13.49s     Synthesize event
+    t =    13.83s     Wait for com.cnxluc.spine to idle
+    t =    14.78s Waiting 5.0s for "List view" Button to exist
+    t =    15.80s     Checking `Expect predicate `existsNoRetry == 1` for object "List view" Button`
+    t =    15.80s         Checking existence of `"List view" Button`
+    t =    15.84s Waiting 5.0s for "Gallery view" Button to not exist
+    t =    16.86s     Checking `Expect predicate `existsNoRetry == 0` for object "Gallery view" Button`
+    t =    16.86s         Checking existence of `"Gallery view" Button`
+    t =    16.89s Waiting 5.0s for Button (First Match) to exist
+    t =    17.94s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    17.94s         Checking existence of `Button (First Match)`
+    t =    19.14s Added attachment named 'GalleryJourney 02 gallery view'
+    t =    19.14s Find the Button (First Match)
+    t =    19.21s Find the Button (First Match)
+    t =    19.28s Find the Button (First Match)
+    t =    19.32s Find the Button (First Match)
+    t =    19.39s Find the Button (First Match)
+    t =    19.43s Find the Button (First Match)
+    t =    19.48s Find the Button (First Match)
+    t =    19.55s Find the Button (First Match)
+    t =    19.60s Get all elements bound by index for: Descendants matching type Button
+    t =    19.64s Checking existence of `Button (Element at index 0)`
+    t =    19.68s Find the Button (Element at index 0)
+    t =    19.76s Find the "Settings" Button
+    t =    19.80s Checking existence of `Button (Element at index 1)`
+    t =    19.86s Find the Button (Element at index 1)
+    t =    19.94s Find the "list.bullet" Button
+    t =    19.99s Checking existence of `Button (Element at index 2)`
+    t =    20.03s Find the Button (Element at index 2)
+    t =    20.12s Find the "plus" Button
+    t =    20.19s Checking existence of `Button (Element at index 3)`
+    t =    20.23s Find the Button (Element at index 3)
+    t =    20.30s Find the "Standard Ebooks, New, Self-Reliance, 42 min, ·, 20 min supercut" Button
+    t =    20.33s Tap Button (First Match)
+    t =    20.33s     Wait for com.cnxluc.spine to idle
+    t =    20.33s     Find the Button (First Match)
+    t =    20.40s     Check for interrupting elements affecting "Standard Ebooks, New, Self-Reliance, 42 min, ·, 20 min supercut" Button
+    t =    20.45s     Synthesize event
+    t =    20.75s     Wait for com.cnxluc.spine to idle
+    t =    21.53s Waiting 20.0s for StaticText (First Match) to exist
+    t =    22.54s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    22.54s         Checking existence of `StaticText (First Match)`
+    t =    23.53s Added attachment named 'GalleryJourney 03 the essay, from the gallery'
+    t =    23.53s Waiting 5.0s for Button (First Match) to exist
+    t =    24.58s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    24.58s         Checking existence of `Button (First Match)`
+    t =    24.63s Tap Button (First Match)
+    t =    24.63s     Wait for com.cnxluc.spine to idle
+    t =    24.64s     Find the Button (First Match)
+    t =    24.77s     Check for interrupting elements affecting "BackButton" Button
+    t =    24.96s     Synthesize event
+    t =    25.30s     Wait for com.cnxluc.spine to idle
+    t =    26.27s Waiting 10.0s for "List view" Button to exist
+    t =    27.31s     Checking `Expect predicate `existsNoRetry == 1` for object "List view" Button`
+    t =    27.31s         Checking existence of `"List view" Button`
+    t =    27.35s Waiting 5.0s for Button (First Match) to exist
+    t =    28.41s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    28.41s         Checking existence of `Button (First Match)`
+    t =    28.47s Tap "List view" Button
+    t =    28.47s     Wait for com.cnxluc.spine to idle
+    t =    28.47s     Find the "List view" Button
+    t =    28.51s     Check for interrupting elements affecting "list.bullet" Button
+    t =    28.56s     Synthesize event
+    t =    28.90s     Wait for com.cnxluc.spine to idle
+    t =    29.65s Waiting 5.0s for "Gallery view" Button to exist
+    t =    30.68s     Checking `Expect predicate `existsNoRetry == 1` for object "Gallery view" Button`
+    t =    30.68s         Checking existence of `"Gallery view" Button`
+    t =    30.72s Waiting 5.0s for Button (First Match) to exist
+    t =    31.73s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    31.73s         Checking existence of `Button (First Match)`
+    t =    31.94s Added attachment named 'GalleryJourney 04 list view again'
+    t =    31.95s Tear Down
+Test Case '-[SpineUITests.GalleryJourney testTheGalleryOpensAPieceAndTurnsBackIntoAList]' passed (32.180 seconds).
+Test Suite 'GalleryJourney' passed at 2026-12-29 21:01:03.411.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 71.777 (71.779) seconds
+Test Suite 'McpScreenJourney' started at 2026-12-29 21:01:03.411.
+Test Case '-[SpineUITests.McpScreenJourney testChartToHighlightAndNoteLiveFlow]' started.
+    t =     0.00s Start Test at 2026-12-29 21:01:03.412
+    t =     0.03s Set Up
+/Users/runner/work/spine/spine/ios/SpineUITests/McpScreenJourney.swift:14: -[SpineUITests.McpScreenJourney testChartToHighlightAndNoteLiveFlow] : Test skipped - Run locally with SPINE_MCP_E2E_SERVER and SPINE_MCP_E2E_CODE.
+    t =     0.13s Tear Down
+Test Case '-[SpineUITests.McpScreenJourney testChartToHighlightAndNoteLiveFlow]' skipped (0.135 seconds).
+Test Case '-[SpineUITests.McpScreenJourney testTheLastScreenStaysSharedAfterLeavingSpine]' started.
+    t =     0.00s Start Test at 2026-12-29 21:01:03.547
+    t =     0.03s Set Up
+/Users/runner/work/spine/spine/ios/SpineUITests/McpScreenJourney.swift:109: -[SpineUITests.McpScreenJourney testTheLastScreenStaysSharedAfterLeavingSpine] : Test skipped - Run locally with SPINE_MCP_E2E_SERVER and SPINE_MCP_E2E_CODE.
+    t =     0.03s Tear Down
+Test Case '-[SpineUITests.McpScreenJourney testTheLastScreenStaysSharedAfterLeavingSpine]' skipped (0.083 seconds).
+Test Suite 'McpScreenJourney' passed at 2026-12-29 21:01:03.630.
+	 Executed 2 tests, with 2 tests skipped and 0 failures (0 unexpected) in 0.218 (0.219) seconds
+Test Suite 'OnboardingJourney' started at 2026-12-29 21:01:03.630.
+Test Case '-[SpineUITests.OnboardingJourney testSettingsShowsItAgain]' started.
+    t =     0.00s Start Test at 2026-12-29 21:01:03.631
+    t =     0.02s Set Up
+    t =     0.03s Setting device orientation to Portrait
+    t =     0.03s     Wait for com.cnxluc.spine to idle
+    t =     0.03s Open com.cnxluc.spine
+    t =     0.03s     Launch com.cnxluc.spine
+    t =     0.03s         Terminate com.cnxluc.spine:39746
+    t =     2.35s         Setting up automation session
+    t =     3.74s         Wait for com.cnxluc.spine to idle
+    t =     6.44s Terminate com.cnxluc.spine:41279
+    t =     7.48s Setting device orientation to Portrait
+    t =     7.49s     Wait for com.apple.springboard to idle
+    t =     7.49s Open com.cnxluc.spine
+    t =     7.50s     Launch com.cnxluc.spine
+    t =     8.02s         Setting up automation session
+    t =     9.81s         Wait for com.cnxluc.spine to idle
+    t =    12.06s Waiting 20.0s for Button (First Match) to exist
+    t =    13.12s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    13.12s         Checking existence of `Button (First Match)`
+    t =    13.25s Checking existence of `Button (First Match)`
+    t =    13.30s Tap Button (First Match)
+    t =    13.30s     Wait for com.cnxluc.spine to idle
+    t =    13.30s     Find the Button (First Match)
+    t =    13.35s     Check for interrupting elements affecting "Settings" Button
+    t =    13.44s     Synthesize event
+    t =    13.76s     Wait for com.cnxluc.spine to idle
+    t =    14.80s Checking existence of `"Show introduction" Button`
+    t =    15.31s Swipe up Target Application 'com.cnxluc.spine'
+    t =    15.31s     Wait for com.cnxluc.spine to idle
+    t =    15.88s     Find the Target Application 'com.cnxluc.spine'
+    t =    16.01s     Check for interrupting elements affecting "Spine" Application
+    t =    16.13s     Synthesize event
+    t =    16.56s     Wait for com.cnxluc.spine to idle
+    t =    18.81s Checking existence of `"Show introduction" Button`
+    t =    18.99s Swipe up Target Application 'com.cnxluc.spine'
+    t =    18.99s     Wait for com.cnxluc.spine to idle
+    t =    18.99s     Find the Target Application 'com.cnxluc.spine'
+    t =    19.06s     Check for interrupting elements affecting "Spine" Application
+    t =    19.14s     Synthesize event
+    t =    19.58s     Wait for com.cnxluc.spine to idle
+    t =    21.71s Checking existence of `"Show introduction" Button`
+    t =    21.89s Swipe up Target Application 'com.cnxluc.spine'
+    t =    21.89s     Wait for com.cnxluc.spine to idle
+    t =    21.90s     Find the Target Application 'com.cnxluc.spine'
+    t =    21.97s     Check for interrupting elements affecting "Spine" Application
+    t =    22.07s     Synthesize event
+    t =    22.50s     Wait for com.cnxluc.spine to idle
+    t =    24.68s Checking existence of `"Show introduction" Button`
+    t =    24.87s Find the "Show introduction" Button
+    t =    25.02s Checking existence of `"Show introduction" Button`
+    t =    25.17s Find the "Show introduction" Button
+    t =    25.37s Checking existence of `"Show introduction" Button`
+    t =    25.48s Find the "Show introduction" Button
+    t =    25.64s Checking existence of `"Show introduction" Button`
+    t =    25.75s Find the "Show introduction" Button
+    t =    25.88s Checking existence of `"Show introduction" Button`
+    t =    26.01s Find the "Show introduction" Button
+    t =    26.12s Checking existence of `"Show introduction" Button`
+    t =    26.26s Find the "Show introduction" Button
+    t =    26.40s Checking existence of `"Show introduction" Button`
+    t =    26.50s Find the "Show introduction" Button
+    t =    26.66s Checking existence of `"Show introduction" Button`
+    t =    26.77s Find the "Show introduction" Button
+    t =    26.95s Checking existence of `"Show introduction" Button`
+    t =    27.10s Find the "Show introduction" Button
+    t =    27.25s Find the "Show introduction" Button
+    t =    27.62s Added attachment named 'OnboardingJourney 01 Settings, About'
+    t =    27.63s Tap "Show introduction" Button
+    t =    27.63s     Wait for com.cnxluc.spine to idle
+    t =    27.64s     Find the "Show introduction" Button
+    t =    27.76s     Check for interrupting elements affecting "Show introduction" Button
+    t =    27.86s     Synthesize event
+    t =    28.19s     Wait for com.cnxluc.spine to idle
+    t =    28.32s Waiting 30.0s for "Four ways to read" StaticText to exist
+    t =    29.39s     Checking `Expect predicate `existsNoRetry == 1` for object "Four ways to read" StaticText`
+    t =    29.40s         Checking existence of `"Four ways to read" StaticText`
+    t =    29.71s Waiting 5.0s for "Page 1 of 3" Any to exist
+    t =    30.75s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 1 of 3" Any`
+    t =    30.75s         Checking existence of `"Page 1 of 3" Any`
+    t =    30.95s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    31.96s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    31.96s         Checking existence of `"Share any article" StaticText`
+    t =    32.21s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    33.24s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    33.25s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    34.65s Added attachment named 'OnboardingJourney 02 the introduction, from Settings'
+    t =    34.65s Tap "Close" Button
+    t =    34.65s     Wait for com.cnxluc.spine to idle
+    t =    34.65s     Find the "Close" Button
+    t =    34.86s     Check for interrupting elements affecting "xmark" Button
+    t =    35.02s     Synthesize event
+    t =    35.32s     Wait for com.cnxluc.spine to idle
+    t =    35.67s Waiting 5.0s for "Show introduction" Button to exist
+    t =    36.69s     Checking `Expect predicate `existsNoRetry == 1` for object "Show introduction" Button`
+    t =    36.69s         Checking existence of `"Show introduction" Button`
+    t =    36.84s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    37.87s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    37.87s         Checking existence of `"Four ways to read" StaticText`
+    t =    38.06s Tap "Show introduction" Button
+    t =    38.06s     Wait for com.cnxluc.spine to idle
+    t =    38.06s     Find the "Show introduction" Button
+    t =    38.25s     Check for interrupting elements affecting "Show introduction" Button
+    t =    38.35s     Synthesize event
+    t =    38.65s     Wait for com.cnxluc.spine to idle
+    t =    39.12s Waiting 30.0s for "Four ways to read" StaticText to exist
+    t =    40.20s     Checking `Expect predicate `existsNoRetry == 1` for object "Four ways to read" StaticText`
+    t =    40.20s         Checking existence of `"Four ways to read" StaticText`
+    t =    40.42s Waiting 5.0s for "Page 1 of 3" Any to exist
+    t =    41.48s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 1 of 3" Any`
+    t =    41.48s         Checking existence of `"Page 1 of 3" Any`
+    t =    41.70s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    42.73s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    42.74s         Checking existence of `"Share any article" StaticText`
+    t =    42.95s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    43.97s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    43.97s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    44.22s Swipe left Target Application 'com.cnxluc.spine'
+    t =    44.22s     Wait for com.cnxluc.spine to idle
+    t =    44.23s     Find the Target Application 'com.cnxluc.spine'
+    t =    44.34s     Check for interrupting elements affecting "Spine" Application
+    t =    44.45s     Synthesize event
+    t =    44.87s     Wait for com.cnxluc.spine to idle
+    t =    45.36s Waiting 30.0s for "Share any article" StaticText to exist
+    t =    46.38s     Checking `Expect predicate `existsNoRetry == 1` for object "Share any article" StaticText`
+    t =    46.39s         Checking existence of `"Share any article" StaticText`
+    t =    46.54s Waiting 5.0s for "Page 2 of 3" Any to exist
+    t =    47.57s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 2 of 3" Any`
+    t =    47.57s         Checking existence of `"Page 2 of 3" Any`
+    t =    47.67s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    48.70s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    48.70s         Checking existence of `"Four ways to read" StaticText`
+    t =    48.89s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    49.90s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    49.91s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    50.04s Swipe left Target Application 'com.cnxluc.spine'
+    t =    50.05s     Wait for com.cnxluc.spine to idle
+    t =    50.06s     Find the Target Application 'com.cnxluc.spine'
+    t =    50.20s     Check for interrupting elements affecting "Spine" Application
+    t =    50.36s     Synthesize event
+    t =    50.81s     Wait for com.cnxluc.spine to idle
+    t =    51.28s Waiting 30.0s for "Bring your ChatGPT plan" StaticText to exist
+    t =    52.29s     Checking `Expect predicate `existsNoRetry == 1` for object "Bring your ChatGPT plan" StaticText`
+    t =    52.29s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    52.42s Waiting 5.0s for "Page 3 of 3" Any to exist
+    t =    53.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 3 of 3" Any`
+    t =    53.43s         Checking existence of `"Page 3 of 3" Any`
+    t =    53.54s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    54.57s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    54.57s         Checking existence of `"Four ways to read" StaticText`
+    t =    54.70s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    55.71s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    55.71s         Checking existence of `"Share any article" StaticText`
+    t =    55.88s Tap "Not now" Button
+    t =    55.88s     Wait for com.cnxluc.spine to idle
+    t =    55.88s     Find the "Not now" Button
+    t =    56.02s     Check for interrupting elements affecting "Not now" Button
+    t =    56.13s     Synthesize event
+    t =    56.48s     Wait for com.cnxluc.spine to idle
+    t =    56.78s Waiting 5.0s for "Show introduction" Button to exist
+    t =    57.81s     Checking `Expect predicate `existsNoRetry == 1` for object "Show introduction" Button`
+    t =    57.81s         Checking existence of `"Show introduction" Button`
+    t =    57.91s Tear Down
+Test Case '-[SpineUITests.OnboardingJourney testSettingsShowsItAgain]' passed (58.347 seconds).
+Test Case '-[SpineUITests.OnboardingJourney testSigningInGoesStraightToTheLibrary]' started.
+    t =     0.00s Start Test at 2026-12-29 21:02:01.979
+    t =     0.04s Set Up
+    t =     0.04s Setting device orientation to Portrait
+    t =     0.05s     Wait for com.cnxluc.spine to idle
+    t =     0.05s Open com.cnxluc.spine
+    t =     0.05s     Launch com.cnxluc.spine
+    t =     0.05s         Terminate com.cnxluc.spine:41299
+    t =     2.29s         Setting up automation session
+    t =     4.20s         Wait for com.cnxluc.spine to idle
+    t =     7.20s Terminate com.cnxluc.spine:44074
+    t =     8.23s Setting device orientation to Portrait
+    t =     8.24s     Wait for com.apple.springboard to idle
+    t =     8.24s Open com.cnxluc.spine
+    t =     8.24s     Launch com.cnxluc.spine
+    t =     8.49s         Setting up automation session
+    t =    10.17s         Wait for com.cnxluc.spine to idle
+    t =    12.74s Waiting 30.0s for "Four ways to read" StaticText to exist
+    t =    13.83s     Checking `Expect predicate `existsNoRetry == 1` for object "Four ways to read" StaticText`
+    t =    13.83s         Checking existence of `"Four ways to read" StaticText`
+    t =    14.65s Waiting 5.0s for "Page 1 of 3" Any to exist
+    t =    15.69s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 1 of 3" Any`
+    t =    15.69s         Checking existence of `"Page 1 of 3" Any`
+    t =    16.02s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    17.03s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    17.04s         Checking existence of `"Share any article" StaticText`
+    t =    17.10s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    18.11s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    18.11s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    18.20s Swipe left Target Application 'com.cnxluc.spine'
+    t =    18.20s     Wait for com.cnxluc.spine to idle
+    t =    18.20s     Find the Target Application 'com.cnxluc.spine'
+    t =    18.27s     Check for interrupting elements affecting "Spine" Application
+    t =    18.32s     Synthesize event
+    t =    18.75s     Wait for com.cnxluc.spine to idle
+    t =    19.23s Waiting 30.0s for "Share any article" StaticText to exist
+    t =    20.27s     Checking `Expect predicate `existsNoRetry == 1` for object "Share any article" StaticText`
+    t =    20.27s         Checking existence of `"Share any article" StaticText`
+    t =    20.35s Waiting 5.0s for "Page 2 of 3" Any to exist
+    t =    21.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 2 of 3" Any`
+    t =    21.42s         Checking existence of `"Page 2 of 3" Any`
+    t =    21.47s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    22.51s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    22.51s         Checking existence of `"Four ways to read" StaticText`
+    t =    22.59s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    23.61s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    23.61s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    23.68s Swipe left Target Application 'com.cnxluc.spine'
+    t =    23.68s     Wait for com.cnxluc.spine to idle
+    t =    23.68s     Find the Target Application 'com.cnxluc.spine'
+    t =    23.73s     Check for interrupting elements affecting "Spine" Application
+    t =    23.77s     Synthesize event
+    t =    24.20s     Wait for com.cnxluc.spine to idle
+    t =    24.71s Waiting 30.0s for "Bring your ChatGPT plan" StaticText to exist
+    t =    25.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Bring your ChatGPT plan" StaticText`
+    t =    25.76s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    25.83s Waiting 5.0s for "Page 3 of 3" Any to exist
+    t =    26.87s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 3 of 3" Any`
+    t =    26.87s         Checking existence of `"Page 3 of 3" Any`
+    t =    26.92s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    27.94s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    27.94s         Checking existence of `"Four ways to read" StaticText`
+    t =    28.01s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    29.06s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    29.06s         Checking existence of `"Share any article" StaticText`
+    t =    29.12s Tap "Continue with ChatGPT" Button
+    t =    29.12s     Wait for com.cnxluc.spine to idle
+    t =    29.12s     Find the "Continue with ChatGPT" Button
+    t =    29.20s     Check for interrupting elements affecting "Continue with ChatGPT" Button
+    t =    29.25s     Synthesize event
+    t =    29.55s     Wait for com.cnxluc.spine to idle
+    t =    29.58s Waiting 60.0s for Alert (First Match) to exist
+    t =    30.60s     Checking `Expect predicate `existsNoRetry == 1` for object Alert (First Match)`
+    t =    30.60s         Checking existence of `Alert (First Match)`
+    t =    31.66s Added attachment named 'OnboardingJourney 01 iOS asks to sign in'
+    t =    31.66s Checking existence of `"Continue" Button`
+    t =    31.70s Tap "Continue" Button
+    t =    31.70s     Wait for com.apple.springboard to idle
+    t =    31.70s     Find the "Continue" Button
+    t =    31.74s     Check for interrupting elements affecting "Continue" Button
+    t =    31.81s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    31.81s Ignoring failure to get hierarchy for remote element in process 26182 (Error getting main window kAXErrorServerNotFound)
+    t =    31.83s     Synthesize event
+    t =    32.33s     Wait for com.apple.springboard to idle
+    t =    32.55s Waiting 45.0s for "Got it" Button to exist
+    t =    33.69s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    33.70s         Checking existence of `"Got it" Button`
+    t =    33.84s         Capturing element debug description
+    t =    34.62s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    34.62s         Checking existence of `"Got it" Button`
+    t =    34.79s         Capturing element debug description
+    t =    35.61s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    35.61s         Checking existence of `"Got it" Button`
+    t =    35.66s         Capturing element debug description
+    t =    36.62s     Checking `Expect predicate `existsNoRetry == 1` for object "Got it" Button`
+    t =    36.62s         Checking existence of `"Got it" Button`
+    t =    36.67s Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    37.84s Added attachment named 'OnboardingJourney 02 the notice, over the library'
+    t =    37.84s Tap "Got it" Button
+    t =    37.84s     Wait for com.cnxluc.spine to idle
+    t =    37.85s     Find the "Got it" Button
+    t =    37.89s     Check for interrupting elements affecting "Got it" Button
+    t =    37.93s     Synthesize event
+    t =    38.23s     Wait for com.cnxluc.spine to idle
+    t =    38.59s Waiting 15.0s for Any (First Match) to exist
+    t =    39.64s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    39.64s         Checking existence of `Any (First Match)`
+    t =    39.70s Waiting 5.0s for "Got it" Button to not exist
+    t =    40.72s     Checking `Expect predicate `existsNoRetry == 0` for object "Got it" Button`
+    t =    40.72s         Checking existence of `"Got it" Button`
+    t =    40.87s Added attachment named 'OnboardingJourney 03 the library, signed in'
+    t =    40.87s Waiting 10.0s for Button (First Match) to exist
+    t =    41.90s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    41.90s         Checking existence of `Button (First Match)`
+    t =    41.93s Checking existence of `Button (First Match)`
+    t =    41.96s Tap Button (First Match)
+    t =    41.96s     Wait for com.cnxluc.spine to idle
+    t =    41.97s     Find the Button (First Match)
+    t =    42.00s     Check for interrupting elements affecting "Settings" Button
+    t =    42.03s     Synthesize event
+    t =    42.35s     Wait for com.cnxluc.spine to idle
+    t =    43.92s Checking existence of `"Show introduction" Button`
+    t =    44.18s Swipe up Target Application 'com.cnxluc.spine'
+    t =    44.18s     Wait for com.cnxluc.spine to idle
+    t =    44.77s     Find the Target Application 'com.cnxluc.spine'
+    t =    44.85s     Check for interrupting elements affecting "Spine" Application
+    t =    44.92s     Synthesize event
+    t =    45.35s     Wait for com.cnxluc.spine to idle
+    t =    47.58s Checking existence of `"Show introduction" Button`
+    t =    47.78s Swipe up Target Application 'com.cnxluc.spine'
+    t =    47.78s     Wait for com.cnxluc.spine to idle
+    t =    47.78s     Find the Target Application 'com.cnxluc.spine'
+    t =    47.88s     Check for interrupting elements affecting "Spine" Application
+    t =    47.98s     Synthesize event
+    t =    48.41s     Wait for com.cnxluc.spine to idle
+    t =    50.52s Checking existence of `"Show introduction" Button`
+    t =    50.67s Swipe up Target Application 'com.cnxluc.spine'
+    t =    50.67s     Wait for com.cnxluc.spine to idle
+    t =    51.08s     Find the Target Application 'com.cnxluc.spine'
+    t =    51.16s     Check for interrupting elements affecting "Spine" Application
+    t =    51.26s     Synthesize event
+    t =    51.68s     Wait for com.cnxluc.spine to idle
+    t =    53.84s Checking existence of `"Show introduction" Button`
+    t =    54.18s Find the "Show introduction" Button
+    t =    54.31s Checking existence of `"Show introduction" Button`
+    t =    54.40s Find the "Show introduction" Button
+    t =    54.54s Checking existence of `"Show introduction" Button`
+    t =    54.75s Find the "Show introduction" Button
+    t =    54.91s Checking existence of `"Show introduction" Button`
+    t =    55.07s Find the "Show introduction" Button
+    t =    55.23s Checking existence of `"Show introduction" Button`
+    t =    55.34s Find the "Show introduction" Button
+    t =    55.55s Checking existence of `"Show introduction" Button`
+    t =    55.69s Find the "Show introduction" Button
+    t =    55.84s Checking existence of `"Show introduction" Button`
+    t =    55.97s Find the "Show introduction" Button
+    t =    56.11s Checking existence of `"Show introduction" Button`
+    t =    56.25s Find the "Show introduction" Button
+    t =    56.36s Checking existence of `"Show introduction" Button`
+    t =    56.45s Find the "Show introduction" Button
+    t =    56.56s Find the "Show introduction" Button
+    t =    56.84s Added attachment named 'OnboardingJourney 04 Settings, About'
+    t =    56.84s Tap "Show introduction" Button
+    t =    56.84s     Wait for com.cnxluc.spine to idle
+    t =    56.85s     Find the "Show introduction" Button
+    t =    56.96s     Check for interrupting elements affecting "Show introduction" Button
+    t =    57.06s     Synthesize event
+    t =    57.39s     Wait for com.cnxluc.spine to idle
+    t =    57.88s Waiting 30.0s for "Four ways to read" StaticText to exist
+    t =    58.92s     Checking `Expect predicate `existsNoRetry == 1` for object "Four ways to read" StaticText`
+    t =    58.93s         Checking existence of `"Four ways to read" StaticText`
+    t =    59.25s Waiting 5.0s for "Page 1 of 3" Any to exist
+    t =    60.26s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 1 of 3" Any`
+    t =    60.26s         Checking existence of `"Page 1 of 3" Any`
+    t =    60.44s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    61.52s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    61.52s         Checking existence of `"Share any article" StaticText`
+    t =    61.68s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    62.73s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    62.73s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    62.84s Checking existence of `"Start reading" Button`
+    t =    62.96s Find the "Start reading" Button
+    t =    63.08s Swipe left Target Application 'com.cnxluc.spine'
+    t =    63.09s     Wait for com.cnxluc.spine to idle
+    t =    63.09s     Find the Target Application 'com.cnxluc.spine'
+    t =    63.17s     Check for interrupting elements affecting "Spine" Application
+    t =    63.32s     Synthesize event
+    t =    63.75s     Wait for com.cnxluc.spine to idle
+    t =    64.25s Waiting 30.0s for "Share any article" StaticText to exist
+    t =    65.30s     Checking `Expect predicate `existsNoRetry == 1` for object "Share any article" StaticText`
+    t =    65.30s         Checking existence of `"Share any article" StaticText`
+    t =    65.46s Waiting 5.0s for "Page 2 of 3" Any to exist
+    t =    66.51s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 2 of 3" Any`
+    t =    66.51s         Checking existence of `"Page 2 of 3" Any`
+    t =    66.61s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    67.65s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    67.65s         Checking existence of `"Four ways to read" StaticText`
+    t =    67.76s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    68.79s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    68.79s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    68.91s Swipe left Target Application 'com.cnxluc.spine'
+    t =    68.91s     Wait for com.cnxluc.spine to idle
+    t =    68.91s     Find the Target Application 'com.cnxluc.spine'
+    t =    69.02s     Check for interrupting elements affecting "Spine" Application
+    t =    69.14s     Synthesize event
+    t =    69.59s     Wait for com.cnxluc.spine to idle
+    t =    70.06s Waiting 30.0s for "Bring your ChatGPT plan" StaticText to exist
+    t =    71.10s     Checking `Expect predicate `existsNoRetry == 1` for object "Bring your ChatGPT plan" StaticText`
+    t =    71.10s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    71.20s Waiting 5.0s for "Page 3 of 3" Any to exist
+    t =    72.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 3 of 3" Any`
+    t =    72.23s         Checking existence of `"Page 3 of 3" Any`
+    t =    72.33s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    73.36s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    73.36s         Checking existence of `"Four ways to read" StaticText`
+    t =    73.48s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    74.54s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    74.54s         Checking existence of `"Share any article" StaticText`
+    t =    74.64s Checking existence of `"Continue with ChatGPT" Button`
+    t =    74.74s Find the "Start reading" Button
+    t =    74.97s Added attachment named 'OnboardingJourney 05 the last page, signed in'
+    t =    74.97s Tap "Start reading" Button
+    t =    74.97s     Wait for com.cnxluc.spine to idle
+    t =    74.98s     Find the "Start reading" Button
+    t =    75.07s     Check for interrupting elements affecting "Start reading" Button
+    t =    75.15s     Synthesize event
+    t =    75.45s     Wait for com.cnxluc.spine to idle
+    t =    75.79s Waiting 5.0s for "Show introduction" Button to exist
+    t =    76.83s     Checking `Expect predicate `existsNoRetry == 1` for object "Show introduction" Button`
+    t =    76.83s         Checking existence of `"Show introduction" Button`
+    t =    76.98s Tear Down
+Test Case '-[SpineUITests.OnboardingJourney testSigningInGoesStraightToTheLibrary]' passed (77.398 seconds).
+Test Case '-[SpineUITests.OnboardingJourney testSwipingAndGoingBack]' started.
+    t =     0.00s Start Test at 2026-12-29 21:03:19.378
+    t =     0.08s Set Up
+    t =     0.08s Setting device orientation to Portrait
+    t =     0.08s     Wait for com.cnxluc.spine to idle
+    t =     0.09s Open com.cnxluc.spine
+    t =     0.09s     Launch com.cnxluc.spine
+    t =     0.09s         Terminate com.cnxluc.spine:44180
+    t =     1.88s         Setting up automation session
+    t =     3.85s         Wait for com.cnxluc.spine to idle
+    t =     6.58s Terminate com.cnxluc.spine:47820
+    t =     7.60s Setting device orientation to Portrait
+    t =     7.69s     Wait for com.apple.springboard to idle
+    t =     7.97s Open com.cnxluc.spine
+    t =     7.97s     Launch com.cnxluc.spine
+    t =     8.73s         Setting up automation session
+    t =     9.78s         Wait for com.cnxluc.spine to idle
+    t =    12.36s Waiting 30.0s for "Four ways to read" StaticText to exist
+    t =    13.41s     Checking `Expect predicate `existsNoRetry == 1` for object "Four ways to read" StaticText`
+    t =    13.41s         Checking existence of `"Four ways to read" StaticText`
+    t =    13.98s Waiting 5.0s for "Page 1 of 3" Any to exist
+    t =    15.01s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 1 of 3" Any`
+    t =    15.01s         Checking existence of `"Page 1 of 3" Any`
+    t =    15.17s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    16.21s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    16.21s         Checking existence of `"Share any article" StaticText`
+    t =    16.28s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    17.33s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    17.33s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    17.45s Checking existence of `"Back" Button`
+    t =    17.57s Tap "Skim" Button
+    t =    17.57s     Wait for com.cnxluc.spine to idle
+    t =    17.57s     Find the "Skim" Button
+    t =    17.65s     Check for interrupting elements affecting "Skim" Button
+    t =    17.71s     Synthesize event
+    t =    18.05s     Wait for com.cnxluc.spine to idle
+    t =    19.09s Checking `Expect predicate `exists == 1 AND selected == 1` for object "Skim" Button`
+    t =    19.09s     Checking existence of `"Skim" Button`
+    t =    19.21s     Find the "Skim" Button
+    t =    19.27s Swipe left Image (First Match)
+    t =    19.28s     Wait for com.cnxluc.spine to idle
+    t =    19.28s     Find the Image (First Match)
+    t =    19.31s     Check for interrupting elements affecting "Sample page in Skim" Image
+    t =    19.37s     Synthesize event
+    t =    19.81s     Wait for com.cnxluc.spine to idle
+    t =    20.28s Waiting 30.0s for "Share any article" StaticText to exist
+    t =    21.33s     Checking `Expect predicate `existsNoRetry == 1` for object "Share any article" StaticText`
+    t =    21.33s         Checking existence of `"Share any article" StaticText`
+    t =    21.39s Waiting 5.0s for "Page 2 of 3" Any to exist
+    t =    22.41s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 2 of 3" Any`
+    t =    22.41s         Checking existence of `"Page 2 of 3" Any`
+    t =    22.47s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    23.51s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    23.51s         Checking existence of `"Four ways to read" StaticText`
+    t =    23.55s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    24.58s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    24.58s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    24.63s Swipe left Target Application 'com.cnxluc.spine'
+    t =    24.63s     Wait for com.cnxluc.spine to idle
+    t =    24.64s     Find the Target Application 'com.cnxluc.spine'
+    t =    24.69s     Check for interrupting elements affecting "Spine" Application
+    t =    24.73s     Synthesize event
+    t =    25.17s     Wait for com.cnxluc.spine to idle
+    t =    25.63s Waiting 30.0s for "Bring your ChatGPT plan" StaticText to exist
+    t =    26.65s     Checking `Expect predicate `existsNoRetry == 1` for object "Bring your ChatGPT plan" StaticText`
+    t =    26.65s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    26.71s Waiting 5.0s for "Page 3 of 3" Any to exist
+    t =    27.78s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 3 of 3" Any`
+    t =    27.78s         Checking existence of `"Page 3 of 3" Any`
+    t =    27.83s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    28.87s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    28.87s         Checking existence of `"Four ways to read" StaticText`
+    t =    28.93s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    29.96s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    29.96s         Checking existence of `"Share any article" StaticText`
+    t =    30.01s Swipe right Target Application 'com.cnxluc.spine'
+    t =    30.01s     Wait for com.cnxluc.spine to idle
+    t =    30.01s     Find the Target Application 'com.cnxluc.spine'
+    t =    30.05s     Check for interrupting elements affecting "Spine" Application
+    t =    30.09s     Synthesize event
+    t =    30.52s     Wait for com.cnxluc.spine to idle
+    t =    30.99s Waiting 30.0s for "Share any article" StaticText to exist
+    t =    32.02s     Checking `Expect predicate `existsNoRetry == 1` for object "Share any article" StaticText`
+    t =    32.03s         Checking existence of `"Share any article" StaticText`
+    t =    32.08s Waiting 5.0s for "Page 2 of 3" Any to exist
+    t =    33.14s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 2 of 3" Any`
+    t =    33.14s         Checking existence of `"Page 2 of 3" Any`
+    t =    33.18s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    34.23s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    34.23s         Checking existence of `"Four ways to read" StaticText`
+    t =    34.29s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    35.33s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    35.33s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    35.37s Tap "Back" Button
+    t =    35.37s     Wait for com.cnxluc.spine to idle
+    t =    35.37s     Find the "Back" Button
+    t =    35.43s     Check for interrupting elements affecting "chevron.backward" Button
+    t =    35.49s     Synthesize event
+    t =    35.78s     Wait for com.cnxluc.spine to idle
+    t =    35.80s Waiting 30.0s for "Four ways to read" StaticText to exist
+    t =    36.87s     Checking `Expect predicate `existsNoRetry == 1` for object "Four ways to read" StaticText`
+    t =    36.87s         Checking existence of `"Four ways to read" StaticText`
+    t =    36.94s Waiting 5.0s for "Page 1 of 3" Any to exist
+    t =    37.99s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 1 of 3" Any`
+    t =    37.99s         Checking existence of `"Page 1 of 3" Any`
+    t =    38.16s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    39.21s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    39.21s         Checking existence of `"Share any article" StaticText`
+    t =    39.30s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    40.32s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    40.32s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    40.39s Tear Down
+Test Case '-[SpineUITests.OnboardingJourney testSwipingAndGoingBack]' passed (40.699 seconds).
+Test Case '-[SpineUITests.OnboardingJourney testTheLargestTextKeepsEveryPageInReach]' started.
+    t =     0.00s Start Test at 2026-12-29 21:04:00.078
+    t =     0.07s Set Up
+    t =     0.07s Setting device orientation to Portrait
+    t =     0.07s     Wait for com.cnxluc.spine to idle
+    t =     0.08s Open com.cnxluc.spine
+    t =     0.08s     Launch com.cnxluc.spine
+    t =     0.08s         Terminate com.cnxluc.spine:47960
+    t =     2.63s         Setting up automation session
+    t =     4.80s         Wait for com.cnxluc.spine to idle
+    t =     7.89s Terminate com.cnxluc.spine:49717
+    t =     8.97s Setting device orientation to Portrait
+    t =     8.97s     Wait for com.apple.springboard to idle
+    t =     9.11s Open com.cnxluc.spine
+    t =     9.11s     Launch com.cnxluc.spine
+    t =     9.85s         Setting up automation session
+    t =    11.06s         Wait for com.cnxluc.spine to idle
+    t =    13.60s Waiting 30.0s for "Four ways to read" StaticText to exist
+    t =    14.63s     Checking `Expect predicate `existsNoRetry == 1` for object "Four ways to read" StaticText`
+    t =    14.64s         Checking existence of `"Four ways to read" StaticText`
+    t =    15.34s Waiting 5.0s for "Page 1 of 3" Any to exist
+    t =    16.41s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 1 of 3" Any`
+    t =    16.41s         Checking existence of `"Page 1 of 3" Any`
+    t =    16.66s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    17.69s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    17.70s         Checking existence of `"Share any article" StaticText`
+    t =    17.79s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    18.85s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    18.85s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    20.04s Added attachment named 'OnboardingJourney 01 largest text, page 1'
+    t =    20.04s Checking existence of `StaticText (First Match)`
+    t =    20.07s Find the StaticText (First Match)
+    t =    20.12s Find the "Continue with ChatGPT" Button
+    t =    20.22s Press Target Application 'com.cnxluc.spine'[0.50, 0.45] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.15] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    20.22s     Wait for com.cnxluc.spine to idle
+    t =    20.22s     Find the Target Application 'com.cnxluc.spine'
+    t =    20.28s     Check for interrupting elements affecting "Spine" Application
+    t =    20.33s     Synthesize event
+    t =    20.34s         Find the Target Application 'com.cnxluc.spine'
+    t =    20.39s         Find the Target Application 'com.cnxluc.spine'
+    t =    20.44s         Find the Target Application 'com.cnxluc.spine'
+    t =    20.49s         Find the Target Application 'com.cnxluc.spine'
+    t =    20.54s         Find the Target Application 'com.cnxluc.spine'
+    t =    21.42s     Wait for com.cnxluc.spine to idle
+    t =    23.15s Checking existence of `"Key sentences stay sharp while the rest fades. Tap any faded line to read it." StaticText`
+    t =    23.20s Find the "Key sentences stay sharp while the rest fades. Tap any faded line to read it." StaticText
+    t =    23.23s Find the "Continue with ChatGPT" Button
+    t =    23.31s Press Target Application 'com.cnxluc.spine'[0.50, 0.45] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.15] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    23.31s     Wait for com.cnxluc.spine to idle
+    t =    23.31s     Find the Target Application 'com.cnxluc.spine'
+    t =    23.37s     Check for interrupting elements affecting "Spine" Application
+    t =    23.44s     Synthesize event
+    t =    23.44s         Find the Target Application 'com.cnxluc.spine'
+    t =    23.52s         Find the Target Application 'com.cnxluc.spine'
+    t =    23.60s         Find the Target Application 'com.cnxluc.spine'
+    t =    23.71s         Find the Target Application 'com.cnxluc.spine'
+    t =    23.87s         Find the Target Application 'com.cnxluc.spine'
+    t =    24.76s     Wait for com.cnxluc.spine to idle
+    t =    26.35s Checking existence of `"Only the key sentences. Supporting text folds into tappable pills." StaticText`
+    t =    26.40s Find the "Only the key sentences. Supporting text folds into tappable pills." StaticText
+    t =    26.43s Find the "Continue with ChatGPT" Button
+    t =    26.52s Press Target Application 'com.cnxluc.spine'[0.50, 0.45] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.15] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    26.52s     Wait for com.cnxluc.spine to idle
+    t =    26.53s     Find the Target Application 'com.cnxluc.spine'
+    t =    26.59s     Check for interrupting elements affecting "Spine" Application
+    t =    26.67s     Synthesize event
+    t =    26.67s         Find the Target Application 'com.cnxluc.spine'
+    t =    26.72s         Find the Target Application 'com.cnxluc.spine'
+    t =    26.81s         Find the Target Application 'com.cnxluc.spine'
+    t =    26.89s         Find the Target Application 'com.cnxluc.spine'
+    t =    26.95s         Find the Target Application 'com.cnxluc.spine'
+    t =    27.84s     Wait for com.cnxluc.spine to idle
+    t =    28.26s Checking existence of `"Every section collapses into a quick summary note." StaticText`
+    t =    28.31s Find the "Every section collapses into a quick summary note." StaticText
+    t =    28.34s Find the "Continue with ChatGPT" Button
+    t =    28.42s Checking existence of `"Starts as the full article. Watch it shift to Skim, or tap any lens." StaticText`
+    t =    28.45s Find the "Starts as the full article. Watch it shift to Skim, or tap any lens." StaticText
+    t =    28.48s Find the "Continue with ChatGPT" Button
+    t =    28.57s Checking existence of `"Starts as the full article. Watch it shift to Skim, or tap any lens." StaticText`
+    t =    28.60s Find the "Starts as the full article. Watch it shift to Skim, or tap any lens." StaticText
+    t =    28.63s Find the "Continue with ChatGPT" Button
+    t =    28.71s Checking existence of `"Starts as the full article. Watch it shift to Skim, or tap any lens." StaticText`
+    t =    28.74s Find the "Starts as the full article. Watch it shift to Skim, or tap any lens." StaticText
+    t =    28.79s Find the "Continue with ChatGPT" Button
+    t =    28.87s Checking existence of `"Starts as the full article. Watch it shift to Skim, or tap any lens." StaticText`
+    t =    28.90s Find the "Starts as the full article. Watch it shift to Skim, or tap any lens." StaticText
+    t =    28.93s Find the "Continue with ChatGPT" Button
+    t =    29.01s Checking existence of `"Starts as the full article. Watch it shift to Skim, or tap any lens." StaticText`
+    t =    29.04s Find the "Starts as the full article. Watch it shift to Skim, or tap any lens." StaticText
+    t =    29.08s Find the "Continue with ChatGPT" Button
+    t =    29.28s Added attachment named 'OnboardingJourney 02 largest text, page 1, scrolled'
+    t =    29.28s Swipe left Target Application 'com.cnxluc.spine'
+    t =    29.28s     Wait for com.cnxluc.spine to idle
+    t =    29.29s     Find the Target Application 'com.cnxluc.spine'
+    t =    29.34s     Check for interrupting elements affecting "Spine" Application
+    t =    29.40s     Synthesize event
+    t =    29.83s     Wait for com.cnxluc.spine to idle
+    t =    30.31s Waiting 30.0s for "Share any article" StaticText to exist
+    t =    31.37s     Checking `Expect predicate `existsNoRetry == 1` for object "Share any article" StaticText`
+    t =    31.37s         Checking existence of `"Share any article" StaticText`
+    t =    31.46s Waiting 5.0s for "Page 2 of 3" Any to exist
+    t =    32.50s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 2 of 3" Any`
+    t =    32.50s         Checking existence of `"Page 2 of 3" Any`
+    t =    32.56s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    33.60s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    33.60s         Checking existence of `"Four ways to read" StaticText`
+    t =    33.65s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    34.69s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    34.69s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    35.94s Added attachment named 'OnboardingJourney 03 largest text, page 2'
+    t =    35.94s Checking existence of `StaticText (First Match)`
+    t =    35.99s Find the StaticText (First Match)
+    t =    36.02s Find the "Continue with ChatGPT" Button
+    t =    36.06s Press Target Application 'com.cnxluc.spine'[0.50, 0.45] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.15] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    36.06s     Wait for com.cnxluc.spine to idle
+    t =    36.07s     Find the Target Application 'com.cnxluc.spine'
+    t =    36.10s     Check for interrupting elements affecting "Spine" Application
+    t =    36.15s     Synthesize event
+    t =    36.16s         Find the Target Application 'com.cnxluc.spine'
+    t =    36.19s         Find the Target Application 'com.cnxluc.spine'
+    t =    36.22s         Find the Target Application 'com.cnxluc.spine'
+    t =    36.25s         Find the Target Application 'com.cnxluc.spine'
+    t =    36.29s         Find the Target Application 'com.cnxluc.spine'
+    t =    37.16s     Wait for com.cnxluc.spine to idle
+    t =    38.72s Checking existence of `"Missing? Scroll the apps right, then tap More." StaticText`
+    t =    38.75s Find the "Missing? Scroll the apps right, then tap More." StaticText
+    t =    38.80s Find the "Continue with ChatGPT" Button
+    t =    38.85s Press Target Application 'com.cnxluc.spine'[0.50, 0.45] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.15] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    38.85s     Wait for com.cnxluc.spine to idle
+    t =    38.85s     Find the Target Application 'com.cnxluc.spine'
+    t =    38.99s     Check for interrupting elements affecting "Spine" Application
+    t =    39.07s     Synthesize event
+    t =    39.07s         Find the Target Application 'com.cnxluc.spine'
+    t =    39.13s         Find the Target Application 'com.cnxluc.spine'
+    t =    39.19s         Find the Target Application 'com.cnxluc.spine'
+    t =    39.24s         Find the Target Application 'com.cnxluc.spine'
+    t =    39.30s         Find the Target Application 'com.cnxluc.spine'
+    t =    40.18s     Wait for com.cnxluc.spine to idle
+    t =    40.64s Checking existence of `"Missing? Scroll the apps right, then tap More." StaticText`
+    t =    40.67s Find the "Missing? Scroll the apps right, then tap More." StaticText
+    t =    40.70s Find the "Continue with ChatGPT" Button
+    t =    40.75s Checking existence of `"Missing? Scroll the apps right, then tap More." StaticText`
+    t =    40.78s Find the "Missing? Scroll the apps right, then tap More." StaticText
+    t =    40.81s Find the "Continue with ChatGPT" Button
+    t =    40.86s Checking existence of `"Missing? Scroll the apps right, then tap More." StaticText`
+    t =    40.89s Find the "Missing? Scroll the apps right, then tap More." StaticText
+    t =    40.93s Find the "Continue with ChatGPT" Button
+    t =    40.99s Checking existence of `"Missing? Scroll the apps right, then tap More." StaticText`
+    t =    41.02s Find the "Missing? Scroll the apps right, then tap More." StaticText
+    t =    41.05s Find the "Continue with ChatGPT" Button
+    t =    41.12s Checking existence of `"Missing? Scroll the apps right, then tap More." StaticText`
+    t =    41.15s Find the "Missing? Scroll the apps right, then tap More." StaticText
+    t =    41.19s Find the "Continue with ChatGPT" Button
+    t =    41.25s Checking existence of `"Missing? Scroll the apps right, then tap More." StaticText`
+    t =    41.27s Find the "Missing? Scroll the apps right, then tap More." StaticText
+    t =    41.33s Find the "Continue with ChatGPT" Button
+    t =    41.44s Checking existence of `"Missing? Scroll the apps right, then tap More." StaticText`
+    t =    41.48s Find the "Missing? Scroll the apps right, then tap More." StaticText
+    t =    41.54s Find the "Continue with ChatGPT" Button
+    t =    41.74s Added attachment named 'OnboardingJourney 04 largest text, page 2, scrolled'
+    t =    41.74s Swipe left Target Application 'com.cnxluc.spine'
+    t =    41.74s     Wait for com.cnxluc.spine to idle
+    t =    41.74s     Find the Target Application 'com.cnxluc.spine'
+    t =    41.78s     Check for interrupting elements affecting "Spine" Application
+    t =    41.83s     Synthesize event
+    t =    42.26s     Wait for com.cnxluc.spine to idle
+    t =    42.75s Waiting 30.0s for "Bring your ChatGPT plan" StaticText to exist
+    t =    43.78s     Checking `Expect predicate `existsNoRetry == 1` for object "Bring your ChatGPT plan" StaticText`
+    t =    43.78s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    43.84s Waiting 5.0s for "Page 3 of 3" Any to exist
+    t =    44.86s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 3 of 3" Any`
+    t =    44.87s         Checking existence of `"Page 3 of 3" Any`
+    t =    44.91s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    45.96s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    45.96s         Checking existence of `"Four ways to read" StaticText`
+    t =    46.02s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    47.04s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    47.04s         Checking existence of `"Share any article" StaticText`
+    t =    48.25s Added attachment named 'OnboardingJourney 05 largest text, page 3'
+    t =    48.25s Checking existence of `StaticText (First Match)`
+    t =    48.29s Find the StaticText (First Match)
+    t =    48.33s Find the "Continue with ChatGPT" Button
+    t =    48.38s Press Target Application 'com.cnxluc.spine'[0.50, 0.45] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.15] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    48.38s     Wait for com.cnxluc.spine to idle
+    t =    48.39s     Find the Target Application 'com.cnxluc.spine'
+    t =    48.43s     Check for interrupting elements affecting "Spine" Application
+    t =    48.47s     Synthesize event
+    t =    48.47s         Find the Target Application 'com.cnxluc.spine'
+    t =    48.51s         Find the Target Application 'com.cnxluc.spine'
+    t =    48.55s         Find the Target Application 'com.cnxluc.spine'
+    t =    48.60s         Find the Target Application 'com.cnxluc.spine'
+    t =    48.65s         Find the Target Application 'com.cnxluc.spine'
+    t =    49.52s     Wait for com.cnxluc.spine to idle
+    t =    51.11s Checking existence of `"Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText`
+    t =    51.22s Find the "Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText
+    t =    51.27s Find the "Continue with ChatGPT" Button
+    t =    51.32s Press Target Application 'com.cnxluc.spine'[0.50, 0.45] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.15] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    51.32s     Wait for com.cnxluc.spine to idle
+    t =    51.32s     Find the Target Application 'com.cnxluc.spine'
+    t =    51.36s     Check for interrupting elements affecting "Spine" Application
+    t =    51.40s     Synthesize event
+    t =    51.40s         Find the Target Application 'com.cnxluc.spine'
+    t =    51.45s         Find the Target Application 'com.cnxluc.spine'
+    t =    51.49s         Find the Target Application 'com.cnxluc.spine'
+    t =    51.54s         Find the Target Application 'com.cnxluc.spine'
+    t =    51.60s         Find the Target Application 'com.cnxluc.spine'
+    t =    52.46s     Wait for com.cnxluc.spine to idle
+    t =    54.02s Checking existence of `"Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText`
+    t =    54.06s Find the "Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText
+    t =    54.10s Find the "Continue with ChatGPT" Button
+    t =    54.15s Press Target Application 'com.cnxluc.spine'[0.50, 0.45] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.15] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    54.15s     Wait for com.cnxluc.spine to idle
+    t =    54.15s     Find the Target Application 'com.cnxluc.spine'
+    t =    54.19s     Check for interrupting elements affecting "Spine" Application
+    t =    54.24s     Synthesize event
+    t =    54.24s         Find the Target Application 'com.cnxluc.spine'
+    t =    54.28s         Find the Target Application 'com.cnxluc.spine'
+    t =    54.32s         Find the Target Application 'com.cnxluc.spine'
+    t =    54.36s         Find the Target Application 'com.cnxluc.spine'
+    t =    54.40s         Find the Target Application 'com.cnxluc.spine'
+    t =    55.26s     Wait for com.cnxluc.spine to idle
+    t =    56.83s Checking existence of `"Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText`
+    t =    56.87s Find the "Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText
+    t =    56.91s Find the "Continue with ChatGPT" Button
+    t =    56.97s Press Target Application 'com.cnxluc.spine'[0.50, 0.45] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.15] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    56.97s     Wait for com.cnxluc.spine to idle
+    t =    56.97s     Find the Target Application 'com.cnxluc.spine'
+    t =    57.02s     Check for interrupting elements affecting "Spine" Application
+    t =    57.07s     Synthesize event
+    t =    57.07s         Find the Target Application 'com.cnxluc.spine'
+    t =    57.11s         Find the Target Application 'com.cnxluc.spine'
+    t =    57.15s         Find the Target Application 'com.cnxluc.spine'
+    t =    57.19s         Find the Target Application 'com.cnxluc.spine'
+    t =    57.23s         Find the Target Application 'com.cnxluc.spine'
+    t =    58.09s     Wait for com.cnxluc.spine to idle
+    t =    59.65s Checking existence of `"Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText`
+    t =    59.70s Find the "Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText
+    t =    59.73s Find the "Continue with ChatGPT" Button
+    t =    59.79s Press Target Application 'com.cnxluc.spine'[0.50, 0.45] for 0.1 seconds, then drag to Target Application 'com.cnxluc.spine'[0.50, 0.15] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    59.79s     Wait for com.cnxluc.spine to idle
+    t =    59.79s     Find the Target Application 'com.cnxluc.spine'
+    t =    59.84s     Check for interrupting elements affecting "Spine" Application
+    t =    59.89s     Synthesize event
+    t =    59.89s         Find the Target Application 'com.cnxluc.spine'
+    t =    59.93s         Find the Target Application 'com.cnxluc.spine'
+    t =    60.00s         Find the Target Application 'com.cnxluc.spine'
+    t =    60.07s         Find the Target Application 'com.cnxluc.spine'
+    t =    60.18s         Find the Target Application 'com.cnxluc.spine'
+    t =    61.05s     Wait for com.cnxluc.spine to idle
+    t =    61.49s Checking existence of `"Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText`
+    t =    61.54s Find the "Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText
+    t =    61.57s Find the "Continue with ChatGPT" Button
+    t =    61.63s Checking existence of `"Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText`
+    t =    61.69s Find the "Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText
+    t =    61.75s Find the "Continue with ChatGPT" Button
+    t =    61.80s Checking existence of `"Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText`
+    t =    61.85s Find the "Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText
+    t =    61.89s Find the "Continue with ChatGPT" Button
+    t =    61.95s Checking existence of `"Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText`
+    t =    61.98s Find the "Pages and chats go to OpenAI and count toward plan limits. Sign-in stays in Keychain. Privacy" StaticText
+    t =    62.02s Find the "Continue with ChatGPT" Button
+    t =    62.22s Added attachment named 'OnboardingJourney 06 largest text, page 3, scrolled'
+    t =    62.22s Find the "Not now" Button
+    t =    62.30s Tap "Not now" Button
+    t =    62.30s     Wait for com.cnxluc.spine to idle
+    t =    62.31s     Find the "Not now" Button
+    t =    62.35s     Check for interrupting elements affecting "Not now" Button
+    t =    62.41s     Synthesize event
+    t =    62.71s     Wait for com.cnxluc.spine to idle
+    t =    63.18s Waiting 15.0s for Any (First Match) to exist
+    t =    64.24s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    64.24s         Checking existence of `Any (First Match)`
+    t =    64.33s Tear Down
+Test Case '-[SpineUITests.OnboardingJourney testTheLargestTextKeepsEveryPageInReach]' passed (64.673 seconds).
+Test Case '-[SpineUITests.OnboardingJourney testTheThreePagesLeadToTheLibrary]' started.
+    t =     0.00s Start Test at 2026-12-29 21:05:04.752
+    t =     0.09s Set Up
+    t =     0.09s Setting device orientation to Portrait
+    t =     0.09s     Wait for com.cnxluc.spine to idle
+    t =     0.09s Open com.cnxluc.spine
+    t =     0.10s     Launch com.cnxluc.spine
+    t =     0.10s         Terminate com.cnxluc.spine:50095
+    t =     2.15s         Setting up automation session
+    t =     3.83s         Wait for com.cnxluc.spine to idle
+    t =     7.09s Terminate com.cnxluc.spine:53273
+    t =     8.16s Setting device orientation to Portrait
+    t =     8.16s     Wait for com.apple.springboard to idle
+    t =     8.43s Open com.cnxluc.spine
+    t =     8.44s     Launch com.cnxluc.spine
+    t =     8.66s         Setting up automation session
+    t =    10.17s         Wait for com.cnxluc.spine to idle
+    t =    12.96s Waiting 30.0s for "Four ways to read" StaticText to exist
+    t =    14.05s     Checking `Expect predicate `existsNoRetry == 1` for object "Four ways to read" StaticText`
+    t =    14.05s         Checking existence of `"Four ways to read" StaticText`
+    t =    14.44s Waiting 5.0s for "Page 1 of 3" Any to exist
+    t =    15.50s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 1 of 3" Any`
+    t =    15.50s         Checking existence of `"Page 1 of 3" Any`
+    t =    16.48s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    17.52s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    17.52s         Checking existence of `"Share any article" StaticText`
+    t =    17.73s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    18.76s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    18.76s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    18.83s Waiting 15.0s for Image (First Match) to exist
+    t =    19.87s     Checking `Expect predicate `existsNoRetry == 1` for object Image (First Match)`
+    t =    19.87s         Checking existence of `Image (First Match)`
+    t =    19.99s Find the "Four ways to read" StaticText
+    t =    20.22s Find the Image (First Match)
+    t =    21.50s Checking existence of `"Continue" Button`
+    t =    21.76s Waiting 5.0s for "Continue with ChatGPT" Button to exist
+    t =    22.80s     Checking `Expect predicate `existsNoRetry == 1` for object "Continue with ChatGPT" Button`
+    t =    22.81s         Checking existence of `"Continue with ChatGPT" Button`
+    t =    23.24s Find the "Continue with ChatGPT" Button
+    t =    23.38s Checking existence of `"Not now" Button`
+    t =    23.60s Added attachment named 'OnboardingJourney 01 1 read initial'
+    t =    23.60s Waiting 30.0s for Button (First Match) to exist
+    t =    24.62s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    24.62s         Checking existence of `Button (First Match)`
+    t =    24.84s Added attachment named 'OnboardingJourney 02 1 playing by itself'
+    t =    24.84s Get all elements bound by index for: Descendants matching type Button
+    t =    24.92s Checking existence of `Button (Element at index 0)`
+    t =    24.99s Find the Button (Element at index 0)
+    t =    25.15s Find the "Continue with ChatGPT" Button
+    t =    25.21s Checking existence of `Button (Element at index 1)`
+    t =    25.27s Find the Button (Element at index 1)
+    t =    25.40s Find the "Read" Button
+    t =    25.49s Checking existence of `Button (Element at index 2)`
+    t =    25.55s Find the Button (Element at index 2)
+    t =    25.75s Find the "Skim" Button
+    t =    25.83s Checking existence of `Button (Element at index 3)`
+    t =    26.00s Find the Button (Element at index 3)
+    t =    26.13s Find the "Supercut" Button
+    t =    26.23s Checking existence of `Button (Element at index 4)`
+    t =    26.31s Find the Button (Element at index 4)
+    t =    26.41s Find the "Outline" Button
+    t =    26.49s Checking existence of `Button (Element at index 5)`
+    t =    26.55s Find the Button (Element at index 5)
+    t =    26.62s Checking existence of `Button (Element at index 6)`
+    t =    26.70s Find the Button (Element at index 6)
+    t =    26.79s Checking existence of `Button (Element at index 7)`
+    t =    26.88s Find the Button (Element at index 7)
+    t =    26.97s Checking existence of `Button (Element at index 8)`
+    t =    27.06s Find the Button (Element at index 8)
+    t =    27.14s Checking existence of `Button (Element at index 9)`
+    t =    27.21s Get all elements bound by index for: Descendants matching type Image
+    t =    27.29s Find the Image (Element at index 0)
+    t =    27.36s Find the Image (Element at index 1)
+    t =    27.45s Find the Image (Element at index 2)
+    t =    27.53s Find the Image (Element at index 3)
+    t =    27.60s Find the Image (Element at index 4)
+    t =    27.69s Find the Image at {{97.7, 747.7}, {21.0, 21.0}}
+    t =    27.75s Find the "Sample page in Read" Image
+    t =    27.81s Tap "Supercut" Button
+    t =    27.81s     Wait for com.cnxluc.spine to idle
+    t =    27.81s     Find the "Supercut" Button
+    t =    27.90s     Check for interrupting elements affecting "Supercut" Button
+    t =    28.02s     Synthesize event
+    t =    28.36s     Wait for com.cnxluc.spine to idle
+    t =    29.41s Checking `Expect predicate `exists == 1 AND selected == 1` for object "Supercut" Button`
+    t =    29.41s     Checking existence of `"Supercut" Button`
+    t =    29.49s     Find the "Supercut" Button
+    t =    29.58s Checking existence of `"Sample page in Supercut" Image`
+    t =    30.82s Added attachment named 'OnboardingJourney 03 1 Supercut, tapped'
+    t =    30.82s Tap "Outline" Button
+    t =    30.82s     Wait for com.cnxluc.spine to idle
+    t =    30.82s     Find the "Outline" Button
+    t =    30.89s     Check for interrupting elements affecting "Outline" Button
+    t =    30.97s     Synthesize event
+    t =    31.26s     Wait for com.cnxluc.spine to idle
+    t =    32.33s Checking `Expect predicate `exists == 1 AND selected == 1` for object "Outline" Button`
+    t =    32.33s     Checking existence of `"Outline" Button`
+    t =    32.39s     Find the "Outline" Button
+    t =    32.46s Checking existence of `"Sample page in Outline" Image`
+    t =    33.67s Added attachment named 'OnboardingJourney 04 1 Outline, tapped'
+    t =    33.68s Tap "Read" Button
+    t =    33.68s     Wait for com.cnxluc.spine to idle
+    t =    33.68s     Find the "Read" Button
+    t =    33.74s     Check for interrupting elements affecting "Read" Button
+    t =    33.80s     Synthesize event
+    t =    34.10s     Wait for com.cnxluc.spine to idle
+    t =    35.15s Checking `Expect predicate `exists == 1 AND selected == 1` for object "Read" Button`
+    t =    35.15s     Checking existence of `"Read" Button`
+    t =    35.21s     Find the "Read" Button
+    t =    35.28s Checking existence of `"Sample page in Read" Image`
+    t =    36.51s Added attachment named 'OnboardingJourney 05 1 Read, tapped'
+    t =    36.51s Tap "Skim" Button
+    t =    36.51s     Wait for com.cnxluc.spine to idle
+    t =    36.51s     Find the "Skim" Button
+    t =    36.58s     Check for interrupting elements affecting "Skim" Button
+    t =    36.64s     Synthesize event
+    t =    36.94s     Wait for com.cnxluc.spine to idle
+    t =    37.97s Checking `Expect predicate `exists == 1 AND selected == 1` for object "Skim" Button`
+    t =    37.97s     Checking existence of `"Skim" Button`
+    t =    38.04s     Find the "Skim" Button
+    t =    38.11s Checking existence of `"Sample page in Skim" Image`
+    t =    39.32s Added attachment named 'OnboardingJourney 06 1 Skim, tapped'
+    t =    44.34s Find the "Skim" Button
+    t =    44.41s Tap "Sample page in Skim" Image[0.30, 0.42]
+    t =    44.41s     Wait for com.cnxluc.spine to idle
+    t =    44.41s     Find the "Sample page in Skim" Image
+    t =    44.48s     Check for interrupting elements affecting "Sample page in Skim" Image
+    t =    44.54s     Synthesize event
+    t =    44.54s         Find the "Sample page in Skim" Image
+    t =    44.62s         Find the "Sample page in Skim" Image
+    t =    44.69s         Find the "Sample page in Skim" Image
+    t =    45.04s     Wait for com.cnxluc.spine to idle
+    t =    46.77s Added attachment named 'OnboardingJourney 07 1 a faded paragraph, tapped'
+    t =    46.77s Swipe left Target Application 'com.cnxluc.spine'
+    t =    46.77s     Wait for com.cnxluc.spine to idle
+    t =    46.78s     Find the Target Application 'com.cnxluc.spine'
+    t =    46.84s     Check for interrupting elements affecting "Spine" Application
+    t =    46.90s     Synthesize event
+    t =    47.36s     Wait for com.cnxluc.spine to idle
+    t =    47.80s Waiting 30.0s for "Share any article" StaticText to exist
+    t =    48.87s     Checking `Expect predicate `existsNoRetry == 1` for object "Share any article" StaticText`
+    t =    48.87s         Checking existence of `"Share any article" StaticText`
+    t =    48.95s Waiting 5.0s for "Page 2 of 3" Any to exist
+    t =    49.98s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 2 of 3" Any`
+    t =    49.98s         Checking existence of `"Page 2 of 3" Any`
+    t =    50.05s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    51.09s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    51.09s         Checking existence of `"Four ways to read" StaticText`
+    t =    51.16s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    52.20s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    52.20s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    54.32s Find the "Continue with ChatGPT" Button
+    t =    54.37s Get all elements bound by index for: Descendants matching type Button
+    t =    54.41s Checking existence of `Button (Element at index 0)`
+    t =    54.44s Find the Button (Element at index 0)
+    t =    54.51s Find the "chevron.backward" Button
+    t =    54.56s Checking existence of `Button (Element at index 1)`
+    t =    54.62s Find the Button (Element at index 1)
+    t =    54.68s Find the "Continue with ChatGPT" Button
+    t =    54.72s Checking existence of `Button (Element at index 2)`
+    t =    54.77s Find the Button (Element at index 2)
+    t =    54.85s Checking existence of `Button (Element at index 3)`
+    t =    54.96s Find the Button (Element at index 3)
+    t =    55.07s Checking existence of `Button (Element at index 4)`
+    t =    55.13s Find the Button (Element at index 4)
+    t =    55.22s Checking existence of `Button (Element at index 5)`
+    t =    55.36s Find the Button (Element at index 5)
+    t =    55.51s Get all elements bound by index for: Descendants matching type Image
+    t =    55.64s Find the Image (Element at index 0)
+    t =    55.73s Find the Image (Element at index 1)
+    t =    55.81s Find the Image (Element at index 2)
+    t =    56.00s Find the Image (Element at index 3)
+    t =    56.09s Find the Image at {{97.7, 747.7}, {21.0, 21.0}}
+    t =    56.32s Added attachment named 'OnboardingJourney 08 2 Share any article'
+    t =    56.33s Swipe left Target Application 'com.cnxluc.spine'
+    t =    56.33s     Wait for com.cnxluc.spine to idle
+    t =    56.33s     Find the Target Application 'com.cnxluc.spine'
+    t =    56.40s     Check for interrupting elements affecting "Spine" Application
+    t =    56.47s     Synthesize event
+    t =    56.91s     Wait for com.cnxluc.spine to idle
+    t =    57.37s Waiting 30.0s for "Bring your ChatGPT plan" StaticText to exist
+    t =    58.37s     Checking `Expect predicate `existsNoRetry == 1` for object "Bring your ChatGPT plan" StaticText`
+    t =    58.37s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    58.44s Waiting 5.0s for "Page 3 of 3" Any to exist
+    t =    59.47s     Checking `Expect predicate `existsNoRetry == 1` for object "Page 3 of 3" Any`
+    t =    59.47s         Checking existence of `"Page 3 of 3" Any`
+    t =    59.52s Waiting 5.0s for "Four ways to read" StaticText to not exist
+    t =    60.55s     Checking `Expect predicate `existsNoRetry == 0` for object "Four ways to read" StaticText`
+    t =    60.55s         Checking existence of `"Four ways to read" StaticText`
+    t =    60.60s Waiting 5.0s for "Share any article" StaticText to not exist
+    t =    61.60s     Checking `Expect predicate `existsNoRetry == 0` for object "Share any article" StaticText`
+    t =    61.60s         Checking existence of `"Share any article" StaticText`
+    t =    62.67s Find the "Continue with ChatGPT" Button
+    t =    62.71s Checking existence of `"Privacy" Link`
+    t =    62.76s Get all elements bound by index for: Descendants matching type Button
+    t =    62.82s Checking existence of `Button (Element at index 0)`
+    t =    62.86s Find the Button (Element at index 0)
+    t =    62.95s Find the "chevron.backward" Button
+    t =    63.00s Checking existence of `Button (Element at index 1)`
+    t =    63.06s Find the Button (Element at index 1)
+    t =    63.12s Find the "Continue with ChatGPT" Button
+    t =    63.17s Checking existence of `Button (Element at index 2)`
+    t =    63.22s Find the Button (Element at index 2)
+    t =    63.29s Find the "Not now" Button
+    t =    63.35s Checking existence of `Button (Element at index 3)`
+    t =    63.40s Find the Button (Element at index 3)
+    t =    63.48s Checking existence of `Button (Element at index 4)`
+    t =    63.53s Find the Button (Element at index 4)
+    t =    63.60s Checking existence of `Button (Element at index 5)`
+    t =    63.65s Find the Button (Element at index 5)
+    t =    63.73s Checking existence of `Button (Element at index 6)`
+    t =    63.80s Find the Button (Element at index 6)
+    t =    63.87s Get all elements bound by index for: Descendants matching type Image
+    t =    63.92s Find the Image (Element at index 0)
+    t =    63.99s Find the Image (Element at index 1)
+    t =    64.06s Find the Image (Element at index 2)
+    t =    64.13s Find the Image at {{97.7, 747.7}, {21.0, 21.0}}
+    t =    64.29s Added attachment named 'OnboardingJourney 09 3 Bring your ChatGPT plan'
+    t =    64.29s Tap "Not now" Button
+    t =    64.29s     Wait for com.cnxluc.spine to idle
+    t =    64.30s     Find the "Not now" Button
+    t =    64.35s     Check for interrupting elements affecting "Not now" Button
+    t =    64.39s     Synthesize event
+    t =    64.70s     Wait for com.cnxluc.spine to idle
+    t =    65.22s Waiting 15.0s for StaticText (First Match) to exist
+    t =    66.27s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    66.27s         Checking existence of `StaticText (First Match)`
+    t =    66.35s Waiting 5.0s for "Bring your ChatGPT plan" StaticText to not exist
+    t =    67.38s     Checking `Expect predicate `existsNoRetry == 0` for object "Bring your ChatGPT plan" StaticText`
+    t =    67.38s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    67.54s Added attachment named 'OnboardingJourney 10 4 the library'
+    t =    67.54s Terminate com.cnxluc.spine:53354
+    t =    68.61s Setting device orientation to Portrait
+    t =    68.63s     Wait for com.apple.springboard to idle
+    t =    68.63s Open com.cnxluc.spine
+    t =    68.63s     Launch com.cnxluc.spine
+    t =    69.90s         Setting up automation session
+    t =    72.36s         Wait for com.cnxluc.spine to idle
+    t =    75.38s Waiting 15.0s for StaticText (First Match) to exist
+    t =    76.38s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    76.39s         Checking existence of `StaticText (First Match)`
+    t =    76.98s Checking existence of `"Four ways to read" StaticText`
+    t =    77.13s Tear Down
+Test Case '-[SpineUITests.OnboardingJourney testTheThreePagesLeadToTheLibrary]' passed (78.046 seconds).
+Test Suite 'OnboardingJourney' passed at 2026-12-29 21:06:22.799.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 319.163 (319.169) seconds
+Test Suite 'ReaderUITests' started at 2026-12-29 21:06:22.801.
+Test Case '-[SpineUITests.ReaderUITests testFlicksTurnPagesAndTheEdgeStillLeaves]' started.
+    t =     0.00s Start Test at 2026-12-29 21:06:22.805
+    t =     0.08s Set Up
+    t =     0.08s Setting device orientation to Portrait
+    t =     0.09s     Wait for com.cnxluc.spine to idle
+    t =     0.10s Open com.cnxluc.spine
+    t =     0.10s     Launch com.cnxluc.spine
+    t =     0.10s         Terminate com.cnxluc.spine:56409
+    t =     1.96s         Setting up automation session
+    t =     3.22s         Wait for com.cnxluc.spine to idle
+    t =     5.83s Waiting 10.0s for WebView (First Match) to exist
+    t =     7.04s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =     7.05s         Checking existence of `WebView (First Match)`
+    t =     7.50s Waiting 15.0s for Button (First Match) to exist
+    t =     8.55s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =     8.55s         Checking existence of `Button (First Match)`
+    t =     8.68s Checking existence of `Button (First Match)`
+    t =     8.75s Find the Button (First Match)
+    t =     8.81s Press Target Application 'com.cnxluc.spine'[0.85, 0.55] for 0.0 seconds, then drag to Target Application 'com.cnxluc.spine'[0.20, 0.55] with velocity of 750.00 pixels per second, and then hold for 0.0 seconds 
+    t =     8.81s     Wait for com.cnxluc.spine to idle
+    t =     8.81s     Find the Target Application 'com.cnxluc.spine'
+    t =     9.06s     Check for interrupting elements affecting "Spine" Application
+    t =     9.21s     Synthesize event
+    t =     9.24s         Find the Target Application 'com.cnxluc.spine'
+    t =     9.38s         Find the Target Application 'com.cnxluc.spine'
+    t =     9.53s         Find the Target Application 'com.cnxluc.spine'
+    t =     9.67s         Find the Target Application 'com.cnxluc.spine'
+    t =     9.82s         Find the Target Application 'com.cnxluc.spine'
+    t =    10.54s     Wait for com.cnxluc.spine to idle
+    t =    13.32s Press Target Application 'com.cnxluc.spine'[0.85, 0.55] for 0.0 seconds, then drag to Target Application 'com.cnxluc.spine'[0.20, 0.55] with velocity of 750.00 pixels per second, and then hold for 0.0 seconds 
+    t =    13.32s     Wait for com.cnxluc.spine to idle
+    t =    13.32s     Find the Target Application 'com.cnxluc.spine'
+    t =    13.48s     Check for interrupting elements affecting "Spine" Application
+    t =    13.65s     Synthesize event
+    t =    13.68s         Find the Target Application 'com.cnxluc.spine'
+    t =    13.83s         Find the Target Application 'com.cnxluc.spine'
+    t =    13.98s         Find the Target Application 'com.cnxluc.spine'
+    t =    14.13s         Find the Target Application 'com.cnxluc.spine'
+    t =    14.27s         Find the Target Application 'com.cnxluc.spine'
+    t =    14.97s     Wait for com.cnxluc.spine to idle
+    t =    18.16s Added attachment named 'Book pages two on'
+    t =    18.17s Checking existence of `"Page 1 of 66. Contents" Button`
+    t =    18.22s Find the "Page 1 of 66. Contents" Button
+    t =    18.27s Press Target Application 'com.cnxluc.spine'[0.30, 0.55] for 0.0 seconds, then drag to Target Application 'com.cnxluc.spine'[0.95, 0.55] with velocity of 750.00 pixels per second, and then hold for 0.0 seconds 
+    t =    18.27s     Wait for com.cnxluc.spine to idle
+    t =    18.28s     Find the Target Application 'com.cnxluc.spine'
+    t =    18.42s     Check for interrupting elements affecting "Spine" Application
+    t =    18.57s     Synthesize event
+    t =    18.59s         Find the Target Application 'com.cnxluc.spine'
+    t =    18.76s         Find the Target Application 'com.cnxluc.spine'
+    t =    18.90s         Find the Target Application 'com.cnxluc.spine'
+    t =    19.05s         Find the Target Application 'com.cnxluc.spine'
+    t =    19.22s         Find the Target Application 'com.cnxluc.spine'
+    t =    20.00s     Wait for com.cnxluc.spine to idle
+    t =    22.72s Added attachment named 'Book pages one back'
+    t =    22.72s Checking existence of `"Page 3 of 66. Contents" Button`
+    t =    22.77s Find the "Page 3 of 66. Contents" Button
+    t =    22.82s Press Target Application 'com.cnxluc.spine'[0.01, 0.55] for 0.0 seconds, then drag to Target Application 'com.cnxluc.spine'[0.90, 0.55] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    22.82s     Wait for com.cnxluc.spine to idle
+    t =    22.83s     Find the Target Application 'com.cnxluc.spine'
+    t =    22.96s     Check for interrupting elements affecting "Spine" Application
+    t =    23.11s     Synthesize event
+    t =    23.13s         Find the Target Application 'com.cnxluc.spine'
+    t =    23.26s         Find the Target Application 'com.cnxluc.spine'
+    t =    23.38s         Find the Target Application 'com.cnxluc.spine'
+    t =    23.52s         Find the Target Application 'com.cnxluc.spine'
+    t =    23.69s         Find the Target Application 'com.cnxluc.spine'
+    t =    24.84s     Wait for com.cnxluc.spine to idle
+    t =    25.89s Waiting 5.0s for "Page 2 of 66. Contents" Button to not exist
+    t =    26.92s     Checking `Expect predicate `existsNoRetry == 0` for object "Page 2 of 66. Contents" Button`
+    t =    26.92s         Checking existence of `"Page 2 of 66. Contents" Button`
+    t =    27.01s Waiting 5.0s for "Page 2 of 66. Contents" Button to not exist
+    t =    28.06s     Checking `Expect predicate `existsNoRetry == 0` for object "Page 2 of 66. Contents" Button`
+    t =    28.06s         Checking existence of `"Page 2 of 66. Contents" Button`
+    t =    28.27s Added attachment named 'Book pages after the edge'
+    t =    28.27s Tear Down
+Test Case '-[SpineUITests.ReaderUITests testFlicksTurnPagesAndTheEdgeStillLeaves]' passed (28.536 seconds).
+Test Case '-[SpineUITests.ReaderUITests testSwipesFromBothEdgesTurnTheSpread]' started.
+    t =     0.00s Start Test at 2026-12-29 21:06:51.341
+    t =     0.03s Set Up
+/Users/runner/work/spine/spine/ios/SpineUITests/ReaderUITests.swift:84: -[SpineUITests.ReaderUITests testSwipesFromBothEdgesTurnTheSpread] : Test skipped - Two facing pages, on an iPad on its side
+    t =     0.04s Tear Down
+Test Case '-[SpineUITests.ReaderUITests testSwipesFromBothEdgesTurnTheSpread]' skipped (0.101 seconds).
+Test Case '-[SpineUITests.ReaderUITests testTouchingThePageKeepsTheAppRunning]' started.
+    t =     0.00s Start Test at 2026-12-29 21:06:51.443
+    t =     0.03s Set Up
+    t =     0.03s Open com.cnxluc.spine
+    t =     0.03s     Launch com.cnxluc.spine
+    t =     0.03s         Terminate com.cnxluc.spine:57127
+    t =     1.94s         Setting up automation session
+    t =     3.28s         Wait for com.cnxluc.spine to idle
+    t =     5.81s Waiting 10.0s for WebView (First Match) to exist
+    t =     6.85s     Checking `Expect predicate `existsNoRetry == 1` for object WebView (First Match)`
+    t =     6.86s         Checking existence of `WebView (First Match)`
+    t =     9.39s Tap WebView (First Match)
+    t =     9.39s     Wait for com.cnxluc.spine to idle
+    t =     9.39s     Find the WebView (First Match)
+    t =     9.44s     Check for interrupting elements affecting WebView
+    t =     9.66s     Synthesize event
+    t =     9.96s     Wait for com.cnxluc.spine to idle
+    t =    11.15s Swipe up WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    11.15s     Wait for com.cnxluc.spine to idle
+    t =    11.15s     Find the WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    11.21s     Check for interrupting elements affecting WebView
+    t =    11.35s     Synthesize event
+    t =    11.82s     Wait for com.cnxluc.spine to idle
+    t =    15.03s Swipe up WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    15.03s     Wait for com.cnxluc.spine to idle
+    t =    15.29s     Find the WebView at {{0.0, 0.0}, {402.0, 874.0}}
+    t =    15.32s     Check for interrupting elements affecting WebView
+    t =    15.45s     Synthesize event
+    t =    15.88s     Wait for com.cnxluc.spine to idle
+    t =    20.12s Tear Down
+Test Case '-[SpineUITests.ReaderUITests testTouchingThePageKeepsTheAppRunning]' passed (20.380 seconds).
+Test Suite 'ReaderUITests' passed at 2026-12-29 21:07:11.823.
+	 Executed 3 tests, with 1 test skipped and 0 failures (0 unexpected) in 49.018 (49.021) seconds
+Test Suite 'SmokeJourney' started at 2026-12-29 21:07:11.823.
+Test Case '-[SpineUITests.SmokeJourney testNewInstallOpensTheSampleEssay]' started.
+    t =     0.00s Start Test at 2026-12-29 21:07:11.824
+    t =     0.02s Set Up
+    t =     0.02s Setting device orientation to Portrait
+    t =     0.03s     Wait for com.cnxluc.spine to idle
+    t =     0.03s Open com.cnxluc.spine
+    t =     0.03s     Launch com.cnxluc.spine
+    t =     0.03s         Terminate com.cnxluc.spine:58631
+    t =     1.83s         Setting up automation session
+    t =     2.88s         Wait for com.cnxluc.spine to idle
+    t =     5.96s Terminate com.cnxluc.spine:59490
+    t =     7.03s Setting device orientation to Portrait
+    t =     7.03s     Wait for com.apple.springboard to idle
+    t =     7.04s Open com.cnxluc.spine
+    t =     7.04s     Launch com.cnxluc.spine
+    t =     7.93s         Setting up automation session
+    t =     8.94s         Wait for com.cnxluc.spine to idle
+    t =    10.86s Waiting 15.0s for StaticText (First Match) to exist
+    t =    11.93s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    11.93s         Checking existence of `StaticText (First Match)`
+    t =    12.18s Added attachment named 'SmokeJourney 01 library'
+    t =    12.18s Tap StaticText (First Match)
+    t =    12.18s     Wait for com.cnxluc.spine to idle
+    t =    12.18s     Find the StaticText (First Match)
+    t =    12.27s     Check for interrupting elements affecting "Self-Reliance" StaticText
+    t =    12.32s     Synthesize event
+    t =    12.62s     Wait for com.cnxluc.spine to idle
+    t =    12.97s Waiting 20.0s for StaticText (First Match) to exist
+    t =    14.06s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    14.06s         Checking existence of `StaticText (First Match)`
+    t =    14.52s Waiting 15.0s for "Opening…" StaticText to not exist
+    t =    15.57s     Checking `Expect predicate `existsNoRetry == 0` for object "Opening…" StaticText`
+    t =    15.57s         Checking existence of `"Opening…" StaticText`
+    t =    17.05s Added attachment named 'SmokeJourney 02 sample essay'
+    t =    17.05s Tear Down
+Test Case '-[SpineUITests.SmokeJourney testNewInstallOpensTheSampleEssay]' passed (17.280 seconds).
+Test Case '-[SpineUITests.SmokeJourney testTheChatGPTPageNamesNoPictureByItsFile]' started.
+    t =     0.00s Start Test at 2026-12-29 21:07:29.104
+    t =     0.02s Set Up
+    t =     0.03s Setting device orientation to Portrait
+    t =     0.03s     Wait for com.cnxluc.spine to idle
+    t =     0.03s Open com.cnxluc.spine
+    t =     0.03s     Launch com.cnxluc.spine
+    t =     0.03s         Terminate com.cnxluc.spine:59740
+    t =     1.85s         Setting up automation session
+    t =     2.93s         Wait for com.cnxluc.spine to idle
+    t =     5.12s Terminate com.cnxluc.spine:60151
+    t =     6.21s Setting device orientation to Portrait
+    t =     6.21s     Wait for com.apple.springboard to idle
+    t =     6.21s Open com.cnxluc.spine
+    t =     6.21s     Launch com.cnxluc.spine
+    t =     6.44s         Setting up automation session
+    t =     8.15s         Wait for com.cnxluc.spine to idle
+    t =    10.31s Waiting 30.0s for "Four ways to read" StaticText to exist
+    t =    11.36s     Checking `Expect predicate `existsNoRetry == 1` for object "Four ways to read" StaticText`
+    t =    11.36s         Checking existence of `"Four ways to read" StaticText`
+    t =    11.96s Swipe left Target Application 'com.cnxluc.spine'
+    t =    11.96s     Wait for com.cnxluc.spine to idle
+    t =    11.96s     Find the Target Application 'com.cnxluc.spine'
+    t =    12.03s     Check for interrupting elements affecting "Spine" Application
+    t =    12.09s     Synthesize event
+    t =    12.52s     Wait for com.cnxluc.spine to idle
+    t =    12.98s Waiting 30.0s for "Share any article" StaticText to exist
+    t =    14.02s     Checking `Expect predicate `existsNoRetry == 1` for object "Share any article" StaticText`
+    t =    14.02s         Checking existence of `"Share any article" StaticText`
+    t =    14.10s Swipe left Target Application 'com.cnxluc.spine'
+    t =    14.10s     Wait for com.cnxluc.spine to idle
+    t =    14.10s     Find the Target Application 'com.cnxluc.spine'
+    t =    14.15s     Check for interrupting elements affecting "Spine" Application
+    t =    14.20s     Synthesize event
+    t =    14.63s     Wait for com.cnxluc.spine to idle
+    t =    15.10s Waiting 10.0s for "Bring your ChatGPT plan" StaticText to exist
+    t =    16.14s     Checking `Expect predicate `existsNoRetry == 1` for object "Bring your ChatGPT plan" StaticText`
+    t =    16.14s         Checking existence of `"Bring your ChatGPT plan" StaticText`
+    t =    16.20s Waiting 5.0s for "Continue with ChatGPT" Button to exist
+    t =    17.25s     Checking `Expect predicate `existsNoRetry == 1` for object "Continue with ChatGPT" Button`
+    t =    17.25s         Checking existence of `"Continue with ChatGPT" Button`
+    t =    17.32s Find the "Continue with ChatGPT" Button
+    t =    17.50s Added attachment named 'SmokeJourney 01 the ChatGPT page'
+    t =    17.50s Get all elements bound by index for: Descendants matching type Image
+    t =    17.56s Find the Image (Element at index 0)
+    t =    17.64s Find the Image (Element at index 1)
+    t =    17.68s Find the Image (Element at index 2)
+    t =    17.74s Tear Down
+Test Case '-[SpineUITests.SmokeJourney testTheChatGPTPageNamesNoPictureByItsFile]' passed (18.028 seconds).
+Test Case '-[SpineUITests.SmokeJourney testTheContentsOpenAtTheChapterBeingRead]' started.
+    t =     0.00s Start Test at 2026-12-29 21:07:47.132
+    t =     0.02s Set Up
+    t =     0.02s Setting device orientation to Portrait
+    t =     0.03s     Wait for com.cnxluc.spine to idle
+    t =     0.03s Open com.cnxluc.spine
+    t =     0.03s     Launch com.cnxluc.spine
+    t =     0.03s         Terminate com.cnxluc.spine:60293
+    t =     1.27s         Setting up automation session
+    t =     2.80s         Wait for com.cnxluc.spine to idle
+    t =     5.34s Terminate com.cnxluc.spine:61193
+    t =     6.35s Setting device orientation to Portrait
+    t =     6.35s     Wait for com.apple.springboard to idle
+    t =     6.44s Open com.cnxluc.spine
+    t =     6.44s     Launch com.cnxluc.spine
+    t =     6.76s         Setting up automation session
+    t =     8.01s         Wait for com.cnxluc.spine to idle
+    t =    10.70s Waiting 20.0s for Button (First Match) to exist
+    t =    11.71s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    11.71s         Checking existence of `Button (First Match)`
+    t =    13.64s         Capturing element debug description
+    t =    13.76s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    13.78s         Checking existence of `Button (First Match)`
+    t =    14.46s Waiting 10.0s for Button (First Match) to exist
+    t =    15.49s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    15.49s         Checking existence of `Button (First Match)`
+    t =    16.62s Checking `Expect predicate `isHittable == 1` for object Button (First Match)`
+    t =    16.62s     Find the Button (First Match)
+    t =    16.88s Added attachment named 'SmokeJourney 01 contents near the end'
+    t =    16.88s Tear Down
+Test Case '-[SpineUITests.SmokeJourney testTheContentsOpenAtTheChapterBeingRead]' passed (17.114 seconds).
+Test Case '-[SpineUITests.SmokeJourney testTheContentsOpenAtTheChaptersHeadingAtTheLargestTextSize]' started.
+    t =     0.00s Start Test at 2026-12-29 21:08:04.246
+    t =     0.02s Set Up
+    t =     0.03s Setting device orientation to Portrait
+    t =     0.03s     Wait for com.cnxluc.spine to idle
+    t =     0.03s Open com.cnxluc.spine
+    t =     0.03s     Launch com.cnxluc.spine
+    t =     0.03s         Terminate com.cnxluc.spine:61328
+    t =     1.81s         Setting up automation session
+    t =     2.71s         Wait for com.cnxluc.spine to idle
+    t =     3.86s Terminate com.cnxluc.spine:62265
+    t =     4.88s Setting device orientation to Portrait
+    t =    14.14s     Wait for com.apple.springboard to idle
+    t =    14.32s Open com.cnxluc.spine
+    t =    14.32s     Launch com.cnxluc.spine
+    t =    15.19s         Setting up automation session
+    t =    16.26s         Wait for com.cnxluc.spine to idle
+    t =    18.59s Waiting 30.0s for Button (First Match) to exist
+    t =    19.61s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    19.61s         Checking existence of `Button (First Match)`
+    t =    20.63s         Capturing element debug description
+    t =    21.68s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    21.68s         Checking existence of `Button (First Match)`
+    t =    22.92s Added attachment named 'SmokeJourney 01 contents at the largest text size'
+    t =    22.92s Checking existence of `ScrollView (First Match)`
+    t =    22.96s Find the Button (First Match)
+    t =    23.00s Find the ScrollView (First Match)
+    t =    23.05s Find the "Suggested chapter, Society is a wave, 5 min, Society never advances; what it gains in arts it loses in instinct, and no greater men are now than ever were. Reliance on property, numbers and fortune is the want of self-reliance. Only he who stands alone is strong. Nothing can bring you peace but yourself." Button
+    t =    23.09s Find the ScrollView at {{8.0, 415.0}, {386.0, 451.0}}
+    t =    23.12s Tear Down
+Test Case '-[SpineUITests.SmokeJourney testTheContentsOpenAtTheChaptersHeadingAtTheLargestTextSize]' passed (23.343 seconds).
+Test Suite 'SmokeJourney' passed at 2026-12-29 21:08:27.589.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 75.764 (75.766) seconds
+Test Suite 'UnreachablePageJourney' started at 2026-12-29 21:08:27.590.
+Test Case '-[SpineUITests.UnreachablePageJourney testAPageSpineCantReachSaysSo]' started.
+    t =     0.00s Start Test at 2026-12-29 21:08:27.590
+    t =     0.03s Set Up
+    t =     0.03s Setting device orientation to Portrait
+    t =     0.04s     Wait for com.cnxluc.spine to idle
+    t =     0.04s Open com.cnxluc.spine
+    t =     0.04s     Launch com.cnxluc.spine
+    t =     0.04s         Terminate com.cnxluc.spine:63025
+    t =     1.34s         Setting up automation session
+    t =     2.91s         Wait for com.cnxluc.spine to idle
+    t =     5.42s Waiting 30.0s for "Couldn’t open this page" StaticText to exist
+    t =     6.46s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =     6.46s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =     6.76s Added attachment named 'UnreachablePageJourney 01 couldn't open the page'
+    t =     6.76s Tap "Try again" Button
+    t =     6.76s     Wait for com.cnxluc.spine to idle
+    t =     6.76s     Find the "Try again" Button
+    t =     6.83s     Check for interrupting elements affecting "Try again" Button
+    t =     6.87s     Synthesize event
+    t =     7.18s     Wait for com.cnxluc.spine to idle
+    t =     7.19s Waiting 2.0s for "Finding the article…" StaticText to exist
+    t =     8.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Finding the article…" StaticText`
+    t =     8.23s         Checking existence of `"Finding the article…" StaticText`
+    t =     8.44s Added attachment named 'UnreachablePageJourney 02 trying again'
+    t =     8.44s Waiting 20.0s for "Couldn’t open this page" StaticText to exist
+    t =     9.48s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =     9.48s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =     9.53s         Capturing element debug description
+    t =    10.46s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    10.46s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    10.53s         Capturing element debug description
+    t =    11.46s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    11.46s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    11.52s         Capturing element debug description
+    t =    12.49s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    12.49s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    12.54s         Capturing element debug description
+    t =    13.48s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    13.48s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    13.52s         Capturing element debug description
+    t =    14.46s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    14.46s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    14.52s         Capturing element debug description
+    t =    15.45s     Checking `Expect predicate `existsNoRetry == 1` for object "Couldn’t open this page" StaticText`
+    t =    15.45s         Checking existence of `"Couldn’t open this page" StaticText`
+    t =    15.50s Tap "Reading notes" Button
+    t =    15.50s     Wait for com.cnxluc.spine to idle
+    t =    15.50s     Find the "Reading notes" Button
+    t =    15.55s     Check for interrupting elements affecting "sparkles" Button
+    t =    15.60s     Synthesize event
+    t =    15.91s     Wait for com.cnxluc.spine to idle
+    t =    16.71s Waiting 10.0s for "Spine couldn’t open this page, so there’s nothing for ChatGPT to read." StaticText to exist
+    t =    17.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Spine couldn’t open this page, so there’s nothing for ChatGPT to read." StaticText`
+    t =    17.76s         Checking existence of `"Spine couldn’t open this page, so there’s nothing for ChatGPT to read." StaticText`
+    t =    17.96s Added attachment named 'UnreachablePageJourney 03 the reading notes'
+    t =    17.96s Get all elements bound by index for: Descendants matching type Image
+    t =    18.00s Find the Image (Element at index 0)
+    t =    18.05s Terminate com.cnxluc.spine:63136
+    t =    19.06s Setting device orientation to Portrait
+    t =    19.07s     Wait for com.apple.springboard to idle
+    t =    19.07s Open com.cnxluc.spine
+    t =    19.07s     Launch com.cnxluc.spine
+    t =    19.90s         Setting up automation session
+    t =    20.95s         Wait for com.cnxluc.spine to idle
+    t =    22.86s Waiting 15.0s for Button (First Match) to exist
+    t =    23.90s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    23.90s         Checking existence of `Button (First Match)`
+    t =    24.20s Added attachment named 'UnreachablePageJourney 04 the library'
+    t =    24.20s Find the Button (First Match)
+    t =    24.30s Get number of matches for: Elements matching predicate 'label == "127.0.0.1"'
+    t =    24.36s Tear Down
+Test Case '-[SpineUITests.UnreachablePageJourney testAPageSpineCantReachSaysSo]' passed (24.605 seconds).
+Test Suite 'UnreachablePageJourney' passed at 2026-12-29 21:08:52.195.
+	 Executed 1 test, with 0 failures (0 unexpected) in 24.605 (24.606) seconds
+Test Suite 'SpineUITests.xctest' passed at 2026-12-29 21:08:52.196.
+	 Executed 24 tests, with 3 tests skipped and 0 failures (0 unexpected) in 995.957 (996.179) seconds
+Test Suite 'Selected tests' passed at 2026-12-29 21:08:52.197.
+	 Executed 24 tests, with 3 tests skipped and 0 failures (0 unexpected) in 995.957 (996.185) seconds
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/spine/spine/build/UITests-rest.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
