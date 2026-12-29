@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 import WebKit
 
 nonisolated struct ScreenImageContext: Equatable, Sendable {
@@ -101,18 +102,18 @@ final class ReadingPresence {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var capture: Task<Void, Never>?
     @ObservationIgnored private var lastUpload: Upload?
+    @ObservationIgnored private var lastSnapshots: [Int: (mimeType: String, data: String)] = [:]
 
     var sharingEnabled: Bool {
         didSet {
             defaults.set(sharingEnabled, forKey: Self.key)
             guard sharingEnabled != oldValue else { return }
-            if !sharingEnabled, lastUpload?.open == true, var context = current {
-                // Retire the shared page without closing the local reader.
-                context.open = false
-                context.updatedAt = Date().timeIntervalSince1970 * 1000
-                publish(context)
+            // Take back whatever was shared last, even before the app restarted.
+            if !sharingEnabled {
+                LibrarySync.shared.publishPresence(["open": false, "updatedAt": Date().timeIntervalSince1970 * 1000])
             }
             lastUpload = nil
+            lastSnapshots = [:]
         }
     }
 
@@ -144,14 +145,18 @@ final class ReadingPresence {
         }
 
         func matches(_ context: ScreenContext, at now: Date = Date()) -> Bool {
-            now.timeIntervalSince(time) <= 30 && open == context.open && url == context.url &&
+            now.timeIntervalSince(time) <= 30 && showsSameScreen(as: context)
+        }
+
+        func showsSameScreen(as context: ScreenContext) -> Bool {
+            open == context.open && url == context.url &&
                 chapter == context.chapterId && lens == context.lens &&
                 first == context.firstSentence && last == context.lastSentence &&
                 images.elementsEqual(context.visibleImages) { $0.0 == $1.index && $0.1 == $1.caption }
         }
     }
 
-    func scheduleCapture(from controller: ReaderController, delay: Duration = .milliseconds(450)) {
+    func scheduleCapture(from controller: ReaderController, delay: Duration = .milliseconds(450), leaving: Bool = false) {
         capture?.cancel()
         capture = Task { [weak controller] in
             do { try await Task.sleep(for: delay) } catch { return }
@@ -159,6 +164,14 @@ final class ReadingPresence {
                   let context = ScreenContext(page, device: DeviceCopy.modelName) else { return }
             current = context
             guard sharingEnabled, LibrarySync.shared.connected, lastUpload?.matches(context) != true else { return }
+            if leaving {
+                if lastUpload?.showsSameScreen(as: context) == true { return }
+                // iOS may stop drawing at any moment: send the words before the charts.
+                publish(context)
+                guard context.visibleImages.contains(where: { !$0.isDataUrl }) else { return }
+                // If the charts don't make it, coming back must send this screen again.
+                lastUpload = nil
+            }
             var snapshots: [Int: (mimeType: String, data: String)] = [:]
             let view = controller.webView
             var attempts = 0
@@ -169,7 +182,7 @@ final class ReadingPresence {
                 config.rect = clipped
                 config.snapshotWidth = NSNumber(value: min(Int(clipped.width * 2), 960))
                 let snapshot = try? await view.takeSnapshot(configuration: config)
-                guard !Task.isCancelled, sharingEnabled, LibrarySync.shared.connected, controller.canCaptureScreen else { return }
+                guard !Task.isCancelled, sharingEnabled, LibrarySync.shared.connected, controller.hasScreen else { return }
                 if let snapshot, var jpeg = snapshot.jpegData(compressionQuality: 0.72) {
                     if jpeg.count > 110_000 { jpeg = snapshot.jpegData(compressionQuality: 0.55) ?? jpeg }
                     if jpeg.count <= 140_000 { snapshots[image.index] = ("image/jpeg", jpeg.base64EncodedString()) }
@@ -184,11 +197,35 @@ final class ReadingPresence {
     private func publish(_ context: ScreenContext, snapshots: [Int: (mimeType: String, data: String)] = [:]) {
         guard LibrarySync.shared.connected else { return }
         lastUpload = Upload(context)
+        lastSnapshots = snapshots
         LibrarySync.shared.publishPresence(Self.wirePayload(from: context, snapshots: snapshots)) { [weak self] in
             self?.lastPublishedAt = Date()
         }
     }
 
+    /// Leaving Spine or locking the phone keeps the last screen shared, so an
+    /// assistant can go on talking about it. Upload it before iOS suspends us.
+    func keepLastScreen() {
+        guard sharingEnabled, LibrarySync.shared.connected, let controller = LibrarySync.shared.reader else { return }
+        scheduleCapture(from: controller, delay: .zero, leaving: true)
+        let pending = capture
+        var background = UIBackgroundTaskIdentifier.invalid
+        func finish() {
+            guard background != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(background)
+            background = .invalid
+        }
+        background = UIApplication.shared.beginBackgroundTask(withName: "Sharing the last screen") {
+            MainActor.assumeIsolated { finish() }
+        }
+        Task {
+            await pending?.value
+            await LibrarySync.shared.presenceSent()
+            finish()
+        }
+    }
+
+    /// The article closed. Its last screen stays shared, as a recent one.
     func markClosed() {
         capture?.cancel()
         capture = nil
@@ -196,7 +233,7 @@ final class ReadingPresence {
         context.open = false
         context.updatedAt = Date().timeIntervalSince1970 * 1000
         current = context
-        if sharingEnabled { publish(context) }
+        if sharingEnabled { publish(context, snapshots: lastSnapshots) }
     }
 
     static func wirePayload(from context: ScreenContext, snapshots: [Int: (mimeType: String, data: String)] = [:]) -> [String: Any] {
@@ -205,8 +242,6 @@ final class ReadingPresence {
             "open": context.open, "device": context.device, "updatedAt": context.updatedAt
         ]
         payload["chapterId"] = context.chapterId
-        // Sentence numbers alone would let the server reconstruct a closed screen.
-        guard context.open else { return payload }
         payload["title"] = context.title
         payload["byline"] = context.byline
         payload["siteName"] = context.siteName

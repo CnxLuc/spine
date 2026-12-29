@@ -395,13 +395,16 @@ final class ReaderController: NSObject {
         }
     }
 
-    var canCaptureScreen: Bool {
-        isOpen && readingActive && articleID != nil && LibrarySync.shared.reader === self
+    /// An open article, even while Spine is leaving the screen.
+    var hasScreen: Bool {
+        isOpen && articleID != nil && LibrarySync.shared.reader === self
     }
 
+    var canCaptureScreen: Bool { hasScreen && readingActive }
+
     func captureScreenContext() async -> [String: Any]? {
-        guard canCaptureScreen, var page = await command("screenContext") as? [String: Any],
-              canCaptureScreen, page["articleID"] as? String == articleID,
+        guard hasScreen, var page = await command("screenContext") as? [String: Any],
+              hasScreen, page["articleID"] as? String == articleID,
               page["chapterId"] as? String == currentChapterID else { return nil }
         // The saved address can differ from the publisher's canonical link in the article.
         page["url"] = activeDocURL?.absoluteString
@@ -845,7 +848,6 @@ extension ReaderController: WKNavigationDelegate, WKUIDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // The phone reclaimed the reader's memory; load it again.
-        if LibrarySync.shared.reader === self { ReadingPresence.shared.markClosed() }
         reflowWatchdog?.cancel()
         reflowWatchdog = nil
         isReady = false

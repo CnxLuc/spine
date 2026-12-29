@@ -37,9 +37,9 @@ struct SpineApp: App {
                 // ReaderView resumes live sync only if its page is visible and uncovered.
             case .inactive:
                 LibrarySync.shared.stopLivePolling()
+                ReadingPresence.shared.keepLastScreen()
             case .background:
                 LibrarySync.shared.stopLivePolling()
-                ReadingPresence.shared.markClosed()
                 Library.shared.saveNow()
             default: break
             }
