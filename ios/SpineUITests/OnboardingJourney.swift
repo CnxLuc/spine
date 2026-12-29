@@ -104,7 +104,7 @@ final class OnboardingJourney: Journey {
         app.swipeLeft()
         see(2)
         app.buttons["Continue with ChatGPT"].tap()
-        allowSignInSheet(timeout: 20)
+        allowSignInSheet()
         let gotIt = app.buttons["Got it"]
         XCTAssertTrue(gotIt.waitForExistence(timeout: 45), "OpenAI’s notice never showed after signing in")
         XCTAssertFalse(app.staticTexts[headlines[2]].exists, "The welcome is still there after signing in")

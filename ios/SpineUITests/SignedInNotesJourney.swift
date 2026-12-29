@@ -50,7 +50,7 @@ final class SignedInNotesJourney: Journey {
         XCTAssertEqual(saidSignedOut, 1, "Signed out, Settings says what goes to ChatGPT more than once")
         shot("Settings, signed out")
         tapButton("Continue with ChatGPT", timeout: 15)
-        allowSignInSheet(timeout: 20)
+        allowSignInSheet()
         // OpenAI's notice, once, after signing in.
         let gotIt = app.buttons["Got it"]
         if gotIt.waitForExistence(timeout: 45) { gotIt.tap() }

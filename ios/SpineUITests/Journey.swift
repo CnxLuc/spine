@@ -63,9 +63,10 @@ class Journey: XCTestCase {
         add(attachment)
     }
 
-    /// iOS asks before an app opens a sign-in sheet; a person taps Continue.
+    /// iOS asks before an app opens a sign-in sheet; a person taps Continue. On
+    /// a busy Mac it has taken over 20 seconds to ask.
     @MainActor
-    func allowSignInSheet(timeout: TimeInterval = 10) {
+    func allowSignInSheet(timeout: TimeInterval = 60) {
         let alert = springboard.alerts.firstMatch
         guard alert.waitForExistence(timeout: timeout) else { return }
         shot("iOS asks to sign in")
